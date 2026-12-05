@@ -164,6 +164,19 @@ func (a *app) shareDialog(c *ui.Context) {
 					if a.shareAction(c.Key("copy-online-link"), T("Copy Listen Link"), iconCopy, linkDisabled, false).Clicked() {
 						a.copyOnlineShareLink(draft)
 					}
+					wechatPage := a.wechatSharePage(draft)
+					wechat := a.shareAction(c.Key("share-wechat"), T("Share to WeChat"), iconComment, linkDisabled || wechatPage == "", false)
+					if wechatPage == "" {
+						// 分享服务未提供微信分享页时说明前置条件，不能把普通链接当成卡片。
+						if a.onlineLinkMatchesDraft(draft) {
+							wechat.Tooltip(T("The share service has not enabled WeChat cards"))
+						} else {
+							wechat.Tooltip(T("Create Listen Link first"))
+						}
+					}
+					if wechat.Clicked() {
+						a.openWeChatShare(draft)
+					}
 					if a.shareAction(c.Key("create-online-link"), T("Create Listen Link"), iconLink, linkDisabled || draft.rendering, true).Clicked() {
 						a.publishOnlineShare(draft)
 					}

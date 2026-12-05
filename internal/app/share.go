@@ -47,6 +47,7 @@ type shareDraft struct {
 	onlineQuality           string
 	onlineURL               string
 	onlineID                string
+	onlineWeChatURL         string // 由分享服务下发，和 onlineURL 同属一份已发布快照
 	onlineRequestKey        string
 	onlineRequestSnapshot   string
 	onlinePublishedSnapshot string

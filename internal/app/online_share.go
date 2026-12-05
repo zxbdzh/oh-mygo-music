@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -131,6 +132,10 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		{label: T("Copy Listen Link"), icon: iconLink, run: func() { a.deliverBackgroundShare(draft, shareOutputCopyLink) }, disabled: func() bool {
 			return draft.exporting
 		}},
+		{label: T("Share to WeChat"), icon: iconComment, run: func() { a.deliverBackgroundShare(draft, shareOutputOpenWeChat) }, disabled: func() bool {
+			// 旧服务没有微信分享页；没有可用页面时保持禁用，避免把普通链接当成卡片。
+			return draft.exporting || a.wechatSharePage(draft) == ""
+		}},
 		{label: T("Copy Image"), icon: iconCopyImage, run: func() { a.deliverBackgroundShare(draft, shareOutputCopyImage) }, disabled: func() bool {
 			return draft.exporting || len(draft.png) == 0 || draft.pngURL != a.shareCardURL(draft)
 		}},
@@ -155,6 +160,8 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		a.post(func() {
 			if !a.quitting && task.update(generation, backgroundTaskRunning, T("Preparing online share…")) {
 				draft.onlineURL = ""
+				// 新快照的微信分享页随后由服务端重新下发，旧页面不能继续使用。
+				draft.onlineWeChatURL = ""
 				draft.status = T("Preparing online share…")
 				task.status = draft.status
 			}
@@ -356,6 +363,7 @@ func (a *app) finishOnlineShare(draft *shareDraft, result *shareResult, err erro
 		}
 		draft.onlineURL = result.URL
 		draft.onlineID = result.ID
+		draft.onlineWeChatURL = result.WeChatShareURL
 		draft.onlinePublishedSnapshot = snapshot
 		draft.onlinePublishedRevision = draft.onlineRevision
 		draft.onlineRequestKey = ""
@@ -373,6 +381,7 @@ func (a *app) retryBackgroundShare(draft *shareDraft) {
 	}
 	draft.onlineError = nil
 	draft.onlineURL = ""
+	draft.onlineWeChatURL = ""
 	draft.onlinePublishedSnapshot = ""
 	if draft.backgroundTask != nil {
 		draft.backgroundTask.state = backgroundTaskRunning
@@ -470,6 +479,42 @@ func shareRequestSnapshot(metadata shareMetadata, cover []byte) (string, error) 
 
 func (a *app) onlineLinkMatchesDraft(draft *shareDraft) bool {
 	return draft.onlineURL != "" && draft.onlineRevision == draft.onlinePublishedRevision
+}
+
+// wechatSharePage 返回当前已发布快照的微信分享页。
+// 分享服务未下发页面或快照已被编辑时为空；卡片点击目标跟随卡片链接设置。
+// shortcut: 卡片页复用在线分享快照（含封面），选原曲链接也要先生成听歌链接；服务端提供独立卡片记录后再拆分。
+func (a *app) wechatSharePage(draft *shareDraft) string {
+	if draft == nil || !a.onlineLinkMatchesDraft(draft) || draft.onlineWeChatURL == "" {
+		return ""
+	}
+	page, err := url.Parse(draft.onlineWeChatURL)
+	// 只把 HTTPS 页面交给系统打开，服务端配置错误时退回不可用而不是启动任意协议。
+	if err != nil || page.Scheme != "https" || page.Host == "" {
+		return ""
+	}
+	target := "online"
+	if !draft.cardOnline {
+		target = "source"
+	}
+	query := page.Query()
+	query.Set("target", target)
+	page.RawQuery = query.Encode()
+	return page.String()
+}
+
+// openWeChatShare 在浏览器打开服务端的微信分享页，由页面里的微信 PC 分享能力完成卡片发送。
+func (a *app) openWeChatShare(draft *shareDraft) {
+	page := a.wechatSharePage(draft)
+	if page == "" {
+		draft.status = T("WeChat card sharing is not available")
+	} else {
+		openSharePage(page)
+		draft.status = T("WeChat share page opened")
+	}
+	if draft.backgroundTask != nil {
+		draft.backgroundTask.status = draft.status
+	}
 }
 
 func selectedIndexes(selected map[int]bool) []int {

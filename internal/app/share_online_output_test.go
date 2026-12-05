@@ -506,7 +506,8 @@ func onlineCardOutputApp(t *testing.T, intercept ...func(http.ResponseWriter, *h
 			io.Copy(io.Discard, request.Body)
 			uploads.Add(1)
 			writer.WriteHeader(http.StatusAccepted)
-			result, _ := json.Marshal(shareResult{ID: "card-1", Status: "ready", URL: fmt.Sprintf("https://share.example/s/listening-%d", uploads.Load())})
+			result, _ := json.Marshal(shareResult{ID: "card-1", Status: "ready", URL: fmt.Sprintf("https://share.example/s/listening-%d", uploads.Load()),
+				WeChatShareURL: fmt.Sprintf("https://share.example/s/listening-%d/wechat", uploads.Load())})
 			ready[snapshot] = string(result)
 			writer.Write(result)
 		default:

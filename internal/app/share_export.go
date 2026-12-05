@@ -43,6 +43,12 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 			switch output {
 			case shareOutputCopyLink:
 				a.copyPublishedShareLink(draft)
+			case shareOutputOpenWeChat:
+				// 校验通过后再打开服务端页面，卡片链接不会指向已撤销的快照。
+				if result != nil && result.WeChatShareURL != "" {
+					draft.onlineWeChatURL = result.WeChatShareURL
+				}
+				a.openWeChatShare(draft)
 			case shareOutputCopyImage:
 				a.copyPreparedShareImage(draft)
 			case shareOutputSaveImage:
@@ -71,7 +77,13 @@ const (
 	shareOutputCopyImage shareOutput = iota
 	shareOutputSaveImage
 	shareOutputCopyLink
+	shareOutputOpenWeChat
 )
+
+// openSharePage 打开服务端的分享页；测试替换它，避免真的启动浏览器。
+var openSharePage = func(page string) {
+	mygo.Shell.OpenExternal(page)
+}
 
 func (a *app) prepareOnlineCardOutput(draft *shareDraft, output shareOutput) bool {
 	if !draft.cardOnline && output != shareOutputCopyLink {

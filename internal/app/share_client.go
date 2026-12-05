@@ -134,6 +134,9 @@ type shareResult struct {
 	URL     string `json:"url,omitempty"`
 	Expires string `json:"expiresAt,omitempty"`
 	Error   string `json:"error,omitempty"`
+
+	// WeChatShareURL 是服务端签好的微信分享页；旧服务不返回时保持为空。
+	WeChatShareURL string `json:"wechatShareUrl,omitempty"`
 }
 
 type shareListItem struct {
