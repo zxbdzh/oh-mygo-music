@@ -19,9 +19,9 @@ func (a *app) reportBlue() ui.Color {
 func (a *app) reportRhythm(c *ui.Context, view *listenView, week, month *music.Section, shown bool) {
 	a.reportPanel(c, func() {
 		ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-			a.reportHeading(c, "收听节奏", "每日时长")
+			a.reportHeading(c, T("Listening rhythm"), T("Daily listening time"))
 			if week != nil && month != nil {
-				segmented(c.Key("period"), &view.period, "本周", "本月")
+				segmented(c.Key("period"), &view.period, T("This week"), T("This month"))
 			}
 		})
 		sec := week
@@ -38,7 +38,7 @@ func (a *app) reportRhythm(c *ui.Context, view *listenView, week, month *music.S
 // 柱高只比较 Value；读数使用源端的 Text，年度的次数和时长不混用一把尺。
 func (a *app) reportChart(c *ui.Context, bars []music.Bar, shown bool) {
 	if len(bars) == 0 {
-		a.empty(c, "暂无记录")
+		a.empty(c, T("No records yet"))
 		return
 	}
 	peak := 0

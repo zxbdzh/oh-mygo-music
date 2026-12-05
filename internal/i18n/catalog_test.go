@@ -120,7 +120,9 @@ func TestCatalogHasEveryKey(t *testing.T) {
 func TestNoChineseInCode(t *testing.T) {
 	han := regexp.MustCompile(`\p{Han}`)
 	goFiles(t, func(path string, f *ast.File, fset *token.FileSet) {
-		if strings.Contains(path, filepath.Join("internal", "i18n")) || strings.Contains(path, filepath.Join("internal", "lyrics")) {
+		// listen_sections.go 只按音源返回的中文标题识别区块，是数据而非界面文案，
+		// 界面标题仍由 T 翻译并受下面的检查约束。
+		if strings.Contains(path, filepath.Join("internal", "i18n")) || strings.Contains(path, filepath.Join("internal", "lyrics")) || strings.HasSuffix(path, filepath.Join("internal", "app", "listen_sections.go")) {
 			return
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
