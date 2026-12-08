@@ -73,7 +73,7 @@ func TestOnlineShareStageSnapshot(t *testing.T) {
 	a := newTestApp()
 	a.settings.StageStyle, a.settings.Appearance = "monet", "dark"
 	draft := &shareDraft{track: music.Track{ID: "stage-snapshot", Source: "fake", Name: "Blue hour"},
-		onlineMode: "full", onlineQuality: "high", onlineDefaultView: "stage"}
+		onlineMode: "full", onlineQuality: "high"}
 	theme := &ai.StageTheme{
 		Light:      ai.StagePalette{Background: "#eeeedd", Primary: "#222222", Secondary: "#334455", Accent: "#aa4321"},
 		Dark:       testStagePalette,
@@ -109,7 +109,7 @@ func TestOnlineShareStageSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(fields["stageStyle"]) != `"monet"` || string(fields["stageAppearance"]) != `"light"` ||
-		string(fields["defaultView"]) != `"stage"` || string(fields["stageTheme"]) != string(wantTheme) {
+		string(fields["stageTheme"]) != string(wantTheme) {
 		t.Fatalf("share changed the original stage snapshot: %s", fields)
 	}
 
@@ -118,7 +118,7 @@ func TestOnlineShareStageSnapshot(t *testing.T) {
 	entry.Cover = true
 	a.settings.SongStagePalettes[key] = entry
 	fields = payload()
-	if fields["stageTheme"] != nil || string(fields["stageAppearance"]) != `"dark"` || string(fields["stageStyle"]) != `""` {
+	if fields["stageTheme"] != nil || string(fields["stageAppearance"]) != `"dark"` || string(fields["stageStyle"]) != `"monet"` {
 		t.Fatalf("share ignored cover choice, Flow or configured fallback appearance: %s", fields)
 	}
 

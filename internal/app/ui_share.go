@@ -546,18 +546,4 @@ func (a *app) shareLinkControls(c *ui.Context, draft *shareDraft, disabled bool)
 			a.requestShareRender()
 		}
 	}).Tooltip(T(hint))
-	viewLabel := "Lyrics"
-	if draft.onlineDefaultView == "stage" {
-		viewLabel = "Stage"
-	}
-	a.shareMenu(c.Key("share-default-view"), T("Default View"), T(viewLabel), disabled, func(menu *ui.Menu) {
-		for _, option := range []struct{ value, label string }{{"", "Lyrics"}, {"stage", "Stage"}} {
-			if menu.Item(T(option.label)).Radio(draft.onlineDefaultView == option.value).Chosen() && draft.onlineDefaultView != option.value {
-				draft.onlineDefaultView = option.value
-				// 打开视图属于分享快照，切换后不能复用旧链接的二维码。
-				draft.onlineRevision++
-				a.requestShareRender()
-			}
-		}
-	})
 }

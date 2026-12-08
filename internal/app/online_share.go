@@ -386,6 +386,15 @@ func (a *app) retryBackgroundShare(draft *shareDraft) {
 	a.publishOnlineShare(draft)
 }
 
+// 分享页默认莫奈；桌面明确选过其他样式时仍跟随桌面。
+// Flow 的 id 是空串，与「未设置」同值，因此同样落到莫奈。
+func shareStageStyle(chosen string) string {
+	if id := stageStyleChoice(chosen).id; id != "" {
+		return id
+	}
+	return "monet"
+}
+
 func (a *app) shareStageAppearance() string {
 	// 未发送过舞台帧时，跟随最近的窗口外观，而不是把 light 的零值当成作者选择。
 	if a.stageWeb.track != nil {
@@ -422,8 +431,7 @@ func (a *app) onlineShareMetadata(draft *shareDraft) (shareMetadata, error) {
 		Quality:             draft.onlineQuality,
 		Template:            template,
 		CardSquare:          presentation.square,
-		DefaultView:         draft.onlineDefaultView,
-		StageStyle:          stageStyleChoice(a.settings.StageStyle).id,
+		StageStyle:          shareStageStyle(a.settings.StageStyle),
 		StageAppearance:     a.shareStageAppearance(),
 		Mode:                draft.onlineMode,
 		DurationMs:          draft.track.Length().Milliseconds(),

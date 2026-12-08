@@ -76,7 +76,6 @@ type shareMetadata struct {
 	Quality             string            `json:"quality"`
 	Template            string            `json:"template"`
 	CardSquare          bool              `json:"cardSquare"`
-	DefaultView         string            `json:"defaultView,omitempty"`
 	StageStyle          string            `json:"stageStyle"`
 	StageAppearance     string            `json:"stageAppearance,omitempty"`
 	StageTheme          *ai.StageTheme    `json:"stageTheme,omitempty"`
