@@ -21,6 +21,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	"mygo-music/internal/ai"
 	"mygo-music/internal/lyrics"
 )
 
@@ -76,6 +77,9 @@ type shareMetadata struct {
 	Template            string            `json:"template"`
 	CardSquare          bool              `json:"cardSquare"`
 	DefaultView         string            `json:"defaultView,omitempty"`
+	StageStyle          string            `json:"stageStyle"`
+	StageAppearance     string            `json:"stageAppearance,omitempty"`
+	StageTheme          *ai.StageTheme    `json:"stageTheme,omitempty"`
 	Mode                string            `json:"mode"`
 	DurationMs          int64             `json:"durationMs"`
 	Lyrics              []shareLyricLine  `json:"lyrics"`

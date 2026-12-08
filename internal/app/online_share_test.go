@@ -15,6 +15,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/ai"
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 )
@@ -64,6 +65,73 @@ func TestOnlineSharePreservesWordTiming(t *testing.T) {
 	}
 	if payload.Lyrics[0].StageEnd != 4000 {
 		t.Fatalf("share lost the stage's original vocal end: %s", encoded)
+	}
+}
+
+// 发布快照携带本曲保存的 AI 主题和作者的舞台外观，但不分享临时或封面配色。
+func TestOnlineShareStageSnapshot(t *testing.T) {
+	a := newTestApp()
+	a.settings.StageStyle, a.settings.Appearance = "monet", "dark"
+	draft := &shareDraft{track: music.Track{ID: "stage-snapshot", Source: "fake", Name: "Blue hour"},
+		onlineMode: "full", onlineQuality: "high", onlineDefaultView: "stage"}
+	theme := &ai.StageTheme{
+		Light:      ai.StagePalette{Background: "#eeeedd", Primary: "#222222", Secondary: "#334455", Accent: "#aa4321"},
+		Dark:       testStagePalette,
+		WordColors: []ai.StageWordColor{{Word: "Blue", Color: "#3399ff"}},
+		Icons:      []string{"Moon"},
+	}
+	entry := songStagePalette{Version: 2, Theme: theme}
+	key := a.stageSong(&draft.track).key
+	if key == "" {
+		t.Fatal("stable fixture lacks a palette key")
+	}
+	a.settings.SongStagePalettes = map[string]songStagePalette{key: entry}
+	a.stageWeb.track, a.stageWeb.last.light = &draft.track, true
+	payload := func() map[string]json.RawMessage {
+		t.Helper()
+		metadata, err := a.onlineShareMetadata(draft)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(metadata)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(data, &fields); err != nil {
+			t.Fatal(err)
+		}
+		return fields
+	}
+	fields := payload()
+	wantTheme, err := json.Marshal(theme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(fields["stageStyle"]) != `"monet"` || string(fields["stageAppearance"]) != `"light"` ||
+		string(fields["defaultView"]) != `"stage"` || string(fields["stageTheme"]) != string(wantTheme) {
+		t.Fatalf("share changed the original stage snapshot: %s", fields)
+	}
+
+	a.stageWeb.track = nil
+	a.settings.StageStyle = ""
+	entry.Cover = true
+	a.settings.SongStagePalettes[key] = entry
+	fields = payload()
+	if fields["stageTheme"] != nil || string(fields["stageAppearance"]) != `"dark"` || string(fields["stageStyle"]) != `""` {
+		t.Fatalf("share ignored cover choice, Flow or configured fallback appearance: %s", fields)
+	}
+
+	delete(a.settings.SongStagePalettes, key)
+	if fields = payload(); fields["stageTheme"] != nil {
+		t.Fatalf("share populated a missing theme: %s", fields)
+	}
+
+	draft.track.ID = ""
+	entry.Cover = false
+	a.stagePalette.temporaryFor, a.stagePalette.temporary = a.stageSong(&draft.track), entry
+	if fields = payload(); fields["stageTheme"] != nil {
+		t.Fatalf("share exposed a temporary theme: %s", fields)
 	}
 }
 

@@ -137,6 +137,10 @@ func (a *app) openShare(track music.Track) {
 		onlineMode: "full", onlineQuality: a.settings.Quality,
 		cardOnline: strings.TrimSpace(a.settings.ShareServerURL) != "",
 	}
+	// 只在新草稿中沿用当前可见的律动页，重新打开时保留作者手选的默认视图。
+	if a.nowPlaying && a.npPane == paneStage {
+		draft.onlineDefaultView = "stage"
+	}
 	if current := a.pl.Current(); current != nil && a.lyricKey(current) == a.lyricKey(&track) {
 		// 只用校准位置预选正在显示的句子；导出、在线快照和裁剪仍用来源时间戳。
 		draft.current, draft.position = true, a.lyricPosition()

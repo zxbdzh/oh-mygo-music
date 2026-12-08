@@ -386,6 +386,23 @@ func (a *app) retryBackgroundShare(draft *shareDraft) {
 	a.publishOnlineShare(draft)
 }
 
+func (a *app) shareStageAppearance() string {
+	// 未发送过舞台帧时，跟随最近的窗口外观，而不是把 light 的零值当成作者选择。
+	if a.stageWeb.track != nil {
+		if a.stageWeb.last.light {
+			return "light"
+		}
+		return "dark"
+	}
+	if mode := a.settings.Appearance; mode == "light" || mode == "dark" {
+		return mode
+	}
+	if a.pal.bg.A != 0 && !a.pal.dark {
+		return "light"
+	}
+	return "dark"
+}
+
 func (a *app) onlineShareMetadata(draft *shareDraft) (shareMetadata, error) {
 	if draft.metadata != nil {
 		return *draft.metadata, nil
@@ -406,11 +423,19 @@ func (a *app) onlineShareMetadata(draft *shareDraft) (shareMetadata, error) {
 		Template:            template,
 		CardSquare:          presentation.square,
 		DefaultView:         draft.onlineDefaultView,
+		StageStyle:          stageStyleChoice(a.settings.StageStyle).id,
+		StageAppearance:     a.shareStageAppearance(),
 		Mode:                draft.onlineMode,
 		DurationMs:          draft.track.Length().Milliseconds(),
 		SelectedLineIndexes: selectedIndexes(draft.selected),
 		SourceURL:           sharecard.PageURL(draft.track.URL),
 		Lyrics:              []shareLyricLine{},
+	}
+	// 只分享已保存的原始 AI 主题；临时曲目和封面模式都不等待模型，也不上传主题。
+	if song := a.stageSong(&draft.track); song.key != "" {
+		if entry := a.songStagePalette(song); !entry.Cover && entry.valid() && entry.Theme.Valid() {
+			metadata.StageTheme = entry.Theme
+		}
 	}
 	// 只附带本曲已加载且用户启用的真实热评，不能把上一首的评论写入分享快照。
 	if a.settings.HotComments && a.comments.track == draft.track.Source+"\x00"+draft.track.ID {

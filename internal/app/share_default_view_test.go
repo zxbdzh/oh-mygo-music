@@ -13,6 +13,36 @@ import (
 	"mygo-music/internal/i18n"
 )
 
+// 从律动页新建分享时曾总是落到歌词；离开播放页后也不能误用上次的律动页签。
+func TestShareDefaultViewFollowsVisiblePane(t *testing.T) {
+	a := newTestApp()
+	posted := posts(a)
+	for _, tc := range []struct {
+		name       string
+		nowPlaying bool
+		pane       int
+		want       string
+	}{
+		{"visible stage", true, paneStage, "stage"},
+		{"visible lyrics", true, paneLyrics, ""},
+		{"stage behind library", false, paneStage, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a.nowPlaying, a.npPane = tc.nowPlaying, tc.pane
+			a.openShare(song(tc.name, "Shared"))
+			draft := a.sharing
+			until(t, posted, func() bool { return len(draft.png) > 0 })
+			metadata, err := a.onlineShareMetadata(draft)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if metadata.DefaultView != tc.want {
+				t.Fatalf("published default view = %q, want %q", metadata.DefaultView, tc.want)
+			}
+		})
+	}
+}
+
 // 分享者选择律动后，实际发布的快照必须携带该选项。
 func TestShareDefaultViewReachesPublishedSnapshot(t *testing.T) {
 	previousLanguage := i18n.Language()

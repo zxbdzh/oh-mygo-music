@@ -9,6 +9,8 @@ import { initReactI18next } from 'react-i18next';
 import zh from '../src/i18n/locales/zh-CN';
 import en from '../src/i18n/locales/en';
 import VisualizerRenderer from '../src/components/visualizer/VisualizerRenderer';
+import { PreviewBottomBarOffsetContext } from '../src/components/floating-player/PlayerBottomBarLayoutContext';
+import { PLAYER_BOTTOM_BAR_BASE_OFFSET_PX, resolveUnscaledSubtitleBarOffset } from '../src/utils/playerBottomBarLayout';
 import { getVisualizerTuning } from '../src/components/visualizer/tuningRegistry';
 import { annotateLyricLines } from '../src/utils/lyrics/renderHints';
 import { buildTimedWords } from '../src/utils/lyrics/estimatedLineTiming';
@@ -66,6 +68,26 @@ type Scene = {
 type Clock = { epoch: number; pos: number; media?:number; mix?:number; rate: number; playing: boolean; levels?: number[] };
 let scene: Scene | null = null;
 let clock: Clock | null = null;
+let chromeHidden = false;
+let subtitleBarOffset = PLAYER_BOTTOM_BAR_BASE_OFFSET_PX;
+
+function seekLyric(seconds: number) {
+  if (token) void tell('seek', seconds);
+  else if (window.parent !== window) {
+    // 分享播放器只监听当前同源舞台的文档，回听时间无需经过服务端。
+    document.dispatchEvent(new CustomEvent('oh-stage-seek', { detail: seconds }));
+  }
+}
+
+function setPlayerChrome(hidden: boolean, height: number) {
+  // 分享播放条可因换行、安全区或错误提示增高，按实测高度在其上方留 8px。
+  const offset = resolveUnscaledSubtitleBarOffset(1, 0, height + 8);
+  if (chromeHidden === hidden && subtitleBarOffset === offset) return;
+  chromeHidden = hidden;
+  subtitleBarOffset = offset;
+  if (clock) { wakeStage(clock.playing); paint(); }
+}
+
 let lines: Line[] = [];
 let origin = 0;
 let frame = 0;
@@ -120,18 +142,20 @@ function paint() {
   const handoff=old && clock.mix!==undefined ? { progress:mixProgress, seed:scene.seed, songTitle:scene.title,songArtist:scene.artist,songAlbum:scene.album,coverUrl:scene.cover,theme:t,lines,currentTime,currentLineIndex:shown } : undefined;
   const withBackdrop=backdrop && !['still','metaphor','machi'].includes(scene.mode);
   root.render(<>{withBackdrop && <div className="frozen-background">{backdrop!.map((s,i)=>s&&<img key={i} src={s.src} style={{opacity:s.opacity,mixBlendMode:s.mix as React.CSSProperties['mixBlendMode']}} />)}</div>}
+    <PreviewBottomBarOffsetContext.Provider value={subtitleBarOffset}>
     <VisualizerRenderer mode={scene.mode} currentTime={handoff?outgoingTime:currentTime} currentLineIndex={handoff?findLatestActiveLineIndex(old!.lines,outgoingTime.get()):shown}
     duration={scene.duration} lines={handoff?old!.lines:lines} theme={handoff?old!.scene.theme:t} subtitleTheme={t} audioPower={power} audioBands={bands}
     seed={handoff?old!.scene.seed:scene.seed} songTitle={handoff?old!.scene.title:scene.title} songArtist={handoff?old!.scene.artist:scene.artist} songAlbum={scene.album} songHandoff={handoff}
     coverUrl={scene.cover || undefined} isDaylight={scene.light} paused={!clock.playing}
     staticMode={scene.reduced} backgroundStaticMode={scene.reduced || software} animateStyleSwitch={!software}
     showText subtitleContentMode={scene.subtitle ? 'translation' : 'none'} hideTranslationSubtitle={!scene.subtitle}
-    showSubtitleTranslation={scene.subtitle} showHarmonySubtitle isPlayerChromeHidden={false}
+    showSubtitleTranslation={scene.subtitle} showHarmonySubtitle isPlayerChromeHidden={chromeHidden}
     lyricsFontScale={scene.fontScale || 1} visualizerTunings={values ? { [scene.mode]: values } : {}}
     background={background} onVisualizerTuningChange={patch => persist(scene!.mode,patch)}
     monetPortraitImage={assets.monetPortraitImage} cappellaCustomEmojiImages={assets.cappellaCustomEmojiImages}
     cappellaCustomAvatarImages={assets.cappellaCustomAvatarImages}
-    onLyricLineSeek={seconds => { void tell('seek', seconds); }} />
+    onLyricLineSeek={seekLyric} />
+    </PreviewBottomBarOffsetContext.Provider>
     {!lines.length && <div className="empty">{scene.loading ? (cn?'正在载入歌词…':'Loading lyrics…') : (cn?'暂无歌词，欣赏音乐吧':'No lyrics. Enjoy the music.')}</div>}
     {scene.settings && <aside className="options" aria-label={cn?'样式设置':'Style settings'}>
       <nav>
@@ -246,5 +270,5 @@ window.addEventListener('keydown', e => {
     e.preventDefault(); e.stopPropagation(); void tell(e.code === 'Space' ? 'toggle' : 'back');
   }
 });
-Object.assign(window, { ohStage: { update, hide, frames: frameCount, position: () => currentTime.get(), index: () => shown } });
+Object.assign(window, { ohStage: { update, hide, setPlayerChrome, frames: frameCount, position: () => currentTime.get(), index: () => shown } });
 void tell('ready');
