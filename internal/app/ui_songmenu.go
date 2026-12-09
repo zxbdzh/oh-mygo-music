@@ -93,6 +93,10 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 		if tr.ShowID == "" && m.Item(T("Export Stage Video…")).Icon(menuIcon(iconDownload)).Chosen() {
 			a.openStageVideoExport(*tr)
 		}
+		// 直接导出只对正在播放的歌出现：它导出的是当前舞台的画面。
+		if tr.ShowID == "" && sameTrack(a.pl.Current(), tr) && m.Item(T("Export Stage Video Now")).Icon(menuIcon(iconDownload)).Chosen() {
+			a.exportStageVideoNow()
+		}
 		if m.Item(T("Copy Title")).Icon(menuIcon(iconCopy)).Chosen() {
 			copyText(tr.Name)
 		}

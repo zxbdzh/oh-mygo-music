@@ -42,6 +42,17 @@ type stageVideoOptions struct {
 	height    int
 }
 
+// stageVideoLook 是导出启动时固定的舞台外观：之后舞台怎么改都不影响这次
+// 导出。参数与配色都和主舞台同一套。
+type stageVideoLook struct {
+	style, bg, url      string
+	language, intensity string
+	tuning, bgTuning    string
+	seed                string
+	entry               songStagePalette
+	light               bool
+}
+
 // stageVideoJob 是一次后台舞台视频导出。它有自己的隐藏窗口、协议令牌和
 // 时钟，不碰主舞台的播放器与 WebView，所以导出时还能继续听歌。
 type stageVideoJob struct {
@@ -54,6 +65,7 @@ type stageVideoJob struct {
 	ready      bool
 	presented  bool
 	scene      map[string]any
+	look       stageVideoLook
 	last       stageWebKey
 	out        chan stageWebUpdate
 	ctx        context.Context
@@ -126,12 +138,16 @@ func (a *app) startStageVideo(tr music.Track, outputPath string, options stageVi
 		Height:         height,
 		SkipTaskbar:    true,
 		Title:          "mygo stage video",
-		Page:           mygo.PageOptions{Untrusted: true, Session: mygo.NewSession("stagevideo-" + token)},
+		// 与主舞台共用 WebView 存储：模组参数、上传的背景图、立绘和表情都在
+		// 那里；导出页只读，不打开设置面板。
+		Page: mygo.PageOptions{Untrusted: true, Session: mygo.NewSession("folia-stage")},
 	})
 	if win == nil {
 		return nil, errors.New("could not create the stage window")
 	}
 	job := &stageVideoJob{token: token, win: win, page: win.Page(), track: tr, epoch: 1, instance: 1, started: time.Now(), outputPath: outputPath, options: options, width: width, height: height}
+	// 导出沿用当前舞台的外观，并在启动时固定下来。
+	job.look = a.stageVideoLookFor(tr, options)
 	if outputPath != "" {
 		job.recordDone = make(chan struct{})
 	}
@@ -252,55 +268,67 @@ func (a *app) stageVideoAction(job *stageVideoJob, action string, epoch uint64, 
 	}
 }
 
-// pushStageVideoScene 构造这首歌在导出实例里的场景，并送出第一帧时钟。
-func (a *app) pushStageVideoScene(job *stageVideoJob) {
-	tr := job.track
+// stageVideoLookFor 固定这次导出的外观：样式、参数、配色与明暗都和启动时
+// 的舞台一致，之后舞台再改也不影响这次导出。
+func (a *app) stageVideoLookFor(tr music.Track, options stageVideoOptions) stageVideoLook {
 	song := a.stageSong(&tr)
-	lines, loaded := job.lines, job.linesLoaded
-	if !job.options.lyrics {
-		lines = nil
-	}
-	language := job.options.language
-	lines = a.stageLyricsWith(&tr, lines, language)
 	entry := a.songStagePalette(song)
 	// 封面配色还没接上时用默认主题，避免把上一首的临时配色带进来。
 	if entry.Cover || !entry.hasColors() {
 		entry = songStagePalette{}
 	}
-	style := job.options.style
+	style := options.style
 	if style == "" {
 		style = a.stageStyleFor(&tr)
 	}
-	bg := job.options.bg
+	bg := options.bg
 	if bg == "" {
 		bg = a.stageBackgroundFor(&tr)
 	}
 	if bg == "" {
 		bg = "latent"
 	}
-	key := stageWebKey{
-		style: style, bg: bg, url: a.settings.StageBackgroundURL,
-		language: language, intensity: job.options.intensity,
-		tuning: string(a.settings.StageTunings[style]), locale: i18n.Language(),
-		theme: entry.Theme, colors: entry.Colors, loaded: loaded,
-		duration: tr.Length(), title: tr.Name, artist: tr.ArtistNames(), album: tr.Album.Name,
-		light: stageWebLight(style, a.pal.dark),
-	}
-	key.bgTuning = string(a.settings.StageTunings["bg:"+bg])
 	seed := stageSongSeed(song)
 	if seed == "" {
 		seed = tr.Name + "|" + tr.ArtistNames()
+	}
+	return stageVideoLook{
+		style: style, bg: bg, url: a.settings.StageBackgroundURL,
+		language: options.language, intensity: options.intensity,
+		tuning:   string(a.settings.StageTunings[style]),
+		bgTuning: string(a.settings.StageTunings["bg:"+bg]),
+		seed:     seed, entry: entry, light: stageWebLight(style, a.pal.dark),
+	}
+}
+
+// pushStageVideoScene 构造这首歌在导出实例里的场景，并送出第一帧时钟。
+func (a *app) pushStageVideoScene(job *stageVideoJob) {
+	tr := job.track
+	look := job.look
+	song := a.stageSong(&tr)
+	lines, loaded := job.lines, job.linesLoaded
+	if !job.options.lyrics {
+		lines = nil
+	}
+	lines = a.stageLyricsWith(&tr, lines, look.language)
+	key := stageWebKey{
+		style: look.style, bg: look.bg, url: look.url,
+		language: look.language, intensity: look.intensity,
+		tuning: look.tuning, bgTuning: look.bgTuning, locale: i18n.Language(),
+		theme: look.entry.Theme, colors: look.entry.Colors, loaded: loaded,
+		duration: tr.Length(), title: tr.Name, artist: tr.ArtistNames(), album: tr.Album.Name,
+		light: look.light,
 	}
 	cover := ""
 	if len(job.cover) > 0 {
 		cover = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(job.cover)
 	}
 	scene := map[string]any{
-		"epoch": job.epoch, "seed": seed, "mode": style, "bg": bg,
+		"epoch": job.epoch, "seed": look.seed, "mode": look.style, "bg": look.bg,
 		"url": key.url, "lang": key.locale, "cover": cover,
 		"title": key.title, "artist": key.artist, "album": key.album,
 		"duration": key.duration.Seconds(), "reduced": false,
-		"theme": a.webStageTheme(key, entry), "light": key.light,
+		"theme": a.webStageTheme(key, look.entry), "light": key.light,
 		"subtitle": key.language == "", "fontScale": 1, "loading": !loaded,
 		"controls": false, "awaitingFirstFrame": true, "settings": false,
 		"settingsAccent": stageCSSColor(a.pal.accent),

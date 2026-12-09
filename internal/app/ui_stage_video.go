@@ -37,17 +37,24 @@ func (a *app) openStageVideoExport(tr music.Track) {
 		a.toast = T("A stage video is already exporting")
 		return
 	}
+	a.stageVideoDraft = a.stageVideoDraftFor(tr, false)
+}
+
+// stageVideoDraftFor 取当前舞台的设置做导出草稿。直接导出（followStage）
+// 的语言和强度都跟随舞台，不沿用上次导出面板里的选择。
+func (a *app) stageVideoDraftFor(tr music.Track, followStage bool) stageVideoDraft {
 	intensity := a.settings.StageIntensity
-	if intensity == "" || intensity == "standard" {
+	if !followStage && (intensity == "" || intensity == "standard") {
 		intensity = "lively"
 	}
-	// 上次导出选的语言优先；没有记录时跟随当前律动设置。
 	language := a.settings.StageLanguage
-	if stored := a.settings.StageVideoLanguage; stored != "" {
-		language = stageVideoLanguage(stored)
+	if !followStage {
+		if stored := a.settings.StageVideoLanguage; stored != "" {
+			language = stageVideoLanguage(stored)
+		}
 	}
-	a.stageVideoDraft = stageVideoDraft{
-		open: true, track: tr,
+	return stageVideoDraft{
+		open: !followStage, track: tr,
 		style:     stageStyleID(a.stageStyleFor(&tr)),
 		bg:        a.stageBackgroundFor(&tr),
 		intensity: intensity,
@@ -56,6 +63,20 @@ func (a *app) openStageVideoExport(tr music.Track) {
 		lyrics:    true,
 		height:    1080,
 	}
+}
+
+// exportStageVideoNow 按当前舞台直接导出当前歌，不打开选项面板。
+func (a *app) exportStageVideoNow() {
+	tr := a.pl.Current()
+	if tr == nil || tr.ShowID != "" {
+		a.toast = T("No song to export")
+		return
+	}
+	if a.stageVideo != nil {
+		a.toast = T("A stage video is already exporting")
+		return
+	}
+	a.beginStageVideoExport(a.stageVideoDraftFor(*tr, true))
 }
 
 func stageVideoLanguage(id string) string {

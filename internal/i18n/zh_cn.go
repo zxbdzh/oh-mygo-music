@@ -237,6 +237,8 @@ var zhCN = map[string]string{
 	"Save video":                         "保存视频",
 	"Export Stage Video…":                "导出律动视频…",
 	"Export Stage Video":                 "导出律动视频",
+	"Export Stage Video Now":             "按当前舞台导出",
+	"No song to export":                  "没有可导出的歌曲",
 	"Stage video":                        "律动视频",
 	"A stage video is already exporting": "已有一个律动视频正在导出",
 	"Preparing…":                         "正在准备…",
