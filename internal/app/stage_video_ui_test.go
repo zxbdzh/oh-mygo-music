@@ -40,6 +40,10 @@ func TestStageVideoExportDialog(t *testing.T) {
 // 点导出后选好保存位置，任务卡出现并且可以取消。
 func TestStageVideoExportStartsTask(t *testing.T) {
 	a := newTestApp()
+	// 测试环境没有编码器：假定已就绪，别走下载确认。
+	previousFind := findStageVideoFFmpeg
+	findStageVideoFFmpeg = func(string) (string, bool) { return "ffmpeg", true }
+	defer func() { findStageVideoFFmpeg = previousFind }()
 	a.settings.StageStyle = "cadenza"
 	a.settings.StageBackground = "latent"
 	track := stageVideoTestTrack()
