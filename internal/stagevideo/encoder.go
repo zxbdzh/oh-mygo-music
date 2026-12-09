@@ -9,6 +9,27 @@ import (
 	"strconv"
 )
 
+// stageVideoCodec 选这份 ffmpeg 支持的 H.264 编码器；探测失败就按下载
+// 构建的默认值交给 ffmpeg 报错。
+func stageVideoCodec(ffmpeg string) string {
+	out, err := exec.Command(ffmpeg, "-hide_banner", "-encoders").Output()
+	if err != nil {
+		return "libopenh264"
+	}
+	return pickStageVideoCodec(string(out))
+}
+
+// pickStageVideoCodec 从 ffmpeg -encoders 的输出里挑编码器，优先 OpenH264。
+func pickStageVideoCodec(list string) string {
+	if bytes.Contains([]byte(list), []byte("libopenh264")) {
+		return "libopenh264"
+	}
+	if bytes.Contains([]byte(list), []byte("libx264")) {
+		return "libx264"
+	}
+	return "libopenh264"
+}
+
 // Encoder 把采样器写出的 JPEG 帧接给 ffmpeg，和音频一起封装成 MP4。
 type Encoder struct {
 	cmd    *exec.Cmd
@@ -33,8 +54,8 @@ func StartEncoder(ffmpeg, audioPath, outputPath string, width, height, fps int, 
 		"-map", "0:v:0", "-map", "1:a:0",
 		// WebView 截图可能比目标少一两像素，统一缩放到输出画幅。
 		"-vf", fmt.Sprintf("scale=%d:%d:flags=lanczos", width, height),
-		// LGPL 构建不带 libx264；OpenH264 是同一档构建里可用的 H.264 编码器。
-		"-c:v", "libopenh264", "-b:v", "8M", "-pix_fmt", "yuv420p",
+		// 下载的 LGPL 构建只有 OpenH264；系统 ffmpeg 通常只有 libx264。
+		"-c:v", stageVideoCodec(ffmpeg), "-b:v", "8M", "-pix_fmt", "yuv420p",
 		"-c:a", "aac", "-b:a", "192k",
 		"-shortest", "-movflags", "+faststart",
 		"-metadata", "title=" + title, "-metadata", "artist=" + artist,

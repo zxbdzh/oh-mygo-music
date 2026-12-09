@@ -11,6 +11,20 @@ import (
 	"testing"
 )
 
+// 系统 ffmpeg 只有 libx264 时用 libx264，下载的构建仍用 OpenH264。
+func TestPickStageVideoCodec(t *testing.T) {
+	for _, c := range []struct{ list, want string }{
+		{" V....D libx264              libx264 H.264 / AVC", "libx264"},
+		{" V....D libopenh264          libopenh264", "libopenh264"},
+		{" V....D libopenh264\n V....D libx264", "libopenh264"},
+		{"", "libopenh264"},
+	} {
+		if got := pickStageVideoCodec(c.list); got != c.want {
+			t.Errorf("%q picked %q, want %q", c.list, got, c.want)
+		}
+	}
+}
+
 // 编码器要把采样器写出的 JPEG 和音频合成一个能解码的 MP4。
 // 需要真实的 ffmpeg 和一组现成帧，只在环境变量指定时运行。
 func TestEncoderWritesMP4(t *testing.T) {

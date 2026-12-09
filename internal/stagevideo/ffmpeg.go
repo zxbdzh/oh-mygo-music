@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -26,6 +27,10 @@ const (
 // EnsureFFmpeg 返回可用的 ffmpeg.exe：已经下载过就直接用，否则下载一次
 // LGPL 构建并校验。baseDir 是应用的用户数据目录。
 func EnsureFFmpeg(ctx context.Context, baseDir string, progress func(done, total int64)) (string, error) {
+	// 系统已经装了 ffmpeg 就直接用：自用的机器上不必再下 80MB 构建。
+	if path, err := exec.LookPath("ffmpeg"); err == nil {
+		return path, nil
+	}
 	if runtime.GOOS != "windows" {
 		return "", errors.New("stagevideo: automatic ffmpeg download is only for Windows")
 	}
