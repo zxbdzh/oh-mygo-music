@@ -19,8 +19,12 @@ mkdir -p .cache
 cp -r "$moddir" "$dest"
 chmod -R u+w "$dest"
 # git apply 比 patch 更常见；它不需要目标目录是 Git 仓库。
+# Windows 检出会把补丁转成 CRLF，而模块源码是 LF：先归一化，否则 hunk 全部对不上。
 patchfile="$(pwd)/tools/mygo-screencast/screencast.patch"
-(cd "$dest" && git apply -p1 "$patchfile")
+lfpatch="$dest/screencast.lf.patch"
+tr -d '\r' < "$patchfile" > "$lfpatch"
+(cd "$dest" && git apply -p1 "$lfpatch")
+rm -f "$lfpatch"
 
 cat > go.work <<EOF
 go 1.27.3
