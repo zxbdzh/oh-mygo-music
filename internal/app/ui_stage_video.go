@@ -7,7 +7,17 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
+	"mygo-music/internal/stagevideo"
 )
+
+// stageVideoPending 是一次等用户确认下载编码器的导出。
+type stageVideoPending struct {
+	draft  stageVideoDraft
+	output string
+}
+
+// findStageVideoFFmpeg 可被 UI 测试替换，避免测试环境真的查系统 ffmpeg。
+var findStageVideoFFmpeg = stagevideo.FindFFmpeg
 
 // stageVideoDraft 是导出面板里正在选的值；开始导出前不写回任何全局设置。
 type stageVideoDraft struct {
@@ -221,6 +231,25 @@ func init() {
 }
 
 func (a *app) startStageVideoTask(d stageVideoDraft, output string) {
+	// 编码器要下载时先问用户，不在后台悄悄拉 80MB。
+	if output != "" && !a.stageVideoFFmpegReady() {
+		a.stageVideoDownload = &stageVideoPending{draft: d, output: output}
+		return
+	}
+	a.beginStageVideoTask(d, output)
+}
+
+// stageVideoFFmpegReady 报告系统或已下载的位置有没有可用的 ffmpeg。
+func (a *app) stageVideoFFmpegReady() bool {
+	base, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil {
+		return false
+	}
+	_, ok := findStageVideoFFmpeg(base)
+	return ok
+}
+
+func (a *app) beginStageVideoTask(d stageVideoDraft, output string) {
 	task := a.newBackgroundTask(d.track.Name, T("Stage video"))
 	task.status = T("Preparing…")
 	job, err := startStageVideoFunc(a, d.track, output, stageVideoOptionsOf(d))
@@ -266,4 +295,36 @@ func (a *app) restartStageVideo(job *stageVideoJob) {
 		beats: job.options.beats, lyrics: job.options.lyrics, height: job.options.height,
 	}
 	a.startStageVideoTask(d, job.outputPath)
+}
+
+// stageVideoDownloadDialog 在下载编码器前问用户一次，说明大小和来源。
+func (a *app) stageVideoDownloadDialog(c *ui.Context) {
+	pending := a.stageVideoDownload
+	if pending == nil {
+		return
+	}
+	p := a.pal
+	open := true
+	ui.DialogBase(c.Key("stagevideo-ffmpeg-dialog"), &open, func(backdrop, panel ui.Element) {
+		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
+		panel.Width(400).Padding(24).Radius(18).Gap(12).
+			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
+			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
+		ui.Text(c, T("Download the video encoder?")).FontSize(17).FontWeight(700)
+		ui.Text(c, T("Exporting a stage video needs ffmpeg (about 80 MB). It is downloaded once and stays on this computer.")).FontSize(13).TextColor(p.muted).LineHeight(1.45)
+		ui.Text(c, T("Downloads from a mirror when one answers, and checks the file with SHA-256.")).FontSize(12).TextColor(p.muted).LineHeight(1.4)
+		ui.Row(c).Gap(10).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
+			if pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).Clicked() {
+				a.stageVideoDownload = nil
+			}
+			if pillButton(c.Key("download"), nil, T("Download and Export"), p.accent, p.onAccent).Clicked() {
+				d, out := pending.draft, pending.output
+				a.stageVideoDownload = nil
+				a.beginStageVideoTask(d, out)
+			}
+		})
+	})
+	if !open {
+		a.stageVideoDownload = nil
+	}
 }

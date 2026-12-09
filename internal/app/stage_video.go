@@ -411,11 +411,15 @@ func (a *app) prepareStageVideo(job *stageVideoJob, canLyrics bool) {
 			if pathErr != nil {
 				return
 			}
-			// 首次导出要下载约 80MB 的编码器；进度交给状态文案，不阻塞音频准备。
+			// 首次导出要下载约 80MB 的编码器；进度交给任务卡，不阻塞音频准备。
 			if path, err := ensureStageVideoFFmpeg(ctx, base, func(done, total int64) {
+				pct := 0
+				if total > 0 {
+					pct = int(done * 100 / total)
+				}
 				a.post(func() {
 					if a.stageVideo == job {
-						job.status = T("Preparing the video encoder…")
+						job.status = Tf("Downloading the video encoder… %d%%", pct)
 						a.updateStageVideoTask(job)
 					}
 				})

@@ -284,6 +284,7 @@ type app struct {
 	npCoverState          coverState           // the cover of Now Playing, as it is tilted and flicked
 	wallState             wallState            // the wall of the queue's covers, as it is dragged
 	wallBrowse            *wallBrowse          // 墙正在浏览的列表；nil 时是播放队列
+	stageVideoDownload    *stageVideoPending   // 等待用户确认下载编码器的导出
 	commandPalette        commandPaletteState  // ⌘K 的命令面板
 	wantSearchFocus       bool                 // 命令面板选了「搜索」，下一帧把焦点给搜索框
 	playSource            *playSource          // 队列从哪一页开始播，用来「播放自」和回到来源

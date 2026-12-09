@@ -24,11 +24,35 @@ const (
 	ffmpegURL     = "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-08-12-40/ffmpeg-n9.1-15-gf808c539ae-win64-lgpl-shared-9.1.zip"
 )
 
+// ffmpegMirrors 是国内常用的 GitHub 代理，官方地址兜底；每个都校验哈希，
+// 代理出错时下载下一份。
+var ffmpegMirrors = []string{
+	"https://ghfast.top/" + ffmpegURL,
+	"https://gh-proxy.com/" + ffmpegURL,
+	"https://ghproxy.net/" + ffmpegURL,
+	ffmpegURL,
+}
+
+// FindFFmpeg 返回可用的 ffmpeg：系统 PATH 上的，或已经下载到 baseDir 的。
+func FindFFmpeg(baseDir string) (string, bool) {
+	if path, err := exec.LookPath("ffmpeg"); err == nil {
+		return path, true
+	}
+	if baseDir == "" {
+		return "", false
+	}
+	exe := filepath.Join(baseDir, "stagevideo-ffmpeg-"+ffmpegVersion, "ffmpeg.exe")
+	if info, err := os.Stat(exe); err == nil && info.Mode().IsRegular() {
+		return exe, true
+	}
+	return "", false
+}
+
 // EnsureFFmpeg 返回可用的 ffmpeg.exe：已经下载过就直接用，否则下载一次
 // LGPL 构建并校验。baseDir 是应用的用户数据目录。
 func EnsureFFmpeg(ctx context.Context, baseDir string, progress func(done, total int64)) (string, error) {
 	// 系统已经装了 ffmpeg 就直接用：自用的机器上不必再下 80MB 构建。
-	if path, err := exec.LookPath("ffmpeg"); err == nil {
+	if path, ok := FindFFmpeg(baseDir); ok {
 		return path, nil
 	}
 	if runtime.GOOS != "windows" {
@@ -38,17 +62,24 @@ func EnsureFFmpeg(ctx context.Context, baseDir string, progress func(done, total
 		return "", errors.New("stagevideo: no directory for ffmpeg")
 	}
 	target := filepath.Join(baseDir, "stagevideo-ffmpeg-"+ffmpegVersion)
-	exe := filepath.Join(target, "ffmpeg.exe")
-	if info, err := os.Stat(exe); err == nil && info.Mode().IsRegular() {
-		return exe, nil
-	}
 	if err := os.MkdirAll(baseDir, 0o755); err != nil {
 		return "", err
 	}
 	archive := filepath.Join(baseDir, "stagevideo-ffmpeg-"+ffmpegVersion+".zip.part")
 	defer os.Remove(archive)
-	if err := downloadFFmpeg(ctx, archive, progress); err != nil {
-		return "", err
+	var downloadErr error
+	for _, mirror := range ffmpegMirrors {
+		downloadErr = downloadFFmpeg(ctx, mirror, archive, progress)
+		if downloadErr == nil {
+			break
+		}
+		os.Remove(archive)
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+	}
+	if downloadErr != nil {
+		return "", downloadErr
 	}
 	if err := os.MkdirAll(target+".tmp", 0o755); err != nil {
 		return "", err
@@ -61,11 +92,11 @@ func EnsureFFmpeg(ctx context.Context, baseDir string, progress func(done, total
 	if err := os.Rename(target+".tmp", target); err != nil {
 		return "", err
 	}
-	return exe, nil
+	return filepath.Join(target, "ffmpeg.exe"), nil
 }
 
-func downloadFFmpeg(ctx context.Context, path string, progress func(done, total int64)) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ffmpegURL, nil)
+func downloadFFmpeg(ctx context.Context, url, path string, progress func(done, total int64)) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
