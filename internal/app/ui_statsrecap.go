@@ -567,7 +567,7 @@ func (a *app) recapArtists(sum playStatsSum, limit int) []statsRowItem {
 		if len(items) == limit {
 			break
 		}
-		items = append(items, statsRowItem{Name: item.Name, Plays: item.Plays, Ms: item.Ms})
+		items = append(items, statsRowItem{Name: item.Name, Cover: item.Cover, Plays: item.Plays, Ms: item.Ms})
 	}
 	return items
 }

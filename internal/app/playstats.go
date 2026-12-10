@@ -27,16 +27,18 @@ import (
 type playStatsEvent struct {
 	// At 是起播时间，由结算时刻减去实听时长近似；跨暂停会有几分钟误差，
 	// 只影响“某天/某小时”的归属，不影响总时长。
-	At       time.Time `json:"at"`
-	Source   string    `json:"source"`
-	TrackID  string    `json:"trackId"`
-	Title    string    `json:"title"`
-	Artists  []string  `json:"artists,omitempty"`
-	Album    string    `json:"album,omitempty"`
-	Cover    string    `json:"cover,omitempty"`
-	Duration int64     `json:"durationMs,omitempty"`
-	Heard    int64     `json:"heardMs"`
-	Finished bool      `json:"finished"`
+	At      time.Time `json:"at"`
+	Source  string    `json:"source"`
+	TrackID string    `json:"trackId"`
+	Title   string    `json:"title"`
+	Artists []string  `json:"artists,omitempty"`
+	// 与 Artists 一一对应；旧记录没有这一列时回退首字头像。
+	ArtistCovers []string `json:"artistCovers,omitempty"`
+	Album        string   `json:"album,omitempty"`
+	Cover        string   `json:"cover,omitempty"`
+	Duration     int64    `json:"durationMs,omitempty"`
+	Heard        int64    `json:"heardMs"`
+	Finished     bool     `json:"finished"`
 }
 
 // 测试替换成本地临时文件，不碰用户的统计。
@@ -106,6 +108,7 @@ func (a *app) setupPlayStats() {
 		}
 		for _, artist := range end.Track.Artists {
 			ev.Artists = append(ev.Artists, artist.Name)
+			ev.ArtistCovers = append(ev.ArtistCovers, artist.ImageURL)
 		}
 		// 写盘失败不打断播放，下次还能继续记。
 		_ = appendPlayStats(ev)
@@ -238,9 +241,13 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 		artist := strings.Join(ev.Artists, " / ")
 		add(bySong, ev.Title, ev.Heard, ev.Cover, artist)
 		add(byAlbum, ev.Album, ev.Heard, ev.Cover, artist)
-		for _, name := range ev.Artists {
+		for i, name := range ev.Artists {
 			artists[name] = true
-			add(byArtist, name, ev.Heard, "", "")
+			cover := ""
+			if i < len(ev.ArtistCovers) {
+				cover = ev.ArtistCovers[i]
+			}
+			add(byArtist, name, ev.Heard, cover, "")
 		}
 		add(bySource, ev.Source, ev.Heard, "", "")
 	}

@@ -374,7 +374,7 @@ func (a *app) localStatisticsContent(c *ui.Context, sum playStatsSum, now time.T
 	a.statsSongsCard(c, "local-songs", songs)
 	artists := make([]statsRowItem, 0, len(sum.TopArtists))
 	for _, item := range sum.TopArtists {
-		artists = append(artists, statsRowItem{Name: item.Name, Plays: item.Plays, Ms: item.Ms})
+		artists = append(artists, statsRowItem{Name: item.Name, Cover: item.Cover, Plays: item.Plays, Ms: item.Ms})
 	}
 	a.statsArtistsCard(c, "local-artists", artists)
 	albums := make([]statsRowItem, 0, len(sum.TopAlbums))
