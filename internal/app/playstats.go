@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -191,6 +192,27 @@ func playStatsRange(period playStatsPeriod, now time.Time) (from, to time.Time) 
 	}
 }
 
+// 某些平台的头像地址自带裁图参数，再拼尺寸会被拒；统计展示前清掉这些参数。
+func statsCoverURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.RawQuery == "" {
+		return raw
+	}
+	q := u.Query()
+	changed := false
+	for _, key := range []string{"imageView", "thumbnail", "enlarge", "watermark", "type", "dx", "dy", "image"} {
+		if q.Has(key) {
+			q.Del(key)
+			changed = true
+		}
+	}
+	if !changed {
+		return raw
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
 func filterPlayStats(events []playStatsEvent, from, to time.Time) []playStatsEvent {
 	if from.IsZero() {
 		return events
@@ -248,8 +270,8 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 		key := ev.Source + "\x00" + ev.TrackID
 		songs[key] = true
 		artist := strings.Join(ev.Artists, " / ")
-		add(bySong, ev.Title, ev.Heard, ev.Cover, artist, ev.TrackID, ev.Source)
-		add(byAlbum, ev.Album, ev.Heard, ev.Cover, artist, ev.AlbumID, ev.Source)
+		add(bySong, ev.Title, ev.Heard, statsCoverURL(ev.Cover), artist, ev.TrackID, ev.Source)
+		add(byAlbum, ev.Album, ev.Heard, statsCoverURL(ev.Cover), artist, ev.AlbumID, ev.Source)
 		for i, name := range ev.Artists {
 			artists[name] = true
 			cover, id := "", ""
@@ -259,7 +281,7 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 			if i < len(ev.ArtistIDs) {
 				id = ev.ArtistIDs[i]
 			}
-			add(byArtist, name, ev.Heard, cover, "", id, ev.Source)
+			add(byArtist, name, ev.Heard, statsCoverURL(cover), "", id, ev.Source)
 		}
 		add(bySource, ev.Source, ev.Heard, "", "", "", "")
 	}
