@@ -1,9 +1,13 @@
 package app
 
 import (
+	"bytes"
+	"image"
+	"image/png"
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -11,7 +15,17 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/sharecard"
+	"mygo-music/resources"
 )
+
+// 分享图用安装包里的同一份图标，解码一次后重复使用。
+var shareStatsLogo = sync.OnceValue(func() image.Image {
+	logo, err := png.Decode(bytes.NewReader(resources.Icon))
+	if err != nil {
+		return nil
+	}
+	return logo
+})
 
 type statsRecapState struct {
 	period playStatsPeriod
@@ -148,6 +162,7 @@ func (a *app) saveStatsShareCard(period playStatsPeriod, d playStatsRecap) {
 	}
 	card := sharecard.StatsCard{
 		Title:       a.statsRecapTitleFor(period),
+		Logo:        shareStatsLogo(),
 		BrandMark:   T("Note"),
 		TopLabel:    T("Most Played"),
 		ArtistLabel: T("Top Artists"),
