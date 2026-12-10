@@ -51,6 +51,7 @@ const (
 	pageSection
 	pageDownloads
 	pagePlugins // the plugins others made, of no source
+	pagePlayStats // 本机听歌统计，与来源无关
 )
 
 type route struct {
@@ -239,6 +240,8 @@ type app struct {
 	backgroundTasksPinned bool
 	downloads             downloadCenter
 	downloadPrompt        downloadPromptState
+	// statsPage 缓存统计页的记录；进页面读一次，周期切换只重算。
+	statsPage playStatsPageState
 	trackSelect           trackSelectState
 	playlistBatchBusy     bool
 	playlistPick          playlistPickState

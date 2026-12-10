@@ -251,6 +251,10 @@ func (a *app) show(r route) {
 		a.alternatives = nil
 		a.exitTrackSelect()
 	}
+	if r.page == pagePlayStats && r != a.route {
+		// 每次进统计页重新读一次记录，播放中新写的条目也能看到。
+		a.statsPage.loaded = false
+	}
 	a.route = r
 	if r.page == pageSearch {
 		a.query, a.searched = r.query, r
@@ -365,6 +369,7 @@ func (a *app) sidebar(c *ui.Context) {
 				a.navItem(c, iconSearch, T("Search Results"), a.searched)
 			}
 			a.navItem(c, iconDownload, T("Downloads"), route{page: pageDownloads})
+			a.navItem(c, iconCharts, T("Listening Stats"), route{page: pagePlayStats})
 			if a.can("playlists") {
 				a.myPlaylists(c, T("My Playlists"), a.mine, true, &a.mineCollapsed)
 				a.myPlaylists(c, T("Saved Playlists"), a.saved, false, &a.savedCollapsed)
@@ -568,6 +573,8 @@ func (a *app) content(c *ui.Context) {
 		a.downloadPage(c)
 	case pagePlugins:
 		a.pluginsPage(c)
+	case pagePlayStats:
+		a.playStatsPage(c)
 	}
 	// 从队列的「播放自」回来：列表已经建好，滚到当前歌。
 	if loc := a.locate; loc != nil && loc.r == a.route {

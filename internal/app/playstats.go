@@ -128,6 +128,7 @@ type playStatsSum struct {
 	Weekday    []int64        `json:"weekday"`
 	TopSongs   []playStatsTop `json:"topSongs"`
 	TopArtists []playStatsTop `json:"topArtists"`
+	Sources    []playStatsTop `json:"sources"`
 }
 
 type playStatsDay struct {
@@ -136,8 +137,55 @@ type playStatsDay struct {
 }
 
 type playStatsTop struct {
-	Name string `json:"name"`
-	Ms   int64  `json:"ms"`
+	Name  string `json:"name"`
+	Ms    int64  `json:"ms"`
+	Plays int    `json:"plays"`
+}
+
+// 统计页的周期；全部不设起点。
+type playStatsPeriod int
+
+const (
+	playStatsToday playStatsPeriod = iota
+	playStatsWeek
+	playStatsMonth
+	playStatsYear
+	playStatsAll
+)
+
+// playStatsRange 返回周期的左闭右开区间；“全部”返回零值。
+func playStatsRange(period playStatsPeriod, now time.Time) (from, to time.Time) {
+	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	switch period {
+	case playStatsToday:
+		return day, day.AddDate(0, 0, 1)
+	case playStatsWeek:
+		// Go 的 Sunday 是 0：把周一算作一周的开始。
+		offset := (int(now.Weekday()) + 6) % 7
+		start := day.AddDate(0, 0, -offset)
+		return start, start.AddDate(0, 0, 7)
+	case playStatsMonth:
+		start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+		return start, start.AddDate(0, 1, 0)
+	case playStatsYear:
+		start := time.Date(now.Year(), 1, 1, 0, 0, 0, 0, now.Location())
+		return start, start.AddDate(1, 0, 0)
+	default:
+		return time.Time{}, time.Time{}
+	}
+}
+
+func filterPlayStats(events []playStatsEvent, from, to time.Time) []playStatsEvent {
+	if from.IsZero() {
+		return events
+	}
+	out := make([]playStatsEvent, 0, len(events))
+	for _, ev := range events {
+		if at := ev.At.Local(); !at.Before(from) && at.Before(to) {
+			out = append(out, ev)
+		}
+	}
+	return out
 }
 
 func summarizePlayStats(events []playStatsEvent) playStatsSum {
@@ -149,8 +197,21 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 	songs := map[string]bool{}
 	artists := map[string]bool{}
 	days := map[string]int64{}
-	bySong := map[string]int64{}
-	byArtist := map[string]int64{}
+	bySong := map[string]*playStatsTop{}
+	byArtist := map[string]*playStatsTop{}
+	bySource := map[string]*playStatsTop{}
+	add := func(m map[string]*playStatsTop, name string, ms int64) {
+		if name == "" {
+			return
+		}
+		top := m[name]
+		if top == nil {
+			top = &playStatsTop{Name: name}
+			m[name] = top
+		}
+		top.Ms += ms
+		top.Plays++
+	}
 	for _, ev := range events {
 		at := ev.At.Local()
 		day := at.Format("2006-01-02")
@@ -160,11 +221,12 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 		sum.Weekday[(int(at.Weekday())+6)%7] += ev.Heard // 周一起
 		key := ev.Source + "\x00" + ev.TrackID
 		songs[key] = true
-		bySong[ev.Title] += ev.Heard
+		add(bySong, ev.Title, ev.Heard)
 		for _, name := range ev.Artists {
 			artists[name] = true
-			byArtist[name] += ev.Heard
+			add(byArtist, name, ev.Heard)
 		}
+		add(bySource, ev.Source, ev.Heard)
 	}
 	sum.Songs = len(songs)
 	sum.Artists = len(artists)
@@ -175,13 +237,14 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 	sort.Slice(sum.Daily, func(i, j int) bool { return sum.Daily[i].Date < sum.Daily[j].Date })
 	sum.TopSongs = topPlayStats(bySong, 20)
 	sum.TopArtists = topPlayStats(byArtist, 20)
+	sum.Sources = topPlayStats(bySource, 20)
 	return sum
 }
 
-func topPlayStats(byName map[string]int64, limit int) []playStatsTop {
+func topPlayStats(byName map[string]*playStatsTop, limit int) []playStatsTop {
 	out := make([]playStatsTop, 0, len(byName))
-	for name, ms := range byName {
-		out = append(out, playStatsTop{Name: name, Ms: ms})
+	for _, top := range byName {
+		out = append(out, *top)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Ms != out[j].Ms {
