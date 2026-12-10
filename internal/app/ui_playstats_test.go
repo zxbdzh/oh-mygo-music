@@ -260,4 +260,7 @@ func TestPlayStatsPageFrame(t *testing.T) {
 		settled(tt)
 		saveFrame(t, dir, "listening-stats-year.png", tt.Image())
 	}
+	tt.SetDark(true)
+	settled(tt)
+	saveFrame(t, dir, "listening-stats-dark.png", tt.Image())
 }
