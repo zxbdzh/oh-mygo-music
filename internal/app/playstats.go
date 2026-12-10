@@ -140,6 +140,7 @@ type playStatsTop struct {
 	Name  string `json:"name"`
 	Ms    int64  `json:"ms"`
 	Plays int    `json:"plays"`
+	Cover string `json:"cover,omitempty"`
 }
 
 // 统计页的周期；全部不设起点。
@@ -200,7 +201,7 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 	bySong := map[string]*playStatsTop{}
 	byArtist := map[string]*playStatsTop{}
 	bySource := map[string]*playStatsTop{}
-	add := func(m map[string]*playStatsTop, name string, ms int64) {
+	add := func(m map[string]*playStatsTop, name string, ms int64, cover string) {
 		if name == "" {
 			return
 		}
@@ -211,6 +212,9 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 		}
 		top.Ms += ms
 		top.Plays++
+		if top.Cover == "" {
+			top.Cover = cover
+		}
 	}
 	for _, ev := range events {
 		at := ev.At.Local()
@@ -221,12 +225,12 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 		sum.Weekday[(int(at.Weekday())+6)%7] += ev.Heard // 周一起
 		key := ev.Source + "\x00" + ev.TrackID
 		songs[key] = true
-		add(bySong, ev.Title, ev.Heard)
+		add(bySong, ev.Title, ev.Heard, ev.Cover)
 		for _, name := range ev.Artists {
 			artists[name] = true
-			add(byArtist, name, ev.Heard)
+			add(byArtist, name, ev.Heard, "")
 		}
-		add(bySource, ev.Source, ev.Heard)
+		add(bySource, ev.Source, ev.Heard, "")
 	}
 	sum.Songs = len(songs)
 	sum.Artists = len(artists)
