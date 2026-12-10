@@ -232,12 +232,56 @@ func TestPlayStatsPlatformFrame(t *testing.T) {
 		entry := a.statsPage.remote["netease"]["today"]
 		return entry.data != nil || entry.err != ""
 	})
-	tt := ui.NewTester(a.view, 1000, 1200)
+	tt := ui.NewTester(a.view, 1000, 1100)
 	settled(tt)
 	saveFrame(t, dir, "listening-stats-platform.png", tt.Image())
 }
 
 func int64p(v int64) *int64 { return &v }
+
+// 截图走真实的读档和汇总路径，让真实歌手、专辑和跨月分布一起参与排版。
+func listeningStatsFrameApp(t *testing.T) *app {
+	t.Helper()
+	withPlayStatsFile(t)
+	now := time.Now()
+	tracks := []struct{ song, artist, album string }{
+		{"Night Ferry", "Low Tide", "After Hours"},
+		{"Room with a View", "Iris Vale", "Open Windows"},
+		{"Slow Motion", "Low Tide", "After Hours"},
+		{"Last Light on the Platform", "Northbound", "Departures"},
+	}
+	for i := 0; i < 64; i++ {
+		day := now.AddDate(0, 0, -min(i*5, now.YearDay()-1))
+		for j := 0; j < 1+i%4; j++ {
+			tr := tracks[(i+j)%len(tracks)]
+			at := time.Date(day.Year(), day.Month(), day.Day(), []int{1, 9, 17, 20}[j], 12, 0, 0, day.Location())
+			if err := appendPlayStats(playStatsEvent{At: at, Source: local.ID, TrackID: tr.song, Title: tr.song, Artists: []string{tr.artist}, Album: tr.album, Heard: int64(154+i%37+j*25) * 1000}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	a := newTestApp()
+	a.route = route{page: pagePlayStats}
+	return a
+}
+
+// 窄窗下仍能切换周期，并从工具栏打开对应周期的回顾。
+func TestPlayStatsCompactReview(t *testing.T) {
+	a := withPlayStatsEvents(t)
+	tt := ui.NewTester(a.view, 770, 760)
+	settled(tt)
+	if err := tt.Click(T("All")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if err := tt.Click(T("Open Review")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if a.route.page != pageStatsRecap || a.statsRecap.period != playStatsAll || a.statsRecap.data.Sum.Plays == 0 {
+		t.Fatalf("review route=%v period=%v plays=%v", a.route.page, a.statsRecap.period, a.statsRecap.data.Sum.Plays)
+	}
+}
 
 // With MM_FRAMES set, saves the stats page.
 func TestPlayStatsPageFrame(t *testing.T) {
@@ -245,17 +289,19 @@ func TestPlayStatsPageFrame(t *testing.T) {
 	if dir == "" {
 		t.Skip("set MM_FRAMES for visual acceptance")
 	}
-	a := withPlayStatsEvents(t)
+	a := listeningStatsFrameApp(t)
+	a.statsPage.period = playStatsAll
 	previousLanguage := i18n.Language()
 	i18n.SetLanguage(i18n.Chinese)
 	defer i18n.SetLanguage(previousLanguage)
-	tt := ui.NewTester(a.view, 1000, 1400)
+	tt := ui.NewTester(a.view, 1280, 1060)
 	settled(tt)
 	saveFrame(t, dir, "listening-stats-page.png", tt.Image())
-	if err := tt.Click(T("This year")); err == nil {
-		settled(tt)
-		saveFrame(t, dir, "listening-stats-year.png", tt.Image())
+	if err := tt.Click(T("This year")); err != nil {
+		t.Fatal(err)
 	}
+	settled(tt)
+	saveFrame(t, dir, "listening-stats-year.png", tt.Image())
 	tt.SetDark(true)
 	settled(tt)
 	saveFrame(t, dir, "listening-stats-dark.png", tt.Image())

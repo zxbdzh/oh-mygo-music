@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -55,21 +56,55 @@ func TestStatsRecapPage(t *testing.T) {
 	}
 }
 
-// With MM_FRAMES set, saves the recap page.
+// recapFrameApp 打开中文的年度回顾；记录来自截图共用的 fixture。
+func recapFrameApp(t *testing.T) *app {
+	t.Helper()
+	a := listeningStatsFrameApp(t)
+	previous := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	t.Cleanup(func() { i18n.SetLanguage(previous) })
+	a.statsPage.period = playStatsYear
+	a.openStatsRecap(playStatsYear)
+	return a
+}
+
+// With MM_FRAMES set, saves the recap story's cover and first screens.
 func TestStatsRecapFrame(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
 		t.Skip("set MM_FRAMES for visual acceptance")
 	}
-	a := withPlayStatsEvents(t)
-	previous := i18n.Language()
-	i18n.SetLanguage(i18n.Chinese)
-	defer i18n.SetLanguage(previous)
-	a.statsPage.period = playStatsYear
-	a.openStatsRecap(playStatsYear)
-	tt := ui.NewTester(a.view, 1000, 1100)
+	a := recapFrameApp(t)
+	tt := ui.NewTester(a.view, 1000, 1500)
 	settled(tt)
 	saveFrame(t, dir, "stats-recap.png", tt.Image())
+}
+
+// With MM_FRAMES set, saves the end of the story: lists, memories and the buttons.
+func TestStatsRecapEndFrame(t *testing.T) {
+	dir := os.Getenv("MM_FRAMES")
+	if dir == "" {
+		t.Skip("set MM_FRAMES for visual acceptance")
+	}
+	a := recapFrameApp(t)
+	tt := ui.NewTester(a.view, 1000, 1500)
+	settled(tt)
+	// 容器会把 MaxFloat32 夹到最大偏移，这就是故事的最后一屏。
+	a.pageScroll.Y = math.MaxFloat32
+	settled(tt)
+	saveFrame(t, dir, "stats-recap-end.png", tt.Image())
+}
+
+// With MM_FRAMES set, saves the recap in a narrow window with the sidebar.
+func TestStatsRecapNarrowFrame(t *testing.T) {
+	dir := os.Getenv("MM_FRAMES")
+	if dir == "" {
+		t.Skip("set MM_FRAMES for visual acceptance")
+	}
+	a := recapFrameApp(t)
+	tt := ui.NewTester(a.view, 800, 1400)
+	settled(tt)
+	saveFrame(t, dir, "stats-recap-narrow.png", tt.Image())
 }
 
 // 统计页也能直接出分享图，不必先进回顾页。
