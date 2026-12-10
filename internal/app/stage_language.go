@@ -107,6 +107,19 @@ func stageJoinedWords(words []lyrics.Word) []lyrics.Word {
 	return out
 }
 
+// stageExportButton 在舞台控件里直接按当前画面导出，不用再回列表找歌。
+func (a *app) stageExportButton(c *ui.Context) {
+	b := a.npStageGlassControl(ui.ButtonBase(c.Key("stage-export")).Padding(6, 10).Gap(4).AlignItems(ui.Center).
+		FocusRing(false).Label(T("Export Stage Video Now")).Tooltip(T("Export Stage Video Now")))
+	fg := a.npStageControlText(b)
+	b.Children(func() {
+		ui.Icon(c, iconDownload).Size(15, 15).TextColor(b.AnimateColor("fg", fg, ui.Animation{Duration: 120 * time.Millisecond}))
+	})
+	if b.Clicked() {
+		a.exportStageVideoNow()
+	}
+}
+
 func (a *app) stageLanguageButton(c *ui.Context) {
 	selected, label := "", stageLanguages[0].label
 	for _, option := range stageLanguages {

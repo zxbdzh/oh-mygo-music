@@ -168,6 +168,7 @@ func (a *app) stageControlLayers(c *ui.Context, tr *music.Track, art *artwork, a
 			a.paneTabs(c)
 			a.stageStyleButton(c)
 			a.stageLanguageButton(c)
+			a.stageExportButton(c)
 			a.lyricTimingButton(c, tr)
 		})
 		icon, label := iconFullScreen, T("Enter Full Screen")
