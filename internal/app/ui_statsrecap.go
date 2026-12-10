@@ -373,6 +373,9 @@ func (a *app) recapActions(c *ui.Context, t statsRecapTheme, d playStatsRecap) {
 			if a.recapButton(c, "recap-share", T("Save Share Card"), t, true) {
 				a.saveStatsShareCard(a.statsRecap.period, d)
 			}
+			if a.recapButton(c, "recap-copy-image", T("Copy Share Card"), t, false) {
+				a.copyStatsShareCard(a.statsRecap.period, d)
+			}
 			if a.recapButton(c, "recap-copy", T("Copy Share Text"), t, false) {
 				if err := copyText(a.statsShareText(a.statsRecap.period, d)); err != nil {
 					a.toast = T("Could not copy the share text")
@@ -423,7 +426,8 @@ func (a *app) recapEmpty(c *ui.Context, t statsRecapTheme) {
 }
 
 // 分享图不依赖窗口：同一个卡片在无头测试里也能生成。
-func (a *app) saveStatsShareCard(period playStatsPeriod, d playStatsRecap) {
+// 分享图只渲染一次，保存和复制共用同一份像素。
+func (a *app) statsShareCardPNG(period playStatsPeriod, d playStatsRecap) ([]byte, error) {
 	topSong, topDetail := "", ""
 	if len(d.Sum.TopSongs) > 0 {
 		top := d.Sum.TopSongs[0]
@@ -464,7 +468,11 @@ func (a *app) saveStatsShareCard(period playStatsPeriod, d playStatsRecap) {
 		NightTitle:    nightTitle,
 		Footer:        T("On this device only"),
 	}
-	data, err := sharecard.RenderStats(card)
+	return sharecard.RenderStats(card)
+}
+
+func (a *app) saveStatsShareCard(period playStatsPeriod, d playStatsRecap) {
+	data, err := a.statsShareCardPNG(period, d)
 	if err != nil {
 		a.toast = T("Could not save the share card")
 		return
@@ -479,6 +487,19 @@ func (a *app) saveStatsShareCard(period playStatsPeriod, d playStatsRecap) {
 		return
 	}
 	a.toast = T("Share card saved")
+}
+
+func (a *app) copyStatsShareCard(period playStatsPeriod, d playStatsRecap) {
+	data, err := a.statsShareCardPNG(period, d)
+	if err != nil {
+		a.toast = T("Could not copy the share card")
+		return
+	}
+	if err := copyImage(data); err != nil {
+		a.toast = T("Could not copy the share card")
+		return
+	}
+	a.toast = T("Share card copied")
 }
 
 // 人格文案由听歌高峰、连续天数、最爱歌手占比决定，数据不够时给中性结论。

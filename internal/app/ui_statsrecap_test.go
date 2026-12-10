@@ -226,3 +226,21 @@ func TestSaveStatsShareCard(t *testing.T) {
 		}
 	}
 }
+
+// 分享图可以直接复制到剪贴板，和保存走同一份像素。
+func TestCopyStatsShareCard(t *testing.T) {
+	a := withPlayStatsEvents(t)
+	a.statsPage.period = playStatsYear
+	a.openStatsRecap(playStatsYear)
+	old := copyImage
+	var copied []byte
+	copyImage = func(data []byte) error { copied = data; return nil }
+	defer func() { copyImage = old }()
+	a.copyStatsShareCard(a.statsRecap.period, a.statsRecap.data)
+	if len(copied) == 0 {
+		t.Fatal("nothing copied")
+	}
+	if a.toast != T("Share card copied") {
+		t.Fatalf("toast %q", a.toast)
+	}
+}
