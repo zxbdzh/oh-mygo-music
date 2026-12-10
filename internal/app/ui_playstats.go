@@ -297,7 +297,7 @@ func (a *app) statsTabs(c *ui.Context, libraries []*library, selected string) {
 // 统计页直接出图：用当前周期和已加载的记录，不必先进回顾页。
 func (a *app) shareLocalStatistics() {
 	from, to := playStatsRange(a.statsPage.period, time.Now())
-	a.saveStatsShareCard(buildStatsRecap(a.statsPage.events, from, to))
+	a.saveStatsShareCard(a.statsPage.period, buildStatsRecap(a.statsPage.events, from, to))
 }
 
 func (a *app) localStatisticsContent(c *ui.Context, sum playStatsSum, now time.Time, period playStatsPeriod) {

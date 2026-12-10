@@ -89,22 +89,35 @@ func TestShareFromStatsPage(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal(err)
 	}
+	if dir := os.Getenv("MM_FRAMES"); dir != "" {
+		if data, err := os.ReadFile(path); err == nil {
+			_ = os.WriteFile(filepath.Join(dir, "stats-card-share.png"), data, 0o644)
+		}
+	}
 }
 
 // 回顾页能生成分享图并保存到用户选的位置。
 func TestSaveStatsShareCard(t *testing.T) {
 	a := withPlayStatsEvents(t)
+	previous := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	defer i18n.SetLanguage(previous)
 	a.statsPage.period = playStatsYear
 	a.openStatsRecap(playStatsYear)
 	path := filepath.Join(t.TempDir(), "recap.png")
 	old := saveCardAs
 	saveCardAs = func(*app, string, string) (string, error) { return path, nil }
 	defer func() { saveCardAs = old }()
-	a.saveStatsShareCard(a.statsRecap.data)
+	a.saveStatsShareCard(a.statsRecap.period, a.statsRecap.data)
 	if a.toast != T("Share card saved") {
 		t.Fatalf("toast %q", a.toast)
 	}
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal(err)
+	}
+	if dir := os.Getenv("MM_FRAMES"); dir != "" {
+		if data, err := os.ReadFile(path); err == nil {
+			_ = os.WriteFile(filepath.Join(dir, "stats-card-share.png"), data, 0o644)
+		}
 	}
 }

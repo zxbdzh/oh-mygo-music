@@ -112,7 +112,7 @@ func (a *app) setupPlayStats() {
 	}
 }
 
-// 导出的结构对齐 MyMusic 的 schema 1，方便同一段提示词直接生成年报。
+// 导出的结构固定为 schema 1，方便同一段提示词直接生成年报。
 type playStatsExport struct {
 	App        string           `json:"app"`
 	Schema     int              `json:"schema"`

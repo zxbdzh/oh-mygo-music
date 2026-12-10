@@ -98,7 +98,7 @@ func (a *app) statsRecapPage(c *ui.Context) {
 
 			ui.Row(c).Children(func() {
 				if ui.Button(c.Key("recap-share"), T("Save Share Card")).Clicked() {
-					a.saveStatsShareCard(d)
+					a.saveStatsShareCard(a.statsRecap.period, d)
 				}
 			})
 
@@ -122,32 +122,50 @@ func (a *app) statsRecapPage(c *ui.Context) {
 }
 
 // 分享图不依赖窗口：同一个卡片在无头测试里也能生成。
-func (a *app) saveStatsShareCard(d playStatsRecap) {
-	top := make([]sharecard.StatsCardItem, 0, 5)
-	for i, item := range d.Sum.TopSongs {
-		if i == 5 {
-			break
+func (a *app) saveStatsShareCard(period playStatsPeriod, d playStatsRecap) {
+	topSong, topDetail := "", ""
+	if len(d.Sum.TopSongs) > 0 {
+		top := d.Sum.TopSongs[0]
+		topSong = top.Name
+		if top.Plays > 0 {
+			topDetail = pluralPlays(top.Plays)
 		}
-		detail := pluralPlays(item.Plays)
-		if item.Ms > 0 {
-			detail = formatListenDuration(item.Ms)
+	}
+	topArtist := ""
+	if len(d.Sum.TopArtists) > 0 {
+		topArtist = d.Sum.TopArtists[0].Name
+	}
+	peak := 0
+	for i, ms := range d.Sum.Hourly {
+		if ms > d.Sum.Hourly[peak] {
+			peak = i
 		}
-		top = append(top, sharecard.StatsCardItem{Name: item.Name, Detail: detail})
+	}
+	nightLabel, nightTitle := "", ""
+	if d.LatestNight != nil {
+		nightLabel = Tf("Latest %s", d.LatestNight.At.Format("15:04"))
+		nightTitle = d.LatestNight.Title
 	}
 	card := sharecard.StatsCard{
-		Title:    a.statsRecapTitleFor(a.statsRecap.period),
-		Subtitle: "MyGo Music",
-		Total:    formatListenDuration(d.Sum.TotalMs),
-		Meta:     Tf("%d plays · %d songs · %d artists", d.Sum.Plays, d.Sum.Songs, d.Sum.Artists),
+		Title:       a.statsRecapTitleFor(period),
+		BrandMark:   T("Note"),
+		TopLabel:    T("Most Played"),
+		ArtistLabel: T("Top Artists"),
+		Total:       formatListenDuration(d.Sum.TotalMs),
+		Meta:        Tf("%d plays · %d songs", d.Sum.Plays, d.Sum.Songs),
 		Metrics: [][2]string{
 			{T("Active Days"), pluralDays(d.Sum.ActiveDays)},
 			{T("Longest Streak"), pluralDays(d.LongestStreak)},
 			{T("New to You"), Tf("%d songs", d.FirstTime)},
-			{T("Most Played Song"), a.recapMostPlayed(d.Sum)},
 		},
-		TopTitle: T("Most Played"),
-		Top:      top,
-		Footer:   T("On this device only"),
+		TopSong:       topSong,
+		TopSongDetail: topDetail,
+		TopArtist:     topArtist,
+		PeakLabel:     T("Peak Hour"),
+		PeakHour:      strconv.Itoa(peak) + ":00",
+		NightLabel:    nightLabel,
+		NightTitle:    nightTitle,
+		Footer:        T("On this device only"),
 	}
 	data, err := sharecard.RenderStats(card)
 	if err != nil {
