@@ -875,9 +875,13 @@ func (a *app) statsArtistsCard(c *ui.Context, key string, items []statsRowItem) 
 			for i, item := range items[:min(6, len(items))] {
 				a.statsShelfTile(c.Key(i)).Column().Padding(14).Gap(5).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(9).Children(func() {
-						ui.Box(c).Size(34, 34).Radius(17).Center().Background(a.pal.hover).Children(func() {
-							ui.Text(c, initialLetter(item.Name)).FontSize(14).FontWeight(700).TextColor(a.pal.accent)
-						})
+						if item.Cover != "" {
+							a.cover(c, item.Cover, 96, 34, 17)
+						} else {
+							ui.Box(c).Size(34, 34).Radius(17).Center().Background(a.pal.hover).Children(func() {
+								ui.Text(c, initialLetter(item.Name)).FontSize(14).FontWeight(700).TextColor(a.pal.accent)
+							})
+						}
 						ui.Text(c, item.Name).Shrink(1).MinWidth(0).FontSize(15).FontWeight(650).SingleLine()
 					})
 					if item.Ms > 0 {
