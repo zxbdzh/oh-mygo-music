@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +22,8 @@ type playStatsPageState struct {
 	remote         map[string]map[string]remoteStatsEntry
 	selectedTab    string
 	lastRequest    uint64
+	// 榜单排序只属于当前页面，不跨重启保存。
+	sortByPlays bool
 }
 
 type remoteStatsEntry struct {
@@ -456,13 +459,59 @@ func (a *app) statsCard(c *ui.Context, key string, body func()) {
 }
 
 func (a *app) statsCardTitle(c *ui.Context, title, note string) {
-	ui.Row(c).AlignItems(ui.Baseline).Gap(10).Children(func() {
+	a.statsCardTitleExtra(c, title, note, nil)
+}
+
+func (a *app) statsCardTitleExtra(c *ui.Context, title, note string, extra func()) {
+	ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 		ui.Text(c, title).FontSize(15).FontWeight(700).LetterSpacing(-0.2)
 		ui.Spacer(c)
+		if extra != nil {
+			extra()
+		}
 		if note != "" {
 			ui.Text(c, note).FontSize(11).TextColor(a.pal.muted)
 		}
 	})
+}
+
+// 榜单可按时长或次数排；缺失次数的平台数据排到最后。
+func (a *app) statsSortChips(c *ui.Context) {
+	for i, label := range []string{T("By time"), T("By plays")} {
+		active := (i == 1) == a.statsPage.sortByPlays
+		b := ui.ButtonBase(c.Key("stats-sort-" + strconv.Itoa(i))).Height(24).PaddingX(8).Radius(6).Label(label)
+		if active {
+			b.Background(a.pal.press)
+		}
+		color := a.pal.muted
+		if active {
+			color = a.pal.text
+		}
+		b.Children(func() {
+			ui.Text(c, label).FontSize(11).TextColor(color)
+		})
+		if b.Clicked() {
+			a.statsPage.sortByPlays = i == 1
+			a.redraw()
+		}
+	}
+}
+
+func sortStatsRows(items []statsRowItem, byPlays bool) []statsRowItem {
+	out := slices.Clone(items)
+	slices.SortStableFunc(out, func(left, right statsRowItem) int {
+		if byPlays {
+			if left.Plays != right.Plays {
+				return cmp.Compare(right.Plays, left.Plays)
+			}
+			return cmp.Compare(right.Ms, left.Ms)
+		}
+		if left.Ms != right.Ms {
+			return cmp.Compare(right.Ms, left.Ms)
+		}
+		return cmp.Compare(right.Plays, left.Plays)
+	})
+	return out
 }
 
 func (a *app) statsHeroCard(c *ui.Context, key, title string, total, average *int64, meta string, metrics []statsHeroMetric) {
@@ -655,7 +704,8 @@ func (a *app) statsSongsCard(c *ui.Context, key string, items []statsRowItem) {
 		return
 	}
 	a.statsCard(c, key, func() {
-		a.statsCardTitle(c, T("Most Played"), "")
+		a.statsCardTitleExtra(c, T("Most Played"), "", func() { a.statsSortChips(c) })
+		items = sortStatsRows(items, a.statsPage.sortByPlays)
 		for i, item := range items {
 			if i == 10 {
 				break

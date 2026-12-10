@@ -79,12 +79,6 @@ func listenStatsSource(a *app, id, name string, response func(string) (*music.St
 	return src
 }
 
-func statsPosts(t *testing.T, a *app, cond func() bool) {
-	t.Helper()
-	posted := posts(a)
-	until(t, posted, cond)
-}
-
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -117,11 +111,12 @@ func TestPlayStatsTabsAndSourceIsolation(t *testing.T) {
 		t.Fatalf("tabs: %+v", got)
 	}
 
+	posted := posts(a)
 	a.setStatisticsTab("netease")
 	if a.route.src != "fake" {
 		t.Fatalf("tab changed active source: %s", a.route.src)
 	}
-	statsPosts(t, a, func() bool {
+	until(t, posted, func() bool {
 		entry := a.statsPage.remote["netease"]["today"]
 		return entry.data != nil || entry.err != ""
 	})
@@ -132,8 +127,9 @@ func TestPlayStatsTabsAndSourceIsolation(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("cached load called again: %d", calls)
 	}
+	posted = posts(a)
 	a.loadRemoteStatistics(a.libOf("netease"), "week", false)
-	statsPosts(t, a, func() bool { return a.statsPage.remote["netease"]["week"].data != nil })
+	until(t, posted, func() bool { return a.statsPage.remote["netease"]["week"].data != nil })
 	if calls != 2 {
 		t.Fatalf("period cache calls %d", calls)
 	}

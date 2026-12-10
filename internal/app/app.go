@@ -50,7 +50,7 @@ const (
 	pageBrowse
 	pageSection
 	pageDownloads
-	pagePlugins // the plugins others made, of no source
+	pagePlugins   // the plugins others made, of no source
 	pagePlayStats // 本机听歌统计，与来源无关
 )
 
@@ -242,9 +242,11 @@ type app struct {
 	downloadPrompt        downloadPromptState
 	// statsPage 缓存统计页的记录；进页面读一次，周期切换只重算。
 	statsPage playStatsPageState
-	trackSelect           trackSelectState
-	playlistBatchBusy     bool
-	playlistPick          playlistPickState
+	// clearStatsConfirm 是设置页里“清空听歌统计”的二次确认状态。
+	clearStatsConfirm bool
+	trackSelect       trackSelectState
+	playlistBatchBusy bool
+	playlistPick      playlistPickState
 	// capabilitiesOpen 记录设置页中展开的来源，避免停用来源点击后状态随重绘丢失。
 	capabilitiesOpen       map[string]bool
 	sourceDiagnosis        *library

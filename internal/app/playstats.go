@@ -2,10 +2,14 @@ package app
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -262,6 +266,17 @@ func topPlayStats(byName map[string]*playStatsTop, limit int) []playStatsTop {
 	return out
 }
 
+// 统计导出配套的 AI 提示词：只要求模型用文件里的数字，不编造。
+const statsAIPrompt = `You are my listening-data visualization designer. Attached is a JSON export from MyGo Music (schema 1): summary holds totals, plays holds each play.
+
+Build a single-file HTML annual report:
+1. Use only the numbers in the file. Never invent values; hide anything the file does not have.
+2. 1080x1920 portrait, long scroll, Chinese, inline CSS and JS, no external libraries, fonts or images; covers are CSS gradients.
+3. Include total time, plays, songs, artists, active days, longest streak, top songs, top artists, monthly trend, 24-hour and weekday distribution, the latest night, and platform split.
+4. Add entrance and scroll animation; use tabular numerals; keep it readable without a network.
+5. Output one complete index.html that opens by double-clicking.
+`
+
 // 测试替换保存对话框，自动验收不弹原生窗口。
 var savePlayStatsAs = func(a *app, name, directory string) (string, error) {
 	return mygo.Dialog.Save(mygo.SaveDialogOptions{
@@ -270,6 +285,75 @@ var savePlayStatsAs = func(a *app, name, directory string) (string, error) {
 		Filters:           []mygo.FileFilter{{Name: "JSON", Extensions: []string{"json"}}},
 		CreateDirectories: true,
 	})
+}
+
+var savePlayStatsCSVAs = func(a *app, name, directory string) (string, error) {
+	return mygo.Dialog.Save(mygo.SaveDialogOptions{
+		Parent: a.win, Title: T("Export Listening Stats"),
+		DefaultPath:       filepath.Join(directory, name),
+		Filters:           []mygo.FileFilter{{Name: "CSV", Extensions: []string{"csv"}}},
+		CreateDirectories: true,
+	})
+}
+
+// CSV 是逐次播放明细，交给表格或别的脚本；汇总仍在 JSON 里。
+func (a *app) exportPlayStatsCSV() {
+	events, err := readPlayStats()
+	if err != nil {
+		a.toast = T("Could not read the listening history")
+		return
+	}
+	if len(events) == 0 {
+		a.toast = T("No listening history yet")
+		return
+	}
+	directory, _ := mygo.App.Path(mygo.PathDownloads)
+	name := "mygo-music-listening-" + time.Now().Format("2006-01-02") + ".csv"
+	path, err := savePlayStatsCSVAs(a, name, directory)
+	if err != nil || path == "" {
+		return
+	}
+	var out bytes.Buffer
+	writer := csv.NewWriter(&out)
+	_ = writer.Write([]string{"startedAt", "source", "trackId", "title", "artists", "album", "heardMs", "finished"})
+	for _, ev := range events {
+		_ = writer.Write([]string{
+			ev.At.Format(time.RFC3339), ev.Source, ev.TrackID, ev.Title,
+			strings.Join(ev.Artists, " / "), ev.Album,
+			strconv.FormatInt(ev.Heard, 10), strconv.FormatBool(ev.Finished),
+		})
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		a.toast = T("Could not export the listening history")
+		return
+	}
+	if err := os.WriteFile(path, out.Bytes(), 0o600); err != nil {
+		a.toast = T("Could not export the listening history")
+		return
+	}
+	a.toast = T("Listening history exported")
+}
+
+func (a *app) copyStatsPrompt() {
+	if err := copyText(statsAIPrompt); err != nil {
+		a.toast = T("Could not copy the prompt")
+		return
+	}
+	a.toast = T("AI prompt copied")
+}
+
+// 清空后连内存缓存一起丢，统计页不会再把已删的记录画出来。
+func (a *app) clearPlayStats() {
+	if err := os.Remove(playStatsFile()); err != nil && !os.IsNotExist(err) {
+		a.toast = T("Could not clear the listening history")
+		return
+	}
+	a.statsPage.events = nil
+	a.statsPage.loaded = false
+	a.clearStatsConfirm = false
+	a.toast = T("Listening history cleared")
+	a.redraw()
 }
 
 func (a *app) exportPlayStats() {

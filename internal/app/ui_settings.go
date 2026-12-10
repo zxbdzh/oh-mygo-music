@@ -1028,9 +1028,36 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 				a.changed()
 			}
 		})
-		row(T("Export Listening Stats"), T("Save every play as JSON: totals, daily and hourly counts, top songs and artists."), func() {
-			if ui.Button(c.Key("export-play-stats"), T("Export")).Clicked() {
-				a.exportPlayStats()
+		row(T("Export Listening Stats"), T("Save every play as JSON or CSV, or copy a prompt for an AI annual report."), func() {
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.Button(c.Key("export-play-stats"), T("JSON")).Clicked() {
+					a.exportPlayStats()
+				}
+				if ui.Button(c.Key("export-play-stats-csv"), T("CSV")).Clicked() {
+					a.exportPlayStatsCSV()
+				}
+				if ui.Button(c.Key("copy-play-stats-prompt"), T("Copy AI Prompt")).Clicked() {
+					a.copyStatsPrompt()
+				}
+			})
+		})
+		row(T("Clear Listening Stats"), T("Delete every play recorded on this device. This can't be undone."), func() {
+			if a.clearStatsConfirm {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, T("Clear all listening history?")).FontSize(12).TextColor(p.muted)
+					if ui.Button(c.Key("clear-stats-cancel"), T("Cancel")).Clicked() {
+						a.clearStatsConfirm = false
+						a.redraw()
+					}
+					if ui.Button(c.Key("clear-stats-confirm"), T("Clear")).Clicked() {
+						a.clearPlayStats()
+					}
+				})
+				return
+			}
+			if ui.Button(c.Key("clear-play-stats"), T("Clear")).Clicked() {
+				a.clearStatsConfirm = true
+				a.redraw()
 			}
 		})
 	})
