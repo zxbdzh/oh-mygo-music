@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/i18n"
 	"mygo-music/internal/local"
 	"mygo-music/internal/music"
 )
@@ -213,6 +214,9 @@ func TestPlayStatsPlatformFrame(t *testing.T) {
 		t.Skip("set MM_FRAMES for visual acceptance")
 	}
 	a := withPlayStatsEvents(t)
+	previousLanguage := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	defer i18n.SetLanguage(previousLanguage)
 	posted := posts(a)
 	listenStatsSource(a, "netease", "网易云", func(period string) (*music.Statistics, error) {
 		total, plays, songs, artists := int64(9_300_000), int64(48), int64(32), int64(14)
@@ -246,6 +250,9 @@ func TestPlayStatsPageFrame(t *testing.T) {
 		t.Skip("set MM_FRAMES for visual acceptance")
 	}
 	a := withPlayStatsEvents(t)
+	previousLanguage := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	defer i18n.SetLanguage(previousLanguage)
 	tt := ui.NewTester(a.view, 1000, 1400)
 	settled(tt)
 	saveFrame(t, dir, "listening-stats-page.png", tt.Image())
