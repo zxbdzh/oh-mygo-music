@@ -69,7 +69,7 @@ func RenderStats(card StatsCard) ([]byte, error) {
 		}
 		painter.text(mark, 15, true, left, 63, 30, recapTop, true)
 	}
-	painter.text("MyGo Music", 17, true, nameX, 58, width-(nameX-left), recapDim(184), false)
+	painter.text("Oh MyGo Music", 17, true, nameX, 58, width-(nameX-left), recapDim(184), false)
 
 	y := 126
 	y = painter.text(card.Title, 30, true, left, y, width, recapAccent, false)
