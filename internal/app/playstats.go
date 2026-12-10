@@ -34,7 +34,9 @@ type playStatsEvent struct {
 	Artists []string  `json:"artists,omitempty"`
 	// 与 Artists 一一对应；旧记录没有这一列时回退首字头像。
 	ArtistCovers []string `json:"artistCovers,omitempty"`
+	ArtistIDs    []string `json:"artistIds,omitempty"`
 	Album        string   `json:"album,omitempty"`
+	AlbumID      string   `json:"albumId,omitempty"`
 	Cover        string   `json:"cover,omitempty"`
 	Duration     int64    `json:"durationMs,omitempty"`
 	Heard        int64    `json:"heardMs"`
@@ -109,6 +111,7 @@ func (a *app) setupPlayStats() {
 		for _, artist := range end.Track.Artists {
 			ev.Artists = append(ev.Artists, artist.Name)
 			ev.ArtistCovers = append(ev.ArtistCovers, artist.ImageURL)
+			ev.ArtistIDs = append(ev.ArtistIDs, artist.ID)
 		}
 		// 写盘失败不打断播放，下次还能继续记。
 		_ = appendPlayStats(ev)
@@ -150,6 +153,9 @@ type playStatsTop struct {
 	Ms     int64  `json:"ms"`
 	Plays  int    `json:"plays"`
 	Cover  string `json:"cover,omitempty"`
+	// ID 与 Source 用来从统计页回到歌曲、歌手或专辑。
+	ID     string `json:"id,omitempty"`
+	Source string `json:"source,omitempty"`
 }
 
 // 统计页的周期；全部不设起点。
@@ -211,7 +217,7 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 	byArtist := map[string]*playStatsTop{}
 	byAlbum := map[string]*playStatsTop{}
 	bySource := map[string]*playStatsTop{}
-	add := func(m map[string]*playStatsTop, name string, ms int64, cover, artist string) {
+	add := func(m map[string]*playStatsTop, name string, ms int64, cover, artist, id, source string) {
 		if name == "" {
 			return
 		}
@@ -228,6 +234,9 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 		if top.Artist == "" {
 			top.Artist = artist
 		}
+		if top.ID == "" {
+			top.ID, top.Source = id, source
+		}
 	}
 	for _, ev := range events {
 		at := ev.At.Local()
@@ -239,17 +248,20 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 		key := ev.Source + "\x00" + ev.TrackID
 		songs[key] = true
 		artist := strings.Join(ev.Artists, " / ")
-		add(bySong, ev.Title, ev.Heard, ev.Cover, artist)
-		add(byAlbum, ev.Album, ev.Heard, ev.Cover, artist)
+		add(bySong, ev.Title, ev.Heard, ev.Cover, artist, ev.TrackID, ev.Source)
+		add(byAlbum, ev.Album, ev.Heard, ev.Cover, artist, ev.AlbumID, ev.Source)
 		for i, name := range ev.Artists {
 			artists[name] = true
-			cover := ""
+			cover, id := "", ""
 			if i < len(ev.ArtistCovers) {
 				cover = ev.ArtistCovers[i]
 			}
-			add(byArtist, name, ev.Heard, cover, "")
+			if i < len(ev.ArtistIDs) {
+				id = ev.ArtistIDs[i]
+			}
+			add(byArtist, name, ev.Heard, cover, "", id, ev.Source)
 		}
-		add(bySource, ev.Source, ev.Heard, "", "")
+		add(bySource, ev.Source, ev.Heard, "", "", "", "")
 	}
 	sum.Songs = len(songs)
 	sum.Artists = len(artists)

@@ -363,17 +363,17 @@ func (a *app) localStatisticsContent(c *ui.Context, sum playStatsSum, now time.T
 	}
 	songs := make([]statsRowItem, 0, len(sum.TopSongs))
 	for _, item := range sum.TopSongs {
-		songs = append(songs, statsRowItem{Name: item.Name, Artist: item.Artist, Cover: item.Cover, Plays: item.Plays, Ms: item.Ms})
+		songs = append(songs, statsRowItem{Name: item.Name, Artist: item.Artist, Cover: item.Cover, ID: item.ID, Source: item.Source, Plays: item.Plays, Ms: item.Ms})
 	}
 	a.statsSongsCard(c, "local-songs", songs)
 	artists := make([]statsRowItem, 0, len(sum.TopArtists))
 	for _, item := range sum.TopArtists {
-		artists = append(artists, statsRowItem{Name: item.Name, Cover: item.Cover, Plays: item.Plays, Ms: item.Ms})
+		artists = append(artists, statsRowItem{Name: item.Name, Cover: item.Cover, ID: item.ID, Source: item.Source, Plays: item.Plays, Ms: item.Ms})
 	}
 	a.statsArtistsCard(c, "local-artists", artists)
 	albums := make([]statsRowItem, 0, len(sum.TopAlbums))
 	for _, item := range sum.TopAlbums {
-		albums = append(albums, statsRowItem{Name: item.Name, Artist: item.Artist, Cover: item.Cover, Plays: item.Plays, Ms: item.Ms})
+		albums = append(albums, statsRowItem{Name: item.Name, Artist: item.Artist, Cover: item.Cover, ID: item.ID, Source: item.Source, Plays: item.Plays, Ms: item.Ms})
 	}
 	a.statsAlbumsCard(c, "local-albums", albums)
 	if period != playStatsToday {
@@ -465,7 +465,7 @@ func (a *app) remoteStatisticsContent(c *ui.Context, lib *library, data *music.S
 	}
 	songs := make([]statsRowItem, 0, len(data.TopSongs))
 	for _, item := range data.TopSongs {
-		row := statsRowItem{Name: item.Name, Artist: item.Artist, Cover: item.Cover}
+		row := statsRowItem{Name: item.Name, Artist: item.Artist, Cover: item.Cover, ID: item.ID, Source: lib.id}
 		if item.Plays != nil {
 			row.Plays = int(*item.Plays)
 		}
@@ -477,7 +477,7 @@ func (a *app) remoteStatisticsContent(c *ui.Context, lib *library, data *music.S
 	a.statsSongsCard(c, "remote-songs", songs)
 	artists := make([]statsRowItem, 0, len(data.TopArtists))
 	for _, item := range data.TopArtists {
-		row := statsRowItem{Name: item.Name, Artist: item.Artist, Cover: item.Cover}
+		row := statsRowItem{Name: item.Name, Artist: item.Artist, Cover: item.Cover, ID: item.ID, Source: lib.id}
 		if item.Plays != nil {
 			row.Plays = int(*item.Plays)
 		}
@@ -500,6 +500,7 @@ type statsHeroMetric struct{ label, value string }
 
 type statsRowItem struct {
 	Name, Artist, Cover string
+	ID, Source          string
 	Plays               int
 	Ms                  int64
 }
@@ -837,6 +838,9 @@ func (a *app) statsSongRow(c *ui.Context, key string, index int, item statsRowIt
 	p := a.pal
 	row := ui.Row(c.Key(key)).Height(54).Gap(10).AlignItems(ui.Center)
 	statsRankHover(c, row, p.hover)
+	if item.ID != "" && item.Source != "" {
+		row.OnClick(func() { a.playStatsSong(item) })
+	}
 	row.Children(func() {
 		rank := p.muted
 		if index == 0 {
@@ -867,7 +871,11 @@ func (a *app) statsArtistsCard(c *ui.Context, key string, items []statsRowItem) 
 		a.statsCardTitle(c, T("Top Artists"), "")
 		ui.Grid(c).Columns(a.statsShelfColumns(c, len(items))).Gap(10).Children(func() {
 			for i, item := range items[:min(6, len(items))] {
-				a.statsShelfTile(c.Key(i)).Column().Padding(14).Gap(5).Children(func() {
+				card := a.statsShelfTile(c.Key(i)).Column().Padding(14).Gap(5)
+				if item.ID != "" && item.Source != "" {
+					card.OnClick(func() { a.openStatsArtist(item) })
+				}
+				card.Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(9).Children(func() {
 						if item.Cover != "" {
 							a.cover(c, item.Cover, 96, 34, 17)
@@ -905,6 +913,31 @@ func (a *app) statsShelfTile(c *ui.Context) ui.Element {
 	return tile
 }
 
+func (a *app) playStatsSong(item statsRowItem) {
+	if item.ID == "" || item.Source == "" {
+		return
+	}
+	track := music.Track{ID: item.ID, Source: item.Source, Name: item.Name}
+	if item.Artist != "" {
+		track.Artists = []music.Artist{{Name: item.Artist}}
+	}
+	a.pl.PlayTrack([]music.Track{track}, 0)
+}
+
+func (a *app) openStatsArtist(item statsRowItem) {
+	if item.ID == "" || item.Source == "" {
+		return
+	}
+	a.open(route{page: pageArtist, src: item.Source, id: item.ID})
+}
+
+func (a *app) openStatsAlbum(item statsRowItem) {
+	if item.ID == "" || item.Source == "" {
+		return
+	}
+	a.open(route{page: pageAlbum, src: item.Source, id: item.ID})
+}
+
 // 没有歌手图时用名字首字做头像，比统一图标更容易分辨。
 func initialLetter(name string) string {
 	for _, r := range name {
@@ -925,7 +958,11 @@ func (a *app) statsAlbumsCard(c *ui.Context, key string, items []statsRowItem) {
 		a.statsCardTitle(c, T("Top Albums"), "")
 		ui.Grid(c).Columns(a.statsShelfColumns(c, len(items))).Gap(10).Children(func() {
 			for i, item := range items[:min(6, len(items))] {
-				a.statsShelfTile(c.Key(i)).Row().Padding(9).Gap(10).AlignItems(ui.Center).Children(func() {
+				card := a.statsShelfTile(c.Key(i)).Row().Padding(9).Gap(10).AlignItems(ui.Center)
+				if item.ID != "" && item.Source != "" {
+					card.OnClick(func() { a.openStatsAlbum(item) })
+				}
+				card.Children(func() {
 					a.cover(c, item.Cover, 96, 46, 6)
 					ui.Column(c).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 						ui.Text(c, item.Name).FontSize(14).FontWeight(650).SingleLine()
