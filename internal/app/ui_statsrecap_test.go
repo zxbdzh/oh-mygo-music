@@ -72,6 +72,25 @@ func TestStatsRecapFrame(t *testing.T) {
 	saveFrame(t, dir, "stats-recap.png", tt.Image())
 }
 
+// 统计页也能直接出分享图，不必先进回顾页。
+func TestShareFromStatsPage(t *testing.T) {
+	a := withPlayStatsEvents(t)
+	a.statsPage.loaded = false
+	tt := ui.NewTester(a.view, 1000, 800)
+	settled(tt)
+	path := filepath.Join(t.TempDir(), "stats.png")
+	old := saveCardAs
+	saveCardAs = func(*app, string, string) (string, error) { return path, nil }
+	defer func() { saveCardAs = old }()
+	a.shareLocalStatistics()
+	if a.toast != T("Share card saved") {
+		t.Fatalf("toast %q", a.toast)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // 回顾页能生成分享图并保存到用户选的位置。
 func TestSaveStatsShareCard(t *testing.T) {
 	a := withPlayStatsEvents(t)
@@ -81,7 +100,7 @@ func TestSaveStatsShareCard(t *testing.T) {
 	old := saveCardAs
 	saveCardAs = func(*app, string, string) (string, error) { return path, nil }
 	defer func() { saveCardAs = old }()
-	a.saveStatsShareCard()
+	a.saveStatsShareCard(a.statsRecap.data)
 	if a.toast != T("Share card saved") {
 		t.Fatalf("toast %q", a.toast)
 	}

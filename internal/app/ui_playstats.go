@@ -248,6 +248,9 @@ func (a *app) statsPageHeader(c *ui.Context, libraries []*library, selected stri
 				if ui.Button(c.Key("stats-recap"), T("Open Review")).Clicked() {
 					a.openStatsRecap(a.statsPage.period)
 				}
+				if ui.Button(c.Key("stats-share"), T("Save Share Card")).Clicked() {
+					a.shareLocalStatistics()
+				}
 				ui.Button(c.Key("stats-export"), T("Export")).OnClick(a.exportPlayStats)
 			})
 		}
@@ -289,6 +292,12 @@ func (a *app) statsTabs(c *ui.Context, libraries []*library, selected string) {
 			add(local.ID, T("Local Stats"))
 		})
 	})
+}
+
+// 统计页直接出图：用当前周期和已加载的记录，不必先进回顾页。
+func (a *app) shareLocalStatistics() {
+	from, to := playStatsRange(a.statsPage.period, time.Now())
+	a.saveStatsShareCard(buildStatsRecap(a.statsPage.events, from, to))
 }
 
 func (a *app) localStatisticsContent(c *ui.Context, sum playStatsSum, now time.Time, period playStatsPeriod) {

@@ -49,7 +49,7 @@ func (a *app) statsRecapPage(c *ui.Context) {
 			}
 
 			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, a.statsRecapTitle()).FontSize(13).FontWeight(600).TextColor(accent).LetterSpacing(0.8)
+				ui.Text(c, a.statsRecapTitleFor(a.statsRecap.period)).FontSize(13).FontWeight(600).TextColor(accent).LetterSpacing(0.8)
 				a.recapNumber(c, d.Sum.TotalMs, ink)
 				ui.Text(c, Tf("%d plays · %d songs · %d artists", d.Sum.Plays, d.Sum.Songs, d.Sum.Artists)).
 					FontSize(14).TextColor(dim)
@@ -98,7 +98,7 @@ func (a *app) statsRecapPage(c *ui.Context) {
 
 			ui.Row(c).Children(func() {
 				if ui.Button(c.Key("recap-share"), T("Save Share Card")).Clicked() {
-					a.saveStatsShareCard()
+					a.saveStatsShareCard(d)
 				}
 			})
 
@@ -122,8 +122,7 @@ func (a *app) statsRecapPage(c *ui.Context) {
 }
 
 // 分享图不依赖窗口：同一个卡片在无头测试里也能生成。
-func (a *app) saveStatsShareCard() {
-	d := a.statsRecap.data
+func (a *app) saveStatsShareCard(d playStatsRecap) {
 	top := make([]sharecard.StatsCardItem, 0, 5)
 	for i, item := range d.Sum.TopSongs {
 		if i == 5 {
@@ -136,7 +135,7 @@ func (a *app) saveStatsShareCard() {
 		top = append(top, sharecard.StatsCardItem{Name: item.Name, Detail: detail})
 	}
 	card := sharecard.StatsCard{
-		Title:    a.statsRecapTitle(),
+		Title:    a.statsRecapTitleFor(a.statsRecap.period),
 		Subtitle: "MyGo Music",
 		Total:    formatListenDuration(d.Sum.TotalMs),
 		Meta:     Tf("%d plays · %d songs · %d artists", d.Sum.Plays, d.Sum.Songs, d.Sum.Artists),
@@ -167,8 +166,8 @@ func (a *app) saveStatsShareCard() {
 	a.toast = T("Share card saved")
 }
 
-func (a *app) statsRecapTitle() string {
-	switch a.statsRecap.period {
+func (a *app) statsRecapTitleFor(period playStatsPeriod) string {
+	switch period {
 	case playStatsToday:
 		return T("Today's review")
 	case playStatsWeek:
