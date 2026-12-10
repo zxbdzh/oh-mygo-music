@@ -538,6 +538,7 @@ func (a *app) statsCalendarCard(c *ui.Context, days []playStatsDay, year int) {
 	}
 	a.statsCard(c, "stats-calendar", func() {
 		a.statsCardTitle(c, T("Listening Calendar"), strconv.Itoa(year))
+		a.statsCalendarMonths(c, values, year)
 		a.statsCalendar(c, values, year)
 		ui.Row(c).AlignItems(ui.Center).Gap(4).Justify(ui.End).Children(func() {
 			ui.Text(c, T("Less")).FontSize(10).TextColor(a.pal.muted)
@@ -549,12 +550,31 @@ func (a *app) statsCalendarCard(c *ui.Context, days []playStatsDay, year int) {
 	})
 }
 
-func (a *app) statsCalendar(c *ui.Context, values map[string]int64, year int) {
+// 每季度标一个月份，位置按当天所在周列算，窄窗口也不会挤在一起。
+func (a *app) statsCalendarMonths(c *ui.Context, values map[string]int64, year int) {
+	firstMonday, _, columns := calendarLayout(year)
+	ui.Box(c).Height(14).Children(func() {
+		for i, month := range []int{1, 4, 7, 10} {
+			date := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.Local)
+			col := int(date.Sub(firstMonday).Hours()/24) / 7
+			left := float32(col) / float32(columns) * 100
+			ui.Text(c, T([]string{"Jan", "Apr", "Jul", "Oct"}[i])).Absolute().LeftPercent(left).
+				FontSize(10).TextColor(a.pal.muted)
+		}
+	})
+}
+
+func calendarLayout(year int) (firstMonday time.Time, total, columns int) {
 	start := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local)
-	firstMonday := start.AddDate(0, 0, -((int(start.Weekday()) + 6) % 7))
+	firstMonday = start.AddDate(0, 0, -((int(start.Weekday()) + 6) % 7))
 	end := time.Date(year, 12, 31, 0, 0, 0, 0, time.Local)
-	total := int(end.Sub(firstMonday).Hours()/24) + 1
-	columns := (total + 6) / 7
+	total = int(end.Sub(firstMonday).Hours()/24) + 1
+	columns = (total + 6) / 7
+	return firstMonday, total, columns
+}
+
+func (a *app) statsCalendar(c *ui.Context, values map[string]int64, year int) {
+	firstMonday, total, columns := calendarLayout(year)
 	maxDay := int64(0)
 	for _, ms := range values {
 		if ms > maxDay {
