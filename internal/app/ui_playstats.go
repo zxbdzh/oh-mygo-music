@@ -534,10 +534,6 @@ func (a *app) statsHeroCard(c *ui.Context, key, title string, total, average *in
 		ui.Column(c).Padding(24).Gap(4).Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Clip(r, 0, func() {
 				p.FillGradient(r, ui.LinearGradient{Angle: 112, From: ui.Hex("#13263D"), To: ui.Hex("#2E6597")}, 0)
-				// 唱片只作背景层次，不抢数字。
-				d := r.H * 1.12
-				disc := ui.Rect{X: r.X + r.W - d*0.46, Y: r.Y + (r.H-d)*0.5, W: d, H: d}
-				drawRecord(p, disc, nil, 0)
 			})
 		}).Children(func() {
 			ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(ink.Alpha(0.72)).LetterSpacing(0.5)
@@ -552,14 +548,13 @@ func (a *app) statsHeroCard(c *ui.Context, key, title string, total, average *in
 				ui.Text(c, meta).FontSize(13).TextColor(ink.Alpha(0.82)).Margin(2, 0, 0, 0)
 			}
 			if len(metrics) > 0 {
-				ui.Row(c).Wrap().AlignItems(ui.Center).Margin(14, 0, 0, 0).Children(func() {
+				// 三枚等宽指标，和分享图同一套排布；颜色沿用主卡的白字。
+				ui.Row(c).Gap(10).Margin(16, 0, 0, 0).Children(func() {
 					for i, metric := range metrics {
-						if i > 0 {
-							ui.Box(c).Width(1).Height(26).Background(ink.Alpha(0.16)).Margin(0, 16, 0, 16)
-						}
-						ui.Column(c.Key(i)).Gap(2).Children(func() {
-							ui.Text(c, metric.value).FontSize(15).FontWeight(650).TextColor(ink)
-							ui.Text(c, metric.label).FontSize(11).TextColor(ink.Alpha(0.68))
+						ui.Column(c.Key(i)).Basis(0).Grow(1).Padding(12).Radius(12).
+							Background(ui.RGBA(255, 255, 255, 0.08)).Gap(2).Children(func() {
+							ui.Text(c, metric.label).FontSize(11).TextColor(ink.Alpha(0.66))
+							ui.Text(c, metric.value).FontSize(15).FontWeight(650).TextColor(ink).SingleLine()
 						})
 					}
 				})
@@ -570,7 +565,7 @@ func (a *app) statsHeroCard(c *ui.Context, key, title string, total, average *in
 
 // 时长按 token 拆开：数字大、单位小，读起来是一个数而不是一句话。
 func (a *app) statsBigNumber(c *ui.Context, ms int64, ink ui.Color) {
-	rich := ui.RichText(c).FontSize(44).FontWeight(750).TextColor(ink).FontFeatures("tnum").LineHeight(1.18)
+	rich := ui.RichText(c).FontSize(48).FontWeight(750).TextColor(ink).FontFeatures("tnum").LineHeight(1.18)
 	rich.Children(func() {
 		for _, token := range strings.Fields(formatListenDuration(ms)) {
 			text := ui.Text(c, token+" ")
