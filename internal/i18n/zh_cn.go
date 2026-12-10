@@ -313,6 +313,8 @@ var zhCN = map[string]string{
 	"%s · %s · %d plays · %s":                    "%s · 共 %s · %d 次播放 · 最常听 %s",
 	"Top Albums":                                 "最常听的专辑",
 	"%d:00":                                      "%d:00",
+	"Couldn't find this artist":                  "没有找到这位歌手",
+	"Couldn't find this album":                   "没有找到这张专辑",
 	"Listening Stats":                            "听歌统计",
 	"Couldn’t load listening stats":              "无法加载听歌统计",
 	"Data from %s":                               "数据来自%s",

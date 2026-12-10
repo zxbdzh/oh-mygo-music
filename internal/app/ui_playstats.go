@@ -925,17 +925,60 @@ func (a *app) playStatsSong(item statsRowItem) {
 }
 
 func (a *app) openStatsArtist(item statsRowItem) {
-	if item.ID == "" || item.Source == "" {
+	if item.Source == "" {
 		return
 	}
-	a.open(route{page: pageArtist, src: item.Source, id: item.ID})
+	if item.ID != "" {
+		a.open(route{page: pageArtist, src: item.Source, id: item.ID})
+		return
+	}
+	// 旧记录只有名字：在该来源里搜一次，只有同名完全一致才打开。
+	lib := a.libOf(item.Source)
+	if lib == nil {
+		return
+	}
+	go func() {
+		result, err := lib.src.Search(item.Name, music.SearchArtists, 0)
+		a.post(func() {
+			if err == nil {
+				for _, artist := range result.Artists {
+					if strings.EqualFold(strings.TrimSpace(artist.Name), strings.TrimSpace(item.Name)) {
+						a.open(route{page: pageArtist, src: lib.id, id: artist.ID})
+						return
+					}
+				}
+			}
+			a.toast = T("Couldn't find this artist")
+		})
+	}()
 }
 
 func (a *app) openStatsAlbum(item statsRowItem) {
-	if item.ID == "" || item.Source == "" {
+	if item.Source == "" {
 		return
 	}
-	a.open(route{page: pageAlbum, src: item.Source, id: item.ID})
+	if item.ID != "" {
+		a.open(route{page: pageAlbum, src: item.Source, id: item.ID})
+		return
+	}
+	lib := a.libOf(item.Source)
+	if lib == nil {
+		return
+	}
+	go func() {
+		result, err := lib.src.Search(item.Name, music.SearchAlbums, 0)
+		a.post(func() {
+			if err == nil {
+				for _, album := range result.Albums {
+					if strings.EqualFold(strings.TrimSpace(album.Name), strings.TrimSpace(item.Name)) {
+						a.open(route{page: pageAlbum, src: lib.id, id: album.ID})
+						return
+					}
+				}
+			}
+			a.toast = T("Couldn't find this album")
+		})
+	}()
 }
 
 // 没有歌手图时用名字首字做头像，比统一图标更容易分辨。
