@@ -30,12 +30,14 @@ var shareStatsLogo = sync.OnceValue(func() image.Image {
 type statsRecapState struct {
 	period playStatsPeriod
 	data   playStatsRecap
+	// 只记录真正读到的章节；重新打开另一份回顾时随内容一起重置。
+	chapterDelay map[string]time.Duration
 }
 
 func (a *app) openStatsRecap(period playStatsPeriod) {
 	all, _ := readPlayStats()
 	from, to := playStatsRange(period, time.Now())
-	a.statsRecap = statsRecapState{period: period, data: buildStatsRecap(all, from, to)}
+	a.statsRecap = statsRecapState{period: period, data: buildStatsRecap(all, from, to), chapterDelay: make(map[string]time.Duration)}
 	src := a.route.src
 	if src == "" {
 		src = a.library.id
@@ -81,33 +83,60 @@ func (a *app) statsRecapPage(c *ui.Context) {
 				return
 			}
 
-			a.recapCover(c, t, a.statsRecapTitleFor(a.statsRecap.period), d)
-			a.recapMetrics(c, t, d)
-			a.recapPersona(c, t, d)
-			a.recapTrend(c, t, d)
-			a.recapTop(c, t, T("Most Played"), a.recapSongs(d.Sum, 5))
-			// 时长榜首不一定是播放次数最多的歌，两种读数分别呈现。
-			best := playStatsTop{}
-			for _, track := range d.Sum.TopSongs {
-				if track.Plays > best.Plays {
-					best = track
+			// 让同屏初见的段落略微错开；一次滚动跨过多章时不排长队。
+			nextDelay := time.Duration(0)
+			chapter := func(id string, body func()) {
+				box := ui.Column(c.Key(id)).Gap(26)
+				seen := a.statsRecap.chapterDelay
+				delay, read := seen[id]
+				if !read && box.InViewAmount(0.1, -top, 0, -bottom, 0) {
+					read, delay = true, nextDelay
+					seen[id] = delay
+					nextDelay = min(nextDelay+45*time.Millisecond, 135*time.Millisecond)
 				}
+				// 减少动态效果时仍记住已读章节，关闭偏好后不补播。
+				if !c.Preferences().ReduceMotion {
+					box.AnimatePose(ui.Pose{Fade: 0.72 * b2f(!read)}, ui.Animation{Duration: 280 * time.Millisecond, Delay: delay})
+				}
+				box.Children(body)
 			}
-			if best.Plays > 0 {
-				ui.Row(c).Wrap().Gap(8).AlignItems(ui.Baseline).Children(func() {
-					ui.Text(c, T("Most Played Song")).FontSize(12).TextColor(t.dim)
-					ui.Text(c, Tf("%s · %s", best.Name, pluralPlays(best.Plays))).FontSize(14).FontWeight(650).TextColor(t.ink)
+			chapter("cover", func() {
+				a.recapCover(c, t, a.statsRecapTitleFor(a.statsRecap.period), d)
+				a.recapMetrics(c, t, d)
+			})
+			chapter("rhythm", func() {
+				a.recapPersona(c, t, d)
+				a.recapTrend(c, t, d)
+			})
+			if len(d.Sum.TopSongs)+len(d.Sum.TopArtists) > 0 {
+				chapter("favorites", func() {
+					a.recapTop(c, t, T("Most Played"), a.recapSongs(d.Sum, 5))
+					// 时长榜首不一定是播放次数最多的歌，两种读数分别呈现。
+					best := playStatsTop{}
+					for _, track := range d.Sum.TopSongs {
+						if track.Plays > best.Plays {
+							best = track
+						}
+					}
+					if best.Plays > 0 {
+						ui.Row(c).Wrap().Gap(8).AlignItems(ui.Baseline).Children(func() {
+							ui.Text(c, T("Most Played Song")).FontSize(12).TextColor(t.dim)
+							ui.Text(c, Tf("%s · %s", best.Name, pluralPlays(best.Plays))).FontSize(14).FontWeight(650).TextColor(t.ink)
+						})
+					}
+					a.recapTop(c, t, T("Top Artists"), a.recapArtists(d.Sum, 5))
 				})
 			}
-			a.recapTop(c, t, T("Top Artists"), a.recapArtists(d.Sum, 5))
-			if first := d.FirstTrack; first != nil {
-				a.recapFirstTrack(c, t, first)
-			}
-			a.recapHours(c, t, d.Sum.Hourly)
-			if night := d.LatestNight; night != nil {
-				a.recapNight(c, t, night)
-			}
-			a.recapActions(c, t, d)
+			chapter("memories", func() {
+				if first := d.FirstTrack; first != nil {
+					a.recapFirstTrack(c, t, first)
+				}
+				a.recapHours(c, t, d.Sum.Hourly)
+				if night := d.LatestNight; night != nil {
+					a.recapNight(c, t, night)
+				}
+			})
+			chapter("share", func() { a.recapActions(c, t, d) })
 		})
 	})
 }
@@ -186,12 +215,16 @@ func (a *app) recapTrend(c *ui.Context, t statsRecapTheme, d playStatsRecap) {
 		return
 	}
 	ui.Column(c).Gap(12).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Children(func() {
+		header := ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center)
+		note := statsPlot(c, values, labels, 110, at, t.accent, t.accent.Alpha(0.55), t.hairline, t.dim)
+		if note == "" {
+			note = Tf("Peak: %s", statsBarDuration(maxInt64(values)))
+		}
+		header.Children(func() {
 			a.recapHeading(c, t, T("Listening Trend"))
 			ui.Spacer(c)
-			ui.Text(c, Tf("Peak: %s", statsBarDuration(maxInt64(values)))).FontSize(11).TextColor(t.dim)
+			ui.Text(c, note).FontSize(12).FontFeatures("tnum").TextColor(t.dim)
 		})
-		statsPlot(c, values, labels, 110, at, t.accent, t.accent.Alpha(0.55), t.hairline, t.dim)
 	})
 }
 
@@ -206,7 +239,9 @@ func (a *app) recapTop(c *ui.Context, t statsRecapTheme, title string, items []s
 			if i > 0 {
 				ui.Box(c).Height(1).Background(t.hairline)
 			}
-			ui.Row(c.Key(title + strconv.Itoa(i))).Height(46).Gap(12).AlignItems(ui.Center).Children(func() {
+			row := ui.Row(c.Key(title + strconv.Itoa(i))).Height(46).Gap(12).AlignItems(ui.Center)
+			statsRankHover(c, row, t.surface)
+			row.Children(func() {
 				ui.Text(c, strconv.Itoa(i+1)).Width(16).FontSize(12).FontWeight(700).
 					TextColor(t.accent.Alpha(0.8)).FontFeatures("tnum")
 				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {

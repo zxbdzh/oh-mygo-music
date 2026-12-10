@@ -283,6 +283,79 @@ func TestPlayStatsCompactReview(t *testing.T) {
 	}
 }
 
+// 指针即使停在空柱上方也能读数，跨柱会更新标题，离开绘图区即恢复峰值。
+func TestPlayStatsBarInspection(t *testing.T) {
+	a := newTestApp()
+	labels := []string{T("Mon"), T("Tue"), T("Wed")}
+	values := []int64{180000, 0, 12000}
+	title := T("Listening Trend")
+	peak := Tf("Peak: %s", statsBarDuration(values[0]))
+	tt := ui.NewTester(func(c *ui.Context) {
+		a.statsCard(c, "chart", func() { a.statsBars(c, title, peak, values, labels, 90, -1) })
+	}, 470, 240)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	for _, i := range []int{1, 2, 0} {
+		reading := Tf("%s · %s", labels[i], statsBarDuration(values[i]))
+		cell, ok := tt.Find(reading)
+		if !ok {
+			t.Fatalf("missing sample: %s", reading)
+		}
+		tt.Move(cell.X+cell.W/2, cell.Y+2)
+		// 柱子的辅助标签也包含读数；只有标题位置出现它才算预览成功。
+		if note, ok := tt.Find(reading); !ok || note.Y >= cell.Y || tt.HasText(peak) {
+			t.Fatalf("missing header preview for %q: %v", reading, tt.Texts())
+		}
+	}
+	tt.Move(1, 1)
+	if !tt.HasText(peak) {
+		t.Fatal("leaving the plot did not restore the peak")
+	}
+}
+
+// 平台周期尚在加载时仍能切回今天；迟到的本周响应不能覆盖今天的图表。
+func TestPlayStatsSwitchDuringLoad(t *testing.T) {
+	a := withPlayStatsEvents(t)
+	posted := posts(a)
+	release := make(chan struct{})
+	t.Cleanup(func() {
+		if release != nil {
+			close(release)
+		}
+	})
+	gate := release
+	listenStatsSource(a, "remote", "Remote", func(period string) (*music.Statistics, error) {
+		if period == "week" {
+			<-gate
+		}
+		data := statsPeriod(period)
+		data.Daily = []music.StatisticsDay{{Date: period, Ms: 120000}}
+		return data, nil
+	})
+	tt := ui.NewTester(a.view, 1000, 900)
+	if err := tt.Click("Remote"); err != nil {
+		t.Fatal(err)
+	}
+	until(t, posted, func() bool { return a.statsPage.remote["remote"]["today"].data != nil })
+	settled(tt)
+	if err := tt.Click(T("This week")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if !a.statsPage.remote["remote"]["week"].loading {
+		t.Fatal("week not loading")
+	}
+	if err := tt.Click(T("Today")); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	release = nil
+	until(t, posted, func() bool { return a.statsPage.remote["remote"]["week"].data != nil })
+	settled(tt)
+	if !tt.HasText(Tf("%s · %s", "today", statsBarDuration(120000))) || a.statsPage.platformPeriod != playStatsToday {
+		t.Fatal("stale period replaced selected data")
+	}
+}
+
 // With MM_FRAMES set, saves the stats page.
 func TestPlayStatsPageFrame(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
@@ -305,4 +378,12 @@ func TestPlayStatsPageFrame(t *testing.T) {
 	tt.SetDark(true)
 	settled(tt)
 	saveFrame(t, dir, "listening-stats-dark.png", tt.Image())
+	values, labels, _ := statsChartData(a.statsPage.summary, playStatsYear, time.Now())
+	reading := Tf("%s · %s", labels[6], statsBarDuration(values[6]))
+	bar, ok := tt.Find(reading)
+	if !ok {
+		t.Fatal("yearly sample missing")
+	}
+	tt.Move(bar.X+bar.W/2, bar.Y+4)
+	saveFrame(t, dir, "listening-stats-trend-hover-dark.png", tt.Image())
 }

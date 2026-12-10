@@ -20,11 +20,22 @@ type playStatsPageState struct {
 	platformPeriod playStatsPeriod
 	events         []playStatsEvent
 	remote         map[string]map[string]remoteStatsEntry
-	selectedTab    string
-	lastRequest    uint64
+	// 悬停和动画会重绘页面；同一份本地记录只在日期区间变化时重新汇总。
+	summary                playStatsSum
+	summaryFrom, summaryTo time.Time
+	summaryReady           bool
+	selectedTab            string
+	lastRequest            uint64
 	// 榜单排序只属于当前页面，不跨重启保存。
 	sortByPlays bool
 }
+
+type statsContentKey struct {
+	source string
+	period playStatsPeriod
+}
+
+type statsTabUnderline struct{}
 
 type remoteStatsEntry struct {
 	data    *music.Statistics
@@ -158,6 +169,7 @@ func (a *app) playStatsPage(c *ui.Context) {
 	if !a.statsPage.loaded {
 		events, _ := readPlayStats()
 		a.statsPage.events = events
+		a.statsPage.summaryReady = false
 		a.statsPage.loaded = true
 		if a.statsPage.selectedTab == "" {
 			a.statsPage.selectedTab = a.settings.StatisticsTab
@@ -182,8 +194,14 @@ func (a *app) playStatsPage(c *ui.Context) {
 	now := time.Now()
 	localSelected := selected == local.ID
 	localPeriod := a.statsPage.period
-	from, to := playStatsRange(localPeriod, now)
-	sum := summarizePlayStats(filterPlayStats(a.statsPage.events, from, to))
+	s := &a.statsPage
+	if localSelected {
+		from, to := playStatsRange(localPeriod, now)
+		if !s.summaryReady || !s.summaryFrom.Equal(from) || !s.summaryTo.Equal(to) {
+			s.summary = summarizePlayStats(filterPlayStats(s.events, from, to))
+			s.summaryReady, s.summaryFrom, s.summaryTo = true, from, to
+		}
+	}
 	var active *library
 	for _, lib := range libraries {
 		if lib.id == selected {
@@ -191,11 +209,23 @@ func (a *app) playStatsPage(c *ui.Context) {
 			break
 		}
 	}
-	periodName := statisticsPeriodName(a.statsPage.platformPeriod)
+	platformPeriod := a.statsPage.platformPeriod
+	periodName := statisticsPeriodName(platformPeriod)
 	remote := remoteStatsEntry{}
+	var periodOptions *music.Statistics
 	if active != nil {
 		byPeriod := a.statsPage.remote[active.id]
 		remote = byPeriod[periodName]
+		periodOptions = remote.data
+		if periodOptions == nil {
+			// 加载新周期时只沿用此来源最近的周期选项，绝不把旧读数当作新结果。
+			var latest time.Time
+			for _, entry := range byPeriod {
+				if entry.data != nil && entry.at.After(latest) {
+					periodOptions, latest = entry.data, entry.at
+				}
+			}
+		}
 		if !remote.loading && remote.err == "" && (remote.data == nil || time.Since(remote.at) >= 5*time.Minute) {
 			a.loadRemoteStatistics(active, periodName, false)
 			remote.loading = true
@@ -216,32 +246,33 @@ func (a *app) playStatsPage(c *ui.Context) {
 				if localSelected {
 					segmented(c.Key("stats-period"), (*int)(&a.statsPage.period),
 						T("Today"), T("This week"), T("This month"), T("This year"), T("All"))
-				} else if active != nil && !remote.loading && remote.err == "" && remote.data != nil {
-					showRemote = a.remotePeriodSelector(c, active, remote.data)
+				} else if active != nil && periodOptions != nil {
+					showRemote = a.remotePeriodSelector(c, active, periodOptions)
 				}
 			})
 
-			if localSelected {
-				a.localStatisticsContent(c, sum, now, localPeriod)
-				return
+			// 只替换数据区；筛选器留在原位，键盘焦点和胶囊的行程都不会被打断。
+			period := localPeriod
+			if !localSelected {
+				period = platformPeriod
 			}
-			if active == nil {
-				return
+			body := ui.Column(c.Key(statsContentKey{selected, period})).Gap(18)
+			if !c.Preferences().ReduceMotion {
+				body.Transition(ui.ElementTransition{Duration: 170 * time.Millisecond, Colors: true, Enter: &ui.Motion{Opacity: 0.35}})
 			}
-			if remote.loading {
-				a.statsLoadingPanel(c)
-				return
-			}
-			if remote.err != "" {
-				a.statsErrorPanel(c, remote.err, func() {
-					a.loadRemoteStatistics(active, periodName, true)
-				})
-				return
-			}
-			if !showRemote {
-				return
-			}
-			a.remoteStatisticsContent(c, active, remote.data)
+			body.Children(func() {
+				switch {
+				case localSelected:
+					a.localStatisticsContent(c, s.summary, now, localPeriod)
+				case active == nil:
+				case remote.loading:
+					a.statsLoadingPanel(c)
+				case remote.err != "":
+					a.statsErrorPanel(c, remote.err, func() { a.loadRemoteStatistics(active, periodName, true) })
+				case showRemote && remote.data != nil:
+					a.remoteStatisticsContent(c, active, remote.data)
+				}
+			})
 		})
 	})
 }
@@ -284,7 +315,10 @@ func (a *app) statsTabs(c *ui.Context, libraries []*library, selected string) {
 				}
 				ui.Text(c, label).FontSize(14).FontWeight(650).TextColor(ink)
 				if active {
-					ui.Box(c).Absolute().Bottom(0).Left(2).Right(2).Height(3).Radius(2).Background(p.accent)
+					line := ui.Box(c).Absolute().Bottom(0).Left(2).Right(2).Height(3).Radius(2).Background(p.accent).PassThrough()
+					if !c.Preferences().ReduceMotion {
+						line.Transition(ui.ElementTransition{Match: statsTabUnderline{}, Duration: 190 * time.Millisecond})
+					}
 				}
 			})
 			if b.Clicked() {
@@ -424,8 +458,7 @@ func (a *app) remoteStatisticsContent(c *ui.Context, lib *library, data *music.S
 			values[i], labels[i] = day.Ms, day.Date
 		}
 		a.statsCard(c, "remote-chart", func() {
-			a.statsCardTitle(c, T("Listening Trend"), Tf("Peak: %s", statsBarDuration(maxInt64(values))))
-			a.statsBars(c, values, labels, 102, -1)
+			a.statsBars(c, T("Listening Trend"), Tf("Peak: %s", statsBarDuration(maxInt64(values))), values, labels, 102, -1)
 		})
 	}
 	switch {
@@ -627,8 +660,7 @@ func (a *app) statsBigNumber(c *ui.Context, value string, ink ui.Color) {
 func (a *app) statsChartCard(c *ui.Context, sum playStatsSum, period playStatsPeriod, now time.Time) {
 	values, labels, at := statsChartData(sum, period, now)
 	a.statsCard(c, "stats-chart", func() {
-		a.statsCardTitle(c, T("Listening Trend"), Tf("Peak: %s", statsBarDuration(maxInt64(values))))
-		a.statsBars(c, values, labels, 102, at)
+		a.statsBars(c, T("Listening Trend"), Tf("Peak: %s", statsBarDuration(maxInt64(values))), values, labels, 102, at)
 	})
 }
 
@@ -637,18 +669,29 @@ func (a *app) statsCalendarCard(c *ui.Context, days []playStatsDay, year int) {
 	if len(days) == 0 {
 		return
 	}
-	values := make(map[string]int64, len(days))
+	// 这里只排列当地日期标签，不比较时间戳；整日编号不受夏令时影响。
+	jan := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
+	offset := (int(jan.Weekday()) + 6) % 7
+	total := offset + jan.AddDate(1, 0, -1).YearDay()
+	columns := (total + 6) / 7
+	values := make([]int64, total)
 	for _, day := range days {
-		values[day.Date] = day.Ms
+		if date, err := time.Parse(time.DateOnly, day.Date); err == nil && date.Year() == year {
+			values[offset+date.YearDay()-1] = day.Ms
+		}
 	}
 	a.statsCard(c, "stats-calendar", func() {
-		a.statsCardTitle(c, T("Listening Calendar"), strconv.Itoa(year))
+		header := ui.Column(c)
+		note := strconv.Itoa(year)
 		// 月份刻度和热力格共享同一列宽；宽窗不能只把格子居中。
-		_, _, columns := calendarLayout(year)
 		ui.Column(c).WidthPercent(100).MaxWidth(float32(columns*14 - 2)).AlignSelf(ui.Center).Gap(6).Children(func() {
-			a.statsCalendarMonths(c, year)
-			a.statsCalendar(c, values, year)
+			a.statsCalendarMonths(c, jan, offset, columns)
+			if i := a.statsCalendar(c, values, offset, columns); i >= 0 {
+				note = Tf("%s · %s", jan.AddDate(0, 0, i-offset).Format(time.DateOnly), statsBarDuration(values[i]))
+			}
 		})
+		// 标题先占位，命中后再填内容；格子和读数在同一帧切换。
+		header.Children(func() { a.statsCardTitle(c, T("Listening Calendar"), note) })
 		ui.Row(c).AlignItems(ui.Center).Gap(4).Justify(ui.End).Children(func() {
 			ui.Text(c, T("Less")).FontSize(10).TextColor(a.pal.muted)
 			for level := 0; level < 5; level++ {
@@ -660,12 +703,11 @@ func (a *app) statsCalendarCard(c *ui.Context, days []playStatsDay, year int) {
 }
 
 // 每季度标一个月份，位置按当天所在周列算，窄窗口也不会挤在一起。
-func (a *app) statsCalendarMonths(c *ui.Context, year int) {
-	firstMonday, _, columns := calendarLayout(year)
+func (a *app) statsCalendarMonths(c *ui.Context, jan time.Time, offset, columns int) {
 	ui.Box(c).Height(14).Children(func() {
 		for i, month := range []int{1, 4, 7, 10} {
-			date := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.Local)
-			col := int(date.Sub(firstMonday).Hours()/24) / 7
+			day := jan.AddDate(0, int(month)-1, 0)
+			col := (offset + day.YearDay() - 1) / 7
 			left := float32(col) / float32(columns) * 100
 			ui.Text(c, T([]string{"Jan", "Apr", "Jul", "Oct"}[i])).Absolute().LeftPercent(left).
 				FontSize(10).TextColor(a.pal.muted)
@@ -673,36 +715,44 @@ func (a *app) statsCalendarMonths(c *ui.Context, year int) {
 	})
 }
 
-func calendarLayout(year int) (firstMonday time.Time, total, columns int) {
-	start := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local)
-	firstMonday = start.AddDate(0, 0, -((int(start.Weekday()) + 6) % 7))
-	end := time.Date(year, 12, 31, 0, 0, 0, 0, time.Local)
-	total = int(end.Sub(firstMonday).Hours()/24) + 1
-	columns = (total + 6) / 7
-	return firstMonday, total, columns
+const statsDayGap float32 = 2
+
+func calendarGeometry(r ui.Rect, columns int) (size, left float32) {
+	size = min((r.H-6*statsDayGap)/7, (r.W-statsDayGap*float32(columns-1))/float32(columns))
+	return size, (r.W - float32(columns)*(size+statsDayGap) + statsDayGap) / 2
 }
 
-func (a *app) statsCalendar(c *ui.Context, values map[string]int64, year int) {
-	firstMonday, total, columns := calendarLayout(year)
-	maxDay := int64(0)
-	for _, ms := range values {
-		if ms > maxDay {
-			maxDay = ms
-		}
+func calendarDayAt(r ui.Rect, x, y float32, columns, first, end int) int {
+	size, left := calendarGeometry(r, columns)
+	x -= left
+	if size <= 0 || x < 0 || y < 0 {
+		return -1
 	}
-	ui.Box(c).Height(96).Draw(func(p *ui.Painter, r ui.Rect) {
-		gap := float32(2)
-		cellH := (r.H - gap*6) / 7
-		// 格子保持方形，整块水平居中，避免列宽有余时右侧空一截。
-		size := min(cellH, (r.W-gap*float32(columns-1))/float32(columns))
-		offsetX := (r.W - (size*float32(columns) + gap*float32(columns-1))) / 2
-		for i := 0; i < total; i++ {
-			date := firstMonday.AddDate(0, 0, i)
-			if date.Year() != year {
-				continue
-			}
+	step := size + statsDayGap
+	col, row := int(x/step), int(y/step)
+	i := col*7 + row
+	// 格间留白和跨年填充格都不是日期，不吸附到相邻的日子。
+	if col >= columns || row >= 7 || i < first || i >= end || x-float32(col)*step >= size || y-float32(row)*step >= size {
+		return -1
+	}
+	return i
+}
+
+func (a *app) statsCalendar(c *ui.Context, values []int64, first, columns int) int {
+	maxDay := maxInt64(values)
+	grid := ui.Box(c).Height(96).Label(T("Daily duration"))
+	hot := -1
+	if x, y, over := grid.PointerPosition(); over && grid.Hovered() {
+		hot = calendarDayAt(grid.Bounds(), x, y, columns, first, len(values))
+	}
+	grid.Draw(func(p *ui.Painter, r ui.Rect) {
+		size, left := calendarGeometry(r, columns)
+		if size <= 0 {
+			return
+		}
+		for i := first; i < len(values); i++ {
 			level := 0
-			if ms := values[date.Format("2006-01-02")]; ms > 0 && maxDay > 0 {
+			if ms := values[i]; ms > 0 {
 				switch {
 				case ms >= maxDay*3/4:
 					level = 4
@@ -714,11 +764,16 @@ func (a *app) statsCalendar(c *ui.Context, values map[string]int64, year int) {
 					level = 1
 				}
 			}
-			x := r.X + offsetX + float32(i/7)*(size+gap)
-			y := r.Y + float32(i%7)*(size+gap)
-			p.Fill(ui.Rect{X: x, Y: y, W: size, H: size}, a.calendarFill(level), 2)
+			x := r.X + left + float32(i/7)*(size+statsDayGap)
+			y := r.Y + float32(i%7)*(size+statsDayGap)
+			cell := ui.Rect{X: x, Y: y, W: size, H: size}
+			p.Fill(cell, a.calendarFill(level), 2)
+			if i == hot {
+				p.Stroke(cell, a.pal.text, 2, 1.75)
+			}
 		}
 	})
+	return hot
 }
 
 func (a *app) calendarFill(level int) ui.Color {
@@ -747,12 +802,11 @@ func (a *app) statsHoursCard(c *ui.Context, hours []int64) {
 		}
 	}
 	a.statsCard(c, "stats-hours", func() {
-		a.statsCardTitle(c, T("Time of Day"), Tf("Peak at %d:00", peak))
 		labels := make([]string, len(hours))
 		for i := range labels {
 			labels[i] = Tf("%d:00", i)
 		}
-		a.statsBars(c, hours, labels, 72, 12)
+		a.statsBars(c, T("Time of Day"), Tf("Peak at %d:00", peak), hours, labels, 72, 12)
 	})
 }
 
@@ -774,9 +828,22 @@ func (a *app) statsSongsCard(c *ui.Context, key string, items []statsRowItem) {
 	})
 }
 
+// 只移动行内文字，不移动命中区，避免指针停在边缘时明暗来回闪。
+func statsRankHover(c *ui.Context, row ui.Element, tint ui.Color) {
+	hot := row.Hovered()
+	if hot {
+		row.Radius(6).Background(tint)
+	}
+	if !c.Preferences().ReduceMotion {
+		row.Padding(0, 0, 0, 3*row.AnimateTo("indent", b2f(hot), ui.Animation{Duration: 130 * time.Millisecond}))
+	}
+}
+
 func (a *app) statsSongRow(c *ui.Context, key string, index int, item statsRowItem) {
 	p := a.pal
-	ui.Row(c.Key(key)).Height(54).Gap(10).AlignItems(ui.Center).Children(func() {
+	row := ui.Row(c.Key(key)).Height(54).Gap(10).AlignItems(ui.Center)
+	statsRankHover(c, row, p.hover)
+	row.Children(func() {
 		rank := p.muted
 		if index == 0 {
 			rank = p.accent
@@ -806,7 +873,7 @@ func (a *app) statsArtistsCard(c *ui.Context, key string, items []statsRowItem) 
 		a.statsCardTitle(c, T("Top Artists"), "")
 		ui.Grid(c).Columns(a.statsShelfColumns(c, len(items))).Gap(10).Children(func() {
 			for i, item := range items[:min(6, len(items))] {
-				ui.Column(c.Key(i)).Padding(14).Radius(10).Gap(5).Background(a.pal.sidebar).Children(func() {
+				a.statsShelfTile(c.Key(i)).Column().Padding(14).Gap(5).Children(func() {
 					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 						ui.Icon(c, iconUser).Size(16, 16).TextColor(a.pal.muted)
 						ui.Text(c, item.Name).Shrink(1).MinWidth(0).FontSize(15).FontWeight(650).SingleLine()
@@ -823,6 +890,21 @@ func (a *app) statsArtistsCard(c *ui.Context, key string, items []statsRowItem) 
 	})
 }
 
+// 外层保留原来的命中区；只抬起内层，不挤动相邻卡片。
+func (a *app) statsShelfTile(c *ui.Context) ui.Element {
+	slot := ui.Column(c)
+	hot := slot.Hovered()
+	var tile ui.Element
+	slot.Children(func() { tile = ui.Box(c).Grow(1).Radius(10).Background(a.pal.sidebar) })
+	if hot {
+		tile.Background(a.pal.sidebar.Mix(a.pal.accent, 0.08))
+	}
+	if !c.Preferences().ReduceMotion {
+		tile.Translate(0, -2*slot.AnimateTo("lift", b2f(hot), ui.Animation{Duration: 140 * time.Millisecond}))
+	}
+	return tile
+}
+
 func (a *app) statsShelfColumns(c *ui.Context, count int) int {
 	return min(count, max(1, min(3, int(a.pageWidth(c)-40)/180)))
 }
@@ -835,7 +917,7 @@ func (a *app) statsAlbumsCard(c *ui.Context, key string, items []statsRowItem) {
 		a.statsCardTitle(c, T("Top Albums"), "")
 		ui.Grid(c).Columns(a.statsShelfColumns(c, len(items))).Gap(10).Children(func() {
 			for i, item := range items[:min(6, len(items))] {
-				ui.Row(c.Key(i)).Padding(9).Radius(10).Gap(10).AlignItems(ui.Center).Background(a.pal.sidebar).Children(func() {
+				a.statsShelfTile(c.Key(i)).Row().Padding(9).Gap(10).AlignItems(ui.Center).Children(func() {
 					a.cover(c, item.Cover, 96, 46, 6)
 					ui.Column(c).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 						ui.Text(c, item.Name).FontSize(14).FontWeight(650).SingleLine()
@@ -920,18 +1002,33 @@ func statsBarDuration(ms int64) string {
 	return formatListenDuration(ms)
 }
 
-func (a *app) statsBars(c *ui.Context, values []int64, labels []string, height float32, at int) {
+func (a *app) statsBars(c *ui.Context, title, note string, values []int64, labels []string, height float32, at int) {
 	p := a.pal
-	statsPlot(c, values, labels, height, at, p.accent, p.accent.Mix(p.bg, 0.42), p.hairline, p.muted)
+	header := ui.Column(c)
+	hot := statsPlot(c, values, labels, height, at, p.accent, p.accent.Mix(p.bg, 0.42), p.hairline, p.muted)
+	if hot != "" {
+		note = hot
+	}
+	header.Children(func() { a.statsCardTitle(c, title, note) })
 }
 
-// 两页共用采样格与刻度的位置，但使用各自背景下的前景色。
-func statsPlot(c *ui.Context, values []int64, labels []string, height float32, at int, strong, normal, grid, dim ui.Color) {
-	maxValue := maxInt64(values)
+// 柱子共用一个进度，命中范围按整列算，零时长也能读数。
+func statsPlot(c *ui.Context, values []int64, labels []string, height float32, at int, strong, normal, grid, dim ui.Color) string {
 	if len(values) == 0 {
-		return
+		return ""
 	}
-	ui.Row(c).Height(height).Draw(func(painter *ui.Painter, r ui.Rect) {
+	maxValue := maxInt64(values)
+	plot := ui.Row(c).Height(height)
+	seen := ui.Local(plot, "entered", func() bool { return false })
+	if !*seen {
+		*seen = c.Preferences().ReduceMotion || plot.InView()
+	}
+	progress := plot.AnimateTo("grow", b2f(*seen), ui.Animation{Duration: 380 * time.Millisecond})
+	hot := -1
+	if x, _, over := plot.PointerPosition(); over && plot.Hovered() && plot.Bounds().W > 0 {
+		hot = min(len(values)-1, int(x/plot.Bounds().W*float32(len(values))))
+	}
+	plot.Draw(func(painter *ui.Painter, r ui.Rect) {
 		for _, level := range []float32{0, 0.5, 1} {
 			painter.Fill(ui.Rect{X: r.X, Y: r.Y + level*height, W: r.W, H: 1}, grid, 0)
 		}
@@ -942,13 +1039,18 @@ func statsPlot(c *ui.Context, values []int64, labels []string, height float32, a
 			if value > 0 {
 				h = max(3, height*float32(value)/float32(maxValue))
 				fill = normal
-				if value == maxValue {
+				if hot < 0 && value == maxValue {
 					fill = strong
 				}
 			}
 			cell := ui.Column(c.Key(i)).Height(height).Basis(0).Grow(1).MinWidth(0).Justify(ui.End).AlignItems(ui.Center)
-			cell.Tooltip(Tf("%s · %s", labels[i], statsBarDuration(value))).Children(func() {
-				ui.Box(c).WidthPercent(62).MaxWidth(30).Height(h).Radius(4, 4, 0, 0).Background(fill)
+			if i == hot {
+				fill = strong
+				cell.Radius(4).Background(strong.Alpha(0.12))
+			}
+			phase := clamp01(progress*1.3 - 0.3*float32(i)/float32(max(1, len(values)-1)))
+			cell.Label(Tf("%s · %s", labels[i], statsBarDuration(value))).Children(func() {
+				ui.Box(c).WidthPercent(62).MaxWidth(30).Height(2+(h-2)*phase).Radius(4, 4, 0, 0).Background(fill)
 			})
 		}
 	})
@@ -973,6 +1075,10 @@ func statsPlot(c *ui.Context, values []int64, labels []string, height float32, a
 			}
 		}
 	})
+	if hot >= 0 {
+		return Tf("%s · %s", labels[hot], statsBarDuration(values[hot]))
+	}
+	return ""
 }
 
 func statsChartData(sum playStatsSum, period playStatsPeriod, now time.Time) ([]int64, []string, int) {
@@ -1008,7 +1114,7 @@ func statsChartData(sum playStatsSum, period playStatsPeriod, now time.Time) ([]
 		values := make([]int64, 12)
 		labels := make([]string, 12)
 		for i := range values {
-			labels[i] = strconv.Itoa(i + 1)
+			labels[i] = T(time.Month(i + 1).String()[:3])
 			values[i] = monthMs(sum.Daily, now.Year(), i+1)
 		}
 		return values, labels, int(now.Month()) - 1

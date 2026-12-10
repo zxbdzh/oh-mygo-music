@@ -56,6 +56,48 @@ func TestStatsRecapPage(t *testing.T) {
 	}
 }
 
+// 未滚到的章节不会提前入场；减少动态效果时读到的结尾在滚回后仍可直接操作。
+func TestStatsRecapChapterScroll(t *testing.T) {
+	a := withPlayStatsEvents(t)
+	a.openStatsRecap(playStatsAll)
+	tt := ui.NewTester(a.view, 1000, 640)
+	settled(tt)
+	if _, ok := a.statsRecap.chapterDelay["cover"]; !ok {
+		t.Fatal("cover did not enter the viewport")
+	}
+	if _, ok := a.statsRecap.chapterDelay["share"]; ok {
+		t.Fatal("offscreen ending entered before scrolling")
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Scroll(800, 350, 0, 20000)
+	settled(tt)
+	delay, read := a.statsRecap.chapterDelay["share"]
+	if !read {
+		t.Fatal("scrolling with reduced motion did not mark the ending as read")
+	}
+	tt.Scroll(800, 350, 0, -20000)
+	settled(tt)
+	tt.SetPreferences(ui.Preferences{})
+	if _, read := a.statsRecap.chapterDelay["share"]; !read {
+		t.Fatal("scrolling out of view reset the ending")
+	}
+	tt.Scroll(800, 350, 0, 20000)
+	settled(tt)
+	if got := a.statsRecap.chapterDelay["share"]; got != delay {
+		t.Fatalf("replayed ending: first delay %v, return delay %v", delay, got)
+	}
+	var copied string
+	old := copyText
+	copyText = func(s string) error { copied = s; return nil }
+	defer func() { copyText = old }()
+	if err := tt.Click(T("Copy Share Text")); err != nil {
+		t.Fatal(err)
+	}
+	if copied != a.statsShareText(playStatsAll, a.statsRecap.data) {
+		t.Fatalf("unexpected share text: %q", copied)
+	}
+}
+
 // recapFrameApp 打开中文的年度回顾；记录来自截图共用的 fixture。
 func recapFrameApp(t *testing.T) *app {
 	t.Helper()
