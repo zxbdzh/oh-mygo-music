@@ -277,6 +277,74 @@ Build a single-file HTML annual report:
 5. Output one complete index.html that opens by double-clicking.
 `
 
+type playStatsNight struct {
+	Title  string
+	Artist string
+	At     time.Time
+}
+
+// 回顾页需要的额外事实；首次听歌要对着周期之前的全部记录算。
+type playStatsRecap struct {
+	Sum           playStatsSum
+	LongestStreak int
+	FirstTime     int
+	LatestNight   *playStatsNight
+}
+
+func buildStatsRecap(all []playStatsEvent, from, to time.Time) playStatsRecap {
+	inRange := filterPlayStats(all, from, to)
+	recap := playStatsRecap{Sum: summarizePlayStats(inRange)}
+	recap.LongestStreak = longestStreak(recap.Sum.Daily)
+	if !from.IsZero() {
+		known := map[string]bool{}
+		for _, ev := range all {
+			if ev.At.Local().Before(from) {
+				known[ev.Source+"\x00"+ev.TrackID] = true
+			}
+		}
+		for _, ev := range inRange {
+			key := ev.Source + "\x00" + ev.TrackID
+			if !known[key] {
+				recap.FirstTime++
+				known[key] = true
+			}
+		}
+	}
+	for _, ev := range inRange {
+		hour := ev.At.Local().Hour()
+		if hour >= 5 {
+			continue
+		}
+		if recap.LatestNight == nil || ev.At.After(recap.LatestNight.At) {
+			recap.LatestNight = &playStatsNight{Title: ev.Title, Artist: strings.Join(ev.Artists, " / "), At: ev.At}
+		}
+	}
+	return recap
+}
+
+func longestStreak(days []playStatsDay) int {
+	if len(days) == 0 {
+		return 0
+	}
+	best, run := 1, 1
+	for i := 1; i < len(days); i++ {
+		prev, errPrev := time.Parse("2006-01-02", days[i-1].Date)
+		cur, errCur := time.Parse("2006-01-02", days[i].Date)
+		if errPrev != nil || errCur != nil {
+			continue
+		}
+		if cur.Sub(prev) == 24*time.Hour {
+			run++
+			if run > best {
+				best = run
+			}
+		} else {
+			run = 1
+		}
+	}
+	return best
+}
+
 // 测试替换保存对话框，自动验收不弹原生窗口。
 var savePlayStatsAs = func(a *app, name, directory string) (string, error) {
 	return mygo.Dialog.Save(mygo.SaveDialogOptions{

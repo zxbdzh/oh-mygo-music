@@ -575,6 +575,8 @@ func (a *app) content(c *ui.Context) {
 		a.pluginsPage(c)
 	case pagePlayStats:
 		a.playStatsPage(c)
+	case pageStatsRecap:
+		a.statsRecapPage(c)
 	}
 	// 从队列的「播放自」回来：列表已经建好，滚到当前歌。
 	if loc := a.locate; loc != nil && loc.r == a.route {

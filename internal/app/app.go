@@ -50,8 +50,9 @@ const (
 	pageBrowse
 	pageSection
 	pageDownloads
-	pagePlugins   // the plugins others made, of no source
-	pagePlayStats // 本机听歌统计，与来源无关
+	pagePlugins    // the plugins others made, of no source
+	pagePlayStats  // 本机听歌统计，与来源无关
+	pageStatsRecap // 年度/周期回顾，独立深色故事页
 )
 
 type route struct {
@@ -241,7 +242,8 @@ type app struct {
 	downloads             downloadCenter
 	downloadPrompt        downloadPromptState
 	// statsPage 缓存统计页的记录；进页面读一次，周期切换只重算。
-	statsPage playStatsPageState
+	statsPage  playStatsPageState
+	statsRecap statsRecapState
 	// clearStatsConfirm 是设置页里“清空听歌统计”的二次确认状态。
 	clearStatsConfirm bool
 	trackSelect       trackSelectState

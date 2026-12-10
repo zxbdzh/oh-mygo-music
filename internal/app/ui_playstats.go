@@ -244,7 +244,12 @@ func (a *app) statsPageHeader(c *ui.Context, libraries []*library, selected stri
 			ui.Text(c, T("Platform stats and local listening history")).FontSize(12).FontWeight(600).TextColor(p.muted).LetterSpacing(0.2)
 		})
 		if localSelected {
-			ui.Button(c.Key("stats-export"), T("Export")).OnClick(a.exportPlayStats)
+			ui.Row(c).Gap(8).Children(func() {
+				if ui.Button(c.Key("stats-recap"), T("Open Review")).Clicked() {
+					a.openStatsRecap(a.statsPage.period)
+				}
+				ui.Button(c.Key("stats-export"), T("Export")).OnClick(a.exportPlayStats)
+			})
 		}
 	})
 	a.statsTabs(c, libraries, selected)
