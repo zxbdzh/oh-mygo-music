@@ -54,6 +54,8 @@ type settings struct {
 	// PlayStatsOff 关闭本机听歌统计。反向存储：旧配置没有这项时默认开启，
 	// 明确关闭后才跨重启保留；与平台上报互相独立。
 	PlayStatsOff bool `json:"playStatsOff,omitempty"`
+	// 用来源 ID 而非 Tab 下标，插件排序变化后仍能恢复同一份统计。
+	StatisticsTab string `json:"statisticsTab,omitempty"`
 	// PluginsChecked is when plugins were last checked for new versions, at each
 	// start, and PluginUpdates the versions found, by plugin.
 	PluginsChecked time.Time         `json:"pluginsChecked,omitzero"`

@@ -122,6 +122,18 @@ func (p *Plugin) Browse(page string) (*music.Browse, error) {
 	return &b, nil
 }
 
+// Statistics 复用插件调用桥；没有导出的旧插件仍返回 ErrUnsupported。
+func (p *Plugin) Statistics(period string) (*music.Statistics, error) {
+	var stats music.Statistics
+	if err := p.call("statistics", map[string]string{"period": period}, &stats); err != nil {
+		return nil, err
+	}
+	if err := stats.Validate(); err != nil {
+		return nil, err
+	}
+	return &stats, nil
+}
+
 func (p *Plugin) Playlists() ([]music.Playlist, error) {
 	var ps []music.Playlist
 	if err := p.call("playlists", nil, &ps); err != nil {

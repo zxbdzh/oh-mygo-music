@@ -98,6 +98,28 @@ Of the `playlists`, those with `mine` are the listener's own, listed under My Pl
 
 `minAppVersion` is the oldest version of MyGo Music the plugin works with. An older one won't install it, and says to update first. Versions before 0.1.8 don't read it.
 
+### Listening statistics
+
+A plugin that exports `statistics` and lists a `listen` page in `navigation` gets a tab on the app's Listening Stats page. The app draws it, so the plugin answers numbers only, never formatted text:
+
+```js
+export async function statistics({ period }) {
+  // period is today, week, month or year.
+  return {
+    schema: 1,
+    periods: ["today", "week", "month"],
+    period,
+    totalMs: 3600000,
+    plays: 12,
+    topSongs: [{ name: "Song", artist: "Artist", plays: 6 }],
+  }
+}
+```
+
+`periods` is what the plugin can answer, so the app hides the rest. Every field but `schema`, `periods` and `period` is optional: leave out `totalMs` when the service has no reliable total, use `dailyAverageMs` for a weekly daily average, and omit `daily`, `hourly`, `topSongs` or `topArtists` entirely rather than filling them with zeros. Durations are milliseconds; `daily` is `[{date, ms}]`; `hourly` is 24 durations. Throw an error to show the app's retry state; `ErrSignIn` (an error with `code: "signIn"`) takes the listener to sign in.
+
+The app caches an answer per source and period for five minutes. The existing `listen` page keeps working and is not replaced by this.
+
 ### Setting controls
 
 Settings can declare an optional `type` to use a native control. Existing settings with only `key`, `label`, `help` and `link` keep their text fields and save on Enter or when focus leaves the field.

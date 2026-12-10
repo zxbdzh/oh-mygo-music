@@ -6,6 +6,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"mygo-music/internal/local"
+	"mygo-music/internal/music"
 )
 
 // 周期边界按本机日期切：周一是一周的开始，跨月、跨年都落在正确区间。
@@ -35,7 +38,7 @@ func TestPlayStatsRange(t *testing.T) {
 	}
 }
 
-// 周期过滤用左闭右开区间：当晚 23:59 算今天，次日 00:00 不算。
+// 周期过滤用左闭右开区间：次日零点归到下一天。
 func TestFilterPlayStats(t *testing.T) {
 	day := time.Date(2026, 12, 10, 0, 0, 0, 0, time.Local)
 	events := []playStatsEvent{
@@ -54,10 +57,7 @@ func withPlayStatsEvents(t *testing.T) *app {
 	withPlayStatsFile(t)
 	now := time.Now()
 	for i, title := range []string{"A", "B", "A"} {
-		ev := playStatsEvent{
-			At: now.Add(-time.Duration(i) * 3 * time.Hour), Source: "fake",
-			TrackID: title, Title: title, Artists: []string{"X", "Y"}, Heard: 90_000,
-		}
+		ev := playStatsEvent{At: now.Add(-time.Duration(i) * 3 * time.Hour), Source: "fake", TrackID: title, Title: title, Artists: []string{"X", "Y"}, Heard: 90_000}
 		if err := appendPlayStats(ev); err != nil {
 			t.Fatal(err)
 		}
@@ -67,14 +67,131 @@ func withPlayStatsEvents(t *testing.T) *app {
 	return a
 }
 
-// 统计页画出记录；没有记录时显示空状态而不是空白。
+func listenStatsSource(a *app, id, name string, response func(string) (*music.Statistics, error)) *fakeSource {
+	src := newFakeSource(id)
+	src.info = music.Info{ID: id, Name: name, Navigation: []music.NavItem{{Title: "Footprint", Page: "listen"}}}
+	src.caps["statistics"] = true
+	src.statistics = response
+	lib := newLibrary(src)
+	a.allLibs = append(a.allLibs, lib)
+	a.libs = append(a.libs, lib)
+	return src
+}
+
+func statsPosts(t *testing.T, a *app, cond func() bool) {
+	t.Helper()
+	posted := posts(a)
+	until(t, posted, cond)
+}
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !cond() && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if !cond() {
+		t.Fatal("condition was not reached")
+	}
+}
+
+func statsPeriod(period string) *music.Statistics {
+	ms, plays, songs := int64(3600000), int64(12), int64(5)
+	return &music.Statistics{Schema: 1, Periods: []string{"today", "week"}, Period: period, TotalMs: &ms, Plays: &plays, Songs: &songs}
+}
+
+// 统计页通过可选接口发现 Tab，且展示平台时不改变播放器来源。
+func TestPlayStatsTabsAndSourceIsolation(t *testing.T) {
+	a := newTestApp()
+	a.route.src = "fake"
+	var calls int
+	listenStatsSource(a, "netease", "网易云", func(period string) (*music.Statistics, error) { calls++; return statsPeriod(period), nil })
+	listenStatsSource(a, "qq", "QQ", func(period string) (*music.Statistics, error) { calls++; return statsPeriod(period), nil })
+	noStats := newFakeSource("without-stats")
+	noStats.info = music.Info{ID: "without-stats", Name: "No stats", Navigation: []music.NavItem{{Page: "listen"}}}
+	lib := newLibrary(noStats)
+	a.libs = append(a.libs, lib)
+	// 只有同时声明 listen 导航并导出 statistics 的来源出 Tab；没有统计能力的不出。
+	if got := a.statisticsLibraries(); len(got) != 2 || got[0].id != "netease" || got[1].id != "qq" {
+		t.Fatalf("tabs: %+v", got)
+	}
+
+	a.setStatisticsTab("netease")
+	if a.route.src != "fake" {
+		t.Fatalf("tab changed active source: %s", a.route.src)
+	}
+	statsPosts(t, a, func() bool {
+		entry := a.statsPage.remote["netease"]["today"]
+		return entry.data != nil || entry.err != ""
+	})
+	if calls != 1 {
+		t.Fatalf("first load calls %d", calls)
+	}
+	a.loadRemoteStatistics(a.libOf("netease"), "today", false)
+	if calls != 1 {
+		t.Fatalf("cached load called again: %d", calls)
+	}
+	a.loadRemoteStatistics(a.libOf("netease"), "week", false)
+	statsPosts(t, a, func() bool { return a.statsPage.remote["netease"]["week"].data != nil })
+	if calls != 2 {
+		t.Fatalf("period cache calls %d", calls)
+	}
+}
+
+// 超过五分钟的响应会刷新；失败保留错误，用户重试后更新数据。
+func TestPlayStatsCacheExpiryAndRetry(t *testing.T) {
+	a := newTestApp()
+	calls := 0
+	lib := addFake(a, newFakeSource("remote"))
+	lib.caps["statistics"] = true
+	lib.src.(*fakeSource).statistics = func(period string) (*music.Statistics, error) {
+		calls++
+		if calls == 2 {
+			return nil, music.ErrSetup
+		}
+		return statsPeriod(period), nil
+	}
+	lib.src.(*fakeSource).info.Navigation = []music.NavItem{{Page: "listen"}}
+	lib.caps["statistics"] = true
+	posted := posts(a)
+	a.loadRemoteStatistics(lib, "today", false)
+	until(t, posted, func() bool {
+		return !a.statsPage.remote["remote"]["today"].loading && a.statsPage.remote["remote"]["today"].data != nil
+	})
+	entry := a.statsPage.remote["remote"]["today"]
+	entry.at = time.Now().Add(-6 * time.Minute)
+	a.statsPage.remote["remote"]["today"] = entry
+	a.loadRemoteStatistics(lib, "today", false)
+	until(t, posted, func() bool {
+		return !a.statsPage.remote["remote"]["today"].loading && a.statsPage.remote["remote"]["today"].err != ""
+	})
+	a.loadRemoteStatistics(lib, "today", true)
+	until(t, posted, func() bool {
+		return !a.statsPage.remote["remote"]["today"].loading && a.statsPage.remote["remote"]["today"].data != nil
+	})
+	if calls != 3 {
+		t.Fatalf("expected expiry + retry, calls %d", calls)
+	}
+}
+
+// 切换到已持久化的平台 Tab 后，应用重建仍恢复来源 ID；停用该源回退本机。
+func TestPlayStatsTabPreferenceFallback(t *testing.T) {
+	a := newTestApp()
+	a.settings.StatisticsTab = "missing"
+	a.route = route{page: pagePlayStats}
+	tt := ui.NewTester(a.view, 1000, 800)
+	settled(tt)
+	if a.statsPage.selected() != local.ID || a.settings.StatisticsTab != local.ID {
+		t.Fatalf("invalid tab not reset: %q", a.settings.StatisticsTab)
+	}
+}
+
+// 统计页渲染本地/空状态并允许周期切换。
 func TestPlayStatsPage(t *testing.T) {
 	a := withPlayStatsEvents(t)
 	tt := ui.NewTester(a.view, 1000, 800)
 	settled(tt)
 	tt.Image()
-
-	// 切到“今年”后页面改用年度范围重算。
 	if err := tt.Click(T("This year")); err != nil {
 		t.Fatal(err)
 	}
@@ -82,13 +199,45 @@ func TestPlayStatsPage(t *testing.T) {
 	if a.statsPage.period != playStatsYear {
 		t.Fatalf("period %d", a.statsPage.period)
 	}
-
 	withPlayStatsFile(t)
 	a.statsPage.loaded = false
 	tt = ui.NewTester(a.view, 1000, 800)
 	settled(tt)
 	tt.Image()
 }
+
+// With MM_FRAMES set, saves a platform tab drawn from the statistics export.
+func TestPlayStatsPlatformFrame(t *testing.T) {
+	dir := os.Getenv("MM_FRAMES")
+	if dir == "" {
+		t.Skip("set MM_FRAMES for visual acceptance")
+	}
+	a := withPlayStatsEvents(t)
+	posted := posts(a)
+	listenStatsSource(a, "netease", "网易云", func(period string) (*music.Statistics, error) {
+		total, plays, songs, artists := int64(9_300_000), int64(48), int64(32), int64(14)
+		return &music.Statistics{
+			Schema: 1, Periods: []string{"today", "week", "month", "year"}, Period: period,
+			TotalMs: &total, Plays: &plays, Songs: &songs, Artists: &artists,
+			Daily: []music.StatisticsDay{{Date: "2026-12-08", Ms: 2_400_000}, {Date: "2026-12-09", Ms: 4_100_000}, {Date: "2026-12-10", Ms: 2_800_000}},
+			TopSongs: []music.StatisticsItem{
+				{Name: "夜航", Artist: "某某", Plays: int64p(12), Ms: int64p(1_800_000)},
+				{Name: "海边的房间", Artist: "某某", Plays: int64p(8), Ms: int64p(1_200_000)},
+			},
+			TopArtists: []music.StatisticsItem{{Name: "某某", Ms: int64p(3_000_000)}},
+		}, nil
+	})
+	a.setStatisticsTab("netease")
+	until(t, posted, func() bool {
+		entry := a.statsPage.remote["netease"]["today"]
+		return entry.data != nil || entry.err != ""
+	})
+	tt := ui.NewTester(a.view, 1000, 1200)
+	settled(tt)
+	saveFrame(t, dir, "listening-stats-platform.png", tt.Image())
+}
+
+func int64p(v int64) *int64 { return &v }
 
 // With MM_FRAMES set, saves the stats page.
 func TestPlayStatsPageFrame(t *testing.T) {

@@ -24,12 +24,13 @@ func N(text string) string { return i18n.N(text) }
 
 // capabilities are the names a source's Can is asked about as its library is
 // made, ahead of the views that hide what it can't do. A plugin knows from
-// compiling it, so the first frame shows the source as it stays.
+// compiling it, so the first frame shows the source as it stays; statistics
+// remains optional and is only shown alongside a listen navigation page.
 var capabilities = []string{
 	"signIn", "signOut", "account",
 	"search", "suggest", "hotSearches",
 	"playlists", "playlist", "playlistTracks", "album", "artist", "liked", "recent",
-	"home", "browse",
+	"home", "browse", "statistics",
 	"isLiked", "like", "likeEpisode",
 	"createPlaylist", "renamePlaylist", "deletePlaylist", "addToPlaylist", "removeFromPlaylist", "movePlaylistTrack", "savePlaylist",
 	"followArtist", "saveAlbum", "savedAlbums",
