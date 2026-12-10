@@ -178,6 +178,11 @@ func (a *app) recapCover(c *ui.Context, t statsRecapTheme, title string, d playS
 	if a.pageWidth(c) < 520 {
 		padding = 20
 	}
+	// 唱片中心贴榜首歌曲的封面；没有封面时退回琥珀唱标。
+	var cover *ui.Bitmap
+	if len(d.Sum.TopSongs) > 0 && d.Sum.TopSongs[0].Cover != "" {
+		cover = bitmap(a.art.get(sized(d.Sum.TopSongs[0].Cover, 240), false))
+	}
 	ui.Column(c).Radius(22).Clip().Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Clip(r, 22, func() {
 			p.FillGradient(r, ui.LinearGradient{Angle: 116, From: t.coverFrom, To: t.coverTo}, 0)
@@ -187,10 +192,12 @@ func (a *app) recapCover(c *ui.Context, t statsRecapTheme, title string, d playS
 				return
 			}
 			cx, cy := r.X+r.W-size*0.34, r.Y+r.H*0.5
-			drawRecord(p, circle(cx, cy, size/2), nil, 0)
-			// 黑胶自带的红标不合这套配色，盖一枚琥珀唱标。
-			label := size * 0.19
-			p.Fill(circle(cx, cy, label), t.accent.Alpha(0.95), label)
+			drawRecord(p, circle(cx, cy, size/2), cover, 0)
+			if cover == nil {
+				// 黑胶自带的红标不合这套配色，盖一枚琥珀唱标。
+				label := size * 0.19
+				p.Fill(circle(cx, cy, label), t.accent.Alpha(0.95), label)
+			}
 			p.Fill(circle(cx, cy, 3), t.recordCenter, 3)
 		})
 	}).Padding(padding).Gap(6).Children(func() {
@@ -275,6 +282,14 @@ func (a *app) recapTop(c *ui.Context, t statsRecapTheme, title string, items []s
 			row.Children(func() {
 				ui.Text(c, strconv.Itoa(i+1)).Width(16).FontSize(12).FontWeight(700).
 					TextColor(t.accent.Alpha(0.8)).FontFeatures("tnum")
+				if item.Cover != "" {
+					a.cover(c, item.Cover, 80, 42, 8)
+				} else {
+					ui.Box(c).Size(42, 42).Radius(21).Center().Background(t.surface).
+						Border(1, t.hairline).Children(func() {
+						ui.Text(c, initialLetter(item.Name)).FontSize(16).FontWeight(700).TextColor(t.accent.Alpha(0.85))
+					})
+				}
 				ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
 					ui.Text(c, item.Name).FontSize(14).FontWeight(600).TextColor(t.ink).SingleLine()
 					if item.Artist != "" {
@@ -301,8 +316,15 @@ func (a *app) recapFirstTrack(c *ui.Context, t statsRecapTheme, track *playStats
 	}
 	ui.Column(c).Padding(18).Radius(16).Gap(5).Background(t.surface).Border(1, t.hairline).Children(func() {
 		ui.Text(c, T("First Time")).FontSize(10.5).FontWeight(650).TextColor(t.accent).LetterSpacing(1)
-		ui.Text(c, track.Title).FontSize(19).FontWeight(700).TextColor(t.ink).SingleLine()
-		ui.Text(c, detail).FontSize(11.5).TextColor(t.dim).SingleLine()
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			if track.Cover != "" {
+				a.cover(c, track.Cover, 96, 54, 10)
+			}
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
+				ui.Text(c, track.Title).FontSize(19).FontWeight(700).TextColor(t.ink).SingleLine()
+				ui.Text(c, detail).FontSize(11.5).TextColor(t.dim).SingleLine()
+			})
+		})
 	})
 }
 
@@ -337,6 +359,9 @@ func (a *app) recapNight(c *ui.Context, t statsRecapTheme, track *playStatsNight
 				}
 				ui.Text(c, track.At.Format("2006-01-02")).FontSize(11).TextColor(t.faint)
 			})
+			if track.Cover != "" {
+				a.cover(c, track.Cover, 96, 48, 8)
+			}
 		})
 	})
 }

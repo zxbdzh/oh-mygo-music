@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -250,19 +251,53 @@ func listeningStatsFrameApp(t *testing.T) *app {
 		{"Slow Motion", "Low Tide", "After Hours"},
 		{"Last Light on the Platform", "Northbound", "Departures"},
 	}
+	// 用仓库里的两张图当本地封面，截图能看到真实的图片位置。
+	covers := make([]string, 0, 2)
+	for _, name := range []string{"icon.png", "icon-dev.png"} {
+		if path, err := filepath.Abs(filepath.Join("..", "..", "resources", name)); err == nil {
+			covers = append(covers, path)
+		}
+	}
 	for i := 0; i < 64; i++ {
 		day := now.AddDate(0, 0, -min(i*5, now.YearDay()-1))
 		for j := 0; j < 1+i%4; j++ {
 			tr := tracks[(i+j)%len(tracks)]
 			at := time.Date(day.Year(), day.Month(), day.Day(), []int{1, 9, 17, 20}[j], 12, 0, 0, day.Location())
-			if err := appendPlayStats(playStatsEvent{At: at, Source: local.ID, TrackID: tr.song, Title: tr.song, Artists: []string{tr.artist}, Album: tr.album, Heard: int64(154+i%37+j*25) * 1000}); err != nil {
+			cover := ""
+			if len(covers) > 0 {
+				cover = covers[(i+j)%len(covers)]
+			}
+			if err := appendPlayStats(playStatsEvent{At: at, Source: local.ID, TrackID: tr.song, Title: tr.song, Artists: []string{tr.artist}, Album: tr.album, Cover: cover, Heard: int64(154+i%37+j*25) * 1000}); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	a := newTestApp()
+	for _, path := range covers {
+		seedCover(t, a, path, 80, 96, 240)
+	}
 	a.route = route{page: pagePlayStats}
 	return a
+}
+
+// 截图测试没有窗口，封面异步加载的回调不会回到主线程；这里同步塞一份，
+// 让截图能看到真实图片的位置和裁切。
+func seedCover(t *testing.T, a *app, path string, sizes ...int) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	for _, px := range sizes {
+		bmp, _, size, err := artOf(data, px)
+		if err != nil || bmp == nil {
+			continue
+		}
+		if a.art.art == nil {
+			a.art.art = map[string]*artwork{}
+		}
+		a.art.art[sized(path, px)] = &artwork{bmp: bmp, size: size}
+	}
 }
 
 // 窄窗下仍能切换周期，并从工具栏打开对应周期的回顾。

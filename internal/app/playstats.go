@@ -289,6 +289,7 @@ Build a single-file HTML annual report:
 type playStatsNight struct {
 	Title  string
 	Artist string
+	Cover  string
 	At     time.Time
 }
 
@@ -318,7 +319,7 @@ func buildStatsRecap(all []playStatsEvent, from, to time.Time) playStatsRecap {
 				recap.FirstTime++
 				known[key] = true
 				if recap.FirstTrack == nil {
-					recap.FirstTrack = &playStatsNight{Title: ev.Title, Artist: strings.Join(ev.Artists, " / "), At: ev.At}
+					recap.FirstTrack = &playStatsNight{Title: ev.Title, Artist: strings.Join(ev.Artists, " / "), Cover: ev.Cover, At: ev.At}
 				}
 			}
 		}
@@ -329,7 +330,7 @@ func buildStatsRecap(all []playStatsEvent, from, to time.Time) playStatsRecap {
 			continue
 		}
 		if recap.LatestNight == nil || ev.At.After(recap.LatestNight.At) {
-			recap.LatestNight = &playStatsNight{Title: ev.Title, Artist: strings.Join(ev.Artists, " / "), At: ev.At}
+			recap.LatestNight = &playStatsNight{Title: ev.Title, Artist: strings.Join(ev.Artists, " / "), Cover: ev.Cover, At: ev.At}
 		}
 	}
 	return recap

@@ -874,8 +874,10 @@ func (a *app) statsArtistsCard(c *ui.Context, key string, items []statsRowItem) 
 		ui.Grid(c).Columns(a.statsShelfColumns(c, len(items))).Gap(10).Children(func() {
 			for i, item := range items[:min(6, len(items))] {
 				a.statsShelfTile(c.Key(i)).Column().Padding(14).Gap(5).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Icon(c, iconUser).Size(16, 16).TextColor(a.pal.muted)
+					ui.Row(c).AlignItems(ui.Center).Gap(9).Children(func() {
+						ui.Box(c).Size(34, 34).Radius(17).Center().Background(a.pal.hover).Children(func() {
+							ui.Text(c, initialLetter(item.Name)).FontSize(14).FontWeight(700).TextColor(a.pal.accent)
+						})
 						ui.Text(c, item.Name).Shrink(1).MinWidth(0).FontSize(15).FontWeight(650).SingleLine()
 					})
 					if item.Ms > 0 {
@@ -903,6 +905,14 @@ func (a *app) statsShelfTile(c *ui.Context) ui.Element {
 		tile.Translate(0, -2*slot.AnimateTo("lift", b2f(hot), ui.Animation{Duration: 140 * time.Millisecond}))
 	}
 	return tile
+}
+
+// 没有歌手图时用名字首字做头像，比统一图标更容易分辨。
+func initialLetter(name string) string {
+	for _, r := range name {
+		return string(r)
+	}
+	return "?"
 }
 
 func (a *app) statsShelfColumns(c *ui.Context, count int) int {
