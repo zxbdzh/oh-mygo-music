@@ -310,6 +310,9 @@ func (a *app) localStatisticsContent(c *ui.Context, sum playStatsSum, now time.T
 			{T("Longest Day"), formatListenDuration(maxDay)},
 		})
 	a.statsChartCard(c, sum, period, now)
+	if period == playStatsYear {
+		a.statsCalendarCard(c, sum.Daily, now.Year())
+	}
 	songs := make([]statsRowItem, 0, len(sum.TopSongs))
 	for _, item := range sum.TopSongs {
 		songs = append(songs, statsRowItem{Name: item.Name, Cover: item.Cover, Plays: item.Plays, Ms: item.Ms})
@@ -522,6 +525,86 @@ func (a *app) statsChartCard(c *ui.Context, sum playStatsSum, period playStatsPe
 		a.statsBars(c, values, 118)
 		a.statsAxis(c, labels, at)
 	})
+}
+
+// 听歌日历：GitHub 贡献图式的全年热力图，周一起、按周分列。
+func (a *app) statsCalendarCard(c *ui.Context, days []playStatsDay, year int) {
+	if len(days) == 0 {
+		return
+	}
+	values := make(map[string]int64, len(days))
+	for _, day := range days {
+		values[day.Date] = day.Ms
+	}
+	a.statsCard(c, "stats-calendar", func() {
+		a.statsCardTitle(c, T("Listening Calendar"), strconv.Itoa(year))
+		a.statsCalendar(c, values, year)
+		ui.Row(c).AlignItems(ui.Center).Gap(4).Justify(ui.End).Children(func() {
+			ui.Text(c, T("Less")).FontSize(10).TextColor(a.pal.muted)
+			for level := 0; level < 5; level++ {
+				ui.Box(c).Size(9, 9).Radius(2).Background(a.calendarFill(level))
+			}
+			ui.Text(c, T("More plays")).FontSize(10).TextColor(a.pal.muted)
+		})
+	})
+}
+
+func (a *app) statsCalendar(c *ui.Context, values map[string]int64, year int) {
+	start := time.Date(year, 1, 1, 0, 0, 0, 0, time.Local)
+	firstMonday := start.AddDate(0, 0, -((int(start.Weekday()) + 6) % 7))
+	end := time.Date(year, 12, 31, 0, 0, 0, 0, time.Local)
+	total := int(end.Sub(firstMonday).Hours()/24) + 1
+	columns := (total + 6) / 7
+	maxDay := int64(0)
+	for _, ms := range values {
+		if ms > maxDay {
+			maxDay = ms
+		}
+	}
+	ui.Box(c).Height(96).Draw(func(p *ui.Painter, r ui.Rect) {
+		gap := float32(2)
+		cellH := (r.H - gap*6) / 7
+		// 格子保持方形，整块水平居中，避免列宽有余时右侧空一截。
+		size := min(cellH, (r.W-gap*float32(columns-1))/float32(columns))
+		offsetX := (r.W - (size*float32(columns) + gap*float32(columns-1))) / 2
+		for i := 0; i < total; i++ {
+			date := firstMonday.AddDate(0, 0, i)
+			if date.Year() != year {
+				continue
+			}
+			level := 0
+			if ms := values[date.Format("2006-01-02")]; ms > 0 && maxDay > 0 {
+				switch {
+				case ms >= maxDay*3/4:
+					level = 4
+				case ms >= maxDay/2:
+					level = 3
+				case ms >= maxDay/4:
+					level = 2
+				default:
+					level = 1
+				}
+			}
+			x := r.X + offsetX + float32(i/7)*(size+gap)
+			y := r.Y + float32(i%7)*(size+gap)
+			p.Fill(ui.Rect{X: x, Y: y, W: size, H: size}, a.calendarFill(level), 2)
+		}
+	})
+}
+
+func (a *app) calendarFill(level int) ui.Color {
+	switch level {
+	case 1:
+		return a.pal.accent.Alpha(0.24)
+	case 2:
+		return a.pal.accent.Alpha(0.46)
+	case 3:
+		return a.pal.accent.Alpha(0.72)
+	case 4:
+		return a.pal.accent
+	default:
+		return a.pal.hairline
+	}
 }
 
 func (a *app) statsHoursCard(c *ui.Context, hours []int64) {
