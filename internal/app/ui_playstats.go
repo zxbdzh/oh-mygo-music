@@ -55,14 +55,8 @@ func (s *playStatsPageState) selected() string {
 func (a *app) statisticsLibraries() []*library {
 	var libs []*library
 	for _, lib := range a.libs {
-		if lib == nil || !lib.can("statistics") {
-			continue
-		}
-		for _, item := range lib.src.Info().Navigation {
-			if item.Builtin == "" && item.Page == "listen" {
-				libs = append(libs, lib)
-				break
-			}
+		if lib != nil && lib.can("statistics") {
+			libs = append(libs, lib)
 		}
 	}
 	return libs

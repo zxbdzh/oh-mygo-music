@@ -107,7 +107,7 @@ func TestPlayStatsTabsAndSourceIsolation(t *testing.T) {
 	noStats.info = music.Info{ID: "without-stats", Name: "No stats", Navigation: []music.NavItem{{Page: "listen"}}}
 	lib := newLibrary(noStats)
 	a.libs = append(a.libs, lib)
-	// 只有同时声明 listen 导航并导出 statistics 的来源出 Tab；没有统计能力的不出。
+	// 只有导出 statistics 的来源出 Tab；没有统计能力的不出。
 	if got := a.statisticsLibraries(); len(got) != 2 || got[0].id != "netease" || got[1].id != "qq" {
 		t.Fatalf("tabs: %+v", got)
 	}
