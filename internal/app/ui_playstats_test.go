@@ -215,6 +215,8 @@ func TestPlayStatsPlatformFrame(t *testing.T) {
 	i18n.SetLanguage(i18n.Chinese)
 	defer i18n.SetLanguage(previousLanguage)
 	posted := posts(a)
+	artistCover, _ := filepath.Abs(filepath.Join("..", "..", "resources", "icon.png"))
+	seedCover(t, a, artistCover, 96)
 	listenStatsSource(a, "netease", "网易云", func(period string) (*music.Statistics, error) {
 		total, plays, songs, artists := int64(9_300_000), int64(48), int64(32), int64(14)
 		return &music.Statistics{
@@ -225,7 +227,7 @@ func TestPlayStatsPlatformFrame(t *testing.T) {
 				{Name: "夜航", Artist: "某某", Plays: int64p(12), Ms: int64p(1_800_000)},
 				{Name: "海边的房间", Artist: "某某", Plays: int64p(8), Ms: int64p(1_200_000)},
 			},
-			TopArtists: []music.StatisticsItem{{Name: "某某", Ms: int64p(3_000_000)}},
+			TopArtists: []music.StatisticsItem{{Name: "某某", Cover: artistCover, Ms: int64p(3_000_000)}},
 		}, nil
 	})
 	a.setStatisticsTab("netease")

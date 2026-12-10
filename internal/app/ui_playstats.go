@@ -483,7 +483,7 @@ func (a *app) remoteStatisticsContent(c *ui.Context, lib *library, data *music.S
 	a.statsSongsCard(c, "remote-songs", songs)
 	artists := make([]statsRowItem, 0, len(data.TopArtists))
 	for _, item := range data.TopArtists {
-		row := statsRowItem{Name: item.Name, Artist: item.Artist}
+		row := statsRowItem{Name: item.Name, Artist: item.Artist, Cover: item.Cover}
 		if item.Plays != nil {
 			row.Plays = int(*item.Plays)
 		}
