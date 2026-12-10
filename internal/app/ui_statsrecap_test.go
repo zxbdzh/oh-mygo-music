@@ -117,24 +117,52 @@ func TestStatsRecapFrame(t *testing.T) {
 		t.Skip("set MM_FRAMES for visual acceptance")
 	}
 	a := recapFrameApp(t)
-	tt := ui.NewTester(a.view, 1000, 1500)
+	// 回顾页现在跟随系统外观，原有深色截图显式固定深色，避免测试默认值改变画面。
+	tt := ui.NewTesterWith(a.view, 1000, 1500, ui.TesterOptions{Dark: true})
 	settled(tt)
 	saveFrame(t, dir, "stats-recap.png", tt.Image())
 }
 
-// With MM_FRAMES set, saves the end of the story: lists, memories and the buttons.
+// With MM_FRAMES set, saves the end of the dark story: lists, memories and the buttons.
 func TestStatsRecapEndFrame(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
 		t.Skip("set MM_FRAMES for visual acceptance")
 	}
 	a := recapFrameApp(t)
-	tt := ui.NewTester(a.view, 1000, 1500)
+	tt := ui.NewTesterWith(a.view, 1000, 1500, ui.TesterOptions{Dark: true})
 	settled(tt)
 	// 容器会把 MaxFloat32 夹到最大偏移，这就是故事的最后一屏。
 	a.pageScroll.Y = math.MaxFloat32
 	settled(tt)
 	saveFrame(t, dir, "stats-recap-end.png", tt.Image())
+}
+
+// With MM_FRAMES set, saves the light story's cover and first screens.
+func TestStatsRecapLightFrame(t *testing.T) {
+	dir := os.Getenv("MM_FRAMES")
+	if dir == "" {
+		t.Skip("set MM_FRAMES for visual acceptance")
+	}
+	a := recapFrameApp(t)
+	tt := ui.NewTesterWith(a.view, 1000, 1500, ui.TesterOptions{Dark: false})
+	settled(tt)
+	saveFrame(t, dir, "stats-recap-light.png", tt.Image())
+}
+
+// With MM_FRAMES set, saves the light story's ending, including the clock and actions.
+func TestStatsRecapLightEndFrame(t *testing.T) {
+	dir := os.Getenv("MM_FRAMES")
+	if dir == "" {
+		t.Skip("set MM_FRAMES for visual acceptance")
+	}
+	a := recapFrameApp(t)
+	tt := ui.NewTesterWith(a.view, 1000, 1500, ui.TesterOptions{Dark: false})
+	settled(tt)
+	// 容器会把 MaxFloat32 夹到最大偏移，这就是故事的最后一屏。
+	a.pageScroll.Y = math.MaxFloat32
+	settled(tt)
+	saveFrame(t, dir, "stats-recap-light-end.png", tt.Image())
 }
 
 // With MM_FRAMES set, saves the recap in a narrow window with the sidebar.
@@ -144,7 +172,7 @@ func TestStatsRecapNarrowFrame(t *testing.T) {
 		t.Skip("set MM_FRAMES for visual acceptance")
 	}
 	a := recapFrameApp(t)
-	tt := ui.NewTester(a.view, 800, 1400)
+	tt := ui.NewTesterWith(a.view, 800, 1400, ui.TesterOptions{Dark: true})
 	settled(tt)
 	saveFrame(t, dir, "stats-recap-narrow.png", tt.Image())
 }
