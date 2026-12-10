@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -69,4 +70,22 @@ func TestStatsRecapFrame(t *testing.T) {
 	tt := ui.NewTester(a.view, 1000, 1100)
 	settled(tt)
 	saveFrame(t, dir, "stats-recap.png", tt.Image())
+}
+
+// 回顾页能生成分享图并保存到用户选的位置。
+func TestSaveStatsShareCard(t *testing.T) {
+	a := withPlayStatsEvents(t)
+	a.statsPage.period = playStatsYear
+	a.openStatsRecap(playStatsYear)
+	path := filepath.Join(t.TempDir(), "recap.png")
+	old := saveCardAs
+	saveCardAs = func(*app, string, string) (string, error) { return path, nil }
+	defer func() { saveCardAs = old }()
+	a.saveStatsShareCard()
+	if a.toast != T("Share card saved") {
+		t.Fatalf("toast %q", a.toast)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
 }
