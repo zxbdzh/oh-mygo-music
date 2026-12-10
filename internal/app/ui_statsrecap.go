@@ -1,11 +1,16 @@
 package app
 
 import (
+	"os"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
+
 	"github.com/egoist/mygo/ui"
+
+	"mygo-music/internal/sharecard"
 )
 
 type statsRecapState struct {
@@ -91,6 +96,12 @@ func (a *app) statsRecapPage(c *ui.Context) {
 				})
 			})
 
+			ui.Row(c).Children(func() {
+				if ui.Button(c.Key("recap-share"), T("Save Share Card")).Clicked() {
+					a.saveStatsShareCard()
+				}
+			})
+
 			if night := d.LatestNight; night != nil {
 				ui.Column(c).Padding(20).Radius(16).Gap(8).Background(card).Children(func() {
 					ui.Text(c, T("Latest Night")).FontSize(11).TextColor(dim)
@@ -108,6 +119,52 @@ func (a *app) statsRecapPage(c *ui.Context) {
 			}
 		})
 	})
+}
+
+// 分享图不依赖窗口：同一个卡片在无头测试里也能生成。
+func (a *app) saveStatsShareCard() {
+	d := a.statsRecap.data
+	top := make([]sharecard.StatsCardItem, 0, 5)
+	for i, item := range d.Sum.TopSongs {
+		if i == 5 {
+			break
+		}
+		detail := pluralPlays(item.Plays)
+		if item.Ms > 0 {
+			detail = formatListenDuration(item.Ms)
+		}
+		top = append(top, sharecard.StatsCardItem{Name: item.Name, Detail: detail})
+	}
+	card := sharecard.StatsCard{
+		Title:    a.statsRecapTitle(),
+		Subtitle: "MyGo Music",
+		Total:    formatListenDuration(d.Sum.TotalMs),
+		Meta:     Tf("%d plays · %d songs · %d artists", d.Sum.Plays, d.Sum.Songs, d.Sum.Artists),
+		Metrics: [][2]string{
+			{T("Active Days"), pluralDays(d.Sum.ActiveDays)},
+			{T("Longest Streak"), pluralDays(d.LongestStreak)},
+			{T("New to You"), Tf("%d songs", d.FirstTime)},
+			{T("Most Played Song"), a.recapMostPlayed(d.Sum)},
+		},
+		TopTitle: T("Most Played"),
+		Top:      top,
+		Footer:   T("On this device only"),
+	}
+	data, err := sharecard.RenderStats(card)
+	if err != nil {
+		a.toast = T("Could not save the share card")
+		return
+	}
+	directory, _ := mygo.App.Path(mygo.PathDownloads)
+	path, err := saveCardAs(a, "mygo-music-recap-"+time.Now().Format("2006-01-02")+".png", directory)
+	if err != nil || path == "" {
+		return
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		a.toast = T("Could not save the share card")
+		return
+	}
+	a.toast = T("Share card saved")
 }
 
 func (a *app) statsRecapTitle() string {
