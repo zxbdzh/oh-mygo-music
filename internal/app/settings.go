@@ -51,6 +51,9 @@ type settings struct {
 	PlayReportOff bool `json:"playReportOff,omitempty"`
 	// PlayReportOffSources 是单独关掉播放上报的源，其余源照常回传。
 	PlayReportOffSources []string `json:"playReportOffSources,omitempty"`
+	// PlayStatsOff 关闭本机听歌统计。反向存储：旧配置没有这项时默认开启，
+	// 明确关闭后才跨重启保留；与平台上报互相独立。
+	PlayStatsOff bool `json:"playStatsOff,omitempty"`
 	// PluginsChecked is when plugins were last checked for new versions, at each
 	// start, and PluginUpdates the versions found, by plugin.
 	PluginsChecked time.Time         `json:"pluginsChecked,omitzero"`

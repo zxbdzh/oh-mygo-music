@@ -1,0 +1,241 @@
+package app
+
+import (
+	"bufio"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo"
+
+	"mygo-music/internal/player"
+)
+
+// 本机听歌统计：每次播放结算追加一行到 play-stats.jsonl。
+//
+// 与 playreport.go 的平台上报互相独立：关掉某个源的听歌打卡（Record）时
+// 本地照样记录，统计只在这台机器上，不联网。
+// shortcut: 只在播放结算时落盘，进程被杀最多丢当前这一首；要更细的粒度
+// 再加定时快照。
+type playStatsEvent struct {
+	// At 是起播时间，由结算时刻减去实听时长近似；跨暂停会有几分钟误差，
+	// 只影响“某天/某小时”的归属，不影响总时长。
+	At       time.Time `json:"at"`
+	Source   string    `json:"source"`
+	TrackID  string    `json:"trackId"`
+	Title    string    `json:"title"`
+	Artists  []string  `json:"artists,omitempty"`
+	Album    string    `json:"album,omitempty"`
+	Cover    string    `json:"cover,omitempty"`
+	Duration int64     `json:"durationMs,omitempty"`
+	Heard    int64     `json:"heardMs"`
+	Finished bool      `json:"finished"`
+}
+
+// 测试替换成本地临时文件，不碰用户的统计。
+var playStatsFile = func() string {
+	return filepath.Join(userDataDir(""), "play-stats.jsonl")
+}
+
+var playStatsMu sync.Mutex
+
+func appendPlayStats(ev playStatsEvent) error {
+	b, err := json.Marshal(ev)
+	if err != nil {
+		return err
+	}
+	playStatsMu.Lock()
+	defer playStatsMu.Unlock()
+	path := playStatsFile()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = f.Write(append(b, '\n'))
+	return err
+}
+
+func readPlayStats() ([]playStatsEvent, error) {
+	f, err := os.Open(playStatsFile())
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+	var events []playStatsEvent
+	scanner := bufio.NewScanner(f)
+	// 一天几百条，默认 64KB 一行足够；坏行跳过，不让一行弄丢整份统计。
+	for scanner.Scan() {
+		var ev playStatsEvent
+		if json.Unmarshal(scanner.Bytes(), &ev) == nil && ev.Heard > 0 {
+			events = append(events, ev)
+		}
+	}
+	return events, scanner.Err()
+}
+
+// setupPlayStats 把播放器的每次结算收进本机统计。
+func (a *app) setupPlayStats() {
+	a.pl.Listened = func(end player.PlayEnd) {
+		if a.settings.PlayStatsOff || end.Heard <= 0 {
+			return
+		}
+		ev := playStatsEvent{
+			At:       time.Now().Add(-end.Heard),
+			Source:   end.Track.Source,
+			TrackID:  end.Track.ID,
+			Title:    end.Track.Name,
+			Album:    end.Track.Album.Name,
+			Cover:    end.Track.Album.ImageURL,
+			Duration: end.Duration.Milliseconds(),
+			Heard:    end.Heard.Milliseconds(),
+			Finished: end.Finished,
+		}
+		for _, artist := range end.Track.Artists {
+			ev.Artists = append(ev.Artists, artist.Name)
+		}
+		// 写盘失败不打断播放，下次还能继续记。
+		_ = appendPlayStats(ev)
+	}
+}
+
+// 导出的结构对齐 MyMusic 的 schema 1，方便同一段提示词直接生成年报。
+type playStatsExport struct {
+	App        string           `json:"app"`
+	Schema     int              `json:"schema"`
+	ExportedAt time.Time        `json:"exportedAt"`
+	Summary    playStatsSum     `json:"summary"`
+	Plays      []playStatsEvent `json:"plays"`
+}
+
+type playStatsSum struct {
+	TotalMs    int64          `json:"totalMs"`
+	Plays      int            `json:"plays"`
+	Songs      int            `json:"songs"`
+	Artists    int            `json:"artists"`
+	ActiveDays int            `json:"activeDays"`
+	Daily      []playStatsDay `json:"daily"`
+	Hourly     []int64        `json:"hourly"`
+	Weekday    []int64        `json:"weekday"`
+	TopSongs   []playStatsTop `json:"topSongs"`
+	TopArtists []playStatsTop `json:"topArtists"`
+}
+
+type playStatsDay struct {
+	Date string `json:"date"`
+	Ms   int64  `json:"ms"`
+}
+
+type playStatsTop struct {
+	Name string `json:"name"`
+	Ms   int64  `json:"ms"`
+}
+
+func summarizePlayStats(events []playStatsEvent) playStatsSum {
+	sum := playStatsSum{
+		Plays:   len(events),
+		Hourly:  make([]int64, 24),
+		Weekday: make([]int64, 7),
+	}
+	songs := map[string]bool{}
+	artists := map[string]bool{}
+	days := map[string]int64{}
+	bySong := map[string]int64{}
+	byArtist := map[string]int64{}
+	for _, ev := range events {
+		at := ev.At.Local()
+		day := at.Format("2006-01-02")
+		sum.TotalMs += ev.Heard
+		days[day] += ev.Heard
+		sum.Hourly[at.Hour()] += ev.Heard
+		sum.Weekday[(int(at.Weekday())+6)%7] += ev.Heard // 周一起
+		key := ev.Source + "\x00" + ev.TrackID
+		songs[key] = true
+		bySong[ev.Title] += ev.Heard
+		for _, name := range ev.Artists {
+			artists[name] = true
+			byArtist[name] += ev.Heard
+		}
+	}
+	sum.Songs = len(songs)
+	sum.Artists = len(artists)
+	sum.ActiveDays = len(days)
+	for day, ms := range days {
+		sum.Daily = append(sum.Daily, playStatsDay{Date: day, Ms: ms})
+	}
+	sort.Slice(sum.Daily, func(i, j int) bool { return sum.Daily[i].Date < sum.Daily[j].Date })
+	sum.TopSongs = topPlayStats(bySong, 20)
+	sum.TopArtists = topPlayStats(byArtist, 20)
+	return sum
+}
+
+func topPlayStats(byName map[string]int64, limit int) []playStatsTop {
+	out := make([]playStatsTop, 0, len(byName))
+	for name, ms := range byName {
+		out = append(out, playStatsTop{Name: name, Ms: ms})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Ms != out[j].Ms {
+			return out[i].Ms > out[j].Ms
+		}
+		return out[i].Name < out[j].Name
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
+}
+
+// 测试替换保存对话框，自动验收不弹原生窗口。
+var savePlayStatsAs = func(a *app, name, directory string) (string, error) {
+	return mygo.Dialog.Save(mygo.SaveDialogOptions{
+		Parent: a.win, Title: T("Export Listening Stats"),
+		DefaultPath:       filepath.Join(directory, name),
+		Filters:           []mygo.FileFilter{{Name: "JSON", Extensions: []string{"json"}}},
+		CreateDirectories: true,
+	})
+}
+
+func (a *app) exportPlayStats() {
+	events, err := readPlayStats()
+	if err != nil {
+		a.toast = T("Could not read the listening history")
+		return
+	}
+	if len(events) == 0 {
+		a.toast = T("No listening history yet")
+		return
+	}
+	directory, _ := mygo.App.Path(mygo.PathDownloads)
+	name := "mygo-music-listening-" + time.Now().Format("2006-01-02") + ".json"
+	path, err := savePlayStatsAs(a, name, directory)
+	if err != nil || path == "" {
+		return
+	}
+	out := playStatsExport{
+		App:        "mygo-music",
+		Schema:     1,
+		ExportedAt: time.Now(),
+		Summary:    summarizePlayStats(events),
+		Plays:      events,
+	}
+	b, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		a.toast = T("Could not export the listening history")
+		return
+	}
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		a.toast = T("Could not export the listening history")
+		return
+	}
+	a.toast = T("Listening history exported")
+}

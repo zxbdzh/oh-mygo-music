@@ -59,6 +59,9 @@ type Player struct {
 	PlayedDone func(track music.Track)
 	// Reported 听见一首歌停下来：heard 是实听时长，finished 是自然播完。
 	Reported func(PlayEnd)
+	// Listened 收下每次播放的结算，给本机统计用。不走 Record 的源开关，
+	// 也不回传网络：关掉某个源的听歌打卡后，本机记录照常。
+	Listened func(PlayEnd)
 	// Progress, if set, hears where playback stands every progressEvery while
 	// it plays, for sources that sync their position to a service.
 	Progress func(track music.Track, position time.Duration)

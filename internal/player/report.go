@@ -67,9 +67,16 @@ func (p *Player) beginReport() {
 }
 
 // settleReport 结算当前这次播放；没真听过，或听众关了这个源，就不报。
+// 本机统计（Listened）先收一份，不受源开关影响。
 func (p *Player) settleReport(finished bool) {
 	end := p.report.settle(finished)
-	if end == nil || p.Reported == nil {
+	if end == nil {
+		return
+	}
+	if p.Listened != nil {
+		p.Listened(*end)
+	}
+	if p.Reported == nil {
 		return
 	}
 	if p.Record != nil && !p.Record(end.Track.Source) {
@@ -82,7 +89,7 @@ func (p *Player) settleReport(finished bool) {
 // 采样间隔与 reportTick 对齐，正常播放的增量刚好一秒。
 func (p *Player) sampleReport() {
 	// 没人关心结算或位置就不必计时，也让不设回调的测试完全不碰到定时器。
-	if p.after == nil || p.sampling || !p.playing || (p.Reported == nil && p.Progress == nil) {
+	if p.after == nil || p.sampling || !p.playing || (p.Reported == nil && p.Progress == nil && p.Listened == nil) {
 		return
 	}
 	quiet := p.Quiet

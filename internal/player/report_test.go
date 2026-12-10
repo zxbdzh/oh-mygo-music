@@ -211,3 +211,19 @@ func TestResumeReportsItsStart(t *testing.T) {
 		t.Fatalf("reporting from %v (playFrom %v, pos %v) after resuming at 2s", p.report.last, p.playFrom, p.Position())
 	}
 }
+
+// 关掉某个源的平台上报时，本机统计仍然收到这次播放。
+func TestListenedIgnoresRecordSwitch(t *testing.T) {
+	p := New(nil)
+	var heard []PlayEnd
+	p.Listened = func(end PlayEnd) { heard = append(heard, end) }
+	p.Reported = func(PlayEnd) { t.Fatal("reported while the source was switched off") }
+	p.Record = func(string) bool { return false }
+	p.report.follow(music.Track{ID: "1", Duration: 600000}, 0)
+	p.report.tick(time.Second, true)
+	p.report.tick(2*time.Second, true)
+	p.settleReport(false)
+	if len(heard) != 1 || heard[0].Heard != 2*time.Second {
+		t.Fatalf("listened %+v", heard)
+	}
+}
