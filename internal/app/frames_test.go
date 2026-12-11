@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -125,10 +126,10 @@ func TestHomeCachedWhileAccountLoadsFrame(t *testing.T) {
 
 // framesTracks are songs with covers, by an invented band.
 func framesTracks(a *app) []music.Track {
-	covers := []struct{ from, to ui.Color }{
-		{ui.RGB(40, 90, 170), ui.RGB(220, 120, 160)},
-		{ui.RGB(230, 150, 70), ui.RGB(120, 40, 90)},
-		{ui.RGB(30, 130, 110), ui.RGB(210, 220, 140)},
+	covers := []struct{ from, to s.Color }{
+		{s.RGB(40, 90, 170), s.RGB(220, 120, 160)},
+		{s.RGB(230, 150, 70), s.RGB(120, 40, 90)},
+		{s.RGB(30, 130, 110), s.RGB(210, 220, 140)},
 	}
 	band := music.Artist{ID: "1", Name: "The Polar Lights"}
 	var tracks []music.Track
@@ -159,7 +160,7 @@ func TestPlaylistFrame(t *testing.T) {
 	}
 	a.saved = []music.Playlist{{ID: "20", Name: "Staff Picks", ImageURL: "cover:2", Saved: true}}
 	a.playlists["10"] = &music.Playlist{ID: "10", Name: "Evening Walks", Owner: "Alex", Description: "For the long way home.", ImageURL: "cover:0", Mine: true, Tracks: tracks}
-	a.route = route{page: pagePlaylist, src: "fake", id: "10"}
+	a.route.Set(route{page: pagePlaylist, src: "fake", id: "10"})
 	tt := ui.NewTester(a.view, 1180, 780)
 	tt.SetDark(false)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -192,7 +193,8 @@ func TestNowPlayingFrame(t *testing.T) {
 		"",
 	))
 	a.pl.Hold(10 * time.Second)
-	a.nowPlaying, a.npPane = true, paneLyrics
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneLyrics)
 	tt := ui.NewTester(a.view, 1180, 780)
 	tt.SetDark(true)
 	tt.Advance(2 * time.Second)
@@ -337,7 +339,8 @@ func TestNowPlayingNoCoverFrame(t *testing.T) {
 	}
 	a.pl.Cue(tracks)
 	a.pl.Hold(10 * time.Second)
-	a.nowPlaying, a.npPane = true, paneQueue
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneQueue)
 	tt := ui.NewTester(a.view, 1180, 780)
 	tt.SetDark(true)
 	tt.Advance(2 * time.Second)
@@ -353,7 +356,7 @@ func TestNowPlayingMotionFrames(t *testing.T) {
 	a.pl.Cue(framesTracks(a))
 	a.pl.SetLyrics(nil)
 	a.pl.Hold(10 * time.Second)
-	a.npPane = paneQueue
+	a.npPane.Set(paneQueue)
 	tt := ui.NewTester(a.view, 1180, 780)
 	tt.SetDark(true)
 	settled(tt)
@@ -370,22 +373,22 @@ func TestNowPlayingMotionFrames(t *testing.T) {
 	}
 	sheet("np-open.png")
 	settled(tt)
-	a.nowPlaying = false
+	a.nowPlaying.Set(false)
 	tt.Frame()
 	sheet("np-close.png")
 
 	// Pulled down halfway, then let go to fall into the bar.
-	a.nowPlaying = true
+	a.nowPlaying.Set(true)
 	settled(tt)
-	tt.Press(450, 300)
+	tt.Press(ui.Point{X: 450, Y: 300}, 0)
 	tt.Frame()
 	for i := 1; i <= 10; i++ {
 		tt.Advance(16 * time.Millisecond)
-		tt.Move(450, 300+float32(i)*24)
+		tt.MoveTo(ui.Point{X: 450, Y: 300 + float32(i)*24})
 		tt.Frame()
 	}
 	saveFrame(t, dir, "np-pulled.png", tt.Image())
-	tt.Release(450, 540)
+	tt.Release(ui.Point{X: 450, Y: 540})
 	tt.Frame()
 	sheet("np-let-go.png")
 }
@@ -430,7 +433,7 @@ func TestPluginsFrame(t *testing.T) {
 	wasAvatar := ownerAvatar
 	defer func() { ownerAvatar = wasAvatar }()
 	ownerAvatar = func(owner string) string { return "avatar:" + owner }
-	a.art.art[sized("avatar:o", pluginTileSize*3)] = &artwork{bmp: ui.NewBitmap(coverImage(ui.RGB(20, 20, 30), ui.RGB(90, 200, 170)))}
+	a.art.art[sized("avatar:o", pluginTileSize*3)] = &artwork{bmp: ui.NewBitmap(coverImage(s.RGB(20, 20, 30), s.RGB(90, 200, 170)))}
 	gh := addFake(a, githubPlugin(t))
 	a.settings.PluginUpdates = map[string]string{gh.id: "v0.2.0"}
 	tools := &guardedSource{fakeSource: newFakeSource("tools")}
@@ -457,11 +460,12 @@ func TestNowPlayingRadioFrames(t *testing.T) {
 			if radio {
 				a.pl.AttachRadio(radioName("fake", &music.Station{ID: "station", Name: "Evening Radio"}), func(func([]music.Track)) {})
 			}
-			a.nowPlaying, a.npPane = true, paneQueue
-			tt := ui.NewTester(a.view, size[0], size[1])
+			a.nowPlaying.Set(true)
+			a.npPane.Set(paneQueue)
+			tt := ui.NewTester(a.view, float32(size[0]), float32(size[1]))
 			tt.SetDark(true)
 			settled(tt)
-			tt.Move(float32(size[0])/2, 70)
+			tt.MoveTo(ui.Point{X: float32(size[0]) / 2, Y: 70})
 			settled(tt)
 			saveFrame(t, dir, fmt.Sprintf("np-radio-%t-%dx%d.png", radio, size[0], size[1]), tt.Image())
 		}
@@ -484,7 +488,8 @@ func TestRetroPlayerFrames(t *testing.T) {
 				a.pl.Hold(60 * time.Second)
 				name = "retro-" + style.id + ".png"
 			}
-			a.nowPlaying, a.npPane = true, paneQueue
+			a.nowPlaying.Set(true)
+			a.npPane.Set(paneQueue)
 			tt := ui.NewTester(a.view, 1180, 780)
 			tt.SetDark(true)
 			settled(tt)
