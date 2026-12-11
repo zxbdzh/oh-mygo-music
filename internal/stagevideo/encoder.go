@@ -36,12 +36,15 @@ func stageVideoFilter(width, height int) string {
 	if width >= height {
 		return fmt.Sprintf("scale=%d:%d:flags=lanczos", width, height)
 	}
+	// 背景先缩成 1/8 再模糊、放回原尺寸：够糊，也省掉全尺寸高斯模糊的开销。
+	smallWidth, smallHeight := width/8, height/8
 	return fmt.Sprintf(
 		"split=2[bgsrc][src];"+
-			"[bgsrc]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,gblur=sigma=40[bg];"+
+			"[bgsrc]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,"+
+			"scale=%d:%d,gblur=sigma=10,scale=%d:%d:flags=bicubic[bg];"+
 			"[src]scale=%d:-2:flags=lanczos[fg];"+
-			"[bg][fg]overlay=(W-w)/2:(H-h)/2",
-		width, height, width, height, width)
+			"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1",
+		width, height, width, height, smallWidth, smallHeight, width, height, width)
 }
 
 // Encoder 把采样器写出的 JPEG 帧接给 ffmpeg，和音频一起封装成 MP4。

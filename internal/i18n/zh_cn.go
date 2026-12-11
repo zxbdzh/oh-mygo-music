@@ -455,6 +455,8 @@ var zhCN = map[string]string{
 	"Accounts & Upload":                     "账号与上传",
 	"Douyin":                                "抖音",
 	"Upload Accounts":                       "投稿账号",
+	"Landscape":                             "横屏",
+	"Portrait":                              "竖屏",
 	"Upload to":                             "上传至",
 	"Upload":                                "上传",
 	"Uploading…":                            "正在上传…",

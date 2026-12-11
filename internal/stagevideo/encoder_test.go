@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -67,6 +68,44 @@ func TestEncoderWritesMP4(t *testing.T) {
 		t.Fatalf("decoding the output failed: %v: %s", err, data)
 	}
 	t.Logf("encoded %s (%d bytes)", out, info.Size())
+}
+
+// 竖屏导出交给 ffmpeg 的滤镜要真的产出 9:16、方形像素，不是靠缩放硬拉。
+func TestStageVideoFilterPortrait(t *testing.T) {
+	ffmpeg := os.Getenv("MM_FFMPEG")
+	frames := os.Getenv("MM_STAGEVIDEO_FRAMES")
+	if ffmpeg == "" || frames == "" {
+		t.Skip("set MM_FFMPEG and MM_STAGEVIDEO_FRAMES to run the encoder test")
+	}
+	dir := t.TempDir()
+	audio := filepath.Join(dir, "tone.wav")
+	if err := os.WriteFile(audio, testToneWAV(44100, 1.0), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "portrait.mp4")
+	encoder, err := StartEncoder(ffmpeg, audio, out, 1080, 1920, 30, "标题", "歌手")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 30; i++ {
+		data, err := os.ReadFile(filepath.Join(frames, fmt.Sprintf("%03d.jpg", i)))
+		if err != nil {
+			encoder.Kill()
+			t.Fatal(err)
+		}
+		if err := encoder.Write(data); err != nil {
+			encoder.Kill()
+			t.Fatal(err)
+		}
+	}
+	if err := encoder.Close(); err != nil {
+		t.Fatal(err)
+	}
+	probe := exec.Command(ffmpeg, "-hide_banner", "-i", out)
+	data, _ := probe.CombinedOutput()
+	if !strings.Contains(string(data), "1080x1920") || !strings.Contains(string(data), "SAR 1:1") {
+		t.Fatalf("portrait output is not 1080x1920 with square pixels: %s", data)
+	}
 }
 
 func testToneWAV(rate int, seconds float64) []byte {
