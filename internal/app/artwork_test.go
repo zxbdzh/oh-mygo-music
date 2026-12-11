@@ -234,3 +234,37 @@ func TestCoverFetchedTheSizeItShows(t *testing.T) {
 		t.Errorf("fetched %q, want %q", asked, want)
 	}
 }
+
+// 系统媒体会话只收 JPEG：番茄书源的封面是 HEIC、有的书源给 WebP，原样上报时
+// 别的应用解不出来，只显示它自己的占位图。
+func TestSystemArtworkSendsJPEG(t *testing.T) {
+	b, err := os.ReadFile("testdata/animated.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := systemArtwork(b)
+	if len(out) < 3 || out[0] != 0xFF || out[1] != 0xD8 || out[2] != 0xFF {
+		t.Fatalf("WebP 封面没有转成 JPEG：%x", out[:min(8, len(out))])
+	}
+	if r, err := jpegConfig(out); err != nil || r.Dx() != 24 || r.Dy() != 24 {
+		t.Fatalf("JPEG 封面 %v：%v", r, err)
+	}
+
+	// 已经是 JPEG 的封面原样交给系统，不再重新编码。
+	var jpg bytes.Buffer
+	if err := jpeg.Encode(&jpg, image.NewRGBA(image.Rect(0, 0, 2, 2)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := systemArtwork(jpg.Bytes()); !bytes.Equal(got, jpg.Bytes()) {
+		t.Fatal("JPEG 封面被重新编码")
+	}
+}
+
+// jpegConfig 读出 JPEG 的尺寸，确认 systemArtwork 交给系统的是能解码的图。
+func jpegConfig(b []byte) (image.Rectangle, error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(b))
+	if err != nil {
+		return image.Rectangle{}, err
+	}
+	return image.Rect(0, 0, cfg.Width, cfg.Height), nil
+}

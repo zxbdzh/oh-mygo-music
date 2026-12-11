@@ -361,3 +361,24 @@ func TestSystemMediaCancelsStaleCover(t *testing.T) {
 		t.Fatal("关闭媒体会话后封面请求仍未取消")
 	}
 }
+
+// 封面交给系统媒体会话前先过 SystemArtwork：番茄书源的 HEIC 等格式别的应用
+// 解不出来，只显示占位图。
+func TestSystemMediaConvertsCoverForTheSystem(t *testing.T) {
+	posts := make(chan func(), 8)
+	p := New(func(fn func()) { posts <- fn })
+	path := filepath.Join(t.TempDir(), "cover.heic")
+	if err := os.WriteFile(path, []byte("heic"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	SystemArtwork = func(b []byte) []byte { return append(b, "-jpeg"...) }
+	defer func() { SystemArtwork = nil }()
+	p.Cue([]music.Track{{Name: "Song", Album: music.Album{ImageURL: music.FileURL(path)}}})
+	m := new(mediaRecorder)
+	p.startSystemMedia(m)
+	p.loadCover(p.gen, p.track)
+	next(t, posts)
+	if got := string(m.info.Artwork); got != "heic-jpeg" {
+		t.Fatalf("系统媒体收到 %q", got)
+	}
+}
