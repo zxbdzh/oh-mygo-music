@@ -613,6 +613,10 @@ func Run() error {
 			// macOS 保留侧栏玻璃。
 			Vibrancy:        vibrancyForPlatform(),
 			BackgroundColor: "light-dark(#ffffff, #141416)",
+			// 投稿要在隐藏窗口里把视频传完，而网页被判定为看不见时上传会停住。
+			// WebView2 的「关掉后台节流」参数在创建内核时定死，只有第一个页面能设，
+			// 所以放在主窗口上；代价是窗口最小化后也照常渲染。
+			Page: mygo.PageOptions{BackgroundThrottling: mygo.ThrottlingOff},
 			Content:         ui.View(a.safeView),
 		})
 		a.pl.StartSystemMedia()
