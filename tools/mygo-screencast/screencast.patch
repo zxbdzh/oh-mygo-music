@@ -1,6 +1,6 @@
 --- a/window.go
 +++ b/window.go
-@@ -2331,3 +2331,29 @@
+@@ -2331,3 +2331,82 @@
  		}
  	}
  }
@@ -29,6 +29,59 @@
 +	if s, ok := w.native.(windowScreencaster); ok {
 +		onMain(s.StopScreencast)
 +	}
++}
++
++// windowFilePaster is a platform window that can fill its page's file input.
++type windowFilePaster interface {
++	SetFileInputFiles(selector string, paths []string, done func(error)) error
++	DropFiles(selector string, paths []string, done func(error)) error
++	ClickElement(selector string, done func(error)) error
++}
++
++// SetFileInputFiles gives the file input matched by selector the files at
++// paths, as if the listener had picked them in the file dialog: the page sees
++// a change event and nothing shows on screen. done reports the outcome and may
++// be nil.
++//
++// shortcut: only the Windows web view fills file inputs; another platform
++// needs its own implementation.
++func (w *Window) SetFileInputFiles(selector string, paths []string, done func(error)) error {
++	p, ok := w.native.(windowFilePaster)
++	if !ok {
++		return errors.New("mygo: filling a file input is not supported on this platform")
++	}
++	onMain(func() { _ = p.SetFileInputFiles(selector, paths, done) })
++	return nil
++}
++
++// DropFiles drops the files at paths on the element matched by selector, the
++// way dragging them there from Explorer does: the page sees the drag events
++// and nothing shows on screen. done reports the outcome and may be nil.
++//
++// shortcut: only the Windows web view drops files; another platform needs its
++// own implementation.
++func (w *Window) DropFiles(selector string, paths []string, done func(error)) error {
++	p, ok := w.native.(windowFilePaster)
++	if !ok {
++		return errors.New("mygo: dropping files is not supported on this platform")
++	}
++	onMain(func() { _ = p.DropFiles(selector, paths, done) })
++	return nil
++}
++
++// ClickElement clicks the centre of the element matched by selector with real
++// pointer events, for controls that ignore element.click(). done reports the
++// outcome and may be nil.
++//
++// shortcut: only the Windows web view clicks; another platform needs its own
++// implementation.
++func (w *Window) ClickElement(selector string, done func(error)) error {
++	p, ok := w.native.(windowFilePaster)
++	if !ok {
++		return errors.New("mygo: clicking an element is not supported on this platform")
++	}
++	onMain(func() { _ = p.ClickElement(selector, done) })
++	return nil
 +}
 --- a/internal/windows/window.go
 +++ b/internal/windows/window.go
@@ -61,7 +114,7 @@
  	if w.opts.Modal && w.parent != nil && !w.parent.closed {
 --- a/internal/windows/webview.go
 +++ b/internal/windows/webview.go
-@@ -1531,3 +1531,81 @@
+@@ -1531,3 +1531,258 @@
  	};
  })();`
  }
@@ -142,6 +195,183 @@
 +	release(w.screencastHandler)
 +	release(w.screencastReceiver)
 +	w.screencastHandler, w.screencastReceiver, w.screencastToken = 0, 0, 0
++}
++
++// SetFileInputFiles gives the file input matched by selector the files at
++// paths through the DOM domain, which makes the page fire a change event.
++func (w *window) SetFileInputFiles(selector string, paths []string, done func(error)) error {
++	if w.webview == 0 {
++		return errors.New("mygo: the web view is not ready")
++	}
++	files, err := json.Marshal(paths)
++	if err != nil {
++		return err
++	}
++	sel, err := json.Marshal(selector)
++	if err != nil {
++		return err
++	}
++	report := func(err error) {
++		if done != nil {
++			done(err)
++		}
++	}
++	// setFileInputFiles takes the node id the protocol hands back, so the three
++	// calls chain: document, query, then set.
++	w.devtools("DOM.enable", "{}", func(_ string, err error) {
++		if err != nil {
++			report(err)
++			return
++		}
++		w.devtools("DOM.getDocument", `{"depth":0}`, func(raw string, err error) {
++			if err != nil {
++				report(err)
++				return
++			}
++			var doc struct {
++				Root struct {
++					NodeID int `json:"nodeId"`
++				} `json:"root"`
++			}
++			if err := json.Unmarshal([]byte(raw), &doc); err != nil {
++				report(err)
++				return
++			}
++			w.devtools("DOM.querySelector", fmt.Sprintf(`{"nodeId":%d,"selector":%s}`, doc.Root.NodeID, sel), func(raw string, err error) {
++				if err != nil {
++					report(err)
++					return
++				}
++				var node struct {
++					NodeID int `json:"nodeId"`
++				}
++				if err := json.Unmarshal([]byte(raw), &node); err != nil {
++					report(err)
++					return
++				}
++				if node.NodeID == 0 {
++					report(fmt.Errorf("mygo: no file input matches %s", selector))
++					return
++				}
++				w.devtools("DOM.setFileInputFiles", fmt.Sprintf(`{"files":%s,"nodeId":%d}`, files, node.NodeID), func(_ string, err error) {
++					report(err)
++				})
++			})
++		})
++	})
++	return nil
++}
++
++// ClickElement clicks the centre of the element matched by selector with the
++// DevTools protocol's mouse events. Scripts that only listen for real pointer
++// input, such as Element UI's pickers, ignore element.click().
++func (w *window) ClickElement(selector string, done func(error)) error {
++	if w.webview == 0 {
++		return errors.New("mygo: the web view is not ready")
++	}
++	sel, err := json.Marshal(selector)
++	if err != nil {
++		return err
++	}
++	report := func(err error) {
++		if done != nil {
++			done(err)
++		}
++	}
++	w.CallAsyncFunction(`
++		const el = document.querySelector(`+string(sel)+`);
++		if (!el) return '';
++		el.scrollIntoView({block: 'center'});
++		const box = el.getBoundingClientRect();
++		return JSON.stringify([Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)]);
++	`, func(point string, err error) {
++		if err != nil {
++			report(err)
++			return
++		}
++		var at []float64
++		if err := json.Unmarshal([]byte(point), &at); err != nil || len(at) != 2 {
++			report(fmt.Errorf("mygo: no element matches %s", selector))
++			return
++		}
++		send := func(kind string, next func(error)) {
++			params := fmt.Sprintf(`{"type":%q,"x":%d,"y":%d,"button":"left","buttons":1,"clickCount":1}`, kind, int(at[0]), int(at[1]))
++			w.devtools("Input.dispatchMouseEvent", params, func(_ string, err error) { next(err) })
++		}
++		send("mouseMoved", func(err error) {
++			if err != nil {
++				report(err)
++				return
++			}
++			send("mousePressed", func(err error) {
++				if err != nil {
++					report(err)
++					return
++				}
++				send("mouseReleased", report)
++			})
++		})
++	})
++	return nil
++}
++
++// DropFiles drops the files at paths on the element matched by selector, the
++// way dragging them there from Explorer does. Some uploaders only listen for
++// drops, and a file input they rebuild on every render loses what DOM domain
++// set on it, so this is the way in for those.
++func (w *window) DropFiles(selector string, paths []string, done func(error)) error {
++	if w.webview == 0 {
++		return errors.New("mygo: the web view is not ready")
++	}
++	sel, err := json.Marshal(selector)
++	if err != nil {
++		return err
++	}
++	files, err := json.Marshal(paths)
++	if err != nil {
++		return err
++	}
++	report := func(err error) {
++		if done != nil {
++			done(err)
++		}
++	}
++	w.CallAsyncFunction(`
++		const el = document.querySelector(`+string(sel)+`);
++		if (!el) return '';
++		el.scrollIntoView({block: 'center'});
++		const box = el.getBoundingClientRect();
++		return JSON.stringify([Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)]);
++	`, func(point string, err error) {
++		if err != nil {
++			report(err)
++			return
++		}
++		var at []float64
++		if err := json.Unmarshal([]byte(point), &at); err != nil || len(at) != 2 {
++			report(fmt.Errorf("mygo: no drop target matches %s", selector))
++			return
++		}
++		data := fmt.Sprintf(`{"items":[],"files":%s,"dragOperationsMask":1}`, files)
++		send := func(kind string, next func(error)) {
++			params := fmt.Sprintf(`{"type":%q,"x":%d,"y":%d,"data":%s}`, kind, int(at[0]), int(at[1]), data)
++			w.devtools("Input.dispatchDragEvent", params, func(_ string, err error) { next(err) })
++		}
++		send("dragEnter", func(err error) {
++			if err != nil {
++				report(err)
++				return
++			}
++			send("dragOver", func(err error) {
++				if err != nil {
++					report(err)
++					return
++				}
++				send("drop", report)
++			})
++		})
++	})
++	return nil
 +}
 --- a/internal/windows/webview_keys.go
 +++ b/internal/windows/webview_keys.go
