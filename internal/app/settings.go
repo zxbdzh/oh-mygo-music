@@ -123,8 +123,14 @@ type settings struct {
 	CardTemplate            string          `json:"cardTemplate,omitempty"`
 	CardSquare              bool            `json:"cardSquare,omitempty"`
 	CardDirectory           string          `json:"cardDirectory,omitempty"`
-	StageVideoDirectory     string          `json:"stageVideoDirectory,omitempty"`
-	StageVideoLanguage      string          `json:"stageVideoLanguage,omitempty"`
+	// UploadTargets 记住上次勾选的投稿平台（逗号分隔），导出面板据此预选。
+	UploadTargets string `json:"uploadTargets,omitempty"`
+	// UploadSkipPublicConfirm 关掉后不再每次公开投稿前确认；默认每次先问。
+	UploadSkipPublicConfirm bool `json:"uploadSkipPublicConfirm,omitempty"`
+	// UploadSignedIn 记录上次检查到的平台登录态，只用于设置页显示。
+	UploadSignedIn      map[string]bool `json:"uploadSignedIn,omitempty"`
+	StageVideoDirectory string          `json:"stageVideoDirectory,omitempty"`
+	StageVideoLanguage  string          `json:"stageVideoLanguage,omitempty"`
 	// ShareServerURL is the user's own HTTPS service; its token is stored in the OS credential store.
 	ShareServerURL string `json:"shareServerUrl,omitempty"`
 	// StageStyle is how the stage sets its lyrics (stageStyles): empty for

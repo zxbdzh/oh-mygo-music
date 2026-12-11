@@ -121,6 +121,22 @@ func waitBilibiliUploadPage(ctx context.Context, w *mygo.Window) error {
 	return nil
 }
 
+// BilibiliSignedIn 判断窗口是否还带着 B 站登录态：停在投稿页说明已登录，
+// 被引到 passport 说明需要重新扫码。
+func BilibiliSignedIn(ctx context.Context, w *mygo.Window) (bool, error) {
+	if err := w.Page().LoadURL(bilibiliUploadURL); err != nil {
+		return false, err
+	}
+	if err := waitJS(ctx, w, `document.querySelector('.bcc-upload-wrapper') !== null || location.host === 'passport.bilibili.com'`, 2*time.Minute); err != nil {
+		return false, err
+	}
+	v, err := w.Page().Eval(`location.host !== 'passport.bilibili.com'`)
+	if err != nil {
+		return false, err
+	}
+	signedIn, _ := v.(bool)
+	return signedIn, nil
+}
 func dropFiles(ctx context.Context, w *mygo.Window, selector string, paths []string) error {
 	if err := waitJS(ctx, w, fmt.Sprintf(`!!document.querySelector(%s)`, jsString(selector)), time.Minute); err != nil {
 		return err
