@@ -667,6 +667,11 @@ func (a *app) writeDownload(at *downloadAttempt, d *downloadTask, generation uin
 	if err != nil {
 		return false, errors.Join(errDownloadLocation, err)
 	}
+	// 封面跟在音频之后写，失败不影响这次下载；旧封面由 writeCoverFile 保留。
+	if !a.settings.DownloadCoverOff {
+		_, fromLocal := src.(*local.Source)
+		saveDownloadCover(ctx, *targetPath, track.Album.ImageURL, fromLocal)
+	}
 	return lyricsNotSaved, nil
 }
 

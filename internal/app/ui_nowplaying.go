@@ -573,6 +573,7 @@ func (a *app) nowPlayingBody(c *ui.Context, tr *music.Track, art *artwork, accen
 							a.artistLinks(c, tr, white.Alpha(0.65), white, true).FontSize(14.5).SingleLine()
 						})
 						a.likeButton(c.Key("like"), tr, 21, white.Alpha(0.75))
+						a.saveCoverButton(c, "np-save-cover", tr, 21, white.Alpha(0.75))
 						a.songMenu(c.Key("more"), tr, 21, white.Alpha(0.75)).Margin(0, -8, 0, 0)
 					})
 					a.scrubber(c.Key("np-scrub"), &a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 16, accent.Mix(white, 0.35))

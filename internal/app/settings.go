@@ -95,6 +95,9 @@ type settings struct {
 	// 空值沿用「歌手 - 歌名」，兼容还没有命名偏好的旧配置。
 	DownloadName   string `json:"downloadName,omitempty"`
 	DownloadLyrics bool   `json:"downloadLyrics,omitempty"`
+	// DownloadCoverOff 关闭随下载保存封面。反向存储：旧配置没有这项时默认开启，
+	// 听众明确关闭后才跨重启保留。
+	DownloadCoverOff bool `json:"downloadCoverOff,omitempty"`
 	// PromptDownload 控制下载前是否弹出确认窗口；正值不省略以兼容缺省配置默认开启。
 	PromptDownload bool `json:"promptDownload"`
 	// Appearance is light, dark, or system to follow the system.

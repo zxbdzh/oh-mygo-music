@@ -810,6 +810,13 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 				a.changed()
 			}
 		})
+		row(T("Save Cover With Downloads"), T("Write the cover beside each download, named after the song and keeping the source's format"), func() {
+			on := !s.DownloadCoverOff
+			if ui.Switch(c.Key("download-cover"), &on).Label(T("Save Cover With Downloads")).Changed() {
+				s.DownloadCoverOff = !on
+				a.changed()
+			}
+		})
 		row(T("Download Tags"), T("MP3 and FLAC support song, artist, album and cover tags. Other formats keep their original tags."), func() {})
 		row(T("Even Out Loudness"), T("Adjust each song's volume by what its plugin measured of it, for them to sound as loud as each other"), func() {
 			if ui.Switch(c.Key("normalize"), &s.Normalize).Label(T("Even Out Loudness")).Changed() {

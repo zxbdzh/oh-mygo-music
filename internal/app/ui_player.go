@@ -417,6 +417,17 @@ func (a *app) playerBar(c *ui.Context) {
 						ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(8).Center().
 							Background(ui.RGBA(0, 0, 0, 0.35)).TextColor(ui.RGB(255, 255, 255)).Children(func() {
 							ui.Icon(c, iconDown).Size(18, 18).Rotate(180)
+							// 徽标专存封面；它压在“打开播放页”的热区上，所以自己吃掉点击。
+							if tr.Album.ImageURL != "" {
+								badge := ui.ButtonBase(c.Key("bar-save-cover")).Absolute().Right(1).Bottom(1).Size(20, 20).Radius(6).
+									Background(ui.RGBA(0, 0, 0, 0.62)).Center().Label(T("Save Cover")).Tooltip(T("Save Cover"))
+								badge.Children(func() {
+									ui.Icon(c, iconSaveCover).Size(13, 13).TextColor(ui.RGB(255, 255, 255))
+								})
+								if badge.Clicked() {
+									a.saveCover(tr)
+								}
+							}
 						})
 					}
 				})
