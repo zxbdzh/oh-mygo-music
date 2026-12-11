@@ -67,7 +67,6 @@ func (a *app) albumPage() {
 }
 
 func (a *app) albumHeader(d *albumData) {
-	c := ui.Current()
 	p := a.pal
 	al := &d.album.Album
 	tracks := d.album.Tracks

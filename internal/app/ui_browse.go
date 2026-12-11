@@ -444,7 +444,6 @@ func (a *app) browseBars(bars []music.Bar) {
 }
 
 func (a *app) browseChips(links []music.Link) {
-	c := ui.Current()
 	ui.Row().Style(style.Wrap(true), style.Gap(6), style.Margin(0, 12, 8, 12)).Children(func() {
 		for _, link := range links {
 			bg, fg := a.pal.hover, a.pal.text

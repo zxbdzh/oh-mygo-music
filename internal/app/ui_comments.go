@@ -244,7 +244,6 @@ func (a *app) commentsPane(tr *music.Track) {
 // commentBox is where the listener writes a comment.
 func (a *app) commentBox(cs *commentState) {
 	// 只读书评的音源没有发言接口，不显示输入框。
-	c := ui.Current()
 	if cs.kind != "" && !canPostCommentOf(cs.lib) {
 		return
 	}

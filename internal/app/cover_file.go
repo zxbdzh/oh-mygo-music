@@ -169,7 +169,6 @@ func (a *app) saveCoverItem(m *ui.Menu, tr *music.Track) {
 
 // saveCoverButton 是“保存封面”的图标按钮；没有封面时置灰并说明原因。
 func (a *app) saveCoverButton(key string, tr *music.Track, size float32, color s.Color) ui.Element {
-	c := ui.Current()
 	label := T("Save Cover")
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	b := iconButton(iconSaveCover, size, color, label).Key(key)

@@ -130,7 +130,6 @@ func (a *app) addMusicFolder() {
 
 // emptyHome invites the listener to do what gets the source going.
 func (a *app) emptyHome() {
-	c := ui.Current()
 	p := a.pal
 	lib := a.library
 	top, bottom := a.insets()
@@ -327,7 +326,6 @@ func (a *app) playlistPage() {
 }
 
 func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, onSearch func()) {
-	c := ui.Current()
 	p := a.pal
 	ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 26, 0)).Children(func() {
 		// TODO(mygo 1.0): .Shadow(p.cardShade) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -390,7 +388,6 @@ func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, onSearch 
 // shuffled.
 func (a *app) playButtons(tracks []music.Track) {
 	// 列表被搜空时不摆播放和随机播放，免得点了没有任何可放的歌。
-	c := ui.Current()
 	if len(tracks) == 0 {
 		return
 	}
@@ -411,7 +408,6 @@ func (a *app) playButtons(tracks []music.Track) {
 }
 
 func (a *app) batchDownloadButtons(tracks []music.Track) {
-	c := ui.Current()
 	if len(tracks) == 0 {
 		return
 	}
@@ -436,7 +432,6 @@ func (a *app) trackListSelection(tracks []music.Track) {
 }
 
 func (a *app) trackSelectButton() {
-	c := ui.Current()
 	p := a.pal
 	label, icon := T("Select"), iconCheck
 	if a.trackSelectActive() {
@@ -495,13 +490,11 @@ func (a *app) trackSelectionBar(tracks []music.Track) {
 
 // likedPage lists the songs the listener likes, loaded a page at a time.
 func (a *app) likedPage() {
-	c := ui.Current()
 	lib := a.library
 	// 查找栏从页头的放大镜展开；播放按钮作用于这一帧过滤后的列表。
 	s := a.localSearchFor()
 	var tracks []music.Track
 	header := func() {
-		c := ui.Current()
 		p := a.pal
 		ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 26, 0)).Children(func() {
 			// TODO(mygo 1.0): .Shadow(p.cardShade) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

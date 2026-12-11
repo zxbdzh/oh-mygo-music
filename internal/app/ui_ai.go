@@ -489,7 +489,6 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 // each removable by hand, and a way to add one without adopting a suggestion.
 // 偏好跟随当前激活音源与账号，切换来源后这里看到的是另一份列表。
 func (a *app) aiPreferencesSettings(p palette, block settingsBlock) {
-	c := ui.Current()
 	if a.aiPrefs == nil || a.library == nil {
 		return
 	}
@@ -902,7 +901,6 @@ func (a *app) evidencePanel(p palette, left, bottom float32) {
 // suggestionBar is the suggestion after a like: it stays above the player,
 // with adding it, adjusting it, or closing it.
 func (a *app) suggestionBar(p palette, left, bottom float32) {
-	c := ui.Current()
 	b := &a.aiBar
 	if !b.open {
 		return
@@ -1011,7 +1009,6 @@ func (a *app) aiCandidates(lib *library, tr *music.Track, samples int) []ai.Cand
 }
 
 func (a *app) aiSuggestionDialog() {
-	c := ui.Current()
 	p := a.pal
 	d := &a.aiSuggestion
 	// 背景点击或 Esc 关闭时，进行中的工作折叠进任务中心，而不是白跑一趟。
@@ -1024,8 +1021,7 @@ func (a *app) aiSuggestionDialog() {
 		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 		panel.Style(style.Width(420)).MinHeight(240).MaxHeight(560).Padding(24).Radius(18).Gap(14).
-			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, style.RGBA(0, 0, 0, 0.4)).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
+			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, style.RGBA(0, 0, 0, 0.4)).Style(style.Enter(style.Scale(0.94)), style.Exit(style.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))
 		panel.Children(func() {
 			ui.Column().Style(style.Gap(12)).Children(func() {
 				ui.Text(T("AI Playlist Suggestion")).Style(style.FontSize(17), style.FontWeight(700))
@@ -1292,7 +1288,6 @@ func suggestionJSON(s ai.Suggestion) string {
 }
 
 func (a *app) aiRefineDialog() {
-	c := ui.Current()
 	p := a.pal
 	d := &a.aiRefine
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep d.open in a *ui.Signal and pass it
@@ -1301,8 +1296,7 @@ func (a *app) aiRefineDialog() {
 		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 		panel.Style(style.Width(460)).Padding(24).Radius(18).Gap(14).
-			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, style.RGBA(0, 0, 0, 0.4)).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
+			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, style.RGBA(0, 0, 0, 0.4)).Style(style.Enter(style.Scale(0.94)), style.Exit(style.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))
 		panel.Children(func() {
 			ui.Column().Style(style.Gap(14)).Children(func() {
 				ui.Text(T("Adjust the Suggestion")).Style(style.FontSize(17), style.FontWeight(700))

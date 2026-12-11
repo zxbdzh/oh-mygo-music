@@ -208,7 +208,6 @@ func (a *app) toggleSubscribe(lib *library, d *showData) {
 }
 
 func (a *app) showPage() {
-	c := ui.Current()
 	p := a.pal
 	id := a.route.id
 	lib := a.library

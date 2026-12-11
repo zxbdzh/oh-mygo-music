@@ -211,7 +211,6 @@ func (a *app) noMatchNote() {
 
 // searchMoreButton 是继续往后加载歌单的按钮；primary 用于空状态里的主行动。
 func (a *app) searchMoreButton(pl *music.Playlist, s *localSearchState, primary bool) {
-	c := ui.Current()
 	if s.noMore || !a.library.can("playlistTracks") {
 		return
 	}

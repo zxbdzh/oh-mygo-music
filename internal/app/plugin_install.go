@@ -585,7 +585,6 @@ func more(had, wants []string) bool {
 
 // installMenu is the + by the Plugins page's heading: the ways to install one.
 func (a *app) installMenu(p palette) {
-	c := ui.Current()
 	in := &a.installer
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	add := iconButton(iconPlus, 16, p.muted, T("Install a Plugin")).Key("install-plugin")
@@ -609,7 +608,6 @@ func (a *app) installMenu(p palette) {
 // installDialog asks for a repository to install from, and what's asked about a
 // plugin on its way, before it's in. Put away, it forgets the plugin.
 func (a *app) installDialog(p palette) {
-	c := ui.Current()
 	in := &a.installer
 	if !in.open && in.pending != nil {
 		a.cancelInstall()
@@ -623,8 +621,7 @@ func (a *app) installDialog(p palette) {
 		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 		panel.Style(s.Width(380)).Padding(24).Radius(18).Gap(10).
-			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, s.RGBA(0, 0, 0, 0.4)).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
+			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, s.RGBA(0, 0, 0, 0.4)).Style(s.Enter(s.Scale(0.94)), s.Exit(s.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))
 		buttons := func(action string, disabled bool, label string, do func()) {
 			ui.Row().Style(s.Gap(10), s.Justify(s.End), s.Margin(8, 0, 0, 0)).Children(func() {
 				// TODO(mygo 1.0): this handler changes in.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
@@ -773,7 +770,6 @@ func (a *app) pluginUpdateError(lib *library, p palette) {
 // pluginMenu is what else can be done with a plugin: showing its folder, and
 // removing it, but the last one on, as there would be nothing to show.
 func (a *app) pluginMenu(lib *library, p palette) {
-	c := ui.Current()
 	plug := pluginOf(lib)
 	if plug == nil {
 		return

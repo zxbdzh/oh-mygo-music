@@ -168,7 +168,6 @@ func (a *app) roamPage() {
 
 // roamCard 是顶部状态卡：状态、来源摘要、开始/查看播放与调整来源、错误与重试。
 func (a *app) roamCard() {
-	c := ui.Current()
 	p := a.pal
 	// TODO(mygo 1.0): .Background(p.accent.Alpha(0.10)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Border(p.accent.Alpha(0.18)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(…), s.BorderColor(…), or the style s.Dynamic(func() s.Attr {…})

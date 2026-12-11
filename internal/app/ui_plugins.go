@@ -410,7 +410,6 @@ func (a *app) pluginCard(lib *library, p palette) {
 // localCard is the built-in source: how much music it found, and the folders it
 // looks in, each to take away.
 func (a *app) localCard(lib *library, p palette) {
-	c := ui.Current()
 	folders := a.local.Folders()
 	enabled := a.pluginEnabled(lib)
 	status := T("Add the folders where your music lives")

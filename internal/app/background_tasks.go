@@ -382,7 +382,6 @@ func (a *app) backgroundTaskCollapsedPill() {
 }
 
 func (a *app) backgroundTaskFooter() {
-	c := ui.Current()
 	counts := a.backgroundTaskCounts()
 	terminal := counts[backgroundTaskSucceeded] + counts[backgroundTaskCanceled]
 	ui.Row().Style(s.Height(40), s.Padding(0, 16, 0, 16), s.Align(s.Center)).Children(func() {

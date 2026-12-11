@@ -151,7 +151,6 @@ func (a *app) shortcutSettings(p palette, row settingsRow, block settingsBlock) 
 }
 
 func (a *app) shortcutSettingsRow(p palette, id shortcutAction, label string) {
-	c := ui.Current()
 	manager, editor := a.globalShortcuts, &a.shortcutEdit
 	binding := manager.config.Bindings[id]
 	recording := editor.recording == id

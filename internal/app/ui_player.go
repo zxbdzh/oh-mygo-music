@@ -200,7 +200,6 @@ func (a *app) tickTimes() {
 // percent over it. The wheel over the speaker turns it up and down
 // without opening it.
 func (a *app) volumeButton(color style.Color) {
-	c := ui.Current()
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	b := iconButton(volumeIcon(a.volume), 16, color, T("Volume")).Key("volume-button")
 	// TODO(mygo 1.0): this handler changes a.volumeOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
@@ -326,7 +325,6 @@ func volumeIcon(v float64) *ui.SVG {
 
 // muteButton is the speaker, which mutes and unmutes.
 func (a *app) muteButton(color style.Color) {
-	c := ui.Current()
 	icon := iconVolume
 	if a.volume == 0 {
 		icon = iconMute
@@ -403,7 +401,6 @@ func (a *app) transport(color, dim, on style.Color, size float32) {
 // playerBar runs along the foot of the content: what plays, its controls
 // and its progress, and the volume.
 func (a *app) playerBar() {
-	c := ui.Current()
 	p := a.pal
 	pl := a.pl
 	tr := pl.Current()

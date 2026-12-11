@@ -235,7 +235,6 @@ func (a *app) stationCardFor(lib *library, st *music.Station) {
 
 // radioCard shows the song the station plays, or how to start the first.
 func (a *app) radioCard(lib *library) {
-	c := ui.Current()
 	pl := a.pl
 	src, _, _ := radioParts(pl.Radio())
 	onRadio := src == lib.id
@@ -364,7 +363,7 @@ func (a *app) radioCovers(tr *music.Track) {
 			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
 			// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 			// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-			ui.Box().Key(tr.ID).Style(s.Width(s.Fill), s.Height(s.Fill)).Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.92}}).
+			ui.Box().Key(tr.ID).Style(s.Width(s.Fill), s.Height(s.Fill)).Style(s.Enter(s.Scale(0.92)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true})).
 				Children(func() { a.coverFill(tr.Album.ImageURL, 600, 16) })
 		})
 	})

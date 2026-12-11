@@ -240,7 +240,6 @@ func (a *app) tickSleepTimer() {
 }
 
 func (a *app) sleepTimerButton(kind string, color style.Color, dark, centerAnchor bool) {
-	c := ui.Current()
 	a.tickSleepTimer()
 	active := a.sleep.active
 	accent := a.pal.accent

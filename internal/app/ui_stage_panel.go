@@ -153,7 +153,6 @@ func (a *app) stagePanel() {
 }
 
 func (a *app) stagePanelOptions() {
-	c := ui.Current()
 	p := a.pal
 	ui.Row().Key("stage-settings").Style(s.Wrap(true), s.Align(s.Center), s.Gap(6)).Children(func() {
 		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
@@ -241,7 +240,6 @@ func (a *app) stagePanelOptions() {
 
 // 这里改的是主题本身的参数，和网页高级设置共用同一份保存值。
 func (a *app) stageQuickTuning() {
-	c := ui.Current()
 	style := a.stageStyleFor(a.pl.Current())
 	var tuning map[string]json.RawMessage
 	_ = json.Unmarshal(a.settings.StageTunings[style], &tuning)

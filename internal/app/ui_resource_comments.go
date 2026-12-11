@@ -47,7 +47,6 @@ func canPostCommentOf(lib *library) bool {
 }
 
 func (a *app) resourceCommentsButton(kind, id, title string) {
-	c := ui.Current()
 	if id == "" || resourceCommenter(a.library) == nil {
 		return
 	}

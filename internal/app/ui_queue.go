@@ -66,7 +66,6 @@ func (a *app) queueDrawerButton() {
 }
 
 func (a *app) queueRows(state *queueViewState, ink s.Color) {
-	c := ui.Current()
 	pl := a.pl
 	order, at := pl.PlayOrder()
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic

@@ -56,8 +56,7 @@ func (a *app) recognitionDialog() {
 		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 		panel.Style(style.Width(440)).Padding(20).Radius(18).Gap(12).
-			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, style.RGBA(0, 0, 0, 0.4)).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
+			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, style.RGBA(0, 0, 0, 0.4)).Style(style.Enter(style.Scale(0.94)), style.Exit(style.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))
 		panel.Children(func() {
 			ui.Column().Style(style.Gap(10)).Children(func() { a.recognitionBody(d) })
 		})
@@ -70,7 +69,6 @@ func (a *app) recognitionDialog() {
 
 // recognitionBody is what the panel shows for the round's phase.
 func (a *app) recognitionBody(d *recognitionState) {
-	c := ui.Current()
 	p := a.pal
 	title := T("Listen for a song")
 	switch d.phase {
@@ -216,7 +214,6 @@ func (a *app) recognitionCandidateRow(cand recognition.Candidate) {
 // recognitionFooter is the buttons of a finished round: search again, or
 // close. Nothing is played or queued from here.
 func (a *app) recognitionFooter(d *recognitionState) {
-	c := ui.Current()
 	p := a.pal
 	ui.Row().Style(style.Gap(10), style.Justify(style.End)).Children(func() {
 		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For

@@ -30,7 +30,6 @@ func (a *app) sourceHealthSummary(lib *library, p palette) {
 }
 
 func (a *app) sourceDiagnosisButton(lib *library, p palette) {
-	c := ui.Current()
 	label := T("Source diagnostics")
 	// TODO(mygo 1.0): this handler changes a.sourceDiagnosis, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
@@ -150,8 +149,7 @@ func (a *app) sourceDiagnosisView() {
 		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 		panel.Style(s.Width(min(560, w-24))).Height(min(460, h-24)).Padding(20).Radius(18).Gap(12).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, s.RGBA(0, 0, 0, 0.4)).
-			Label(T("Source diagnostics")).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
+			Label(T("Source diagnostics")).Style(s.Enter(s.Scale(0.94)), s.Exit(s.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))
 		panel.Children(func() {
 			if lib == nil {
 				return

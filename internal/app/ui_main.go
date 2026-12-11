@@ -539,7 +539,6 @@ func shellGlass(dark bool, lightAlpha, darkAlpha float32) (res struct{ tint, bor
 // pageTop is the strip over the top of a page, frosting what scrolls under
 // it as macOS 26's scroll edge does, with a floating glass capsule for back/forward.
 func (a *app) pageTop() {
-	c := ui.Current()
 	top, _ := a.insets()
 	// 顶部条只负责拖动窗口，不画材质——浅色主题下的实心白条会盖住封面氛围。
 	// TODO(mygo 1.0): .Height(top) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

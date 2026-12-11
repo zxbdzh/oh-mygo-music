@@ -708,7 +708,6 @@ func (a *app) nowPlayingBody(tr *music.Track, art *artwork, accent mygostyle.Col
 // 不用玻璃模糊：视频逐帧变化，实时模糊会糊成噪点且更费。
 func (a *app) mvBody(tr *music.Track, accent mygostyle.Color, w, h float32, pointerIn bool) {
 	// 观看模式默认藏起所有控件和歌词；普通模式仍跟随指针进出窗口。
-	c := ui.Current()
 	controls := pointerIn
 	if a.mv.watching {
 		controls = a.mv.controls
@@ -826,7 +825,6 @@ const npCoverTop = npTabsHeight + 22
 // npClose 是顶部的拖动条和关闭按钮：overlay 时绝对定位，浮在铺满整窗的
 // 墙上面，不占布局；否则占住顶部一行，让下面的内容从它下面开始。
 func (a *app) npClose(pointerIn, overlay bool) {
-	c := ui.Current()
 	row := ui.Row()
 	if overlay {
 		// TODO(mygo 1.0): .Right is an attribute now: put s.Right(…) in the element's Style, given a signal or a function of the state
