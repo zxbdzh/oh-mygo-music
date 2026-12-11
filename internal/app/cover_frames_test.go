@@ -5,6 +5,7 @@ import (
 	"image/draw"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -23,7 +24,7 @@ func TestSaveCoverFrames(t *testing.T) {
 		tr := music.Track{ID: "1", Source: "fake", Name: "Northern Lights",
 			Artists: []music.Artist{{ID: "1", Name: "The Polar Lights"}},
 			Album:   music.Album{Name: "Aurora", ImageURL: "cover:0"}}
-		giveCover(a, "cover:0", coverImage(ui.RGB(40, 90, 170), ui.RGB(220, 120, 160)))
+		giveCover(a, "cover:0", coverImage(s.RGB(40, 90, 170), s.RGB(220, 120, 160)))
 		a.pl.Cue([]music.Track{tr})
 		tt := ui.NewTester(a.view, 1180, 780)
 		tt.SetDark(dark)

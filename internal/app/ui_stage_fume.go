@@ -9,6 +9,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/lyrics"
 )
@@ -17,6 +18,8 @@ import (
 type fumeBlock struct {
 	x, y, width, size float32
 }
+
+// TODO(mygo 1.0): ui.TextLayout is gone: lay text out with ui.ShapeText(s, style, width) (p.ShapeText in a Draw) and paint it with p.Text(l, x, y, color)
 type fumeType struct {
 	index  int
 	layout *ui.TextLayout
@@ -72,6 +75,7 @@ func (page *fumePage) typeFor(index int, line *lyrics.Line, lang string) *fumeTy
 	b := page.blocks[index]
 	t := &page.types[page.next]
 	page.next = (page.next + 1) % len(page.types)
+	// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
 	*t = fumeType{index: index, layout: ui.ShapeText(line.Text, ui.Font{Size: b.size, Weight: 650, Lang: lang}, b.width)}
 	for at := 0; ; {
 		next := t.layout.NextBoundary(at)
@@ -135,7 +139,8 @@ func (t *fumeType) reading(pos time.Duration) (int, ui.Point) {
 	return end, ui.Point{X: x, Y: y}
 }
 
-func (a *app) fumeStage(c *ui.Context, lines []lyrics.Line, cur int, pos time.Duration, w, h float32, accent ui.Color) {
+func (a *app) fumeStage(lines []lyrics.Line, cur int, pos time.Duration, w, h float32, accent s.Color) {
+	c := ui.Current()
 	page := &a.fumePage
 	if page.first != &lines[0] || page.w != w || page.h != h || page.zoom != c.Zoom() {
 		*page = newFumePage(lines, w, h, c.Zoom())
@@ -144,14 +149,14 @@ func (a *app) fumeStage(c *ui.Context, lines []lyrics.Line, cur int, pos time.Du
 	current := page.typeFor(cur, &lines[cur], lang)
 	end, focus := current.reading(pos)
 	block := page.blocks[cur]
-	if motion := a.stageMotion(c); motion > 0 {
+	if motion := a.stageMotion(); motion > 0 {
 		// 轻柔档让镜头在词与行中心之间缓行，强烈档更紧地贴住印字位置。
 		lineWidth, _ := current.layout.Size()
 		focus.X = lerp(lineWidth/2, focus.X, min(1, motion))
 	}
 	focus.X += block.x
 	focus.Y += block.y
-	motion := a.stageMotion(c)
+	motion := a.stageMotion()
 	scale := 1 + max(0, motion-1)*0.28
 	if motion == 0 {
 		tw, th := current.layout.Size()
@@ -176,7 +181,7 @@ func (a *app) fumeStage(c *ui.Context, lines []lyrics.Line, cur int, pos time.Du
 			focus.X, focus.Y = lerp(focus.X, page.extent.W/2, k), lerp(focus.Y, page.extent.H/2, k)
 		}
 	}
-	layer := ui.Box(c.Key("fume-page")).Absolute().Top(0).Left(0).Right(0).Bottom(84).Clip().Label(lines[cur].Text).PassThrough()
+	layer := ui.Box().Key("fume-page").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(84), s.Overflow(s.Clip)).Label(lines[cur].Text).PassThrough(true)
 	layer.Draw(func(p *ui.Painter, r ui.Rect) {
 		ox, oy := r.X+r.W/2-focus.X*scale, r.Y+r.H/2-focus.Y*scale
 		top, bottom := (r.Y-oy)/scale, (r.Y+r.H-oy)/scale
@@ -196,7 +201,7 @@ func (a *app) fumeStage(c *ui.Context, lines []lyrics.Line, cur int, pos time.Du
 				continue
 			}
 			t := page.typeFor(i, &lines[i], lang)
-			p.Transform(ui.Scaling(scale, scale), x, y, func() {
+			p.Transform(ui.Scaling(scale, scale).Around(x, y), func() {
 				paper := float32(0.19)
 				if i < cur {
 					// 唱过的句子先保留浓墨，再随媒体时间淡为纸面上的余痕。

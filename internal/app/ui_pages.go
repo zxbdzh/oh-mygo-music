@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -16,42 +17,46 @@ import (
 const pagePad = 40
 
 // columns returns how many cards of at least min DIPs fit across the page.
-func (a *app) columns(c *ui.Context, min float32) int {
+func (a *app) columns(min float32) int {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	w, _ := c.Size()
 	inner := w - sidebarWidth - 2*pagePad
 	return max(2, int((inner+20)/(min+20)))
 }
 
-func (a *app) heading(c *ui.Context, title, sub string) {
-	ui.Column(c).Gap(4).Margin(0, 0, 18, 0).Children(func() {
+func (a *app) heading(title, sub string) {
+	ui.Column().Style(style.Gap(4), style.Margin(0, 0, 18, 0)).Children(func() {
 		if sub != "" {
-			ui.Text(c, sub).FontSize(12).FontWeight(600).TextColor(a.pal.muted).LetterSpacing(0.4)
+			// TODO(mygo 1.0): .TextColor(a.pal.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(sub).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(a.pal.muted), style.LetterSpacing(0.4))
 		}
-		ui.Text(c, title).FontSize(30).FontWeight(700).LetterSpacing(-0.6)
+		ui.Text(title).Style(style.FontSize(30), style.FontWeight(700), style.LetterSpacing(-0.6))
 	})
 }
 
-func (a *app) section(c *ui.Context, title string) ui.Element {
-	return ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Margin(34, 0, 14, 0)
+func (a *app) section(title string) ui.Element {
+	return ui.Text(title).Style(style.FontSize(19), style.FontWeight(700), style.LetterSpacing(-0.3), style.Margin(34, 0, 14, 0))
 }
 
 // homeHello is the heading of Home: a greeting, to whoever is signed in, and
 // the day.
-func (a *app) homeHello(c *ui.Context, now time.Time) {
+func (a *app) homeHello(now time.Time) {
 	hello := greeting(now)
 	if a.account != nil && a.account.Name != "" {
 		hello = Tf("%s, %s", hello, a.account.Name)
 	}
-	a.heading(c, hello, i18n.Today(now))
+	a.heading(hello, i18n.Today(now))
 }
 
 // homePage is what the source makes up itself, if it does; else what it played
 // lately and its playlists; else, with nothing yet, a way to get started.
-func (a *app) homePage(c *ui.Context) {
+func (a *app) homePage() {
+	c := ui.Current()
 	now := c.Now()
 	lib := a.library
 	if lib.home != nil && len(lib.home.Sections) > 0 {
-		a.browseRows(c, lib.home, "", func(c *ui.Context) { a.homeHello(c, now) })
+		a.browseRows(lib.home, "", func() { a.homeHello(now) })
 		return
 	}
 	cached := len(lib.recent) > 0 || len(lib.mine) > 0 || len(lib.saved) > 0
@@ -60,36 +65,41 @@ func (a *app) homePage(c *ui.Context) {
 	nothing := !cached || lib.can("home") && loading
 	if nothing && !loading {
 		if lib.homeErr != "" {
-			a.centered(c, lib.homeErr, func() { a.loadHome(lib) })
+			a.centered(lib.homeErr, func() { a.loadHome(lib) })
 			return
 		}
-		a.emptyHome(c)
+		a.emptyHome()
 		return
 	}
-	top, bottom := a.insets(c)
-	ui.Scroll(c.Key(a.route)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad-12, bottom+48, pagePad-12).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
-		a.startMark(c)
-		defer a.endMark(c)
-		ui.Box(c).PaddingX(12).Children(func() { a.homeHello(c, now) })
+	top, bottom := a.insets()
+	// TODO(mygo 1.0): .Padding(top + pageGap) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.ScrollView().Key(a.route).TrackScroll(&a.pageScroll).Style(style.Grow(1), style.Padding(top+pageGap, pagePad-12, bottom+48, pagePad-12)).ScrollbarInsets(style.Pad(top, 0, bottom, 0)).Children(func() {
+		a.startMark()
+		defer a.endMark()
+		ui.Box().Style(style.Padding(0, 12, 0, 12)).Children(func() { a.homeHello(now) })
 		if nothing {
-			a.homeSkeleton(c, a.pageShimmer(c), lib.can("home"))
+			a.homeSkeleton(a.pageShimmer(), lib.can("home"))
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(lib.recent) > 0 {
-			ui.Box(c).PaddingX(12).Children(func() { a.section(c, T("Recently Played")).Margin(0, 0, 8, 0) })
+			ui.Box().Style(style.Padding(0, 12, 0, 12)).Children(func() { a.section(T("Recently Played")).Style(style.Margin(0, 0, 8, 0)) })
 			recent := lib.recent[:min(len(lib.recent), 8)]
-			a.trackListSelection(c, recent)
+			a.trackListSelection(recent)
 			for i := range recent {
-				a.trackRow(c, recent, i, true, "")
+				a.trackRow(recent, i, true, "")
 			}
 		}
 		lists := append(append([]music.Playlist(nil), lib.mine...), lib.saved...)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(lists) > 0 {
-			ui.Column(c).PaddingX(12).Children(func() {
-				a.section(c, T("Playlists"))
-				ui.Grid(c).Columns(a.columns(c, 168)).GapX(20).GapY(28).Children(func() {
+			ui.Column().Style(style.Padding(0, 12, 0, 12)).Children(func() {
+				a.section(T("Playlists"))
+				// TODO(mygo 1.0): .Columns(a.columns(168)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Columns(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(style.Columns(style.Repeat(a.columns(168), style.Fr(1))), style.GapX(20), style.GapY(28)).Children(func() {
 					for i := range lists {
-						a.playlistCard(c.Key(lists[i].ID), &lists[i])
+						// TODO(mygo 1.0): playlistCard no longer takes a context: give the key to the element it makes with .Key
+						a.playlistCard(&lists[i])
 					}
 				})
 			})
@@ -118,41 +128,50 @@ func (a *app) addMusicFolder() {
 }
 
 // emptyHome invites the listener to do what gets the source going.
-func (a *app) emptyHome(c *ui.Context) {
+func (a *app) emptyHome() {
+	c := ui.Current()
 	p := a.pal
 	lib := a.library
-	top, bottom := a.insets(c)
-	ui.Column(c.Key("empty-home")).Grow(1).Padding(top, 40, bottom, 40).Center().Gap(10).Children(func() {
-		ui.Box(c).Size(72, 72).Radius(20).Center().Background(p.hover).Margin(0, 0, 8, 0).Children(func() {
+	top, bottom := a.insets()
+	// TODO(mygo 1.0): .Padding(top) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Key("empty-home").Style(style.Grow(1), style.Padding(top, 40, bottom, 40), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
+		// TODO(mygo 1.0): .Background(p.hover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(72), style.Height(72), style.Radius(20), style.Align(style.Center), style.Justify(style.Center), style.Background(p.hover), style.Margin(0, 0, 8, 0)).Children(func() {
 			icon := iconNote
 			if lib.id == local.ID {
 				icon = iconFolder
 			}
-			ui.Icon(c, icon).Size(32, 32).TextColor(p.muted)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icon).Style(style.Width(32), style.Height(32), style.TextColor(p.muted))
 		})
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case lib.id == local.ID && a.local != nil && a.local.Scanning():
-			ui.Text(c, T("Looking for music…")).FontSize(22).FontWeight(700).LetterSpacing(-0.3)
-			ui.Text(c, T("Songs will show here as they're found.")).FontSize(13.5).TextColor(p.muted).TextAlign(ui.Center)
+			ui.Text(T("Looking for music…")).Style(style.FontSize(22), style.FontWeight(700), style.LetterSpacing(-0.3))
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("Songs will show here as they're found.")).Style(style.FontSize(13.5), style.TextColor(p.muted), style.TextAlign(style.Center))
 		case lib.id == local.ID:
 			title, sub := T("Add a music folder"), T("Choose where your music lives, and it will all be here: MP3, FLAC, Ogg, WAV and M4A files, with their tags, covers and lyrics.")
 			if a.local != nil && len(a.local.Folders()) > 0 {
 				title, sub = T("No music found"), T("There are no music files in the folders you chose. Try another.")
 			}
-			ui.Text(c, title).FontSize(22).FontWeight(700).LetterSpacing(-0.3)
-			ui.Text(c, sub).FontSize(13.5).TextColor(p.muted).TextAlign(ui.Center).MaxWidth(420).LineHeight(1.45)
-			if pillButton(c.Key("add-folder"), iconPlus, T("Add a Music Folder"), p.accent, p.onAccent).Margin(10, 0, 0, 0).Clicked() {
+			ui.Text(title).Style(style.FontSize(22), style.FontWeight(700), style.LetterSpacing(-0.3))
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(sub).Style(style.FontSize(13.5), style.TextColor(p.muted), style.TextAlign(style.Center), style.MaxWidth(420), style.LineHeight(1.45))
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+			pillButton(c.Key("add-folder"), iconPlus, T("Add a Music Folder"), p.accent, p.onAccent).Style(style.Margin(10, 0, 0, 0)).OnClick(func() {
 				a.addMusicFolder()
-			}
+			})
 		case lib.signedOut():
-			ui.Text(c, Tf("Sign in to %s", lib.name())).FontSize(22).FontWeight(700).LetterSpacing(-0.3)
-			if pillButton(c.Key("sign-in"), iconUser, T("Sign In"), p.accent, p.onAccent).Margin(10, 0, 0, 0).Clicked() {
+			ui.Text(Tf("Sign in to %s", lib.name())).Style(style.FontSize(22), style.FontWeight(700), style.LetterSpacing(-0.3))
+			pillButton(c.Key("sign-in"), iconUser, T("Sign In"), p.accent, p.onAccent).Style(style.Margin(10, 0, 0, 0)).OnClick(func() {
 				a.promptSignIn(lib)
-			}
+			})
 		default:
-			ui.Text(c, T("Nothing here yet")).FontSize(22).FontWeight(700).LetterSpacing(-0.3)
+			ui.Text(T("Nothing here yet")).Style(style.FontSize(22), style.FontWeight(700), style.LetterSpacing(-0.3))
 			if a.can("search") {
-				ui.Text(c, T("Search for something to play.")).FontSize(13.5).TextColor(p.muted)
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("Search for something to play.")).Style(style.FontSize(13.5), style.TextColor(p.muted))
 			}
 		}
 	})
@@ -160,10 +179,10 @@ func (a *app) emptyHome(c *ui.Context) {
 
 // playlistCard is a square cover with the playlist's name below: it lifts
 // under the pointer, where a play button shows on it.
-func (a *app) playlistCard(c *ui.Context, pl *music.Playlist) {
+func (a *app) playlistCard(pl *music.Playlist) {
 	lib := a.library
 	id := pl.ID
-	if a.coverCard(c, pl.Name, pl.ImageURL, playlistLine(pl), func() { a.loadPlaylist(lib, id, true) }) {
+	if a.coverCard(pl.Name, pl.ImageURL, playlistLine(pl), func() { a.loadPlaylist(lib, id, true) }) {
 		a.open(route{page: pagePlaylist, id: id})
 	}
 }
@@ -185,123 +204,139 @@ func playlistLine(pl *music.Playlist) string {
 // coverCard is a playlist's card, or a show's or a station's: its cover over
 // its name and a line under that. The button on the cover, if there's something
 // for it to call, calls play; it reports whether the rest was clicked.
-func (a *app) coverCard(c *ui.Context, name, cover, sub string, play func()) bool {
-	return a.coverCardWith(c, name, cover, iconNote, sub, play)
+func (a *app) coverCard(name, cover, sub string, play func()) bool {
+	return a.coverCardWith(name, cover, iconNote, sub, play)
 }
 
 // coverCardWith is a card that shows icon if there's no cover to show, as a
 // source needn't have one.
-func (a *app) coverCardWith(c *ui.Context, name, cover string, icon *ui.SVG, sub string, play func()) bool {
+func (a *app) coverCardWith(name, cover string, icon *ui.SVG, sub string, play func()) bool {
 	p := a.pal
 	// From the top: a grid stretches the cards of a row as tall as the
 	// tallest, whose name or line under it takes two lines.
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
+	card := ui.ButtonBase().Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch), style.Justify(style.Start)).FocusRing(false).Label(name)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := card.Hovered()
 	card.Children(func() {
-		art := ui.Box(c).AspectRatio(1).Radius(10)
-		lift := ui.Pose{}
+		art := ui.Box().Style(style.AspectRatio(1), style.Radius(10))
+		lift := style.Transform{}
 		if hovered {
-			lift = ui.Pose{Y: -3}
+			lift = style.Transform{Y: -3}
+			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
 			art.Shadow(0, 12, 28, -6, p.cardShade)
 		} else {
+			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
 			art.Shadow(0, 2, 8, -2, p.cardShade)
 		}
+		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 		art.AnimatePose(lift, ui.Snappy)
 		art.Children(func() {
-			a.coverFill(c, cover, 400, 10)
+			a.coverFill(cover, 400, 10)
 			if cover == "" {
-				ui.Row(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icon).Size(40, 40).TextColor(p.faint)
+				ui.Row().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(icon).Style(style.Width(40), style.Height(40), style.TextColor(p.faint))
 				})
 			}
 			if play != nil {
-				a.coverPlayButton(c, hovered, play)
+				a.coverPlayButton(hovered, play)
 			}
 		})
-		ui.Text(c, name).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35)
+		ui.Text(name).Style(style.FontSize(13), style.FontWeight(500), style.MaxLines(2), style.LineHeight(1.35))
 		if sub != "" {
-			ui.Text(c, sub).FontSize(12).TextColor(p.muted).SingleLine().Margin(-6, 0, 0, 0)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(sub).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.Margin(-6, 0, 0, 0))
 		}
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	return card.Clicked()
 }
 
 // coverFill fills its parent with a cover, its corners rounded by radius.
 // The cover rounds itself rather than its parent clipping it: a clip moved
 // by a transform, as a card lifting under the pointer, is drawn on the CPU.
-func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) {
+func (a *app) coverFill(url string, px int, radius float32) {
 	bmp := bitmap(a.art.get(sized(url, px), false))
-	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius)
+	box := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(radius))
 	in := artIn(box, bmp)
 	if in < 1 {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		box.Background(a.pal.hover)
 	}
-	box.Children(func() { artImage(c, bmp, radius, in) })
+	box.Children(func() { artImage(bmp, radius, in) })
 }
 
 // coverPlayButton plays a playlist or a show from its card, without
 // opening it.
-func (a *app) coverPlayButton(c *ui.Context, shown bool, play func()) {
-	b := ui.ButtonBase(c.Key("play")).Absolute().Bottom(10).Right(10).Size(38, 38).Radius(999).Center().
-		Background(a.pal.accent).TextColor(ui.RGB(255, 255, 255)).Label(T("Play")).FocusRing(false).
-		Shadow(0, 4, 12, 0, ui.RGBA(0, 0, 0, 0.3))
-	pose := ui.Pose{Fade: 1, Scale: 0.8, Y: 6}
+func (a *app) coverPlayButton(shown bool, play func()) {
+	// TODO(mygo 1.0): .Background(a.pal.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	b := ui.ButtonBase().Key("play").Style(style.Position(style.Absolute), style.Bottom(10), style.Right(10), style.Width(38), style.Height(38), style.Radius(999), style.Align(style.Center), style.Justify(style.Center), style.Background(a.pal.accent), style.TextColor(style.RGB(255, 255, 255)), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.RGBA(0, 0, 0, 0.3)})).Label(T("Play")).FocusRing(false)
+
+	// TODO(mygo 1.0): style.Transform has no Fade: fade with s.Opacity(1 - fade) (Fade 1 was left out)
+	pose := style.Transform{Scale: 0.8, Y: 6}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if shown || b.Hovered() {
-		pose = ui.Pose{Scale: 1}
+		pose = style.Transform{Scale: 1}
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if b.Hovered() {
 			pose.Scale = 1.05
 		}
 	}
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 	b.AnimatePose(pose, ui.Snappy)
-	b.Children(func() { ui.Icon(c, iconPlay).Size(15, 15).Margin(0, 0, 0, 2) })
-	if b.Clicked() {
+	b.Children(func() { ui.Icon(iconPlay).Style(style.Width(15), style.Height(15), style.Margin(0, 0, 0, 2)) })
+	b.OnClick(func() {
 		play()
-	}
+	})
 }
 
-func (a *app) playlistPage(c *ui.Context) {
+func (a *app) playlistPage() {
 	id := a.route.id
 	pl := a.playlists[id]
 	if pl == nil {
 		if !a.loadingPl[id] {
-			a.centered(c, a.plErr[id], func() { a.loadPlaylist(a.library, id, false) })
+			a.centered(a.plErr[id], func() { a.loadPlaylist(a.library, id, false) })
 			return
 		}
-		s := a.pageShimmer(c)
-		a.trackSkeleton(c, s, true, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
+		s := a.pageShimmer()
+		a.trackSkeleton(s, true, func() { a.playlistHeaderSkeleton(s) })
 		return
 	}
 	// 查找栏从页头的放大镜展开，默认不占页面顶部；展开后列表是这一帧
 	// 过滤后的结果，页头的播放按钮也作用于它。
 	s := a.localSearchFor()
 	var tracks []music.Track
-	header := func(c *ui.Context) { a.playlistHeader(c, pl, tracks, a.toggleLocalSearch) }
+	header := func() { a.playlistHeader(pl, tracks, a.toggleLocalSearch) }
 	if !s.open {
 		tracks = pl.Tracks
 		// 推荐只追加到普通列表；搜索结果与继续搜索操作保留自己的页尾。
-		a.trackRows(c, tracks, true, header, a.resourceSectionRows(c, pl.Sections)...)
+		a.trackRows(tracks, true, header, a.resourceSectionRows(pl.Sections)...)
 		return
 	}
-	ui.Column(c).Grow(1).Children(func() {
-		top, _ := a.insets(c)
-		ui.Row(c).Padding(top+pageGap, pagePad-12, pageGap, pagePad-12).Children(func() {
-			a.pageSearchRow(c, pl.Tracks, &tracks, false, T("Search in This Playlist"))
+	ui.Column().Style(style.Grow(1)).Children(func() {
+		top, _ := a.insets()
+		// TODO(mygo 1.0): .Padding(top + pageGap) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Padding(top+pageGap, pagePad-12, pageGap, pagePad-12)).Children(func() {
+			a.pageSearchRow(pl.Tracks, &tracks, false, T("Search in This Playlist"))
 		})
-		a.trackRowsFixed(c, tracks, true, header, func(c *ui.Context) {
-			a.playlistSearchFoot(c, pl, s, tracks)
+		a.trackRowsFixed(tracks, true, header, func() {
+			a.playlistSearchFoot(pl, s, tracks)
 		})
 	})
 }
 
-func (a *app) playlistHeader(c *ui.Context, pl *music.Playlist, tracks []music.Track, onSearch func()) {
+func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, onSearch func()) {
+	c := ui.Current()
 	p := a.pal
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.coverFill(c, pl.ImageURL, 600, 14)
+	ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 26, 0)).Children(func() {
+		// TODO(mygo 1.0): .Shadow(p.cardShade) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(212), style.Height(212), style.Radius(14), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
+			a.coverFill(pl.ImageURL, 600, 14)
 		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, T("Playlist")).FontSize(12).FontWeight(600).TextColor(p.accent)
-			ui.Text(c, pl.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("Playlist")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
+			ui.Text(pl.Name).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
 			var meta []string
 			if pl.Owner != "" {
 				meta = append(meta, pl.Owner)
@@ -312,30 +347,34 @@ func (a *app) playlistHeader(c *ui.Context, pl *music.Playlist, tracks []music.T
 				count = pl.TrackCount
 			}
 			meta = append(meta, i18n.Songs(count))
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(13).TextColor(p.muted)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(13), style.TextColor(p.muted))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if d := strings.TrimSpace(pl.Description); d != "" {
-				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(strings.ReplaceAll(d, "\n", " ")).Style(style.FontSize(12.5), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0))
 			}
-			ui.Row(c).Wrap().Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				a.playButtons(c, tracks)
-				a.resourceCommentsButton(c, "playlist", pl.ID, pl.Name)
+			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
+				a.playButtons(tracks)
+				a.resourceCommentsButton("playlist", pl.ID, pl.Name)
 				if a.savable(pl) {
 					icon, label := iconPlus, TC("Save", "library")
 					if a.isSaved(pl) {
 						icon, label = iconCheck, T("Saved")
 					}
-					if pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+					pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).OnClick(func() {
 						a.toggleSaved(*pl)
-					}
+					})
 				}
 				if len(tracks) > 0 {
 					color := p.muted
 					if a.localSearch.open {
 						color = p.accent
 					}
-					if iconButton(c.Key("search-songs"), iconSearch, 16, color, T("Search Songs")).Clicked() {
+					iconButton(c.Key("search-songs"), iconSearch, 16, color, T("Search Songs")).OnClick(func() {
 						onSearch()
-					}
+					})
 				}
 				if mine := a.editable(pl.ID); mine != nil && (a.can("renamePlaylist") || a.can("deletePlaylist")) {
 					more := iconButton(c.Key("more"), iconMore, 18, p.muted, T("More"))
@@ -348,63 +387,71 @@ func (a *app) playlistHeader(c *ui.Context, pl *music.Playlist, tracks []music.T
 
 // playButtons are the buttons of a page that play what it lists, in order or
 // shuffled.
-func (a *app) playButtons(c *ui.Context, tracks []music.Track) {
+func (a *app) playButtons(tracks []music.Track) {
 	// 列表被搜空时不摆播放和随机播放，免得点了没有任何可放的歌。
+	c := ui.Current()
 	if len(tracks) == 0 {
 		return
 	}
 	p := a.pal
-	if pillButton(c.Key("play"), iconPlay, T("Play"), p.accent, p.onAccent).Clicked() {
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+	pillButton(c.Key("play"), iconPlay, T("Play"), p.accent, p.onAccent).OnClick(func() {
 		if a.pl.Shuffle() {
 			a.pl.ToggleShuffle()
 		}
 		a.playQueueFrom(a.playSourceName(), tracks, firstPlayable(tracks))
-	}
-	if pillButton(c.Key("shuffle"), iconShuffle, T("Shuffle"), p.hover.Over(p.bg), p.text).Clicked() {
+	})
+	// TODO(mygo 1.0): this handler changes a.playSource, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	pillButton(c.Key("shuffle"), iconShuffle, T("Shuffle"), p.hover.Over(p.bg), p.text).OnClick(func() {
 		a.playSource = &playSource{title: a.playSourceName(), r: a.route}
 		a.pl.PlayShuffled(tracks)
-	}
-	a.batchDownloadButtons(c, tracks)
+	})
+	a.batchDownloadButtons(tracks)
 }
 
-func (a *app) batchDownloadButtons(c *ui.Context, tracks []music.Track) {
+func (a *app) batchDownloadButtons(tracks []music.Track) {
+	c := ui.Current()
 	if len(tracks) == 0 {
 		return
 	}
 	p := a.pal
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	if a.countDownloadable(tracks) > 0 && pillButton(c.Key("batch-download"), iconDownload, T("Batch Download"), p.hover.Over(p.bg), p.text).Clicked() {
 		a.downloadBatch(tracks)
 	}
-	a.trackSelectButton(c)
+	a.trackSelectButton()
 }
 
 // 没有播放工具栏的曲目列表也需要同一套选择入口和操作栏。
-func (a *app) trackListSelection(c *ui.Context, tracks []music.Track) {
+func (a *app) trackListSelection(tracks []music.Track) {
 	if len(tracks) == 0 {
 		return
 	}
-	ui.Row(c).PaddingX(12).Margin(0, 0, 8, 0).Children(func() { a.trackSelectButton(c) })
+	ui.Row().Style(style.Padding(0, 12, 0, 12), style.Margin(0, 0, 8, 0)).Children(func() { a.trackSelectButton() })
 	if a.trackSelectActive() {
-		a.trackSelectionBar(c, tracks)
+		a.trackSelectionBar(tracks)
 	}
 }
 
-func (a *app) trackSelectButton(c *ui.Context) {
+func (a *app) trackSelectButton() {
+	c := ui.Current()
 	p := a.pal
 	label, icon := T("Select"), iconCheck
 	if a.trackSelectActive() {
 		label, icon = T("Done"), iconX
 	}
-	if pillButton(c.Key("select-tracks"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+	pillButton(c.Key("select-tracks"), icon, label, p.hover.Over(p.bg), p.text).OnClick(func() {
 		if a.trackSelectActive() {
 			a.exitTrackSelect()
 		} else {
 			a.enterTrackSelect()
 		}
-	}
+	})
 }
 
-func (a *app) trackSelectionBar(c *ui.Context, tracks []music.Track) {
+func (a *app) trackSelectionBar(tracks []music.Track) {
 	p := a.pal
 	selected := a.selectedTracks(tracks)
 	downloadable := a.selectedDownloadableTracks(tracks)
@@ -412,63 +459,73 @@ func (a *app) trackSelectionBar(c *ui.Context, tracks []music.Track) {
 	for i := range tracks {
 		allSelected = allSelected && a.isTrackSelected(&tracks[i])
 	}
-	ui.Row(c.Key("track-selection-bar")).Wrap().Gap(8).AlignItems(ui.Center).
-		Padding(10, 12).Margin(0, 12, 10, 12).Radius(10).Background(p.hover).Children(func() {
-		ui.Text(c, Tf("%d selected", len(selected))).FontSize(12.5).FontWeight(600).TextColor(p.text)
-		ui.Spacer(c)
+	// TODO(mygo 1.0): .Background(p.hover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Key("track-selection-bar").Style(style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Padding(10, 12), style.Margin(0, 12, 10, 12), style.Radius(10), style.Background(p.hover)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(Tf("%d selected", len(selected))).Style(style.FontSize(12.5), style.FontWeight(600), style.TextColor(p.text))
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !allSelected {
-			ui.Button(c.Key("select-all"), T("Select All")).FontSize(12).Padding(5, 10).OnClick(func() {
+			ui.Button(T("Select All")).Key("select-all").Style(style.FontSize(12), style.Padding(5, 10)).OnClick(func() {
 				a.selectAllTracks(tracks)
 			})
 		} else if len(selected) > 0 {
-			ui.Button(c.Key("clear-selection"), T("Clear Selection")).FontSize(12).Padding(5, 10).OnClick(a.clearTrackSelection)
+			ui.Button(T("Clear Selection")).Key("clear-selection").Style(style.FontSize(12), style.Padding(5, 10)).OnClick(a.clearTrackSelection)
 		}
-		ui.Button(c.Key("play-next-selected"), T("Play Next")).FontSize(12).Padding(5, 10).
+		ui.Button(T("Play Next")).Key("play-next-selected").Style(style.FontSize(12), style.Padding(5, 10)).
 			Disabled(len(selected) == 0).OnClick(func() { a.pl.PlayNextAll(selected) })
-		ui.PrimaryButton(c.Key("download-selected"), T("Download Selected")).
-			FontSize(12).Padding(5, 12).Disabled(len(downloadable) == 0).OnClick(func() {
+		ui.PrimaryButton(T("Download Selected")).Key("download-selected").
+			Style(style.FontSize(12), style.Padding(5, 12)).Disabled(len(downloadable) == 0).OnClick(func() {
 			a.downloadBatch(downloadable)
 		})
-		a.batchAddButton(c.Key("add-selected"), selected)
+		// TODO(mygo 1.0): batchAddButton no longer takes a context: give the key to the element it makes with .Key
+		a.batchAddButton(selected)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.route.page == pagePlaylist {
-			ui.Button(c.Key("remove-selected"), T("Remove from Playlist")).FontSize(12).Padding(5, 10).
+			ui.Button(T("Remove from Playlist")).Key("remove-selected").Style(style.FontSize(12), style.Padding(5, 10)).
 				Disabled(len(selected) == 0 || a.playlistBatchBusy || !a.can("removeFromPlaylist") || a.signedOut() || a.editable(a.route.id) == nil).
 				OnClick(func() { a.batchPlaylistTracks(a.library, a.route.id, selected, true) })
 		}
-		ui.Button(c.Key("copy-selected"), T("Copy Track List")).FontSize(12).Padding(5, 10).
+		ui.Button(T("Copy Track List")).Key("copy-selected").Style(style.FontSize(12), style.Padding(5, 10)).
 			Disabled(len(selected) == 0).OnClick(func() { a.copyTrackList(selected) })
-		ui.Button(c.Key("cancel-selection"), T("Cancel Selection")).FontSize(12).Padding(5, 10).OnClick(a.exitTrackSelect)
+		ui.Button(T("Cancel Selection")).Key("cancel-selection").Style(style.FontSize(12), style.Padding(5, 10)).OnClick(a.exitTrackSelect)
 	})
 }
 
 // likedPage lists the songs the listener likes, loaded a page at a time.
-func (a *app) likedPage(c *ui.Context) {
+func (a *app) likedPage() {
+	c := ui.Current()
 	lib := a.library
 	// 查找栏从页头的放大镜展开；播放按钮作用于这一帧过滤后的列表。
 	s := a.localSearchFor()
 	var tracks []music.Track
-	header := func(c *ui.Context) {
+	header := func() {
+		c := ui.Current()
 		p := a.pal
-		ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-			ui.Box(c).Size(212, 212).Radius(14).Center().Shadow(0, 18, 40, -10, p.cardShade).TextColor(white).
-				LinearGradient(ui.LinearGradient{Angle: 135, Oklab: true, From: ui.Oklch(0.72, 0.17, 10), To: ui.Oklch(0.58, 0.22, 350)}).
-				Children(func() { ui.Icon(c, iconHeartFill).Size(84, 84) })
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				ui.Text(c, T("Playlist")).FontSize(12).FontWeight(600).TextColor(p.accent)
-				ui.Text(c, a.builtinTitle("liked")).FontSize(30).FontWeight(800).LetterSpacing(-0.6)
+		ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 26, 0)).Children(func() {
+			// TODO(mygo 1.0): .Shadow(p.cardShade) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(212), style.Height(212), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade}), style.TextColor(white), ui.GradientFill(ui.LinearGradient{Angle: 135, Oklab: true, From: style.Oklch(0.72, 0.17, 10), To: style.Oklch(0.58, 0.22, 350)})).
+				Children(func() { ui.Icon(iconHeartFill).Style(style.Width(84), style.Height(84)) })
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("Playlist")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
+				ui.Text(a.builtinTitle("liked")).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6))
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if lib.likedPaged.loaded {
-					ui.Text(c, i18n.Songs(len(lib.likedList))).FontSize(13).TextColor(p.muted)
+					// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(i18n.Songs(len(lib.likedList))).Style(style.FontSize(13), style.TextColor(p.muted))
 				}
 				if len(tracks) > 0 {
-					ui.Row(c).Wrap().Gap(10).Margin(10, 0, 0, 0).Children(func() {
-						a.playButtons(c, tracks)
+					ui.Row().Style(style.Wrap(true), style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
+						a.playButtons(tracks)
 						color := p.muted
 						if s.open {
 							color = p.accent
 						}
-						if iconButton(c.Key("search-songs"), iconSearch, 16, color, T("Search Songs")).Clicked() {
+						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+						iconButton(c.Key("search-songs"), iconSearch, 16, color, T("Search Songs")).OnClick(func() {
 							a.toggleLocalSearch()
-						}
+						})
 					})
 				}
 			})
@@ -476,36 +533,37 @@ func (a *app) likedPage(c *ui.Context) {
 	}
 	if !lib.likedPaged.loaded {
 		if lib.likedPaged.err != "" {
-			a.centered(c, lib.likedPaged.err, func() { a.loadLikedPage(lib) })
+			a.centered(lib.likedPaged.err, func() { a.loadLikedPage(lib) })
 			return
 		}
-		a.trackSkeleton(c, a.pageShimmer(c), true, header)
+		a.trackSkeleton(a.pageShimmer(), true, header)
 		return
 	}
-	footer := func(c *ui.Context) {
-		a.pageFoot(c, &lib.likedPaged, func() { a.loadLikedPage(lib) })
+	footer := func() {
+		a.pageFoot(&lib.likedPaged, func() { a.loadLikedPage(lib) })
 		if len(lib.likedList) == 0 {
-			a.empty(c, T("Songs you like will show here"))
+			a.empty(T("Songs you like will show here"))
 		} else if s.open && len(tracks) == 0 && strings.TrimSpace(s.query) != "" {
-			a.noMatchNote(c)
+			a.noMatchNote()
 		}
 	}
 	if !s.open {
 		tracks = lib.likedList
-		a.trackRows(c, tracks, true, header, footer)
+		a.trackRows(tracks, true, header, footer)
 		return
 	}
-	ui.Column(c).Grow(1).Children(func() {
-		top, _ := a.insets(c)
-		ui.Row(c).Padding(top+pageGap, pagePad-12, pageGap, pagePad-12).Children(func() {
-			a.pageSearchRow(c, lib.likedList, &tracks, lib.likedPaged.loading || lib.likedPaged.more, T("Search in Liked Songs"))
+	ui.Column().Style(style.Grow(1)).Children(func() {
+		top, _ := a.insets()
+		// TODO(mygo 1.0): .Padding(top + pageGap) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Padding(top+pageGap, pagePad-12, pageGap, pagePad-12)).Children(func() {
+			a.pageSearchRow(lib.likedList, &tracks, lib.likedPaged.loading || lib.likedPaged.more, T("Search in Liked Songs"))
 		})
 		// 有查询时把剩下的页也加载完，搜索才覆盖整个喜欢列表。
 		if strings.TrimSpace(s.query) != "" && lib.likedPaged.more &&
 			!lib.likedPaged.loading && lib.likedPaged.err == "" {
 			a.loadLikedPage(lib)
 		}
-		a.trackRowsFixed(c, tracks, true, header, footer)
+		a.trackRowsFixed(tracks, true, header, footer)
 	})
 }
 
@@ -588,23 +646,24 @@ func (a *app) freshenLiked(lib *library) {
 
 // trackRows lists tracks under a header, which scrolls with them; a click
 // plays the list from the track clicked.
-func (a *app) trackRows(c *ui.Context, tracks []music.Track, covers bool, header func(c *ui.Context), footer ...func(c *ui.Context)) {
-	a.trackRowsIn(c, false, tracks, covers, header, footer...)
+func (a *app) trackRows(tracks []music.Track, covers bool, header func(), footer ...func()) {
+	a.trackRowsIn(false, tracks, covers, header, footer...)
 }
 
 // trackRowsFixed is trackRows under a bar that stays at the top of the page:
 // the list takes the room the bars over the page would otherwise leave it.
-func (a *app) trackRowsFixed(c *ui.Context, tracks []music.Track, covers bool, header func(c *ui.Context), footer ...func(c *ui.Context)) {
-	a.trackRowsIn(c, true, tracks, covers, header, footer...)
+func (a *app) trackRowsFixed(tracks []music.Track, covers bool, header func(), footer ...func()) {
+	a.trackRowsIn(true, tracks, covers, header, footer...)
 }
 
-func (a *app) trackRowsIn(c *ui.Context, fixed bool, tracks []music.Track, covers bool, header func(c *ui.Context), footer ...func(c *ui.Context)) {
+func (a *app) trackRowsIn(fixed bool, tracks []music.Track, covers bool, header func(), footer ...func()) {
 	// A song's menu can take it out of the playlist it is listed in.
+	c := ui.Current()
 	var pid string
 	if a.route.page == pagePlaylist {
 		pid = a.route.id
 	}
-	top, bottom := a.insets(c)
+	top, bottom := a.insets()
 	if fixed {
 		top = 0
 	}
@@ -631,46 +690,53 @@ func (a *app) trackRowsIn(c *ui.Context, fixed bool, tracks []music.Track, cover
 		}
 		return row - len(keys) // 页头与页尾不与歌曲键共用身份。
 	}
-	ui.List(c.Key(a.route), &a.trackList, rows, func(i int) {
+	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+	// TODO(mygo 1.0): .Padding(top + pageGap) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.List(&a.trackList, rows, func(i int) {
 		if i == 0 {
-			ui.Column(c).Children(func() {
-				a.startMark(c)
-				header(c)
+			ui.Column().Children(func() {
+				a.startMark()
+				header()
 				if a.trackSelectActive() {
-					a.trackSelectionBar(c, tracks)
+					a.trackSelectionBar(tracks)
 				}
+				// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 				w, _ := c.Size()
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(tracks) > 0 && w-sidebarWidth > 820 && a.route.page != pageAlbum {
-					ui.Column(c).Gap(6).PaddingX(12).Margin(0, 0, 6, 0).Children(func() {
+					ui.Column().Style(style.Gap(6), style.Padding(0, 12, 0, 12), style.Margin(0, 0, 6, 0)).Children(func() {
 						// 表头复用歌曲行的列宽与间距，使专辑作为元数据自然对齐。
-						ui.Row(c).Height(28).Gap(14).AlignItems(ui.Center).TextColor(a.pal.muted).FontSize(12).Children(func() {
-							ui.Text(c, "#").Width(26).TextAlign(ui.Center)
+						// TODO(mygo 1.0): .TextColor(a.pal.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Row().Style(style.Height(28), style.Gap(14), style.Align(style.Center), style.TextColor(a.pal.muted), style.FontSize(12)).Children(func() {
+							ui.Text("#").Style(style.Width(26), style.TextAlign(style.Center))
 							if covers {
-								ui.Box(c).Width(38)
+								ui.Box().Style(style.Width(38))
 							}
-							ui.Text(c, T("Songs")).Grow(3).Basis(0).MinWidth(0)
-							ui.Text(c, T("Album")).Grow(2).Basis(0).MinWidth(0)
-							ui.Box(c).Width(32)
+							ui.Text(T("Songs")).Style(style.Grow(3), style.Basis(0), style.MinWidth(0))
+							ui.Text(T("Album")).Style(style.Grow(2), style.Basis(0), style.MinWidth(0))
+							ui.Box().Style(style.Width(32))
 							if plays {
-								ui.Text(c, T("Plays")).Width(76).TextAlign(ui.End).SingleLine()
+								ui.Text(T("Plays")).Style(style.Width(76), style.TextAlign(style.End), style.SingleLine(true))
 							}
-							ui.Text(c, T("Duration")).Width(52).TextAlign(ui.End).SingleLine()
+							ui.Text(T("Duration")).Style(style.Width(52), style.TextAlign(style.End), style.SingleLine(true))
 						})
-						ui.Box(c).Height(0.5).Background(a.pal.hairline)
+						// TODO(mygo 1.0): .Background(a.pal.hairline) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(style.Height(0.5), style.Background(a.pal.hairline))
 					})
 				}
 			})
 			return
 		}
 		if i == rows-1 {
-			defer a.endMark(c)
+			defer a.endMark()
 		}
 		if i > len(tracks) {
-			footer[i-len(tracks)-1](c)
+			footer[i-len(tracks)-1]()
 			return
 		}
-		a.trackRow(c, tracks, i-1, covers, pid)
-	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
+		a.trackRow(tracks, i-1, covers, pid)
+	}).Key(a.route).
+		Style(style.Grow(1), style.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12)).ScrollbarInsets(style.Pad(top, 0, bottom, 0))
 }
 
 // sameTrack reports whether two tracks are one: IDs are their source's.
@@ -683,26 +749,30 @@ type trackKey struct{ source, id string }
 
 // trackRow is a row of the list tracks, its track i, which plays the list from
 // there as it's clicked.
-func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, pid string) {
-	a.trackRowPlay(c, tracks, i, covers, pid, false, func() { a.playTrackFrom(a.playSourceName(), tracks, i) })
+func (a *app) trackRow(tracks []music.Track, i int, covers bool, pid string) {
+	a.trackRowPlay(tracks, i, covers, pid, false, func() { a.playTrackFrom(a.playSourceName(), tracks, i) })
 }
 
 // fadeLayer 是一层常驻的纯色叠层，用姿态的淡入淡出来表现状态变化。
 // AnimatePose 只在绘制的帧里跑，不像 AnimateColor 那样每帧重建视图。
-func fadeLayer(c *ui.Context, color ui.Color, shown bool, radius float32) {
+func fadeLayer(color style.Color, shown bool, radius float32) {
 	fade := float32(1)
 	if shown {
 		fade = 0
 	}
-	layer := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius).PassThrough().
-		Background(color)
-	layer.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 120 * time.Millisecond})
+	layer := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(radius), style.Background(color)).PassThrough(true)
+
+	// TODO(mygo 1.0): style.Transform has no Fade: fade with s.Opacity(1 - fade) (Fade fade was left out)
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+	layer.AnimatePose(style.Transform{}, ui.Animation{Duration: 120 * time.Millisecond})
 }
 
 // 列表可单独准备入队身份，行展示与菜单仍使用原始来源记录。
-func (a *app) trackRowPlay(c *ui.Context, tracks []music.Track, i int, covers bool, pid string, ranked bool, play func()) {
+func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string, ranked bool, play func()) {
+	c := ui.Current()
 	p := a.pal
 	tr := &tracks[i]
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	w, _ := c.Size()
 	// An album's page has no column of the album its songs are on.
 	wide := w-sidebarWidth > 820 && a.route.page != pageAlbum
@@ -710,9 +780,10 @@ func (a *app) trackRowPlay(c *ui.Context, tracks []music.Track, i int, covers bo
 	selecting := a.trackSelectActive()
 	selected := selecting && a.isTrackSelected(tr)
 	// 歌曲行内有独立入口，以组合控件暴露子项，避免专辑和收藏被父按钮折叠。
-	row := ui.ButtonBase(c.Key(trackKey{tr.Source, tr.ID})).Role(ui.RoleGroup).Height(54).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
+	row := ui.ButtonBase().Key(trackKey{tr.Source, tr.ID}).Role(ui.RoleGroup).Style(style.Height(54), style.Padding(0, 12, 0, 12), style.Gap(14), style.Radius(10), style.Align(style.Center)).FocusRing(false).Label(tr.Name).
 		ContextMenu(a.songItems(tr, pid))
-	a.trackFocus(c, row, tracks, i)
+	a.trackFocus(row, tracks, i)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := row.Hovered()
 	// 行底色用三层常驻叠层：选中、播放中、悬停各一层，按状态淡入淡出。
 	// 它们只在绘制帧里变化，不像 AnimateColor 那样每帧重建整份视图。
@@ -721,34 +792,39 @@ func (a *app) trackRowPlay(c *ui.Context, tracks []music.Track, i int, covers bo
 	playingLayer := playing && !selected
 	hoverLayer := (hovered || row.Focused()) && !selected && !playing
 	if tr.Unavailable && !selecting {
-		row.Opacity(0.42)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		row.Style(ui.LiveOpacity(0.42))
 	}
 	a.wantLike(tr)
 	row.Children(func() {
-		fadeLayer(c, p.accent.Alpha(0.12), selectedLayer, 10)
-		fadeLayer(c, p.accent.Alpha(0.09), playingLayer, 10)
-		fadeLayer(c, p.hover, hoverLayer, 10)
-		ui.Box(c).Width(26).Center().Children(func() {
+		fadeLayer(p.accent.Alpha(0.12), selectedLayer, 10)
+		fadeLayer(p.accent.Alpha(0.09), playingLayer, 10)
+		fadeLayer(p.hover, hoverLayer, 10)
+		ui.Box().Style(style.Width(26), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case selecting:
-				a.trackSelectionMark(c, selected)
+				a.trackSelectionMark(selected)
 			case ranked:
 				// 月榜的名次是报告数据；鼠标移入或开始播放也不替换成播放图标。
 				ink := p.muted
 				if i < 3 {
 					ink = a.reportBlue()
 				}
-				ui.Textf(c, "%02d", i+1).FontSize(17).FontWeight(700).FontFeatures("tnum").TextColor(ink)
+				// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Textf("%02d", i+1).Style(style.FontSize(17), style.FontWeight(700), style.FontFeatures("tnum"), style.TextColor(ink))
 			case playing:
-				a.nowPlayingBars(c)
+				a.nowPlayingBars()
 			case hovered && !tr.Unavailable:
-				ui.Icon(c, iconPlay).Size(13, 13).TextColor(p.text)
+				// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(iconPlay).Style(style.Width(13), style.Height(13), style.TextColor(p.text))
 			default:
-				ui.Textf(c, "%d", i+1).FontSize(13).FontFeatures("tnum").TextColor(p.faint)
+				// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Textf("%d", i+1).Style(style.FontSize(13), style.FontFeatures("tnum"), style.TextColor(p.faint))
 			}
 		})
 		if covers {
-			cover := a.cover(c, tr.Album.ImageURL, 96, 38, 6)
+			cover := a.cover(tr.Album.ImageURL, 96, 38, 6)
 			if b := cover.LayoutBounds(); b.W > 0 {
 				if a.rowCovers == nil {
 					a.rowCovers = map[trackKey]ui.Rect{}
@@ -756,32 +832,39 @@ func (a *app) trackRowPlay(c *ui.Context, tracks []music.Track, i int, covers bo
 				a.rowCovers[trackKey{tr.Source, tr.ID}] = b
 			}
 		}
-		ui.Column(c).Grow(3).Basis(0).MinWidth(0).Gap(3).Children(func() {
+		ui.Column().Style(style.Grow(3), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
 			name := p.text
 			if playing {
 				name = p.accent
 			}
-			title := ui.Text(c, tr.Name).FontSize(14).FontWeight(500).SingleLine()
+			title := ui.Text(tr.Name).Style(style.FontSize(14), style.FontWeight(500), style.SingleLine(true))
+			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 			title.TextColor(title.AnimateColor("name", name, ui.Animation{Duration: 120 * time.Millisecond}))
 			// 音源给的副标题优先，比如续播卡的「上次听到 3:52」。
 			if tr.Description != "" {
-				ui.Text(c, tr.Description).FontSize(12.5).SingleLine().Shrink(1).MinWidth(0).TextColor(p.muted)
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(tr.Description).Style(style.FontSize(12.5), style.SingleLine(true), style.Shrink(1), style.MinWidth(0), style.TextColor(p.muted))
 			} else {
-				a.artistLinks(c, tr, p.muted, p.text).FontSize(12.5).SingleLine().Shrink(1).MinWidth(0)
+				a.artistLinks(tr, p.muted, p.text).Style(style.FontSize(12.5), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if wide {
 			if tr.Album.ID == "" || !a.trackLib(tr).can("album") {
-				ui.Text(c, tr.Album.Name).Grow(2).Basis(0).MinWidth(0).FontSize(12.5).TextColor(p.muted).SingleLine()
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(tr.Album.Name).Style(style.Grow(2), style.Basis(0), style.MinWidth(0), style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true))
 			} else {
-				album := ui.ButtonBase(c.Key("album")).Grow(2).Basis(0).MinWidth(0).Height(32).Radius(4).
+				album := ui.ButtonBase().Key("album").Style(style.Grow(2), style.Basis(0), style.MinWidth(0), style.Height(32), style.Radius(4)).
 					Label(tr.Album.Name).Tooltip(Tf("Go to Album: %s", tr.Album.Name))
 				color := p.muted
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if album.Hovered() || album.Focused() {
 					color = p.text
 				}
 				album.Children(func() {
-					ui.Text(c, tr.Album.Name).Grow(1).MinWidth(0).FontSize(12.5).TextColor(color).SingleLine()
+					// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(tr.Album.Name).Style(style.Grow(1), style.MinWidth(0), style.FontSize(12.5), style.TextColor(color), style.SingleLine(true))
 				})
 				album.OnClick(func() {
 					a.openPage(route{page: pageAlbum, src: tr.Source, id: tr.Album.ID})
@@ -789,9 +872,10 @@ func (a *app) trackRowPlay(c *ui.Context, tracks []music.Track, i int, covers bo
 			}
 		}
 		// A liked song's heart shows; the others' as the pointer is on them.
-		ui.Box(c).Size(32, 32).Center().Children(func() {
+		ui.Box().Style(style.Width(32), style.Height(32), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			if a.isLiked(tr) || hovered {
-				a.likeButton(c.Key("like"), tr, 15, p.muted)
+				// TODO(mygo 1.0): likeButton no longer takes a context: give the key to the element it makes with .Key
+				a.likeButton(tr, 15, p.muted)
 			}
 		})
 		if tr.PlayCount > 0 {
@@ -799,44 +883,52 @@ func (a *app) trackRowPlay(c *ui.Context, tracks []music.Track, i int, covers bo
 			if ranked {
 				ink = p.text
 			}
-			ui.Text(c, Tf("%d plays", tr.PlayCount)).FontSize(12).FontFeatures("tnum").TextColor(ink).Width(76).TextAlign(ui.End).SingleLine()
+			// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(Tf("%d plays", tr.PlayCount)).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(ink), style.Width(76), style.TextAlign(style.End), style.SingleLine(true))
 		}
-		ui.Text(c, clock(tr.Length())).FontSize(12.5).FontFeatures("tnum").TextColor(p.faint).Width(52).TextAlign(ui.End)
+		// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(clock(tr.Length())).Style(style.FontSize(12.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(52), style.TextAlign(style.End))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if selecting {
-			ui.Box(c).Width(30).Shrink(0)
+			ui.Box().Style(style.Width(30), style.NoShrink(true))
 		} else {
-			a.songMoreButton(c.Key("more"), tr, pid, 16, p.muted, Tf("More: %s", tr.Name)).Size(30, 32).Shrink(0)
+			// TODO(mygo 1.0): songMoreButton no longer takes a context: give the key to the element it makes with .Key
+			a.songMoreButton(tr, pid, 16, p.muted, Tf("More: %s", tr.Name)).Style(style.Width(30), style.Height(32), style.NoShrink(true))
 		}
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		if selecting {
 			a.toggleTrackSelected(tr)
 		} else if !tr.Unavailable {
 			// 播放栏的封面从这一行飞过去，行与栏之间连起来。
 			if b, ok := a.rowCovers[trackKey{tr.Source, tr.ID}]; ok && covers {
-				a.startCoverFlight(c, tr.Album.ImageURL, b, a.npFrom)
+				a.startCoverFlight(tr.Album.ImageURL, b, a.npFrom)
 			}
 			play()
 		}
-	}
+	})
 }
 
-func (a *app) trackSelectionMark(c *ui.Context, selected bool) {
+func (a *app) trackSelectionMark(selected bool) {
 	p := a.pal
-	box := ui.Box(c).Size(18, 18).Radius(5).Shrink(0)
+	box := ui.Box().Style(style.Width(18), style.Height(18), style.Radius(5), style.NoShrink(true))
 	if selected {
+		// TODO(mygo 1.0): .Center is an attribute now: put s.Align(s.Center), s.Justify(s.Center) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		box.Background(p.accent).Center().Children(func() {
-			ui.Icon(c, iconCheck).Size(12, 12).TextColor(p.onAccent)
+			// TODO(mygo 1.0): .TextColor(p.onAccent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(iconCheck).Style(style.Width(12), style.Height(12), style.TextColor(p.onAccent))
 		})
 	} else {
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		box.Border(1.5, p.muted)
 	}
 }
 
 // nowPlayingBars dance in the row of the track playing.
-func (a *app) nowPlayingBars(c *ui.Context) {
+func (a *app) nowPlayingBars() {
 	color := a.pal.accent
-	ui.Box(c).Size(16, 14).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box().Style(style.Width(16), style.Height(14)).Draw(func(p *ui.Painter, r ui.Rect) {
 		lv, live := a.pl.Levels()
 		a.rowBars.step(p.Now(), lv, live)
 		drawBars(p, r, &a.rowBars, 4, color, 2.5)

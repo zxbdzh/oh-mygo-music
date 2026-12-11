@@ -327,8 +327,8 @@ func TestPlayStatsBarInspection(t *testing.T) {
 	values := []int64{180000, 0, 12000}
 	title := T("Listening Trend")
 	peak := Tf("Peak: %s", statsBarDuration(values[0]))
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.statsCard(c, "chart", func() { a.statsBars(c, title, peak, values, labels, 90, -1) })
+	tt := ui.NewTester(func() {
+		a.statsCard("chart", func() { a.statsBars(title, peak, values, labels, 90, -1) })
 	}, 470, 240)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	for _, i := range []int{1, 2, 0} {

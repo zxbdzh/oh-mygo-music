@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -92,73 +93,80 @@ func (a *app) changeTone(setting music.Setting, key, value string) {
 }
 
 // voiceButton 是播放页的音色抽屉；只在音源声明了音色选项时出现。
-func (a *app) voiceButton(c *ui.Context, kind string, color ui.Color, dark, centerAnchor bool) {
+func (a *app) voiceButton(kind string, color s.Color, dark, centerAnchor bool) {
 	setting, current, key, ok := a.voiceSetting()
 	if !ok {
 		return
 	}
 	// 按钮直接写当前音色，选完立刻能看见换了什么。
 	currentLabel := voiceButtonLabel(setting, current)
-	button := ui.ButtonBase(c.Key("voice")).Height(28).PaddingX(8).Radius(999).
-		Label(currentLabel).Tooltip(setting.Label).TextColor(color)
+	button := ui.ButtonBase().Key("voice").Style(s.Height(28), s.Padding(0, 8, 0, 8), s.Radius(999), s.TextColor(color)).Label(currentLabel).Tooltip(setting.Label)
 	button.Children(func() {
-		ui.Text(c, currentLabel).FontSize(11.5).FontWeight(650).SingleLine()
+		ui.Text(currentLabel).Style(s.FontSize(11.5), s.FontWeight(650), s.SingleLine(true))
 	})
-	if button.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.voiceOpen, a.voiceAnchor, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	button.OnClick(func() {
 		if a.voiceOpen && a.voiceAnchor == kind {
 			a.voiceOpen = false
 		} else {
 			a.voiceOpen, a.voiceAnchor = true, kind
 		}
-	}
+	})
 	open := a.voiceOpen && a.voiceAnchor == kind
 	wasOpen := open
-	ui.PopoverBase(c.Key("voice-popover"), button, &open, func(panel ui.Element) {
-		a.voicePopover(c, panel, button, setting, current, key, dark, centerAnchor)
-	})
+	// TODO(mygo 1.0): ui.PopoverBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+	ui.PopoverBase(button, &open, func(panel ui.Element) {
+		a.voicePopover(panel, button, setting, current, key, dark, centerAnchor)
+	}).Key("voice-popover")
+
 	if wasOpen && !open {
 		a.voiceOpen = false
 	}
 }
 
-func (a *app) voicePopover(c *ui.Context, panel, anchor ui.Element, setting music.Setting, current, key string, dark, centerAnchor bool) {
+func (a *app) voicePopover(panel, anchor ui.Element, setting music.Setting, current, key string, dark, centerAnchor bool) {
 	pop := popoverColors(dark)
 	ink, muted, hover := a.pal.text, a.pal.muted, a.pal.hover
 	if dark && !a.pal.dark {
-		ink = ui.Hex("#f5f5f7")
-		muted = ui.RGBA(235, 235, 245, 0.56)
-		hover = ui.RGBA(255, 255, 255, 0.08)
+		ink = s.Hex("#f5f5f7")
+		muted = s.RGBA(235, 235, 245, 0.56)
+		hover = s.RGBA(255, 255, 255, 0.08)
 	}
 	if centerAnchor {
-		panel.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom)
+		panel.AttachTo(anchor, s.AnchorTop, s.AnchorBottom)
 	} else {
-		panel.AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorBottomEnd)
+		panel.AttachTo(anchor, s.AnchorTopEnd, s.AnchorBottomEnd)
 	}
 	panel.Margin(0, 0, 10, 0).Width(240).Padding(12).Gap(8).Radius(14).
 		Background(pop.fill).Border(0.5, pop.edge).
-		Shadow(0, 8, 28, -4, ui.RGBA(0, 0, 0, 0.24)).
+		Shadow(0, 8, 28, -4, s.RGBA(0, 0, 0, 0.24)).
 		TextColor(ink).Label(setting.Label)
-	ui.Text(c, setting.Label).FontSize(13).FontWeight(650)
+	ui.Text(setting.Label).Style(s.FontSize(13), s.FontWeight(650))
 	for _, option := range setting.Options {
 		selected := option.Value == current
-		row := ui.ButtonBase(c.Key(option.Value)).Height(32).PaddingX(10).Radius(8).Label(option.Label)
-		bg, fg := ui.Transparent, muted
+		row := ui.ButtonBase().Key(option.Value).Style(s.Height(32), s.Padding(0, 10, 0, 10), s.Radius(8)).Label(option.Label)
+		bg, fg := s.Transparent, muted
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		switch {
 		case selected:
 			bg, fg = a.pal.accent.Alpha(0.16), ink
 		case row.Hovered():
 			bg, fg = hover, ink
 		}
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Background(bg).TextColor(fg)
 		row.Children(func() {
-			ui.Text(c, option.Label).FontSize(12.5).FontWeight(600).Grow(1).SingleLine()
+			ui.Text(option.Label).Style(s.FontSize(12.5), s.FontWeight(600), s.Grow(1), s.SingleLine(true))
 			if selected {
-				ui.Icon(c, iconCheck).Size(14, 14).TextColor(a.pal.accent)
+				// TODO(mygo 1.0): .TextColor(a.pal.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(iconCheck).Style(s.Width(14), s.Height(14), s.TextColor(a.pal.accent))
 			}
 		})
-		if row.Clicked() {
+		// TODO(mygo 1.0): this handler changes a.voiceOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		row.OnClick(func() {
 			a.voiceOpen = false
 			a.changeTone(setting, key, option.Value)
-		}
+		})
 	}
 }

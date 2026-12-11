@@ -7,6 +7,7 @@ package app
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -70,12 +71,12 @@ func (g forcedGlass) paint(p *ui.Painter, box ui.Rect, radii [4]float32, hover f
 	if box.W <= 0 || box.H <= 0 {
 		return
 	}
-	bg, edge := ui.Hex("#ffffff").Alpha(0.42), ui.Hex("#ffffff").Alpha(0.32)
+	bg, edge := s.Hex("#ffffff").Alpha(0.42), s.Hex("#ffffff").Alpha(0.32)
 	if p.Theme().Dark {
-		bg, edge = ui.Hex("#ffffff").Alpha(0.16), ui.Hex("#ffffff").Alpha(0.22)
+		bg, edge = s.Hex("#ffffff").Alpha(0.16), s.Hex("#ffffff").Alpha(0.22)
 	}
 	if g.dark {
-		bg, edge = ui.Hex("#0b0b0d").Alpha(0.42), ui.Hex("#ffffff").Alpha(0.16)
+		bg, edge = s.Hex("#0b0b0d").Alpha(0.42), s.Hex("#ffffff").Alpha(0.16)
 	}
 	if hover > 0 {
 		bg = bg.Mix(white, 0.22*hover)
@@ -85,5 +86,5 @@ func (g forcedGlass) paint(p *ui.Painter, box ui.Rect, radii [4]float32, hover f
 		bg = p.Theme().Surface
 	}
 	p.FillRadii(box, radii, bg)
-	p.Stroke(box, edge, max(radii[0], radii[1], radii[2], radii[3]), 1)
+	p.Border(box, edge, 1, max(radii[0], radii[1], radii[2], radii[3]))
 }

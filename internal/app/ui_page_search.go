@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -11,6 +12,7 @@ import (
 // 歌单内搜索只过滤本页已经取到的歌曲，不请求音源；拼音索引与歌单选择面板
 // 共用，歌名、艺人、专辑三个字段都参与匹配。
 
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // localSearchState 是歌单页或喜欢页顶部的查找栏。key 记录这批关键词属于
 // 哪个页面：离开同一页面再回来仍保留，切到另一个歌单就清空。open 是查找栏
 // 是否展开，默认收起，页面顶部不占位置。
@@ -102,27 +104,41 @@ func textMatches(word, text string) bool {
 
 // pageSearchRow 画出固定的搜索栏，并把这一帧的过滤结果写进 shown。outer
 // 负责留出页边距与标题栏高度。
-func (a *app) pageSearchRow(c *ui.Context, tracks []music.Track, shown *[]music.Track, loading bool, placeholder string) {
+func (a *app) pageSearchRow(tracks []music.Track, shown *[]music.Track, loading bool, placeholder string) {
+	c := ui.Current()
 	s := &a.localSearch
 	p := a.pal
 	// 一条窄查找控件，不横贯整页；框尾的 × 清空关键词，空时收起查找栏。
-	ui.Row(c).Height(30).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(style.Height(30), style.Align(style.Center)).Children(func() {
 		// 与插件页的搜索框同尺寸，页面之间保持一套控件。
-		field := ui.Row(c).Width(240).Height(30).Shrink(1).MinWidth(160).Radius(8).AlignItems(ui.Stretch)
+		field := ui.Row().Style(style.Width(240), style.Height(30), style.Shrink(1), style.MinWidth(160), style.Radius(8), style.Align(style.Stretch))
+		// TODO(mygo 1.0): c.Focused(h) is gone: el.Focused() in a binding, or .OnFocus(fn), on the ui.Element itself
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		switch {
 		case c.Focused(s.box):
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
 		case field.Hovered():
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			field.Background(p.hover).Border(1, p.muted.Alpha(0.45))
 		default:
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			field.Background(p.hover).Border(1, p.hairline)
 		}
 		field.Children(func() {
 			// 输入框让出左侧图标和右侧清除按钮的位置；展开时直接接收键盘。
-			in := ui.TextInput(c.Key("page-search"), &s.query).Bind(&s.box).Grow(1).MinWidth(0).
-				PaddingStart(29).PaddingEnd(28).Placeholder(placeholder).FontSize(13).
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep s.query in a *ui.Signal and pass it
+			// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
+			in := ui.TextInput(&s.query).
+				Placeholder(placeholder).Key("page-search").Bind(&s.box).Style(style.Grow(1), style.MinWidth(0), style.PaddingStart(29), style.PaddingEnd(28), style.FontSize(13)).
 				Label(placeholder).AutoFocus()
-			ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.muted).Absolute().Left(9).Top(8.5).IgnoreInput(true)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(iconSearch).Style(style.Width(13), style.Height(13), style.TextColor(p.muted), style.Position(style.Absolute), style.Left(9), style.Top(8.5)).IgnoreInput(true)
+			// TODO(mygo 1.0): an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
 			if in.Shortcut(0, ui.KeyEscape) {
 				// 先清空关键词，再按一次收起查找栏。
 				if strings.TrimSpace(s.query) != "" {
@@ -135,46 +151,53 @@ func (a *app) pageSearchRow(c *ui.Context, tracks []music.Track, shown *[]music.
 			if s.query == "" {
 				label = T("Close Search")
 			}
-			x := ui.ButtonBase(c.Key("clear-page-search")).Size(22, 22).Center().Absolute().Right(4).Top(4).
+			x := ui.ButtonBase().Key("clear-page-search").Style(style.Width(22), style.Height(22), style.Align(style.Center), style.Justify(style.Center), style.Position(style.Absolute), style.Right(4), style.Top(4)).
 				KeepFocus().FocusRing(false).Label(label)
 			fill := p.faint
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if x.Hovered() {
 				fill = p.muted
 			}
 			x.Children(func() {
-				ui.Box(c).Size(14, 14).Radius(7).Center().Background(fill).Children(func() {
-					ui.Icon(c, iconX).Size(8, 8).TextColor(p.bg)
+				// TODO(mygo 1.0): .Background(fill) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(style.Width(14), style.Height(14), style.Radius(7), style.Align(style.Center), style.Justify(style.Center), style.Background(fill)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(iconX).Style(style.Width(8), style.Height(8), style.TextColor(p.bg))
 				})
 			})
-			if x.Clicked() {
+			// TODO(mygo 1.0): this handler changes s.query, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			x.OnClick(func() {
 				if s.query != "" {
 					s.query = ""
 				} else {
 					a.closeLocalSearch()
 				}
-			}
+			})
 		})
 		q := strings.TrimSpace(s.query)
 		// 结果位置随行数变化，换了关键词就回到列表顶部。
 		if q != s.applied {
 			s.applied = q
-			a.trackList.ScrollTo(0, ui.Start)
+			a.trackList.ScrollTo(0, style.Start)
 		}
 		*shown = filterTracks(q, tracks)
 		if loading {
-			ui.Text(c, T("Loading…")).FontSize(12).TextColor(p.muted).MarginStart(12)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("Loading…")).Style(style.FontSize(12), style.TextColor(p.muted), style.MarginStart(12))
 		}
 	})
 }
 
 // noMatchState 是搜索没有结果时居中的空状态；副标题和按钮由调用者补。
-func (a *app) noMatchState(c *ui.Context, more func()) {
+func (a *app) noMatchState(more func()) {
 	p := a.pal
-	ui.Column(c).Padding(56, 24, 40, 24).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Size(44, 44).Radius(22).Background(p.hover).Center().Children(func() {
-			ui.Icon(c, iconSearch).Size(17, 17).TextColor(p.muted)
+	ui.Column().Style(style.Padding(56, 24, 40, 24), style.Gap(10), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .Background(p.hover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(44), style.Height(44), style.Radius(22), style.Background(p.hover), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(iconSearch).Style(style.Width(17), style.Height(17), style.TextColor(p.muted))
 		})
-		ui.Text(c, T("No songs match")).FontSize(15).FontWeight(600)
+		ui.Text(T("No songs match")).Style(style.FontSize(15), style.FontWeight(600))
 		if more != nil {
 			more()
 		}
@@ -182,12 +205,13 @@ func (a *app) noMatchState(c *ui.Context, more func()) {
 }
 
 // noMatchNote 是过滤后没有结果时的提示。
-func (a *app) noMatchNote(c *ui.Context) {
-	a.noMatchState(c, nil)
+func (a *app) noMatchNote() {
+	a.noMatchState(nil)
 }
 
 // searchMoreButton 是继续往后加载歌单的按钮；primary 用于空状态里的主行动。
-func (a *app) searchMoreButton(c *ui.Context, pl *music.Playlist, s *localSearchState, primary bool) {
+func (a *app) searchMoreButton(pl *music.Playlist, s *localSearchState, primary bool) {
+	c := ui.Current()
 	if s.noMore || !a.library.can("playlistTracks") {
 		return
 	}
@@ -200,6 +224,8 @@ func (a *app) searchMoreButton(c *ui.Context, pl *music.Playlist, s *localSearch
 	if primary {
 		bg, fg = p.accent, p.onAccent
 	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	if pillButton(c.Key("search-more"), iconSearch, label, bg, fg).Clicked() && !s.loadingMore {
 		a.loadMorePlaylistTracks(pl, s)
 	}
@@ -207,35 +233,40 @@ func (a *app) searchMoreButton(c *ui.Context, pl *music.Playlist, s *localSearch
 
 // playlistNoMatch 是歌单过滤后没有结果时的空状态：说明还有没载入的歌，
 // 音源支持分页时再给一个主按钮，让用户主动拉一页继续搜。
-func (a *app) playlistNoMatch(c *ui.Context, pl *music.Playlist, s *localSearchState) {
+func (a *app) playlistNoMatch(pl *music.Playlist, s *localSearchState) {
 	p := a.pal
 	rest := pl.TrackCount - len(pl.Tracks)
-	a.noMatchState(c, func() {
+	a.noMatchState(func() {
 		if rest <= 0 {
 			return
 		}
-		ui.Text(c, Tf("%d more songs are not loaded", rest)).FontSize(12.5).TextColor(p.muted)
-		a.searchMoreButton(c, pl, s, true)
+		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(Tf("%d more songs are not loaded", rest)).Style(style.FontSize(12.5), style.TextColor(p.muted))
+		a.searchMoreButton(pl, s, true)
 	})
 }
 
 // playlistSearchFoot 是歌单搜索结果的页脚：没有结果时给居中的空状态，
 // 有结果时在列表末尾也留一个继续往后搜的入口。
-func (a *app) playlistSearchFoot(c *ui.Context, pl *music.Playlist, s *localSearchState, tracks []music.Track) {
+func (a *app) playlistSearchFoot(pl *music.Playlist, s *localSearchState, tracks []music.Track) {
 	if strings.TrimSpace(s.query) == "" {
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(tracks) == 0 {
-		a.playlistNoMatch(c, pl, s)
+		a.playlistNoMatch(pl, s)
 	} else if rest := pl.TrackCount - len(pl.Tracks); rest > 0 && !s.noMore {
 		p := a.pal
-		ui.Row(c).Padding(16, 12, 20, 12).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, Tf("%d more songs are not loaded", rest)).FontSize(12).TextColor(p.muted)
-			a.searchMoreButton(c, pl, s, false)
+		ui.Row().Style(style.Padding(16, 12, 20, 12), style.Gap(10), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(Tf("%d more songs are not loaded", rest)).Style(style.FontSize(12), style.TextColor(p.muted))
+			a.searchMoreButton(pl, s, false)
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if s.moreErr != "" {
-		ui.Text(c, s.moreErr).FontSize(12).TextColor(a.pal.muted).AlignSelf(ui.Center).Padding(0, 24, 12, 24)
+		// TODO(mygo 1.0): .TextColor(a.pal.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(s.moreErr).Style(style.FontSize(12), style.TextColor(a.pal.muted), style.AlignSelf(style.Center), style.Padding(0, 24, 12, 24))
 	}
 }
 

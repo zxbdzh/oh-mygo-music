@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/ai"
 	"mygo-music/internal/lyrics"
@@ -65,8 +66,8 @@ func TestStagePaletteContrastAndWriteFailure(t *testing.T) {
 	}
 	for _, s := range []string{"#ffffff", "#000000", "#808080", "#05cc8d"} {
 		ink := readableStageInk(ai.StagePalette{Background: s, Primary: s, Secondary: s, Accent: s})
-		for _, bg := range []ui.Color{ink.bg, ink.bg.Alpha(.90).Over(white), ink.bg.Alpha(.90).Over(ui.RGB(0, 0, 0))} {
-			for _, fg := range []ui.Color{ink.primary, ink.secondary, ink.accent} {
+		for _, bg := range []mygostyle.Color{ink.bg, ink.bg.Alpha(.90).Over(white), ink.bg.Alpha(.90).Over(mygostyle.RGB(0, 0, 0))} {
+			for _, fg := range []mygostyle.Color{ink.primary, ink.secondary, ink.accent} {
 				if (stageLuminance(fg)+.05)/(stageLuminance(bg)+.05) < 4.5 {
 					t.Fatalf("unreadable %s: %+v on %+v", s, fg, bg)
 				}

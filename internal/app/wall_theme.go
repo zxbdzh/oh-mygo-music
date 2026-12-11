@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -10,12 +11,12 @@ import (
 // 描边的强调色、文字色，以及普通封面叠的染色。换歌时整套在 450ms 里
 // 渐变，和 MyMusic 换歌时整个界面换配色的观感一致。
 type wallPalette struct {
-	bg, glowA, glowB  ui.Color
-	accent, accentInk ui.Color
-	deep, deepInk     ui.Color
-	chip, chipInk     ui.Color
-	ink, sub          ui.Color
-	tintColor         ui.Color
+	bg, glowA, glowB  style.Color
+	accent, accentInk style.Color
+	deep, deepInk     style.Color
+	chip, chipInk     style.Color
+	ink, sub          style.Color
+	tintColor         style.Color
 	tint              float32
 }
 
@@ -29,7 +30,7 @@ const (
 
 // wallPaletteOf 把封面的主色推成墙的一套颜色。灰黑封面没有可用色相，
 // 退回冷蓝；亮度压得很低，卡片和白色文字始终有足够对比。
-func wallPaletteOf(tint ui.Color, alpha float32) wallPalette {
+func wallPaletteOf(tint style.Color, alpha float32) wallPalette {
 	h, s, v := hsv(float64(tint.R)/255, float64(tint.G)/255, float64(tint.B)/255)
 	if s < 0.10 || v < 0.10 {
 		h, s, v = 194, 0.32, 0.9
@@ -75,13 +76,13 @@ func (p wallPalette) lerp(to wallPalette, k float32) wallPalette {
 }
 
 // sameRGB 只比颜色本身，忽略 alpha；封面的主色一直是不透明的。
-func sameRGB(a, b ui.Color) bool {
+func sameRGB(a, b style.Color) bool {
 	return a.R == b.R && a.G == b.G && a.B == b.B
 }
 
 // paletteFor 记下当前该显示的一套颜色。封面主色变了就从这一刻正在显示
 // 的颜色接着过渡；返回是否还在过渡，需要继续要帧。
-func (ws *wallState) paletteFor(now time.Time, tint ui.Color, alpha float32) (wallPalette, bool) {
+func (ws *wallState) paletteFor(now time.Time, tint style.Color, alpha float32) (wallPalette, bool) {
 	next := wallPaletteOf(tint, alpha)
 	if !ws.palSet {
 		ws.palSet, ws.palFrom, ws.palTo = true, next, next
@@ -99,7 +100,7 @@ func (ws *wallState) paletteFor(now time.Time, tint ui.Color, alpha float32) (wa
 // paletteNow 是这一帧的配色：过渡中取中间值，其余取目标值。
 func (ws *wallState) paletteNow(now time.Time) wallPalette {
 	if !ws.palSet {
-		return wallPaletteOf(ui.Hex(wallNeutralTint), 0)
+		return wallPaletteOf(style.Hex(wallNeutralTint), 0)
 	}
 	if ws.palAt.IsZero() || now.Sub(ws.palAt) >= wallPaletteFade {
 		return ws.palTo
@@ -110,12 +111,12 @@ func (ws *wallState) paletteNow(now time.Time) wallPalette {
 
 // wallBackdrop 画墙的底色：同色相的深底、右下和左上两团光晕，再压一圈
 // 暗角。它和卡片分成两个元素，卡片重排或换歌时底色不用重建。
-func (a *app) wallBackdrop(c *ui.Context, y, w, h float32, pal wallPalette) {
-	bg := ui.Box(c.Key("wall-bg")).Absolute().Top(y).Left(0).Right(0).Bottom(0).
-		Background(pal.bg)
+func (a *app) wallBackdrop(y, w, h float32, pal wallPalette) {
+	// TODO(mygo 1.0): .Background(pal.bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	bg := ui.Box().Key("wall-bg").Style(style.Position(style.Absolute), style.Top(y), style.Left(0), style.Right(0), style.Bottom(0), style.Background(pal.bg))
 	bg.Children(func() {
 		full := func() ui.Element {
-			return ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough()
+			return ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true)
 		}
 		// 右下的一团更亮，左上的只作补光，和 MyMusic 的两层容器色一致。
 		full().RadialGradient(ui.RadialGradient{
@@ -136,8 +137,8 @@ func (a *app) wallBackdrop(c *ui.Context, y, w, h float32, pal wallPalette) {
 		full().RadialGradient(ui.RadialGradient{
 			Center: ui.Point{X: 0.5, Y: 0.42},
 			Stops: []ui.GradientStop{
-				{Color: ui.Transparent, At: 0.52},
-				{Color: ui.RGBA(0, 0, 0, 0.40), At: 1},
+				{Color: style.Transparent, At: 0.52},
+				{Color: style.RGBA(0, 0, 0, 0.40), At: 1},
 			},
 		})
 	})

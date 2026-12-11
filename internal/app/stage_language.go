@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/go-text/typesetting/segmenter"
 
@@ -108,31 +109,36 @@ func stageJoinedWords(words []lyrics.Word) []lyrics.Word {
 }
 
 // stageExportButton 在舞台控件里直接按当前画面导出，不用再回列表找歌。
-func (a *app) stageExportButton(c *ui.Context) {
-	b := a.npStageGlassControl(ui.ButtonBase(c.Key("stage-export")).Padding(6, 10).Gap(4).AlignItems(ui.Center).
+func (a *app) stageExportButton() {
+	b := a.npStageGlassControl(ui.ButtonBase().Key("stage-export").Style(s.Padding(6, 10), s.Gap(4), s.Align(s.Center)).
 		FocusRing(false).Label(T("Export Stage Video Now")).Tooltip(T("Export Stage Video Now")))
 	fg := a.npStageControlText(b)
 	b.Children(func() {
-		ui.Icon(c, iconDownload).Size(15, 15).TextColor(b.AnimateColor("fg", fg, ui.Animation{Duration: 120 * time.Millisecond}))
+		// TODO(mygo 1.0): .TextColor(b.AnimateColor("fg", fg, ui.Animation{Duration: 120 * time.Millisecond})) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
+		ui.Icon(iconDownload).Style(s.Width(15), s.Height(15), s.TextColor(b.AnimateColor("fg", fg, ui.Animation{Duration: 120 * time.Millisecond})))
 	})
-	if b.Clicked() {
+	b.OnClick(func() {
 		a.exportStageVideoNow()
-	}
+	})
 }
 
-func (a *app) stageLanguageButton(c *ui.Context) {
+func (a *app) stageLanguageButton() {
 	selected, label := "", stageLanguages[0].label
 	for _, option := range stageLanguages {
 		if option.id == a.settings.StageLanguage {
 			selected, label = option.id, option.label
 		}
 	}
-	button := a.npStageGlassControl(ui.ButtonBase(c.Key("stage-language")).Padding(6, 12).Gap(4).AlignItems(ui.Center).
+	button := a.npStageGlassControl(ui.ButtonBase().Key("stage-language").Style(s.Padding(6, 12), s.Gap(4), s.Align(s.Center)).
 		FocusRing(false).Label(T("Stage Language")).Tooltip(T("Stage Language")))
 	foreground := a.npStageControlText(button)
 	button.Children(func() {
-		ui.Text(c, T(label)).FontSize(13).FontWeight(600).TextColor(button.AnimateColor("fg", foreground, ui.Animation{Duration: 120 * time.Millisecond}))
-		ui.Icon(c, iconDown).Size(12, 12).TextColor(button.AnimateColor("fg", foreground, ui.Animation{Duration: 120 * time.Millisecond}))
+		// TODO(mygo 1.0): .TextColor(button.AnimateColor("fg", foreground, ui.Animation{Duration: 120 * time.Millisecond})) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
+		ui.Text(T(label)).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(button.AnimateColor("fg", foreground, ui.Animation{Duration: 120 * time.Millisecond})))
+		// TODO(mygo 1.0): .TextColor(button.AnimateColor("fg", foreground, ui.Animation{Duration: 120 * time.Millisecond})) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(iconDown).Style(s.Width(12), s.Height(12), s.TextColor(button.AnimateColor("fg", foreground, ui.Animation{Duration: 120 * time.Millisecond})))
 	})
 	a.stageControlMenu(button, func(menu *ui.Menu) {
 		for _, option := range stageLanguages {

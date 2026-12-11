@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -69,20 +70,20 @@ func (a *app) playSourceName() string {
 }
 
 // playSourceBar 是队列页顶部的「播放自」：点一下回到来源页并定位。
-func (a *app) playSourceBar(c *ui.Context) {
+func (a *app) playSourceBar() {
 	src := a.playSource
 	if src == nil || src.title == "" {
 		return
 	}
 	label := Tf("Playing from %s", src.title)
-	b := ui.ButtonBase(c.Key("play-source")).Row().Gap(8).Height(32).Padding(0, 16).
-		AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(label)
+	b := ui.ButtonBase().Key("play-source").Style(s.Direction(s.Horizontal), s.Gap(8), s.Height(32), s.Padding(0, 16), s.Align(s.Center), s.Justify(s.Start)).FocusRing(false).Label(label)
 	b.Children(func() {
-		ui.Icon(c, iconQueue).Size(14, 14).TextColor(white.Alpha(0.55))
-		ui.Text(c, label).FontSize(12).FontWeight(550).TextColor(white.Alpha(0.7)).SingleLine()
+		ui.Icon(iconQueue).Style(s.Width(14), s.Height(14), s.TextColor(white.Alpha(0.55)))
+		ui.Text(label).Style(s.FontSize(12), s.FontWeight(550), s.TextColor(white.Alpha(0.7)), s.SingleLine(true))
 	})
-	if b.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.locate, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	b.OnClick(func() {
 		a.open(src.r)
 		a.locate = &locateRequest{r: src.r, row: src.row}
-	}
+	})
 }

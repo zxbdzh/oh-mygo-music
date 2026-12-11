@@ -36,7 +36,7 @@ func TestShareEditorFrame(t *testing.T) {
 	a := newTestApp()
 	a.settings.LyricsScript = "simplified"
 	track := music.Track{ID: "share-frame", Source: "fake", Name: "北方的夜 · Northern Lights", Artists: []music.Artist{{Name: "The Polar Lights"}}, URL: "https://example.com/song"}
-	cover := coverImage(ui.RGB(28, 94, 132), ui.RGB(214, 162, 78))
+	cover := coverImage(s.RGB(28, 94, 132), s.RGB(214, 162, 78))
 	lines := lyrics.Build("[00:01]讓風慢慢經過\n[00:04]你會聽見遠方\n[00:08]我們一起出發", "[00:01]Let the evening wind pass softly.\n[00:04]You'll hear the distance.\n[00:08]Let's set out together.")
 	selected := map[int]bool{0: true, 2: true}
 	png, err := sharecard.Render(sharecard.Card{Title: track.Name, Artist: track.ArtistNames(), URL: track.URL, Cover: cover,
@@ -219,7 +219,7 @@ func TestRoamFrame(t *testing.T) {
 	a.library.stations = []music.Station{{ID: "fm", Name: "私人漫游", ImageURL: "station:fm"}, {ID: "heart", Name: "心动模式", ImageURL: "station:heart"}}
 	wave.stations = []music.Station{{ID: "suixin", Name: "随心听", ImageURL: "station:suixin"}, {ID: "daily", Name: "每日推荐", ImageURL: "station:daily"}}
 	for i, url := range []string{"station:fm", "station:heart", "station:suixin", "station:daily"} {
-		giveCover(a, url, coverImage(ui.RGB(uint8(30+30*i), 90, 150), ui.RGB(210, 160, 90)))
+		giveCover(a, url, coverImage(s.RGB(uint8(30+30*i), 90, 150), s.RGB(210, 160, 90)))
 	}
 	a.libs[0].src.(*fakeSource).stations = func() ([]music.Station, error) { return a.library.stations, nil }
 	wave.src.(*fakeSource).stations = func() ([]music.Station, error) { return wave.stations, nil }
@@ -291,7 +291,7 @@ func TestStageStylesFrame(t *testing.T) {
 	a.libs[0].account = &music.Account{ID: "test", Name: "Headless"}
 	track := a.pl.Current()
 	track.Album.ImageURL = "stage-cover"
-	giveCover(a, track.Album.ImageURL, coverImage(ui.RGB(25, 92, 132), ui.RGB(210, 164, 82)))
+	giveCover(a, track.Album.ImageURL, coverImage(s.RGB(25, 92, 132), s.RGB(210, 164, 82)))
 	a.nowPlaying, a.npPane = true, paneStage
 	a.pl.Hold(2 * time.Second)
 	tester.SetDark(true)

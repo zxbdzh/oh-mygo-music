@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/glass"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -79,60 +80,70 @@ func (a *app) changed() {
 	a.redraw()
 }
 
-func (a *app) coverBackdropSlider(c *ui.Context, key, label string, value *float64, disabled bool) {
-	ui.Row(c.Key(key)).Gap(8).AlignItems(ui.Center).Children(func() {
-		slider := ui.Slider(c.Key("slider"), value, 0, 100).Step(5).Width(112).Label(label).Disabled(disabled)
+func (a *app) coverBackdropSlider(key, label string, value *float64, disabled bool) {
+	ui.Row().Key(key).Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
+		slider := ui.Slider(value, 0, 100).Key("slider").Step(5).Style(mygostyle.Width(112)).Label(label).Disabled(disabled)
+		// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 		dirty := ui.Local(slider, "pending-save", func() bool { return false })
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if slider.Changed() {
 			*dirty = true
 			a.redraw()
 		}
 		// 拖动时只刷新预览，松开时再写盘，键盘调整则立即保存。
+		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 		if *dirty && !slider.Pressed() {
 			*dirty = false
 			a.settings.save()
 		}
-		ui.Text(c, strconv.Itoa(int(*value+0.5))+"%").Width(36).FontSize(12).TextAlign(ui.End)
+		ui.Text(strconv.Itoa(int(*value+0.5))+"%").Style(mygostyle.Width(36), mygostyle.FontSize(12), mygostyle.TextAlign(mygostyle.End))
 	})
 }
 
-func (a *app) mvSettingSlider(c *ui.Context, key, label string, value *float64, low, high float64) {
-	ui.Row(c.Key(key)).Gap(8).AlignItems(ui.Center).Children(func() {
-		slider := ui.Slider(c.Key("slider"), value, low, high).Step(1).Width(150).Label(label)
+func (a *app) mvSettingSlider(key, label string, value *float64, low, high float64) {
+	ui.Row().Key(key).Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
+		slider := ui.Slider(value, low, high).Key("slider").Step(1).Style(mygostyle.Width(150)).Label(label)
+		// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 		dirty := ui.Local(slider, "pending-save", func() bool { return false })
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if slider.Changed() {
 			*dirty = true
 			a.redraw()
 		}
+		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 		if *dirty && !slider.Pressed() {
 			*dirty = false
 			if err := a.settings.save(); err != nil {
 				a.toast = T("Could not save display preferences")
 			}
 		}
-		ui.Text(c, strconv.Itoa(int(*value+0.5))).Width(34).FontSize(12).TextAlign(ui.End)
+		ui.Text(strconv.Itoa(int(*value+0.5))).Style(mygostyle.Width(34), mygostyle.FontSize(12), mygostyle.TextAlign(mygostyle.End))
 	})
 }
 
 // intSettingSlider 把整数设置接到滑块上：拖动时只更新数字，松开后再写盘，
 // 键盘调整则立即保存。
-func (a *app) intSettingSlider(c *ui.Context, key, label string, value *int, low, high, step float64) {
-	ui.Row(c.Key(key)).Gap(8).AlignItems(ui.Center).Children(func() {
+func (a *app) intSettingSlider(key, label string, value *int, low, high, step float64) {
+	ui.Row().Key(key).Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 		v := float64(*value)
-		slider := ui.Slider(c.Key("slider"), &v, low, high).Step(step).Width(150).Label(label)
+		// TODO(mygo 1.0): ui.Slider takes a signal in 1.0, not a pointer: keep v in a *ui.Signal and pass it
+		slider := ui.Slider(&v, low, high).Key("slider").Step(step).Style(mygostyle.Width(150)).Label(label)
+		// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 		dirty := ui.Local(slider, "pending-save", func() bool { return false })
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if slider.Changed() {
 			*value = int(v + 0.5)
 			*dirty = true
 			a.redraw()
 		}
+		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 		if *dirty && !slider.Pressed() {
 			*dirty = false
 			if err := a.settings.save(); err != nil {
 				a.toast = T("Could not save display preferences")
 			}
 		}
-		ui.Text(c, strconv.Itoa(*value)).Width(34).FontSize(12).TextAlign(ui.End)
+		ui.Text(strconv.Itoa(*value)).Style(mygostyle.Width(34), mygostyle.FontSize(12), mygostyle.TextAlign(mygostyle.End))
 	})
 }
 
@@ -172,13 +183,16 @@ func (a *app) setLanguage(code string) {
 
 // choice is a select of labels, to translate, reporting the index of the one
 // chosen once it changes.
-func choice(c *ui.Context, key, label string, labels []string, at int) (int, bool) {
+func choice(key, label string, labels []string, at int) (int, bool) {
 	names := make([]string, len(labels))
 	for i, l := range labels {
 		names[i] = T(l)
 	}
 	chosen := names[max(at, 0)]
-	if ui.Select(c.Key(key), &chosen, names).Label(label).Width(170).Changed() {
+	// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep chosen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if ui.Select(&chosen, names).Key(key).Label(label).Style(mygostyle.Width(170)).Changed() {
 		for i, n := range names {
 			if n == chosen {
 				return i, true
@@ -215,25 +229,29 @@ func settingsMatch(query string, texts ...string) bool {
 	return false
 }
 
-func (a *app) settingsView(c *ui.Context) {
+func (a *app) settingsView() {
+	c := ui.Current()
 	t := *c.Theme()
 	p := paletteFor(&t)
 	useAccent(&t, p)
 	c.SetTheme(&t)
-	c.Root().Background(p.bg)
-	if a.shortcutEdit.recording != "" && (!c.WindowActive() || a.shortcutEdit.hadFocus && !a.shortcutEdit.handle.Focused(c)) {
+	// TODO(mygo 1.0): .Background(p.bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	c.Root().Style(mygostyle.Background(p.bg))
+	// TODO(mygo 1.0): c.WindowActive() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
+	if a.shortcutEdit.recording != "" && (!c.WindowActive() || a.shortcutEdit.hadFocus && !a.shortcutEdit.handle.Focused()) {
 		a.endShortcutRecording()
 	}
 	if a.shortcutEdit.recording == "" {
+		// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
 		c.OnShortcut(ui.Cmd, ui.KeyW, func() {
 			if a.settingsWin != nil {
 				a.settingsWin.Close()
 			}
 		})
-		c.OnShortcut(ui.Cmd, ui.KeyF, func() { a.settingsSearchBox.Focus(c) })
+		c.OnShortcut(ui.Cmd, ui.KeyF, func() { a.settingsSearchBox.Focus() })
 	}
 
-	sections := a.settingsSections(c, p)
+	sections := a.settingsSections(p)
 	current := sections[0]
 	for _, sec := range sections {
 		if sec.id == a.settingsPage {
@@ -251,64 +269,69 @@ func (a *app) settingsView(c *ui.Context) {
 		}
 	}
 
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
+	ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Align(mygostyle.Stretch)).Children(func() {
 		// Under the window buttons where they sit over the sidebar. Where nothing
 		// takes the press, it moves the window, as the title bar it reaches into would.
 		top := float32(14)
 		if c.TitleBar().Left > 0 {
-			top = topBar(c) + 4
+			top = topBar() + 4
 		}
-		ui.Column(c).Width(settingsSidebarWidth).Shrink(0).Padding(top, 12, 14, 12).Gap(2).Background(p.sidebar).DragWindow().Children(func() {
-			a.settingsSearch(c, p)
-			ui.Scroll(c.Key("settings-navigation")).Grow(1).MinHeight(0).Gap(2).Children(func() {
+		// TODO(mygo 1.0): .Background(p.sidebar) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(mygostyle.Width(settingsSidebarWidth), mygostyle.NoShrink(true), mygostyle.Padding(top, 12, 14, 12), mygostyle.Gap(2), mygostyle.Background(p.sidebar)).DragWindow().Children(func() {
+			a.settingsSearch(p)
+			ui.ScrollView().Key("settings-navigation").Style(mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.Gap(2)).Children(func() {
 				groups := []string{T("Listening Experience"), T("Sources and Sharing"), T("Application")}
 				previous := -1
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, sec := range sections {
 					if sec.group != previous {
 						spacing := float32(14)
 						if previous < 0 {
 							spacing = 0
 						}
-						ui.Text(c, groups[sec.group]).FontSize(11).FontWeight(600).TextColor(p.muted).Margin(spacing, 9, 6, 9)
+						// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(groups[sec.group]).Style(mygostyle.FontSize(11), mygostyle.FontWeight(600), mygostyle.TextColor(p.muted), mygostyle.Margin(spacing, 9, 6, 9))
 						previous = sec.group
 					}
-					a.settingsNavItem(c, p, sec, query == "" && sec.id == current.id)
+					a.settingsNavItem(p, sec, query == "" && sec.id == current.id)
 					if query == "" && sec.id == current.id {
-						a.settingsTOC(c, p, toc)
+						a.settingsTOC(p, toc)
 					}
 				}
 			})
 		})
-		ui.Box(c).Width(1).Shrink(0).Background(p.hairline)
+		// TODO(mygo 1.0): .Background(p.hairline) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(mygostyle.Width(1), mygostyle.NoShrink(true), mygostyle.Background(p.hairline))
 		// The page's title is in the header, the strip the window buttons leave. What
 		// scrolls goes under a hard edge there, showing only once there's something under it.
-		pad := max(24, topBar(c)+6)
+		pad := max(24, topBar()+6)
 		a.settingsTop = pad
-		ui.Box(c).Grow(1).MinWidth(0).Children(func() {
+		ui.Box().Style(mygostyle.Grow(1), mygostyle.MinWidth(0)).Children(func() {
 			// 目录跳转直接写滚动位置，比 ScrollIntoView 的 ScrollStart 精确：
 			// 后者会把标题顶到窗口最上沿，被悬浮标题栏盖住。
-			ui.Scroll(c.Key(current.id+"\x00"+query)).TrackScroll(&a.settingsScroll).Fill().Padding(pad, 28, 32, 28).Gap(8).Children(func() {
-				mark := ui.Box(c.Key("start-mark")).Height(0).Bounds()
+			ui.ScrollView().Key(current.id+"\x00"+query).TrackScroll(&a.settingsScroll).Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Padding(pad, 28, 32, 28), mygostyle.Gap(8)).Children(func() {
+				mark := ui.Box().Key("start-mark").Style(mygostyle.Height(0)).Bounds()
 				if mark.W > 0 {
 					a.settingsUnderTop = mark.Y < pad-0.5
 				}
 				if query == "" {
 					a.settingsTOCAt = "" // 本帧重新判定，滚过标题时再填
-					a.settingsGroup(c, p, current, "", "")
+					a.settingsGroup(p, current, "", "")
 					return
 				}
 				found := false
 				for _, sec := range sections {
 					if a.settingsFinds(sec, query) {
 						found = true
-						a.settingsGroup(c, p, sec, sec.title, query)
+						a.settingsGroup(p, sec, sec.title, query)
 					}
 				}
 				if !found {
-					ui.Text(c, T("No settings found")).FontSize(13.5).TextColor(p.muted).Margin(8, 4, 0, 4)
+					// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(T("No settings found")).Style(mygostyle.FontSize(13.5), mygostyle.TextColor(p.muted), mygostyle.Margin(8, 4, 0, 4))
 				}
 			})
-			edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(topBar(c)).DragWindow().
+			edge := ui.Box().Key("top-edge").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Height(topBar())).DragWindow().
 				Material(glass.ScrollEdge{Hard: true, Background: p.bg})
 			title := current.title
 			if query != "" {
@@ -317,17 +340,21 @@ func (a *app) settingsView(c *ui.Context) {
 			// The + keeps clear of the window buttons where they sit at the
 			// right (Linux, Windows).
 			right := max(32, c.TitleBar().Right+12)
-			header := ui.Row(c.Key("header")).Absolute().Top(0).Left(0).Right(0).Height(topBar(c)).Padding(0, right, 0, 32).Gap(8).AlignItems(ui.Center).DragWindow()
+			// TODO(mygo 1.0): .Padding(right) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			header := ui.Row().Key("header").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Height(topBar()), mygostyle.Padding(0, right, 0, 32), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).DragWindow()
 			header.Children(func() {
 				glyph := current.icon
 				if query != "" {
 					glyph = iconSearch
 				}
-				ui.Icon(c, glyph).Size(16, 16).TextColor(p.accent).IgnoreInput(true)
-				ui.Text(c, title).FontSize(15).FontWeight(700).SingleLine().Shrink(1).MinWidth(0)
+				// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(glyph).Style(mygostyle.Width(16), mygostyle.Height(16), mygostyle.TextColor(p.accent)).IgnoreInput(true)
+				ui.Text(title).Style(mygostyle.FontSize(15), mygostyle.FontWeight(700), mygostyle.SingleLine(true), mygostyle.Shrink(1), mygostyle.MinWidth(0))
 			})
 			// The pointer over it brings the edge up too, as AppKit's does.
-			edge.Opacity(edgeShown(edge, a.settingsUnderTop || header.Hovered()))
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+			edge.Style(ui.LiveOpacity(edgeShown(edge, a.settingsUnderTop || header.Hovered())))
 		})
 	})
 }
@@ -336,33 +363,47 @@ func (a *app) settingsView(c *ui.Context) {
 const settingsSidebarWidth = 200
 
 // settingsSearch is the field that finds settings across all the pages.
-func (a *app) settingsSearch(c *ui.Context, p palette) {
-	field := ui.Row(c).Height(30).Radius(8).AlignItems(ui.Stretch).Margin(0, 0, 10, 0)
+func (a *app) settingsSearch(p palette) {
+	c := ui.Current()
+	field := ui.Row().Style(mygostyle.Height(30), mygostyle.Radius(8), mygostyle.Align(mygostyle.Stretch), mygostyle.Margin(0, 0, 10, 0))
+	// TODO(mygo 1.0): c.Focused(h) is gone: el.Focused() in a binding, or .OnFocus(fn), on the ui.Element itself
 	if c.Focused(a.settingsSearchBox) {
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent)
 	} else {
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		field.Background(p.hover).Border(1, p.hairline)
 	}
 	field.Children(func() {
 		// The input fills the field, under its icon, so a click anywhere on
 		// the field focuses it.
-		input := ui.TextInputBase(c.Key("search"), &a.settingsQuery).Bind(&a.settingsSearchBox).Grow(1).MinWidth(0).PaddingStart(29).PaddingEnd(9).
-			Placeholder(T("Search")).FontSize(13).Label(T("Search Settings"))
+		// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.settingsQuery in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
+		input := ui.TextInputBase(&a.settingsQuery).
+			Placeholder(T("Search")).Key("search").Bind(&a.settingsSearchBox).Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.PaddingStart(29), mygostyle.PaddingEnd(9), mygostyle.FontSize(13)).Label(T("Search Settings"))
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if input.Changed() {
 			a.settingsScroll.Y = 0 // 新结果从顶部看起
 		}
-		ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.muted).Absolute().Left(9).Top(7.5).IgnoreInput(true)
+		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(iconSearch).Style(mygostyle.Width(13), mygostyle.Height(13), mygostyle.TextColor(p.muted), mygostyle.Position(mygostyle.Absolute), mygostyle.Left(9), mygostyle.Top(7.5)).IgnoreInput(true)
 	})
 }
 
 // settingsNavItem opens a page of the settings, leaving a search.
-func (a *app) settingsNavItem(c *ui.Context, p palette, sec settingsSection, selected bool) {
-	b := ui.ButtonBase(c.Key(sec.id)).Height(32).PaddingX(9).Gap(9).Radius(8).AlignItems(ui.Center).Justify(ui.Start).
+func (a *app) settingsNavItem(p palette, sec settingsSection, selected bool) {
+	b := ui.ButtonBase().Key(sec.id).Style(mygostyle.Height(32), mygostyle.Padding(0, 9, 0, 9), mygostyle.Gap(9), mygostyle.Radius(8), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Start)).
 		FocusRing(false).Label(sec.title)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
 	case selected:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(p.press)
 	case b.Hovered():
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		b.Background(p.hover)
 	}
 	color := p.muted
@@ -370,16 +411,18 @@ func (a *app) settingsNavItem(c *ui.Context, p palette, sec settingsSection, sel
 		color = p.accent
 	}
 	b.Children(func() {
-		ui.Icon(c, sec.icon).Size(15, 15).TextColor(color)
-		ui.Text(c, sec.title).FontSize(13).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
+		// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(sec.icon).Style(mygostyle.Width(15), mygostyle.Height(15), mygostyle.TextColor(color))
+		ui.Text(sec.title).Style(mygostyle.FontSize(13), mygostyle.FontWeight(500), mygostyle.SingleLine(true), mygostyle.Shrink(1), mygostyle.MinWidth(0))
 	})
-	if b.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.shortcutEdit.confirm, a.settingsPage, a.settingsQuery, a.settingsScroll.Y, a.settingsTOCAt, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	b.OnClick(func() {
 		a.endShortcutRecording()
 		a.shortcutEdit.confirm = false
 		a.settingsPage, a.settingsQuery = sec.id, ""
 		a.settingsScroll.Y = 0
 		a.settingsTOCAt = ""
-	}
+	})
 }
 
 // settingsFinds reports whether a search finds anything in a section: all of it,
@@ -399,18 +442,22 @@ func (a *app) settingsFinds(sec settingsSection, query string) bool {
 
 // settingsGroup draws a section's rows, those a search finds if there is one,
 // under its title if it has one.
-func (a *app) settingsGroup(c *ui.Context, p palette, sec settingsSection, title, query string) {
+func (a *app) settingsGroup(p palette, sec settingsSection, title, query string) {
 	if title != "" {
-		ui.Row(c).Gap(7).AlignItems(ui.Center).Margin(14, 4, 4, 4).Children(func() {
-			ui.Icon(c, sec.icon).Size(14, 14).TextColor(p.muted).IgnoreInput(true)
-			ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.muted)
+		ui.Row().Style(mygostyle.Gap(7), mygostyle.Align(mygostyle.Center), mygostyle.Margin(14, 4, 4, 4)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(sec.icon).Style(mygostyle.Width(14), mygostyle.Height(14), mygostyle.TextColor(p.muted)).IgnoreInput(true)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(title).Style(mygostyle.FontSize(12), mygostyle.FontWeight(600), mygostyle.TextColor(p.muted))
 		})
 	}
 	all := query == "" || settingsMatch(query, sec.title)
-	ui.Column(c.Key(sec.id)).Radius(12).Background(p.bg).Border(1, p.hairline).Dividers(1, p.hairline).Children(func() {
+	// TODO(mygo 1.0): .Background(p.bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(p.hairline) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(…), s.BorderColor(…), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Key(sec.id).Style(mygostyle.Radius(12), mygostyle.Background(p.bg), mygostyle.BorderWidth(1), mygostyle.BorderColor(p.hairline)).Dividers(mygostyle.Rule{Width: 1, Color: p.hairline}).Children(func() {
 		sec.build(func(label, desc string, control func()) {
 			if all || settingsMatch(query, label, desc) {
-				settingsRowView(c, p, label, desc, control)
+				settingsRowView(p, label, desc, control)
 			}
 		}, func(text string, draw func(), heading ...bool) {
 			if !(all || settingsMatch(query, text)) {
@@ -422,7 +469,7 @@ func (a *app) settingsGroup(c *ui.Context, p palette, sec settingsSection, title
 			}
 			// 包一层容器，记下标题位置：滚过分页顶部的最后一个标题就是当前章节；
 			// 目录点击后在这里把标题对齐到内容顶部一次，避免每帧都拉回用户。
-			el := ui.Column(c).Children(draw)
+			el := ui.Column().Children(draw)
 			if el.Bounds().W <= 0 {
 				return
 			}
@@ -451,17 +498,19 @@ func (a *app) settingsHeadings(sec settingsSection) []string {
 
 // settingsTOC lists the sections of the page under it in the sidebar, marking
 // the one showing.
-func (a *app) settingsTOC(c *ui.Context, p palette, titles []string) {
+func (a *app) settingsTOC(p palette, titles []string) {
 	for _, title := range titles {
 		active := title == a.settingsTOCAt
 		if a.settingsTOCAt == "" {
 			active = title == titles[0] // 还没滚过任何标题时，第一段就是当前章节
 		}
-		b := ui.ButtonBase(c.Key("toc-" + title)).Height(26).PaddingStart(30).PaddingEnd(9).Radius(7).
-			AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(title)
+		b := ui.ButtonBase().Key("toc-"+title).Style(mygostyle.Height(26), mygostyle.PaddingStart(30), mygostyle.PaddingEnd(9), mygostyle.Radius(7), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Start)).FocusRing(false).Label(title)
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if b.Hovered() {
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			b.Background(p.hover)
 		} else if active {
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			b.Background(p.press)
 		}
 		color := p.muted
@@ -469,33 +518,40 @@ func (a *app) settingsTOC(c *ui.Context, p palette, titles []string) {
 			color = p.accent
 		}
 		b.Children(func() {
-			ui.Text(c, title).FontSize(12).TextColor(color).SingleLine().Shrink(1).MinWidth(0)
+			// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(title).Style(mygostyle.FontSize(12), mygostyle.TextColor(color), mygostyle.SingleLine(true), mygostyle.Shrink(1), mygostyle.MinWidth(0))
 		})
-		if b.Clicked() {
+		// TODO(mygo 1.0): this handler changes a.settingsJump, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		b.OnClick(func() {
 			a.settingsJump = title
-		}
+		})
 	}
 }
 
-func settingsHeading(c *ui.Context, block settingsBlock, title string, glyph *ui.SVG) {
+func settingsHeading(block settingsBlock, title string, glyph *ui.SVG) {
+	c := ui.Current()
 	block(title, func() {
 		theme := *c.Theme()
 		colors := paletteFor(&theme)
-		ui.Row(c).Padding(10, 16).Gap(8).AlignItems(ui.Center).Background(colors.hover).Children(func() {
-			ui.Icon(c, glyph).Size(16, 16).TextColor(colors.muted).IgnoreInput(true)
-			ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(colors.muted)
+		// TODO(mygo 1.0): .Background(colors.hover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(mygostyle.Padding(10, 16), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center), mygostyle.Background(colors.hover)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(colors.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(glyph).Style(mygostyle.Width(16), mygostyle.Height(16), mygostyle.TextColor(colors.muted)).IgnoreInput(true)
+			// TODO(mygo 1.0): .TextColor(colors.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(title).Style(mygostyle.FontSize(12), mygostyle.FontWeight(600), mygostyle.TextColor(colors.muted))
 		})
 	}, true)
 }
 
 // settingsRowView is a row of the settings: what it is, said under it, and its
 // control at the end.
-func settingsRowView(c *ui.Context, p palette, label, desc string, control func()) {
-	ui.Row(c).Padding(12, 16).Gap(16).AlignItems(ui.Center).MinHeight(48).Children(func() {
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Text(c, label).FontSize(13.5).FontWeight(500)
+func settingsRowView(p palette, label, desc string, control func()) {
+	ui.Row().Style(mygostyle.Padding(12, 16), mygostyle.Gap(16), mygostyle.Align(mygostyle.Center), mygostyle.MinHeight(48)).Children(func() {
+		ui.Column().Style(mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.MinWidth(0), mygostyle.Gap(3)).Children(func() {
+			ui.Text(label).Style(mygostyle.FontSize(13.5), mygostyle.FontWeight(500))
 			if desc != "" {
-				ui.Text(c, desc).FontSize(12).TextColor(p.muted).LineHeight(1.4)
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(desc).Style(mygostyle.FontSize(12), mygostyle.TextColor(p.muted), mygostyle.LineHeight(1.4))
 			}
 		})
 		control()
@@ -503,7 +559,8 @@ func settingsRowView(c *ui.Context, p palette, label, desc string, control func(
 }
 
 // settingsSections are the pages of the settings, those that apply here.
-func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
+func (a *app) settingsSections(p palette) []settingsSection {
+	c := ui.Current()
 	s := &a.settings
 	var sections []settingsSection
 	add := func(id, title string, icon *ui.SVG, build func(row settingsRow, block settingsBlock)) {
@@ -518,7 +575,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	}
 
 	add("general", T("General"), iconSettings, func(row settingsRow, block settingsBlock) {
-		settingsHeading(c, block, T("Language and Appearance"), iconSettings)
+		settingsHeading(block, T("Language and Appearance"), iconSettings)
 		row(T("Language"), "", func() {
 			follow := T("Follow System")
 			names := []string{follow}
@@ -529,7 +586,10 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					chosen = l.Name
 				}
 			}
-			if ui.Select(c.Key("language"), &chosen, names).Label(T("Language")).Width(170).Changed() {
+			// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep chosen in a *ui.Signal and pass it
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Select(&chosen, names).Key("language").Label(T("Language")).Style(mygostyle.Width(170)).Changed() {
 				code := i18n.System
 				for _, l := range i18n.Languages {
 					if l.Name == chosen {
@@ -547,13 +607,18 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					i = k
 				}
 			}
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 			if segmented(c.Key("appearance"), &i, T("System"), T("Light"), T("Dark")) {
 				s.Appearance = modes[i]
 				a.changed()
 			}
 		})
 		row(T("Cover Backdrop"), T("Add a cover glow to browsing and show the full cover behind Now Playing"), func() {
-			if ui.Switch(c.Key("cover-backdrop"), &s.CoverBackdrop).Label(T("Cover Backdrop")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.CoverBackdrop in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.CoverBackdrop).Key("cover-backdrop").Label(T("Cover Backdrop")).Changed() {
 				a.changed()
 			}
 		})
@@ -563,7 +628,8 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			presetHint = T("Turn off Fog Backdrop to adjust the cover")
 		}
 		row(T("Backdrop Presets"), presetHint, func() {
-			ui.Row(c.Key("backdrop-presets")).Gap(5).AlignItems(ui.Center).Children(func() {
+			ui.Row().Key("backdrop-presets").Style(mygostyle.Gap(5), mygostyle.Align(mygostyle.Center)).Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, preset := range []struct {
 					key, label string
 					style      coverBackdropStyle
@@ -573,28 +639,30 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					{"dark", T("Dark"), coverBackdropStyle{Blur: 70, Shade: 80}},
 					{"reset", T("Reset"), defaultCoverBackdropStyle()},
 				} {
-					button := ui.Button(c.Key(preset.key), preset.label).Height(28).PaddingX(8).Disabled(coverStyleDisabled)
+					button := ui.Button(preset.label).Key(preset.key).Style(mygostyle.Height(28), mygostyle.Padding(0, 8, 0, 8)).Disabled(coverStyleDisabled)
 					if preset.key != "reset" && s.CoverBackdropStyle == preset.style {
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 						button.Background(p.press)
 					}
-					if button.Clicked() {
+					// TODO(mygo 1.0): this handler changes s.CoverBackdropStyle, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					button.OnClick(func() {
 						s.CoverBackdropStyle = preset.style
 						a.changed()
-					}
+					})
 				}
 			})
 		})
 		row(T("Backdrop Blur"), "", func() {
-			a.coverBackdropSlider(c, "backdrop-blur", T("Backdrop Blur"), &s.CoverBackdropStyle.Blur, coverStyleDisabled)
+			a.coverBackdropSlider("backdrop-blur", T("Backdrop Blur"), &s.CoverBackdropStyle.Blur, coverStyleDisabled)
 		})
 		row(T("Backdrop Shade"), "", func() {
-			a.coverBackdropSlider(c, "backdrop-shade", T("Backdrop Shade"), &s.CoverBackdropStyle.Shade, coverStyleDisabled)
+			a.coverBackdropSlider("backdrop-shade", T("Backdrop Shade"), &s.CoverBackdropStyle.Shade, coverStyleDisabled)
 		})
-		settingsHeading(c, block, T("Playback Display"), iconLyrics)
+		settingsHeading(block, T("Playback Display"), iconLyrics)
 		row(T("Default Lyric Timing"), T("Used unless this song version has its own timing. Audio and MV stay unchanged."), func() {
-			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, lyricOffsetLabel(s.LyricsOffsetMs)).FontSize(12)
-				a.lyricTimingControls(c, nil, true)
+			ui.Column().Style(mygostyle.Gap(6)).Children(func() {
+				ui.Text(lyricOffsetLabel(s.LyricsOffsetMs)).Style(mygostyle.FontSize(12))
+				a.lyricTimingControls(nil, true)
 			})
 		})
 		row(T("Chinese Lyrics"), T("Use the same text in lyrics, visualizers and share cards"), func() {
@@ -605,7 +673,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					selected = index
 				}
 			}
-			if index, changed := choice(c, "lyrics-script", T("Chinese Lyrics"), labels, selected); changed {
+			if index, changed := choice("lyrics-script", T("Chinese Lyrics"), labels, selected); changed {
 				s.LyricsScript = lyricScripts[index].id
 				a.saveLyricChoices()
 			}
@@ -619,19 +687,21 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					at = i
 				}
 			}
-			if i, ok := choice(c, "player-style", T("Now Playing Style"), labels, at); ok {
+			if i, ok := choice("player-style", T("Now Playing Style"), labels, at); ok {
 				s.PlayerStyle = playerStyles[i].id
 				a.changed()
 				go retroBitmaps() // rendered before Now Playing shows them
 			}
 		})
 		if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
-			settingsHeading(c, block, T("Desktop"), iconLaptop)
+			settingsHeading(block, T("Desktop"), iconLaptop)
 			label := T("Launch at login")
 			startupEnabled := openAtLogin()
 			row(label, "", func() {
 				enabled := startupEnabled
-				ui.Switch(c.Key("open-at-login"), &enabled).Label(label).OnClick(func() {
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep enabled in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				ui.Switch(&enabled).Key("open-at-login").Label(label).OnClick(func() {
 					err := setOpenAtLogin(enabled)
 					a.startupFailed = err != nil
 					if err != nil {
@@ -640,6 +710,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					a.redraw()
 				})
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.startupFailed {
 				// 搜索结果按开关名称保留提示，且不会依赖系统错误的语言。
 				block(label, func() {
@@ -647,11 +718,13 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					if runtime.GOOS == "darwin" {
 						message = T("Could not change launch at login. Check System Settings > General > Login Items.")
 					}
-					ui.Text(c.Key("startup-error"), message).Role(ui.RoleAlert).FontSize(12).TextColor(ui.RGB(184, 54, 54)).Margin(8, 16, 8, 16)
+					ui.Text(message).Key("startup-error").Role(ui.RoleAlert).Style(mygostyle.FontSize(12), mygostyle.TextColor(mygostyle.RGB(184, 54, 54)), mygostyle.Margin(8, 16, 8, 16))
 				})
 			}
 			row(T("Start in background at login"), T("Do not open the main window when the app starts at login"), func() {
-				ui.Switch(c.Key("open-at-login-background"), &s.LaunchAtLoginBackground).
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.LaunchAtLoginBackground in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				ui.Switch(&s.LaunchAtLoginBackground).Key("open-at-login-background").
 					Label(T("Start in background at login")).Disabled(!startupEnabled).OnClick(func() {
 					err := s.save()
 					a.startupBackgroundFailed = err != nil
@@ -662,10 +735,11 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					a.redraw()
 				})
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.startupBackgroundFailed {
 				block(T("Start in background at login"), func() {
-					ui.Text(c.Key("startup-background-error"), T("Could not save background startup setting. Try again.")).
-						Role(ui.RoleAlert).FontSize(12).TextColor(ui.RGB(184, 54, 54)).Margin(8, 16, 8, 16)
+					ui.Text(T("Could not save background startup setting. Try again.")).Key("startup-background-error").
+						Role(ui.RoleAlert).Style(mygostyle.FontSize(12), mygostyle.TextColor(mygostyle.RGB(184, 54, 54)), mygostyle.Margin(8, 16, 8, 16))
 				})
 			}
 		}
@@ -681,7 +755,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 						at = i
 					}
 				}
-				if i, ok := choice(c, "app-icon", T("App Icon"), labels, at); ok {
+				if i, ok := choice("app-icon", T("App Icon"), labels, at); ok {
 					s.AppIcon = appIcons[i].id
 					a.changed()
 					a.changeAppIcon()
@@ -692,31 +766,41 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 
 	if (runtime.GOOS == "windows" || runtime.GOOS == "darwin") && a.globalShortcuts != nil {
 		add("shortcuts", T("Shortcuts"), iconKeyboard, func(row settingsRow, block settingsBlock) {
-			a.shortcutSettings(c, p, row, block)
+			a.shortcutSettings(p, row, block)
 		})
 	}
 
 	add("shares", T("Online Sharing"), iconLink, func(row settingsRow, block settingsBlock) {
-		a.onlineShareSettings(c, p, row, block)
+		a.onlineShareSettings(p, row, block)
 	})
 	add("upload", T("Accounts & Upload"), iconVideo, func(row settingsRow, block settingsBlock) {
-		a.uploadSettings(c, p, row, block)
+		a.uploadSettings(p, row, block)
 	})
 	// Only on macOS, the one with a notch player.
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.notch != nil {
 		add("notch", T("Notch Player"), iconLaptop, func(row settingsRow, block settingsBlock) {
 			row(T("Show the Notch Player"), T("A small player at the notch on top of the screen, which opens as the pointer rests on it"), func() {
-				if ui.Switch(c.Key("notch"), &s.Notch).Label(T("Show the Notch Player")).Changed() {
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.Notch in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				if ui.Switch(&s.Notch).Key("notch").Label(T("Show the Notch Player")).Changed() {
 					a.changed()
 				}
 			})
 			row(T("Show Activity While Playing"), T("The cover and levels beside the notch, which can cover menu bar icons there"), func() {
-				if ui.Switch(c.Key("activity"), &s.NotchActivity).Label(T("Show Activity While Playing")).Disabled(!s.Notch).Changed() {
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.NotchActivity in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				if ui.Switch(&s.NotchActivity).Key("activity").Label(T("Show Activity While Playing")).Disabled(!s.Notch).Changed() {
 					a.changed()
 				}
 			})
 			row(T("Keep It Showing Without a Notch"), T("When off, move the pointer to the top center of the screen to bring it up, without covering the menu bar"), func() {
-				if ui.Switch(c.Key("virtual"), &s.NotchVirtual).Label(T("Keep It Showing Without a Notch")).Disabled(!s.Notch).Changed() {
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.NotchVirtual in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				if ui.Switch(&s.NotchVirtual).Key("virtual").Label(T("Keep It Showing Without a Notch")).Disabled(!s.Notch).Changed() {
 					a.changed()
 				}
 			})
@@ -724,7 +808,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	}
 
 	add("playback", T("Playback"), iconVolume, func(row settingsRow, block settingsBlock) {
-		settingsHeading(c, block, T("Sound and Quality"), iconVolume)
+		settingsHeading(block, T("Sound and Quality"), iconVolume)
 		row(T("Quality"), T("What's asked of plugins that have a choice, from the next song on"), func() {
 			labels := make([]string, len(qualityLevels))
 			at := 1
@@ -734,7 +818,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					at = i
 				}
 			}
-			if i, ok := choice(c, "quality", T("Quality"), labels, at); ok {
+			if i, ok := choice("quality", T("Quality"), labels, at); ok {
 				s.Quality = qualityLevels[i].level
 				a.changed()
 			}
@@ -748,7 +832,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					at = i
 				}
 			}
-			if i, ok := choice(c, "download-quality", T("Download Quality"), labels, at); ok {
+			if i, ok := choice("download-quality", T("Download Quality"), labels, at); ok {
 				s.DownloadQuality = downloadQualityLevels[i].level
 				a.changed()
 			}
@@ -762,12 +846,14 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			}
 		}
 		row(T("Download Folder"), folderDesc, func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				if s.DownloadDirectory != "" && ui.Button(c.Key("reset-download-folder"), T("Reset")).Clicked() {
+			ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				if s.DownloadDirectory != "" && ui.Button(T("Reset")).Key("reset-download-folder").Clicked() {
 					s.DownloadDirectory = ""
 					a.changed()
 				}
-				if ui.Button(c.Key("choose-download-folder"), T("Browse…")).Clicked() {
+				ui.Button(T("Browse…")).Key("choose-download-folder").OnClick(func() {
 					go func() {
 						picked := pickDownloadFolder(a)
 						if picked == "" {
@@ -786,11 +872,15 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 							a.changed()
 						})
 					}()
-				}
+				})
 			})
 		})
 		row(T("Ask Before Downloading"), T("Choose folder and quality before each download; turn off to start immediately using defaults"), func() {
-			if ui.Switch(c.Key("prompt-download"), &s.PromptDownload).Label(T("Ask Before Downloading")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.PromptDownload in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.PromptDownload).Key("prompt-download").Label(T("Ask Before Downloading")).Changed() {
 				a.changed()
 			}
 		})
@@ -803,43 +893,63 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					at = i
 				}
 			}
-			if i, ok := choice(c, "download-name", T("Download File Name"), labels, at); ok {
+			if i, ok := choice("download-name", T("Download File Name"), labels, at); ok {
 				s.DownloadName = values[i]
 				a.changed()
 			}
 		})
 		row(T("Save Lyrics With Downloads"), T("Save a matching LRC when available, using the source's timestamps"), func() {
-			if ui.Switch(c.Key("download-lyrics"), &s.DownloadLyrics).Label(T("Save Lyrics With Downloads")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.DownloadLyrics in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.DownloadLyrics).Key("download-lyrics").Label(T("Save Lyrics With Downloads")).Changed() {
 				a.changed()
 			}
 		})
 		row(T("Save Cover With Downloads"), T("Write the cover beside each download, named after the song and keeping the source's format"), func() {
 			on := !s.DownloadCoverOff
-			if ui.Switch(c.Key("download-cover"), &on).Label(T("Save Cover With Downloads")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&on).Key("download-cover").Label(T("Save Cover With Downloads")).Changed() {
 				s.DownloadCoverOff = !on
 				a.changed()
 			}
 		})
 		row(T("Download Tags"), T("MP3 and FLAC support song, artist, album and cover tags. Other formats keep their original tags."), func() {})
 		row(T("Even Out Loudness"), T("Adjust each song's volume by what its plugin measured of it, for them to sound as loud as each other"), func() {
-			if ui.Switch(c.Key("normalize"), &s.Normalize).Label(T("Even Out Loudness")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.Normalize in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.Normalize).Key("normalize").Label(T("Even Out Loudness")).Changed() {
 				a.setPlayerVolume(a.volume)
 				a.changed()
 			}
 		})
-		a.playbackTransitionSettings(c, row, block)
+		a.playbackTransitionSettings(row, block)
 		betterLyricsDescription := T("Share the current track, position and source lyrics on this computer")
 		if a.betterLyricsStatus != "" {
 			betterLyricsDescription = a.betterLyricsStatus
 		}
 		row(T("Share with BetterLyrics"), betterLyricsDescription, func() {
-			if ui.Switch(c.Key("betterlyrics"), &s.BetterLyricsIntegration).Label(T("Share with BetterLyrics")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.BetterLyricsIntegration in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.BetterLyricsIntegration).Key("betterlyrics").Label(T("Share with BetterLyrics")).Changed() {
 				a.changed()
 				a.setBetterLyricsIntegration()
 			}
 		})
 		row(T("Allow BetterLyrics to Change Lyrics"), T("Save manually selected lyrics on this computer"), func() {
-			if ui.Switch(c.Key("betterlyrics-write"), &s.BetterLyricsLyricsWrite).
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.BetterLyricsLyricsWrite in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.BetterLyricsLyricsWrite).Key("betterlyrics-write").
 				Label(T("Allow BetterLyrics to Change Lyrics")).Disabled(!s.BetterLyricsIntegration).Changed() {
 				a.changed()
 				a.setBetterLyricsIntegration()
@@ -848,21 +958,29 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		row(T("Restore Current Song Lyrics"), T("Clear the manual choice and use the original source"), func() {
 			hasOverride := a.betterLyricsOverrides != nil && a.pl != nil && a.pl.Current() != nil &&
 				a.betterLyricsOverrides.Has(a.betterLyricsSongKey(*a.pl.Current()))
-			if ui.Button(c.Key("betterlyrics-clear"), T("Restore Current Song Lyrics")).Disabled(!hasOverride).Clicked() {
+			ui.Button(T("Restore Current Song Lyrics")).Key("betterlyrics-clear").Disabled(!hasOverride).OnClick(func() {
 				a.clearBetterLyricsOverride()
-			}
+			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.anyCan("comments") {
-			settingsHeading(c, block, T("Playback Content"), iconComment)
+			settingsHeading(block, T("Playback Content"), iconComment)
 			row(T("Top Comments in Quiet Parts"), T("In intros, breaks and outros, a song's top comments show in place of the lyrics"), func() {
-				if ui.Switch(c.Key("hot-comments"), &s.HotComments).Label(T("Top Comments in Quiet Parts")).Changed() {
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.HotComments in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				if ui.Switch(&s.HotComments).Key("hot-comments").Label(T("Top Comments in Quiet Parts")).Changed() {
 					a.changed()
 				}
 			})
 		}
-		settingsHeading(c, block, T("MV"), iconVideo)
+		settingsHeading(block, T("MV"), iconVideo)
 		row(T("MV Background"), T("Show video in the MV tab. Reduce Motion keeps the lyrics and stops video loading."), func() {
-			if ui.Switch(c.Key("mv-background"), &s.MVBackground).Label(T("MV Background")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.MVBackground in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.MVBackground).Key("mv-background").Label(T("MV Background")).Changed() {
 				if !s.MVBackground {
 					a.closeMV()
 				}
@@ -877,14 +995,18 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 				preferred = string(mv.SourceNetease)
 			}
 			at := slices.Index(values, preferred)
-			if selected, ok := choice(c, "mv-source", T("Preferred MV Source"), labels, at); ok {
+			if selected, ok := choice("mv-source", T("Preferred MV Source"), labels, at); ok {
 				s.MVSource = values[selected]
 				a.closeMV()
 				a.changed()
 			}
 		})
 		row(T("Find MVs Automatically"), T("When a song's MV page opens without an MV yet, pick the best match that agrees on title and length, or the first result of a search by song name. Uses the network."), func() {
-			if ui.Switch(c.Key("mv-auto-match"), &s.MVAutoMatch).Label(T("Find MVs Automatically")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.MVAutoMatch in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.MVAutoMatch).Key("mv-auto-match").Label(T("Find MVs Automatically")).Changed() {
 				a.changed()
 			}
 		})
@@ -901,19 +1023,20 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		}
 		row(T("Bilibili Account"), account, func() {
 			if a.mvCredential != "" {
-				if pillButton(c.Key("mv-account-out"), nil, T("Sign Out"), p.hover.Over(p.bg), p.text).Clicked() {
+				pillButton(c.Key("mv-account-out"), nil, T("Sign Out"), p.hover.Over(p.bg), p.text).OnClick(func() {
 					a.signOutMV()
-				}
+				})
 				return
 			}
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 				// 插件登录只作建议，用户点了才复用。
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 				if a.mvPluginAvailable && pillButton(c.Key("mv-account-plugin"), nil, T("Use the plugin's sign-in"), p.hover.Over(p.bg), p.text).Clicked() {
 					a.useMVPluginLogin()
 				}
-				if pillButton(c.Key("mv-account-in"), nil, T("Sign In"), p.accent, p.onAccent).Clicked() {
+				pillButton(c.Key("mv-account-in"), nil, T("Sign In"), p.accent, p.onAccent).OnClick(func() {
 					a.openMVLoginInline()
-				}
+				})
 			})
 		})
 		// 设置是独立窗口，登录内容在分组里展开，主窗口的弹窗看不到这里。
@@ -921,8 +1044,8 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			if !a.mvLogin.open || !a.mvLogin.inline {
 				return
 			}
-			ui.Column(c).Padding(12, 16).Gap(10).Children(func() {
-				a.mvLoginBody(c, p, T("Done"), func() {
+			ui.Column().Style(mygostyle.Padding(12, 16), mygostyle.Gap(10)).Children(func() {
+				a.mvLoginBody(p, T("Done"), func() {
 					a.mvLogin.open, a.mvLogin.inline = false, false
 				})
 			})
@@ -931,47 +1054,56 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			levels := []int{480, 720, 1080}
 			labels := []string{"480p", "720p", "1080p"}
 			at := slices.Index(levels, a.mvQualityOptions().Limit())
-			if selected, ok := choice(c, "mv-quality", T("MV Quality Limit"), labels, at); ok {
+			if selected, ok := choice("mv-quality", T("MV Quality Limit"), labels, at); ok {
 				s.MVQuality = levels[selected]
 				a.closeMV()
 				a.changed()
 			}
 		})
 		row(T("Prefer 60 fps for MV"), T("Choose the higher frame rate when the same resolution offers both."), func() {
-			if ui.Switch(c.Key("mv-60fps"), &s.MV60FPS).Label(T("Prefer 60 fps for MV")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.MV60FPS in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.MV60FPS).Key("mv-60fps").Label(T("Prefer 60 fps for MV")).Changed() {
 				a.closeMV()
 				a.changed()
 			}
 		})
 		row(T("MV Scale"), T("Zoom the MV background. Drag the video to reposition it."), func() {
-			a.mvSettingSlider(c, "mv-scale", T("MV Scale"), &s.MVScale, 100, 220)
+			a.mvSettingSlider("mv-scale", T("MV Scale"), &s.MVScale, 100, 220)
 		})
 		row(T("MV Blur"), T("Soften the moving background."), func() {
-			a.mvSettingSlider(c, "mv-blur", T("MV Blur"), &s.MVBlur, 0, 16)
+			a.mvSettingSlider("mv-blur", T("MV Blur"), &s.MVBlur, 0, 16)
 		})
 		row(T("MV Brightness"), T("Adjust the MV background brightness."), func() {
-			a.mvSettingSlider(c, "mv-brightness", T("MV Brightness"), &s.MVBrightness, 60, 140)
+			a.mvSettingSlider("mv-brightness", T("MV Brightness"), &s.MVBrightness, 60, 140)
 		})
 		row(T("MV Overlay"), T("Darken the MV background behind its controls."), func() {
-			a.mvSettingSlider(c, "mv-overlay", T("MV Overlay"), &s.MVOverlay, 0, 60)
+			a.mvSettingSlider("mv-overlay", T("MV Overlay"), &s.MVOverlay, 0, 60)
 		})
 		row(T("Hide MV Lyrics"), T("Show the video without lyrics on the MV page."), func() {
-			if ui.Switch(c.Key("mv-hide-lyrics"), &s.MVHideLyrics).Label(T("Hide MV Lyrics")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.MVHideLyrics in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.MVHideLyrics).Key("mv-hide-lyrics").Label(T("Hide MV Lyrics")).Changed() {
 				a.changed()
 			}
 		})
 		row(T("Reset MV Position"), T("Return the MV background to the center."), func() {
-			if ui.Button(c.Key("reset-mv-position"), T("Reset")).Clicked() {
+			// TODO(mygo 1.0): this handler changes s.MVPanX, s.MVPanY, a.mv.pan, a.mv.panKey, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(T("Reset")).Key("reset-mv-position").OnClick(func() {
 				s.MVPanX, s.MVPanY = 0, 0
 				a.mv.pan = ui.Point{}
 				a.mv.panKey = a.mv.key
 				a.changed()
-			}
+			})
 		})
 	})
 
 	add("ai", T("AI"), iconSparkles, func(row settingsRow, block settingsBlock) {
-		a.aiSettings(c, p, s, row, block)
+		a.aiSettings(p, s, row, block)
 	})
 
 	add("cache", T("Cache"), iconDatabase, func(row settingsRow, block settingsBlock) {
@@ -984,28 +1116,32 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					at = i
 				}
 			}
-			if i, ok := choice(c, "cache", T("Song Cache"), labels, at); ok {
+			if i, ok := choice("cache", T("Song Cache"), labels, at); ok {
 				s.CacheMB = cacheLimits[i].mb
 				a.changed()
 				a.applyCacheLimit()
 			}
 		})
 		row(T("Clear the Cache"), T("Delete all the songs kept here"), func() {
-			if ui.Button(c.Key("clear-cache"), T("Clear")).Disabled(a.cacheUsed <= 0).Clicked() {
+			ui.Button(T("Clear")).Key("clear-cache").Disabled(a.cacheUsed <= 0).OnClick(func() {
 				a.clearCache()
-			}
+			})
 		})
 	})
 
 	if a.captionsShown() && a.anyCan("shows") {
-		add("podcasts", T("Podcasts"), iconPodcast, func(row settingsRow, block settingsBlock) { a.captionSettings(row, c) })
+		add("podcasts", T("Podcasts"), iconPodcast, func(row settingsRow, block settingsBlock) { a.captionSettings(row) })
 	}
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.canReportPlay() {
 		add("playreport", T("Playback Reporting"), iconGlobe, func(row settingsRow, block settingsBlock) {
 			row(T("Report Plays to the Source"), T("Let a plugin tell its service how much of a song you heard, so it shows in your listening history there. What's sent is the track and how long it played."), func() {
 				on := !s.PlayReportOff
-				if ui.Switch(c.Key("play-report"), &on).Label(T("Report Plays to the Source")).Changed() {
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				if ui.Switch(&on).Key("play-report").Label(T("Report Plays to the Source")).Changed() {
 					s.PlayReportOff = !on
 					a.changed()
 				}
@@ -1017,7 +1153,10 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 				name := lib.src.Info().Name
 				row(name, T("Report plays from this source"), func() {
 					on := !slices.Contains(s.PlayReportOffSources, lib.id)
-					if ui.Switch(c.Key("play-report-"+lib.id), &on).Label(name).Disabled(s.PlayReportOff).Changed() {
+					// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+					// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+					if ui.Switch(&on).Key("play-report-" + lib.id).Label(name).Disabled(s.PlayReportOff).Changed() {
 						if on {
 							s.PlayReportOffSources = slices.DeleteFunc(s.PlayReportOffSources, func(id string) bool { return id == lib.id })
 						} else {
@@ -1033,63 +1172,83 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	add("playstats", T("Listening Stats"), iconCharts, func(row settingsRow, block settingsBlock) {
 		row(T("Record Listening on This Device"), T("Keep a local record of what you play, for stats and export. It stays on this device and is never uploaded."), func() {
 			on := !s.PlayStatsOff
-			if ui.Switch(c.Key("play-stats"), &on).Label(T("Record Listening on This Device")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&on).Key("play-stats").Label(T("Record Listening on This Device")).Changed() {
 				s.PlayStatsOff = !on
 				a.changed()
 			}
 		})
 		row(T("Export Listening Stats"), T("Save every play as JSON or CSV, or copy a prompt for an AI annual report."), func() {
-			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c.Key("export-play-stats"), T("JSON")).Clicked() {
+			ui.Row().Style(mygostyle.Gap(8)).Children(func() {
+				ui.Button(T("JSON")).Key("export-play-stats").OnClick(func() {
 					a.exportPlayStats()
-				}
-				if ui.Button(c.Key("export-play-stats-csv"), T("CSV")).Clicked() {
+				})
+				ui.Button(T("CSV")).Key("export-play-stats-csv").OnClick(func() {
 					a.exportPlayStatsCSV()
-				}
-				if ui.Button(c.Key("copy-play-stats-prompt"), T("Copy AI Prompt")).Clicked() {
+				})
+				ui.Button(T("Copy AI Prompt")).Key("copy-play-stats-prompt").OnClick(func() {
 					a.copyStatsPrompt()
-				}
+				})
 			})
 		})
 		row(T("Clear Listening Stats"), T("Delete every play recorded on this device. This can't be undone."), func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.clearStatsConfirm {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, T("Clear all listening history?")).FontSize(12).TextColor(p.muted)
-					if ui.Button(c.Key("clear-stats-cancel"), T("Cancel")).Clicked() {
+				ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(T("Clear all listening history?")).Style(mygostyle.FontSize(12), mygostyle.TextColor(p.muted))
+					ui.Button(T("Cancel")).Key("clear-stats-cancel").OnClick(func() {
 						a.clearStatsConfirm = false
 						a.redraw()
-					}
-					if ui.Button(c.Key("clear-stats-confirm"), T("Clear")).Clicked() {
+					})
+					ui.Button(T("Clear")).Key("clear-stats-confirm").OnClick(func() {
 						a.clearPlayStats()
-					}
+					})
 				})
 				return
 			}
-			if ui.Button(c.Key("clear-play-stats"), T("Clear")).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.clearStatsConfirm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(T("Clear")).Key("clear-play-stats").OnClick(func() {
 				a.clearStatsConfirm = true
 				a.redraw()
-			}
+			})
 		})
 	})
 
 	add("experiments", T("Experiments"), iconFlask, func(row settingsRow, block settingsBlock) {
 		row(T("Smoke on the Progress Bar"), T("The progress bar turns into a light trailing smoke, moving with the music. Uses a little more power."), func() {
-			if ui.Switch(c.Key("smoke"), &s.Smoke).Label(T("Smoke on the Progress Bar")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.Smoke in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.Smoke).Key("smoke").Label(T("Smoke on the Progress Bar")).Changed() {
 				a.changed()
 			}
 		})
 		row(T("Fog Backdrop"), T("Now Playing's backdrop turns into fog in the cover's colors, rising with the bass. Still being polished; uses a little more power."), func() {
-			if ui.Switch(c.Key("fog"), &s.Fog).Label(T("Fog Backdrop")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.Fog in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.Fog).Key("fog").Label(T("Fog Backdrop")).Changed() {
 				a.changed()
 			}
 		})
 		row(T("Grow From the Cover"), T("Now Playing opens out of the cover in the player bar and shrinks back into it, rather than sliding up from the bottom"), func() {
-			if ui.Switch(c.Key("grow-from-cover"), &s.GrowFromCover).Label(T("Grow From the Cover")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep s.GrowFromCover in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&s.GrowFromCover).Key("grow-from-cover").Label(T("Grow From the Cover")).Changed() {
 				a.changed()
 			}
 		})
 	})
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.updates {
 		add("updates", T("Updates"), iconRefresh, func(row settingsRow, block settingsBlock) {
 			desc := T("Check for a new version once a day")
@@ -1098,27 +1257,36 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			}
 			row(T("Check for Updates Automatically"), desc, func() {
 				on := updateChecks()
-				if ui.Switch(c.Key("update-checks"), &on).Label(T("Check for Updates Automatically")).Changed() {
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				if ui.Switch(&on).Key("update-checks").Label(T("Check for Updates Automatically")).Changed() {
 					setUpdateChecks(on)
 				}
 			})
 			row(T("Download and Install Automatically"), T("Download new versions in the background, to take effect the next time the app opens"), func() {
 				on := updateDownloads()
-				if ui.Switch(c.Key("update-downloads"), &on).Label(T("Download and Install Automatically")).Disabled(!updateChecks()).Changed() {
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				if ui.Switch(&on).Key("update-downloads").Label(T("Download and Install Automatically")).Disabled(!updateChecks()).Changed() {
 					setUpdateDownloads(on)
 				}
 			})
 			row(T("Update Plugins Automatically"), T("Install new versions of plugins from GitHub in the background. Updates wait for playback to stop, and ones that ask for new permissions wait for you."), func() {
 				on := !s.PluginAutoUpdateOff
-				if ui.Switch(c.Key("plugin-auto-update"), &on).Label(T("Update Plugins Automatically")).Changed() {
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				if ui.Switch(&on).Key("plugin-auto-update").Label(T("Update Plugins Automatically")).Changed() {
 					s.PluginAutoUpdateOff = !on
 					a.changed()
 				}
 			})
 			row(Tf("Current Version %s", mygo.App.Version()), "", func() {
-				if ui.Button(c.Key("check-updates"), T("Check for Updates")).Clicked() {
+				ui.Button(T("Check for Updates")).Key("check-updates").OnClick(func() {
 					checkForUpdates()
-				}
+				})
 			})
 		})
 	}
@@ -1168,10 +1336,14 @@ func setupNotice(lib *library, info music.Info) string {
 func (a *app) pluginEnabled(lib *library) bool { return slices.Contains(a.libs, lib) }
 
 // pluginSwitch turns a plugin on or off; the last one on stays.
-func (a *app) pluginSwitch(c *ui.Context, lib *library) {
+func (a *app) pluginSwitch(lib *library) {
 	on := a.pluginEnabled(lib)
 	last := on && len(a.libs) == 1
-	if ui.Switch(c.Key("enabled"), &on).Label(Tf("Enable %s", lib.name())).Disabled(last).Changed() {
+	// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if ui.Switch(&on).Key("enabled").Label(Tf("Enable %s", lib.name())).Disabled(last).Changed() {
 		a.setPluginEnabled(lib, on)
 	}
 }
@@ -1220,8 +1392,8 @@ func (a *app) grantPrograms(lib *library, g guarded, on bool) {
 
 // sourceSetting draws the control a source asks for, falling back to a text
 // field saved on submission or blur for legacy or unsupported metadata.
-func (a *app) sourceSetting(c *ui.Context, lib *library, st music.Setting, p palette) {
-	if a.typedSourceSetting(c, lib, st, p) {
+func (a *app) sourceSetting(lib *library, st music.Setting, p palette) {
+	if a.typedSourceSetting(lib, st, p) {
 		return
 	}
 	key := lib.id + "\x00" + st.Key
@@ -1231,17 +1403,19 @@ func (a *app) sourceSetting(c *ui.Context, lib *library, st music.Setting, p pal
 		text = &v
 		a.settingText[key] = text
 	}
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Text(c, st.Label).FontSize(12.5).FontWeight(500)
-		in := ui.TextInput(c.Key("value"), text).AlignSelf(ui.Start).Width(320).MaxWidthPercent(100).Label(st.Label).FontSize(13)
+	ui.Column().Style(mygostyle.Gap(4)).Children(func() {
+		ui.Text(st.Label).Style(mygostyle.FontSize(12.5), mygostyle.FontWeight(500))
+		in := ui.TextInput(text).Key("value").Style(mygostyle.AlignSelf(mygostyle.Start), mygostyle.Width(320), mygostyle.MaxWidth(mygostyle.Percent(100)), mygostyle.FontSize(13)).Label(st.Label)
+		// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 		if in.Submitted() || !in.Focused() && *text != a.pendingSetting(lib, st.Key) {
 			a.keepSetting(lib, st.Key, *text)
 		}
 		if st.Help != "" {
-			ui.Text(c, st.Help).FontSize(11.5).TextColor(p.muted).LineHeight(1.4)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(st.Help).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(p.muted), mygostyle.LineHeight(1.4))
 		}
 		if st.Link != "" {
-			ui.RichText(c).FontSize(11.5).Children(func() { ui.Link(c, st.Link, st.Link) })
+			ui.RichText(func() { ui.Link(st.Link, st.Link) }).Style(mygostyle.FontSize(11.5))
 		}
 	})
 }

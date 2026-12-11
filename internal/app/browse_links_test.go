@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -105,7 +106,7 @@ func TestBrowseLinkColumnsOpenLastPage(t *testing.T) {
 	}
 	a, ch, asked := browseApp()
 	a.home = &music.Browse{Sections: []music.Section{{Title: "为你推荐", Links: links, Columns: 6, OneRow: true}}}
-	giveCover(a, "fixture-cover", coverImage(ui.RGB(20, 30, 40), ui.RGB(60, 70, 80)))
+	giveCover(a, "fixture-cover", coverImage(s.RGB(20, 30, 40), s.RGB(60, 70, 80)))
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	if dir := os.Getenv("MM_FRAMES"); dir != "" {
@@ -160,7 +161,7 @@ func TestBrowseCircleLinksOpenPages(t *testing.T) {
 		t.Run(link.Title, func(t *testing.T) {
 			a, ch, asked := browseApp()
 			a.home = &music.Browse{Sections: []music.Section{{Circles: true, Links: links}}}
-			giveCover(a, "fixture-cover", coverImage(ui.RGB(20, 30, 40), ui.RGB(60, 70, 80)))
+			giveCover(a, "fixture-cover", coverImage(s.RGB(20, 30, 40), s.RGB(60, 70, 80)))
 			tt := ui.NewTester(a.view, 1200, 1000)
 			tt.Frame()
 			if i == 0 {
@@ -198,7 +199,7 @@ func TestBrowseFiltersAndLinksOpenPages(t *testing.T) {
 				Filters: []music.Link{{Title: "全部", Page: "albums:ALL:0", Active: true}, {Title: "华语", Page: "albums:ZH:0"}},
 				Links:   []music.Link{{Title: "云盘", Page: "cloud:0"}, {Title: "每日推荐", Page: "daily", ImageURL: "fixture-cover"}},
 			}}}
-			giveCover(a, "fixture-cover", coverImage(ui.RGB(20, 30, 40), ui.RGB(60, 70, 80)))
+			giveCover(a, "fixture-cover", coverImage(s.RGB(20, 30, 40), s.RGB(60, 70, 80)))
 			tt := ui.NewTester(a.view, 1200, 800)
 			tt.Frame()
 			filter, hasFilter := tt.Find("华语")

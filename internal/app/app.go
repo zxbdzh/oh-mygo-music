@@ -23,6 +23,13 @@ import (
 	"mygo-music/internal/recognition"
 )
 
+// bump 让依赖某个修订号的视图重新运行：信号写入后，读过它的绑定会跟着更新。
+func bump(s *ui.Signal[int]) {
+	if s != nil {
+		s.Set(s.Peek() + 1)
+	}
+}
+
 // vibrancyForPlatform 决定窗口背景材质。Windows 上系统透明关闭时 Mica 会画成
 // 实心白标题栏，和内容区割裂，索性让内容自绘；macOS 保留侧栏玻璃。
 func vibrancyForPlatform() mygo.Vibrancy {
@@ -69,6 +76,9 @@ type route struct {
 	kind  music.SearchKind
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // app is the state both windows show. Everything in it is read and changed
 // on the main thread: by the views, and by goroutines through post.
 type app struct {
@@ -353,6 +363,7 @@ func (a *app) post(fn func()) {
 
 func (a *app) redraw() {
 	if a.win != nil {
+		// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
 		a.win.Invalidate()
 	}
 	if a.notch != nil && a.notch.win != nil {

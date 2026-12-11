@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -13,7 +14,8 @@ func modeRowHeight(width float32, cols int) float32 {
 }
 
 // listeningModes 只接管已知的常用/探索组合；插件新增其他内容时交回通用浏览页，不丢区块。
-func (a *app) listeningModes(c *ui.Context, d *browseData) bool {
+func (a *app) listeningModes(d *browseData) bool {
+	c := ui.Current()
 	common, explore := -1, -1
 	for i, sec := range d.page.Sections {
 		if len(sec.Tracks)+len(sec.Albums)+len(sec.Artists)+len(sec.Shows) != 0 {
@@ -28,10 +30,11 @@ func (a *app) listeningModes(c *ui.Context, d *browseData) bool {
 			return false
 		}
 	}
-	cols := a.columns(c, 156)
-	top, bottom := a.insets(c)
+	cols := a.columns(156)
+	top, bottom := a.insets()
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	_, height := c.Size()
-	width := a.pageWidth(c)
+	width := a.pageWidth()
 	cardHeight := modeRowHeight(width, cols)
 	room := height - top - bottom - 2*pageGap - d.headingHeight
 	rows := 1
@@ -40,13 +43,14 @@ func (a *app) listeningModes(c *ui.Context, d *browseData) bool {
 	}
 	capacity := cols * rows
 	// 极矮窗口改为纵向滚动，裁切边界始终在播放栏上方。
-	ui.Scroll(c.Key(a.route)).TrackScroll(&a.pageScroll).Grow(1).Margin(top, 0, bottom, 0).
-		Padding(pageGap, pagePad-12, pageGap, pagePad-12).Children(func() {
-		heading := ui.Column(c).Shrink(0)
+	// TODO(mygo 1.0): .Margin(top) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Margin(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.ScrollView().Key(a.route).TrackScroll(&a.pageScroll).Style(s.Grow(1), s.Margin(top, 0, bottom, 0), s.Padding(pageGap, pagePad-12, pageGap, pagePad-12)).Children(func() {
+		heading := ui.Column().Style(s.NoShrink(true))
 		if explore >= 0 {
 			ps := a.pagerOf(a.library, a.route.id, explore, &d.page.Sections[explore])
 			ps.reflow(width, capacity)
 			// 测量内容高度而不是屏幕 Y，滚动不会额外增加页容量。尺寸稳定后不再请求帧。
+			// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 			view := c.Services()
 			heading.Draw(func(_ *ui.Painter, r ui.Rect) {
 				if r.H != d.headingHeight {
@@ -56,22 +60,23 @@ func (a *app) listeningModes(c *ui.Context, d *browseData) bool {
 			})
 		}
 		heading.Children(func() {
-			ui.Column(c).PaddingX(12).Children(func() { a.browseHeader(c, d.page) })
+			ui.Column().Style(s.Padding(0, 12, 0, 12)).Children(func() { a.browseHeader(d.page) })
 			if common >= 0 {
-				a.commonModes(c.Key("common"), d, &d.page.Sections[common], cols)
+				// TODO(mygo 1.0): commonModes no longer takes a context: give the key to the element it makes with .Key
+				a.commonModes(d, &d.page.Sections[common], cols)
 			}
 			if explore >= 0 {
-				a.browseTitle(c, a.route.id, explore, capacity, &d.page.Sections[explore], common < 0)
+				a.browseTitle(a.route.id, explore, capacity, &d.page.Sections[explore], common < 0)
 			}
 		})
 		if explore >= 0 {
-			a.cardPager(c, a.route.id, explore, cols, capacity, &d.page.Sections[explore])
+			a.cardPager(a.route.id, explore, cols, capacity, &d.page.Sections[explore])
 		}
 	})
 	return true
 }
 
-func (a *app) commonModes(c *ui.Context, d *browseData, sec *music.Section, cols int) {
+func (a *app) commonModes(d *browseData, sec *music.Section, cols int) {
 	stations := sec.Stations
 	var full *browseData
 	if page := sec.MorePage; page != "" {
@@ -97,22 +102,23 @@ func (a *app) commonModes(c *ui.Context, d *browseData, sec *music.Section, cols
 	}
 	pages := max(1, (len(stations)+cols-1)/cols)
 	at := min(d.commonFirst/cols, pages-1)
-	a.browseHeading(c, sec, 0, func() {
+	a.browseHeading(sec, 0, func() {
 		if full != nil && full.err != "" {
-			if ui.Button(c.Key("retry"), T("Retry")).Clicked() {
+			ui.Button(T("Retry")).Key("retry").OnClick(func() {
 				a.loadBrowse(a.library, sec.MorePage, true)
-			}
+			})
 		}
 		if pages > 1 || full != nil {
-			a.pageArrows(c, sec.Title+" · ", at, pages, "", at+1 < pages, func(dir int) {
+			a.pageArrows(sec.Title+" · ", at, pages, "", at+1 < pages, func(dir int) {
 				d.commonFirst = (at + dir) * cols
 			})
 		}
 	})
 	from := at * cols
-	ui.Grid(c).Columns(cols).GapX(20).Margin(0, 12).Children(func() {
+	ui.Box().Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.GapX(20), s.Margin(0, 12)).Children(func() {
 		for i := from; i < min(from+cols, len(stations)); i++ {
-			a.stationCard(c.Key(stations[i].ID), &stations[i])
+			// TODO(mygo 1.0): stationCard no longer takes a context: give the key to the element it makes with .Key
+			a.stationCard(&stations[i])
 		}
 	})
 }

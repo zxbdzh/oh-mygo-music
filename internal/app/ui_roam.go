@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -153,43 +154,51 @@ func (a *app) roamStatus() string {
 }
 
 // roamPage 是聚合漫游页：顶部状态卡，漫游中再显示当前歌曲，下方是各平台自己的漫游入口。
-func (a *app) roamPage(c *ui.Context) {
+func (a *app) roamPage() {
 	a.ensureRoam()
 	for _, lib := range a.roamSources() {
 		a.loadStations(lib)
 	}
-	a.scrollPage(c, func() {
-		a.heading(c, T("Mixed Radio"), T("Blend your sources into one endless station"))
-		a.roamCard(c)
-		a.roamPlatforms(c)
+	a.scrollPage(func() {
+		a.heading(T("Mixed Radio"), T("Blend your sources into one endless station"))
+		a.roamCard()
+		a.roamPlatforms()
 	})
 }
 
 // roamCard 是顶部状态卡：状态、来源摘要、开始/查看播放与调整来源、错误与重试。
-func (a *app) roamCard(c *ui.Context) {
+func (a *app) roamCard() {
+	c := ui.Current()
 	p := a.pal
-	ui.Column(c.Key("roam-card")).Padding(22).Gap(12).Radius(24).
-		Background(p.accent.Alpha(0.10)).Border(1, p.accent.Alpha(0.18)).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-			ui.Icon(c, iconRadio).Size(30, 30).TextColor(p.accent)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, T("Mixed Radio")).FontSize(21).FontWeight(800).LetterSpacing(-0.3)
-				ui.Text(c, a.roamStatus()).FontSize(13).TextColor(p.muted).SingleLine()
+	// TODO(mygo 1.0): .Background(p.accent.Alpha(0.10)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(p.accent.Alpha(0.18)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(…), s.BorderColor(…), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Key("roam-card").Style(s.Padding(22), s.Gap(12), s.Radius(24), s.Background(p.accent.Alpha(0.10)), s.BorderWidth(1), s.BorderColor(p.accent.Alpha(0.18))).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(iconRadio).Style(s.Width(30), s.Height(30), s.TextColor(p.accent))
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Text(T("Mixed Radio")).Style(s.FontSize(21), s.FontWeight(800), s.LetterSpacing(-0.3))
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(a.roamStatus()).Style(s.FontSize(13), s.TextColor(p.muted), s.SingleLine(true))
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.roamLive() {
-				b := ui.ButtonBase(c.Key("roam-refresh")).Height(32).PaddingX(12).Gap(6).Radius(999).
-					Background(p.hover).Label(T("Refresh"))
+				// TODO(mygo 1.0): .Background(p.hover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				b := ui.ButtonBase().Key("roam-refresh").Style(s.Height(32), s.Padding(0, 12, 0, 12), s.Gap(6), s.Radius(999), s.Background(p.hover)).Label(T("Refresh"))
 				b.Children(func() {
-					ui.Icon(c, iconRefresh).Size(14, 14).TextColor(p.text)
-					ui.Text(c, T("Refresh")).FontSize(12.5).TextColor(p.text)
+					// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(iconRefresh).Style(s.Width(14), s.Height(14), s.TextColor(p.text))
+					// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(T("Refresh")).Style(s.FontSize(12.5), s.TextColor(p.text))
 				})
-				if b.Clicked() {
+				b.OnClick(func() {
 					a.refreshRoam()
-				}
+				})
 			}
 		})
-		ui.Text(c, a.roamSummary()).FontSize(13).TextColor(p.text)
-		ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
+		// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(a.roamSummary()).Style(s.FontSize(13), s.TextColor(p.text))
+		ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
 			label := T("Start Roaming")
 			switch {
 			case a.roam.starting:
@@ -199,7 +208,9 @@ func (a *app) roamCard(c *ui.Context) {
 			case len(a.roamSelected()) == 0:
 				label = T("Choose Sources")
 			}
-			if pillButton(c.Key("roam-start"), iconPlay, label, p.accent, p.onAccent).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.nowPlaying, a.roam.config, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+			pillButton(c.Key("roam-start"), iconPlay, label, p.accent, p.onAccent).OnClick(func() {
 				switch {
 				case a.roam.starting:
 					// 第一批还在路上，再点没有意义。
@@ -210,34 +221,39 @@ func (a *app) roamCard(c *ui.Context) {
 				default:
 					a.startRoam()
 				}
-			}
-			configure := ui.ButtonBase(c.Key("roam-configure")).Height(36).PaddingX(16).Gap(6).Radius(999).
-				AlignItems(ui.Center).Border(1, p.hairline).Label(T("Configure Sources"))
-			configure.Children(func() {
-				ui.Text(c, T("Configure Sources")).FontSize(13).TextColor(p.text)
 			})
-			if configure.Clicked() {
+			// TODO(mygo 1.0): .Border(p.hairline) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(…), s.BorderColor(…), or the style s.Dynamic(func() s.Attr {…})
+			configure := ui.ButtonBase().Key("roam-configure").Style(s.Height(36), s.Padding(0, 16, 0, 16), s.Gap(6), s.Radius(999), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(p.hairline)).Label(T("Configure Sources"))
+			configure.Children(func() {
+				// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("Configure Sources")).Style(s.FontSize(13), s.TextColor(p.text))
+			})
+			configure.OnClick(func() {
 				a.roam.config = true
-			}
+			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if note := a.roamErrorNote(); note != "" {
-			ui.Text(c, note).FontSize(12).TextColor(amber(p)).MaxLines(4)
-			retry := ui.ButtonBase(c.Key("roam-retry")).Height(28).PaddingX(10).Radius(7).
-				AlignSelf(ui.Start).Label(T("Retry"))
-			retry.Children(func() { ui.Text(c, T("Retry")).FontSize(12).TextColor(p.accent) })
-			if retry.Clicked() {
+			// TODO(mygo 1.0): .TextColor(amber(p)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(note).Style(s.FontSize(12), s.TextColor(amber(p)), s.MaxLines(4))
+			retry := ui.ButtonBase().Key("roam-retry").Style(s.Height(28), s.Padding(0, 10, 0, 10), s.Radius(7), s.AlignSelf(s.Start)).Label(T("Retry"))
+			retry.Children(func() {
+				// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("Retry")).Style(s.FontSize(12), s.TextColor(p.accent))
+			})
+			retry.OnClick(func() {
 				a.retryRoam()
-			}
+			})
 		}
 	})
 }
 
 // amber 是来源错误提示的颜色，浅色下深些，深色下亮些。
-func amber(p palette) ui.Color {
+func amber(p palette) s.Color {
 	if p.dark {
-		return ui.RGB(230, 176, 96)
+		return s.RGB(230, 176, 96)
 	}
-	return ui.RGB(150, 100, 20)
+	return s.RGB(150, 100, 20)
 }
 
 // roamErrorNote 把各来源的错误合成一段，格式与 myMusic 一致：来源：错误。
@@ -252,46 +268,55 @@ func (a *app) roamErrorNote() string {
 }
 
 // roamPlatforms 是各平台自己的漫游入口：每个来源一组站点卡，点了播单源电台。
-func (a *app) roamPlatforms(c *ui.Context) {
+func (a *app) roamPlatforms() {
 	libs := a.roamSources()
 	if len(libs) == 0 {
 		return
 	}
 	p := a.pal
-	ui.Text(c, T("Roam One Source")).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Margin(34, 0, 12, 0)
+	ui.Text(T("Roam One Source")).Style(s.FontSize(19), s.FontWeight(700), s.LetterSpacing(-0.3), s.Margin(34, 0, 12, 0))
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, lib := range libs {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Margin(0, 6, 10, 0).Children(func() {
-			ui.Text(c, lib.name()).FontSize(14).FontWeight(600)
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Margin(0, 6, 10, 0)).Children(func() {
+			ui.Text(lib.name()).Style(s.FontSize(14), s.FontWeight(600))
 			if lib.signedOut() {
-				ui.Text(c, T("Sign in to use this source")).FontSize(12).TextColor(p.muted)
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("Sign in to use this source")).Style(s.FontSize(12), s.TextColor(p.muted))
 			} else if len(lib.stations) > 0 {
-				ui.Text(c, Tf("%d stations", len(lib.stations))).FontSize(12).TextColor(p.faint)
+				// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(Tf("%d stations", len(lib.stations))).Style(s.FontSize(12), s.TextColor(p.faint))
 			}
 		})
 		switch {
 		case len(lib.stations) > 0:
-			ui.Grid(c).Columns(a.columns(c, 156)).GapX(20).GapY(20).Children(func() {
+			// TODO(mygo 1.0): .Columns(a.columns(156)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Columns(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Columns(s.Repeat(a.columns(156), s.Fr(1))), s.GapX(20), s.GapY(20)).Children(func() {
 				for i := range lib.stations {
-					a.stationCardFor(c, lib, &lib.stations[i])
+					a.stationCardFor(lib, &lib.stations[i])
 				}
 			})
-			ui.Box(c).Height(18)
+			ui.Box().Style(s.Height(18))
 		case !lib.stationsOnce:
-			ui.Text(c, T("Reading stations…")).FontSize(12.5).TextColor(p.muted).Padding(4, 8)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("Reading stations…")).Style(s.FontSize(12.5), s.TextColor(p.muted), s.Padding(4, 8))
 		default:
-			ui.Text(c, T("This source has no stations")).FontSize(12.5).TextColor(p.muted).Padding(4, 8)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("This source has no stations")).Style(s.FontSize(12.5), s.TextColor(p.muted), s.Padding(4, 8))
 		}
 	}
 }
 
 // roamConfigView 是来源配置弹层：每个平台一张卡，选站点、频率或关闭。
-func (a *app) roamConfigView(c *ui.Context) {
+func (a *app) roamConfigView() {
+	c := ui.Current()
 	if !a.roam.config {
 		return
 	}
 	p := a.pal
-	ui.DialogBase(c.Key("roam-config"), &a.roam.config, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep a.roam.config in a *ui.Signal and pass it
+	ui.DialogBase(&a.roam.config, func(backdrop, panel ui.Element) {
+		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		w, _ := c.Size()
 		// 深色下内容底与遮罩几乎同色，用侧栏底色把面板托起来。
 		surface := p.bg
@@ -299,26 +324,32 @@ func (a *app) roamConfigView(c *ui.Context) {
 			surface = p.sidebar
 		}
 		panel.Width(min(560, max(1, w-40))).Padding(18).Gap(12).Radius(18).
-			Background(surface).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4))
-		ui.Row(c.Key("roam-config-title")).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
-				ui.Text(c, T("Mixed Radio Sources")).FontSize(16).FontWeight(700)
-				ui.Text(c, T("One station per source, saved as you choose")).FontSize(12).TextColor(p.muted)
+			Background(surface).Border(1, p.hairline).Shadow(0, 24, 60, -12, s.RGBA(0, 0, 0, 0.4))
+		ui.Row().Key("roam-config-title").Style(s.Gap(10), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Text(T("Mixed Radio Sources")).Style(s.FontSize(16), s.FontWeight(700))
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("One station per source, saved as you choose")).Style(s.FontSize(12), s.TextColor(p.muted))
 			})
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 			iconButton(c.Key("roam-config-close"), iconX, 16, p.muted, T("Close")).OnClick(func() { a.roam.config = false })
 		})
-		ui.Text(c, T("Personal recommendations need a signed-in account; sources that can't answer are skipped and the rest keep playing.")).
-			FontSize(11.5).TextColor(p.muted)
+		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(T("Personal recommendations need a signed-in account; sources that can't answer are skipped and the rest keep playing.")).
+			Style(s.FontSize(11.5), s.TextColor(p.muted))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.roamLive() {
-			ui.Text(c, T("Changing sources won't interrupt the song playing; it applies to the next songs.")).
-				FontSize(11.5).TextColor(p.muted)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("Changing sources won't interrupt the song playing; it applies to the next songs.")).
+				Style(s.FontSize(11.5), s.TextColor(p.muted))
 		}
 		// 每次刷新的首数：歌多时封面墙更满，不再是几首来回铺。
-		ui.Text(c, T("Songs per Refresh")).FontSize(12).TextColor(p.muted)
-		ui.Row(c).Wrap().Gap(8).Children(func() {
+		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(T("Songs per Refresh")).Style(s.FontSize(12), s.TextColor(p.muted))
+		ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
 			for _, n := range roamBatchOptions {
 				n := n
-				if a.sourceChip(c, fmt.Sprintf("roam-batch-%d", n), Tf("%d songs", n), a.settings.roamBatchOf() == n) {
+				if a.sourceChip(fmt.Sprintf("roam-batch-%d", n), Tf("%d songs", n), a.settings.roamBatchOf() == n) {
 					a.settings.RoamBatch = n
 					a.settings.save()
 				}
@@ -326,24 +357,30 @@ func (a *app) roamConfigView(c *ui.Context) {
 		})
 		// 内容少时不撑满：按来源数估一个高度，来源多时再在固定高度里滚动。
 		listHeight := float32(min(460, max(180, 40+len(a.roamSources())*150)))
-		ui.Scroll(c.Key("roam-config-list")).Height(listHeight).Children(func() {
+		// TODO(mygo 1.0): .Height(listHeight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.ScrollView().Key("roam-config-list").Style(s.Height(listHeight)).Children(func() {
 			for _, lib := range a.roamSources() {
-				a.roamSourceCard(c, lib)
+				a.roamSourceCard(lib)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(a.roamSources()) == 0 {
-				ui.Text(c, T("No source can roam yet")).FontSize(13).TextColor(p.muted).Padding(8, 10)
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("No source can roam yet")).Style(s.FontSize(13), s.TextColor(p.muted), s.Padding(8, 10))
 			}
 		})
-	})
+	}).Key("roam-config")
+
 }
 
 // roamSourceCard 是配置弹层里的一个来源：启用状态、账号提示、站点与频率选择。
-func (a *app) roamSourceCard(c *ui.Context, lib *library) {
+func (a *app) roamSourceCard(lib *library) {
 	p := a.pal
 	selected := a.roam.picks[lib.id]
-	ui.Column(c).Padding(14).Gap(8).Radius(14).Background(p.bg).Border(1, p.hairline).Margin(0, 0, 10, 0).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, lib.name()).FontSize(14).FontWeight(700).Grow(1).Shrink(1).MinWidth(0).SingleLine()
+	// TODO(mygo 1.0): .Background(p.bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Border(p.hairline) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(…), s.BorderColor(…), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Padding(14), s.Gap(8), s.Radius(14), s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline), s.Margin(0, 0, 10, 0)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+			ui.Text(lib.name()).Style(s.FontSize(14), s.FontWeight(700), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
 			status := T("Off")
 			if selected != "" {
 				status = T("Enabled")
@@ -351,53 +388,62 @@ func (a *app) roamSourceCard(c *ui.Context, lib *library) {
 					status += " · " + name
 				}
 			}
-			ui.Text(c, status).FontSize(12).TextColor(p.accent).SingleLine()
+			// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(status).Style(s.FontSize(12), s.TextColor(p.accent), s.SingleLine(true))
 		})
 		hint := T("Signed in")
 		if lib.signedOut() {
 			hint = T("Not signed in, recommendations need an account")
 		}
-		ui.Text(c, hint).FontSize(11.5).TextColor(p.muted)
-		ui.Row(c).Wrap().Gap(8).Children(func() {
-			if a.sourceChip(c, "roam-off-"+lib.id, T("Off"), selected == "") {
+		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(hint).Style(s.FontSize(11.5), s.TextColor(p.muted))
+		ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
+			if a.sourceChip("roam-off-"+lib.id, T("Off"), selected == "") {
 				delete(a.roam.picks, lib.id)
 				a.roam.closed[lib.id] = true
 				a.saveRoamConfig()
 			}
 			for _, st := range lib.stations {
 				st := st
-				if a.sourceChip(c, "roam-st-"+lib.id+"-"+st.ID, st.Name, selected == st.ID) {
+				if a.sourceChip("roam-st-"+lib.id+"-"+st.ID, st.Name, selected == st.ID) {
 					a.roam.picks[lib.id] = st.ID
 					delete(a.roam.closed, lib.id)
 					a.saveRoamConfig()
 				}
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if selected != "" {
 			for _, st := range lib.stations {
 				if st.ID == selected && st.Description != "" {
-					ui.Text(c, st.Description).FontSize(11.5).TextColor(p.muted).MaxLines(2)
+					// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(st.Description).Style(s.FontSize(11.5), s.TextColor(p.muted), s.MaxLines(2))
 				}
 			}
-			ui.Text(c, T("How often")).FontSize(11.5).TextColor(p.muted)
-			ui.Row(c).Wrap().Gap(8).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("How often")).Style(s.FontSize(11.5), s.TextColor(p.muted))
+			ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
 				for _, weight := range []int{1, 2, 3} {
-					if a.sourceChip(c, "roam-weight-"+lib.id+"-"+string(rune('0'+weight)), roamWeightLabel(weight), a.roam.weights[lib.id] == weight) {
+					if a.sourceChip("roam-weight-"+lib.id+"-"+string(rune('0'+weight)), roamWeightLabel(weight), a.roam.weights[lib.id] == weight) {
 						a.roam.weights[lib.id] = weight
 						a.saveRoamConfig()
 					}
 				}
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(lib.stations) == 0 {
 			msg := T("This source has no stations")
 			if !lib.stationsOnce {
 				msg = T("Reading stations…")
 			}
-			ui.Text(c, msg).FontSize(11.5).TextColor(p.muted)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(msg).Style(s.FontSize(11.5), s.TextColor(p.muted))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if msg := a.roam.errs[lib.id]; msg != "" {
-			ui.Text(c, msg).FontSize(11.5).TextColor(amber(p))
+			// TODO(mygo 1.0): .TextColor(amber(p)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(msg).Style(s.FontSize(11.5), s.TextColor(amber(p)))
 		}
 	})
 }

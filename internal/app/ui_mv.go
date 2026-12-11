@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -83,7 +84,8 @@ func (a *app) rankCandidates(found []mv.Candidate, tr music.Track) []mv.Candidat
 }
 
 // mvButton 在 MV 页提供一个入口，已有绑定时把操作收在同一菜单里。
-func (a *app) mvButton(c *ui.Context, tr *music.Track) {
+func (a *app) mvButton(tr *music.Track) {
+	c := ui.Current()
 	if tr == nil || tr.ShowID != "" {
 		return
 	}
@@ -102,7 +104,7 @@ func (a *app) mvButton(c *ui.Context, tr *music.Track) {
 	if bound {
 		label = T("Manage MV")
 		accessLabel = label
-		if a.mvShown(c) && a.mv.hasPicture(tr) {
+		if a.mvShown() && a.mv.hasPicture(tr) {
 			info := a.mv.streamInfo()
 			if resolution := info.Resolution(); resolution > 0 {
 				label = Tf("%dp", resolution)
@@ -113,13 +115,15 @@ func (a *app) mvButton(c *ui.Context, tr *music.Track) {
 			}
 		}
 	}
-	button := pillButton(c.Key("mv-open"), iconVideo, label, ui.RGBA(8, 11, 16, 0.45), white.Alpha(0.9)).Height(30).Label(accessLabel).Tooltip(accessLabel)
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+	button := pillButton(c.Key("mv-open"), iconVideo, label, style.RGBA(8, 11, 16, 0.45), white.Alpha(0.9)).Style(style.Height(30)).Label(accessLabel).Tooltip(accessLabel)
 	if !bound {
-		if button.Clicked() {
+		button.OnClick(func() {
 			a.openMVDialog(tr)
-		}
+		})
 		return
 	}
+	// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	services := c.Services()
 	button.Menu(func(menu *ui.Menu) {
 		if binding.Auto {
@@ -128,47 +132,50 @@ func (a *app) mvButton(c *ui.Context, tr *music.Track) {
 		}
 		// 当前画面来自哪个源，换源和排查时都要能看见。
 		menu.Item(Tf("Source: %s", T(mv.SourceLabel(binding.MVSource)))).Disabled(true)
-		if menu.Item(T("Change")).Chosen() {
+		menu.Item(T("Change")).OnClick(func() {
 			a.openMVDialog(tr)
-		}
-		if menu.Item(T("Open source")).Chosen() {
+		})
+		menu.Item(T("Open source")).OnClick(func() {
 			// 用绑定自己的源生成页面地址，换源后不会仍打开 B 站。
 			services.OpenURL(mvSourceFor(binding.MVSource, "", mv.QualityOptions{}).PageURL(binding.VideoID))
-		}
-		if menu.Item(T("Watch mode")).Chosen() {
+		})
+		// TODO(mygo 1.0): this handler changes a.mv.watching, a.mv.controls, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		menu.Item(T("Watch mode")).OnClick(func() {
 			// 进入观看模式时先收起控件，画面保持干净；点击画面再唤出。
 			a.mv.watching, a.mv.controls = true, false
-		}
+		})
 		menu.Separator()
 		menu.Item(Tf("Video offset: %+d ms", binding.OffsetMs)).Disabled(true)
 		for _, offset := range []struct {
 			label string
 			delta int
 		}{{"Delay video by 100 ms", -100}, {"Advance video by 100 ms", 100}} {
-			if menu.Item(T(offset.label)).Chosen() {
+			// TODO(mygo 1.0): this handler changes a.mv.forceSync, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			menu.Item(T(offset.label)).OnClick(func() {
 				if err := a.mvStore.ChangeOffset(tr.Source, tr.ID, binding.MVSource, offset.delta); err != nil {
 					a.toast = T("Couldn't save the MV.")
 				} else {
 					a.mv.forceSync = true
 				}
-			}
+			})
 		}
 		menu.Separator()
-		if menu.Item(T("Remove")).Chosen() {
+		// TODO(mygo 1.0): this handler changes a.toast, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		menu.Item(T("Remove")).OnClick(func() {
 			if err := a.mvStore.DeleteBinding(tr.Source, tr.ID, binding.MVSource); err != nil {
 				a.toast = T("Couldn't save the MV.")
 			} else {
 				a.closeMV()
 			}
-		}
+		})
 		menu.Separator()
-		if menu.Item(T("Copy MV diagnostics")).Chosen() {
+		menu.Item(T("Copy MV diagnostics")).OnClick(func() {
 			if err := copyText(a.mvDiagnostics()); err != nil {
 				a.toast = T("Could not copy MV diagnostics")
 			} else {
 				a.toast = T("Copied MV diagnostics")
 			}
-		}
+		})
 	})
 }
 
@@ -252,98 +259,126 @@ func (a *app) bindMV(c mv.Candidate) {
 	a.closeMV()
 }
 
-func (a *app) mvDialogView(c *ui.Context) {
+func (a *app) mvDialogView() {
+	c := ui.Current()
 	p := a.pal
 	d := &a.mvDialog
-	ui.DialogBase(c.Key("mv-binding"), &d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep d.open in a *ui.Signal and pass it
+	ui.DialogBase(&d.open, func(backdrop, panel ui.Element) {
+		backdrop.Background(style.RGBA(0, 0, 0, 0.35))
+		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
+		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 		panel.Width(560).Height(560).Padding(20).Radius(18).Gap(12).
-			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
+			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, style.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
 		panel.Children(func() {
 			// 内容列占满面板高度：候选列表靠 Grow(1) 取剩余空间，父列若由内容
 			// 撑高，列表就会撑到面板外面且不被裁剪。
-			ui.Column(c).Gap(10).Fill().Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, T("MV Background")).FontSize(17).FontWeight(700)
-					ui.Spacer(c)
+			ui.Column().Style(style.Gap(10), style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				ui.Row().Style(style.Align(style.Center)).Children(func() {
+					ui.Text(T("MV Background")).Style(style.FontSize(17), style.FontWeight(700))
+					ui.Spacer()
+					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.mvCredential != "" {
 						label := T("Bilibili signed in.")
 						if a.mvAccount != "" {
 							label = Tf("Signed in as %s", a.mvAccount)
 						}
-						ui.Text(c, label).FontSize(11).TextColor(p.muted).SingleLine()
-						if pillButton(c.Key("mv-login-out"), nil, T("Sign Out"), p.hover.Over(p.bg), p.text).Clicked() {
+						// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(label).Style(style.FontSize(11), style.TextColor(p.muted), style.SingleLine(true))
+						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+						pillButton(c.Key("mv-login-out"), nil, T("Sign Out"), p.hover.Over(p.bg), p.text).OnClick(func() {
 							a.signOutMV()
-						}
+						})
 					} else if pillButton(c.Key("mv-login-open"), nil, T("Sign In"), p.hover.Over(p.bg), p.text).Clicked() {
 						a.mvDialog.open = false
 						a.openMVLogin()
 					}
 				})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if d.track != nil {
-					ui.Text(c, Tf("Choose an MV for %s", d.track.Name)).FontSize(13).TextColor(p.muted).SingleLine()
+					// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(Tf("Choose an MV for %s", d.track.Name)).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true))
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if d.hint != "" {
-					ui.Text(c, d.hint).FontSize(12).TextColor(p.muted)
+					// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(d.hint).Style(style.FontSize(12), style.TextColor(p.muted))
 				}
-				input := ui.TextInput(c.Key("mv-query"), &d.query).Placeholder(T("Song and artist")).FontSize(13)
-				if input.Submitted() {
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep d.query in a *ui.Signal and pass it
+				input := ui.TextInput(&d.query).Placeholder(T("Song and artist")).Key("mv-query").Style(style.FontSize(13))
+				input.OnSubmit(func() {
 					a.searchMV()
-				}
-				if pillButton(c.Key("mv-search"), iconSearch, T("Search"), p.accent, p.onAccent).Clicked() {
+				})
+				pillButton(c.Key("mv-search"), iconSearch, T("Search"), p.accent, p.onAccent).OnClick(func() {
 					a.searchMV()
-				}
+				})
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if d.searchErr != "" {
-					ui.Text(c, d.searchErr).FontSize(12).TextColor(p.muted)
+					// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(d.searchErr).Style(style.FontSize(12), style.TextColor(p.muted))
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if d.bindErr != "" {
-					ui.Text(c, d.bindErr).FontSize(12).TextColor(p.muted)
+					// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(d.bindErr).Style(style.FontSize(12), style.TextColor(p.muted))
 				}
-				ui.Scroll(c.Key("mv-candidates")).Grow(1).Children(func() {
+				ui.ScrollView().Key("mv-candidates").Style(style.Grow(1)).Children(func() {
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if d.busy {
-						ui.Text(c, T("Searching…")).FontSize(13).TextColor(p.muted)
+						// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(T("Searching…")).Style(style.FontSize(13), style.TextColor(p.muted))
 						return
 					}
 					lastSource := mv.SourceID("")
+					// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					for i, candidate := range d.candidates {
 						row := candidate
 						source := candidateSource(row)
 						if source != lastSource {
 							// 分组标题：两个源的分数不能直接比较，分开显示避免混排误导。
-							ui.Text(c, T(mv.SourceLabel(source))).FontSize(11).FontWeight(600).TextColor(p.muted).Padding(6, 0)
+							// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text(T(mv.SourceLabel(source))).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.muted), style.Padding(6, 0))
 							lastSource = source
 						}
-						item := ui.ButtonBase(c.Key(i)).Fill().Column().AlignItems(ui.Start).
-							Padding(10, 12).Radius(10).Gap(3).FocusRing(false).Label(row.Title)
+						item := ui.ButtonBase().Key(i).Style(style.Width(style.Fill), style.Height(style.Fill), style.Direction(style.Vertical), style.Align(style.Start), style.Padding(10, 12), style.Radius(10), style.Gap(3)).FocusRing(false).Label(row.Title)
+						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 						if item.Hovered() {
+							// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 							item.Background(p.hover.Over(p.bg))
 						}
 						item.Children(func() {
-							ui.Text(c, row.Title).FontSize(13).FontWeight(600).SingleLine()
+							ui.Text(row.Title).Style(style.FontSize(13), style.FontWeight(600), style.SingleLine(true))
 							if row.Uploader != "" {
-								ui.Text(c, row.Uploader).FontSize(11).TextColor(p.muted).SingleLine()
+								// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+								ui.Text(row.Uploader).Style(style.FontSize(11), style.TextColor(p.muted), style.SingleLine(true))
 							}
 							if len(row.Reasons) > 0 {
-								ui.Text(c, strings.Join(mvReasons(row.Reasons), " · ")).FontSize(11).TextColor(p.muted).SingleLine()
+								// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+								ui.Text(strings.Join(mvReasons(row.Reasons), " · ")).Style(style.FontSize(11), style.TextColor(p.muted), style.SingleLine(true))
 							}
 						})
-						if item.Clicked() {
+						item.OnClick(func() {
 							a.bindMV(row)
-						}
+						})
 					}
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if !d.busy && len(d.candidates) == 0 && d.searchErr == "" {
-						ui.Text(c, T("No MV found.")).FontSize(13).TextColor(p.muted)
+						// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(T("No MV found.")).Style(style.FontSize(13), style.TextColor(p.muted))
 					}
 				})
-				ui.Row(c).Justify(ui.End).Children(func() {
-					if pillButton(c.Key("mv-close"), nil, T("Close"), p.hover.Over(p.bg), p.text).Clicked() {
+				ui.Row().Style(style.Justify(style.End)).Children(func() {
+					// TODO(mygo 1.0): this handler changes d.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					pillButton(c.Key("mv-close"), nil, T("Close"), p.hover.Over(p.bg), p.text).OnClick(func() {
 						d.open = false
-					}
+					})
 				})
 			})
 		})
-	})
+	}).Key("mv-binding")
+
 }
 
 func mvReasons(reasons []string) []string {

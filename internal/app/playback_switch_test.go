@@ -42,9 +42,10 @@ func TestPlaybackSwitchReportsRemotePauseFailure(t *testing.T) {
 		lib: a.library, epoch: a.library.pageEpoch, res: music.SearchResult{Tracks: []music.Track{candidate}},
 	}}}}
 	shownToast := ""
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.playbackSwitchView(c)
+		a.playbackSwitchView()
 		if a.toast != "" && a.toast != shownToast {
 			c.Toast(a.toast)
 			shownToast = a.toast
@@ -86,10 +87,12 @@ func TestPlaybackSwitchDiscardsSearchAfterJump(t *testing.T) {
 		_, lyricsLoaded := a.pl.Lyrics()
 		return lyricsLoaded && a.pl.Err() != ""
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.playerBar(c.Key("bar"))
-		a.playbackSwitchView(c)
+		// TODO(mygo 1.0): playerBar no longer takes a context: give the key to the element it makes with .Key
+		a.playerBar()
+		a.playbackSwitchView()
 	}, 920, 480)
 	tt.Frame()
 	if err := tt.Click(T("Switch source")); err != nil {
@@ -141,10 +144,12 @@ func TestPlaybackSwitchSelectsCandidate(t *testing.T) {
 	addFake(a, alternate)
 	a.pl.Restore(player.Session{Queue: []music.Track{original}, Order: []int{0}, Position: 42000})
 	until(t, ch, func() bool { return a.pl.Err() != "" })
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.playerBar(c.Key("bar"))
-		a.playbackSwitchView(c)
+		// TODO(mygo 1.0): playerBar no longer takes a context: give the key to the element it makes with .Key
+		a.playerBar()
+		a.playbackSwitchView()
 	}, 920, 480)
 	click := func(label string) {
 		t.Helper()

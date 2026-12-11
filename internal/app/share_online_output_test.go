@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/qrcode"
@@ -228,11 +229,12 @@ func TestOnlineCardRunsInBackgroundUntilExplicitCopy(t *testing.T) {
 	copyImage = func([]byte) error { copied <- struct{}{}; return nil }
 	defer func() { copyImage = previous }()
 	underlyingActions := 0
-	tester := ui.NewTester(func(context *ui.Context) {
+	tester := ui.NewTester(func() {
+		context := ui.Current()
 		a.pal = paletteFor(context.Theme())
-		ui.Button(context, "Underlying action").OnClick(func() { underlyingActions++ })
-		a.shareDialog(context)
-		a.backgroundTasksLayer(context)
+		ui.Button("Underlying action").OnClick(func() { underlyingActions++ })
+		a.shareDialog()
+		a.backgroundTasksLayer()
 	}, 1200, 850)
 	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
 	if err := tester.Click("Copy Image"); err != nil {
@@ -281,14 +283,17 @@ func TestOnlineCardLookupLeavesUnderlyingActionsAvailable(t *testing.T) {
 		return true
 	})
 	underlyingActions := 0
-	tester := ui.NewTester(func(context *ui.Context) {
+	tester := ui.NewTester(func() {
+		context := ui.Current()
 		a.pal = paletteFor(context.Theme())
+		// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
 		context.OnShortcut(0, ui.KeySpace, func() { underlyingActions++ })
-		if ui.Button(context, "Underlying action").Clicked() {
+		// TODO(mygo 1.0): this handler changes underlyingActions, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		ui.Button("Underlying action").OnClick(func() {
 			underlyingActions++
-		}
-		a.shareDialog(context)
-		a.backgroundTasksLayer(context)
+		})
+		a.shareDialog()
+		a.backgroundTasksLayer()
 	}, 1200, 850)
 	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
 	if err := tester.Click("Copy Listen Link"); err != nil {
@@ -597,10 +602,11 @@ func onlineCardOutputApp(t *testing.T, intercept ...func(http.ResponseWriter, *h
 	}
 	posted := posts(a)
 	a.openShare(music.Track{ID: "card-song", Source: "fake", Name: "Online card", Duration: 12000, URL: "https://catalog.example/song/old"})
-	tester := ui.NewTester(func(context *ui.Context) {
+	tester := ui.NewTester(func() {
+		context := ui.Current()
 		a.pal = paletteFor(context.Theme())
-		a.shareDialog(context)
-		a.backgroundTasksLayer(context)
+		a.shareDialog()
+		a.backgroundTasksLayer()
 	}, 1200, 850)
 	tester.Frame()
 	return a, tester, posted, &uploads
@@ -638,7 +644,7 @@ func TestShareOnlineCardLinkFrame(t *testing.T) {
 		open: true, onlineMode: "full", onlineQuality: "high", cardOnline: true,
 		track:    music.Track{ID: "card-preview", Source: "fake", Name: "把这一刻，唱给你听", Artists: []music.Artist{{Name: "Oh MyGo Music"}}, Duration: 12000},
 		selected: map[int]bool{0: true, 2: true},
-		cover:    coverImage(ui.RGB(39, 75, 95), ui.RGB(160, 103, 121)),
+		cover:    coverImage(s.RGB(39, 75, 95), s.RGB(160, 103, 121)),
 		lines: []lyrics.Line{
 			{Text: "让风慢慢经过", Translation: "Let the evening wind pass softly.", At: time.Second, End: 3 * time.Second},
 			{Text: "你会听见远方", At: 4 * time.Second, End: 7 * time.Second},
@@ -654,7 +660,7 @@ func TestShareOnlineCardLinkFrame(t *testing.T) {
 		{1200, 850, "online-card-link-light.png", false},
 		{760, 640, "online-card-link-compact.png", true},
 	} {
-		tester := ui.NewTester(func(context *ui.Context) { a.pal = paletteFor(context.Theme()); a.shareDialog(context) }, size.width, size.height)
+		tester := ui.NewTester(func() { context := ui.Current(); a.pal = paletteFor(context.Theme()); a.shareDialog() }, size.width, size.height)
 		tester.SetDark(size.dark)
 		tester.Frame()
 		a.requestShareRender()
@@ -702,7 +708,7 @@ func TestShareClipTimelineRealFrame(t *testing.T) {
 	draft := &shareDraft{
 		open: true, track: track, onlineMode: "clip", onlineQuality: "high", cardOnline: true,
 		selected: map[int]bool{0: true, 2: true},
-		cover:    coverImage(ui.RGB(30, 52, 96), ui.RGB(206, 74, 106)),
+		cover:    coverImage(s.RGB(30, 52, 96), s.RGB(206, 74, 106)),
 		lines: []lyrics.Line{
 			{Text: "让这一刻，唱给你听", Translation: "This moment is a song for you", At: 1200 * time.Millisecond, End: 1800 * time.Millisecond, AtSource: true, EndSource: true},
 			{Text: "风越过海面，留下一片星光", Translation: "Across the sea, the wind leaves starlight", At: 2200 * time.Millisecond, End: 2800 * time.Millisecond, AtSource: true, EndSource: true},
@@ -712,9 +718,10 @@ func TestShareClipTimelineRealFrame(t *testing.T) {
 	}
 	a.sharing = draft
 	posted := posts(a)
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.shareDialog(c)
+		a.shareDialog()
 	}, 880, 580)
 	tester.SetDark(true)
 	a.requestShareRender()

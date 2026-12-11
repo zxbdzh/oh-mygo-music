@@ -67,12 +67,14 @@ func TestPlaybackDetailsCopyAndRetry(t *testing.T) {
 	defer func() { copyText = old }()
 	track := song("retry", "Retry song")
 	track.Source = "fake"
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		if ui.Button(c.Key("test-song"), "Play test song").Clicked() {
+		ui.Button("Play test song").Key("test-song").OnClick(func() {
 			a.pl.PlayQueue([]music.Track{track}, 0)
-		}
-		a.playerBar(c.Key("bar"))
+		})
+		// TODO(mygo 1.0): playerBar no longer takes a context: give the key to the element it makes with .Key
+		a.playerBar()
 	}, 920, 360)
 	click := func(label string) {
 		t.Helper()
@@ -115,7 +117,7 @@ func TestDisabledSourceShowsCapabilitiesWithoutProbing(t *testing.T) {
 	src.caps = map[string]bool{"search": true, "account": true}
 	src.account = func() (*music.Account, error) { t.Error("opened a disabled source account"); return nil, nil }
 	lib := newLibrary(src)
-	tt := ui.NewTester(func(c *ui.Context) { a.pluginCard(c, lib, paletteFor(c.Theme())) }, 640, 520)
+	tt := ui.NewTester(func() { c := ui.Current(); a.pluginCard(lib, paletteFor(c.Theme())) }, 640, 520)
 	tt.Frame()
 	if err := tt.Click("Source capabilities"); err != nil {
 		t.Fatal(err)
@@ -134,7 +136,7 @@ func TestDisabledSourceShowsUnknownAccountState(t *testing.T) {
 	src := newFakeSource("Disabled example")
 	src.caps = map[string]bool{"account": true}
 	lib := newLibrary(src)
-	tt := ui.NewTester(func(c *ui.Context) { a.pluginCard(c, lib, paletteFor(c.Theme())) }, 640, 520)
+	tt := ui.NewTester(func() { c := ui.Current(); a.pluginCard(lib, paletteFor(c.Theme())) }, 640, 520)
 	tt.Frame()
 	if _, ok := tt.Find("Account status not checked"); !ok {
 		t.Fatal("disabled source did not show its unknown account state")
@@ -166,11 +168,15 @@ func TestSourceSettingsModePermissionsAndHealthSummary(t *testing.T) {
 	onLib := addFake(a, guardedOn)
 	onLib.needsSignIn = true
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.pluginCard(c.Key("remote"), remoteLib, a.pal)
-		a.pluginCard(c.Key("on"), onLib, a.pal)
-		a.pluginCard(c.Key("disabled"), disabledLib, a.pal)
+		// TODO(mygo 1.0): pluginCard no longer takes a context: give the key to the element it makes with .Key
+		a.pluginCard(remoteLib, a.pal)
+		// TODO(mygo 1.0): pluginCard no longer takes a context: give the key to the element it makes with .Key
+		a.pluginCard(onLib, a.pal)
+		// TODO(mygo 1.0): pluginCard no longer takes a context: give the key to the element it makes with .Key
+		a.pluginCard(disabledLib, a.pal)
 	}, 720, 960)
 	tt.Frame()
 
@@ -488,9 +494,11 @@ func TestPlaybackDetailsKeyboardNavigation(t *testing.T) {
 	a.pl.PlayQueue([]music.Track{tr}, 0)
 	until(t, ch, func() bool { return a.pl.Err() != "" })
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.playerBar(c.Key("bar"))
+		// TODO(mygo 1.0): playerBar no longer takes a context: give the key to the element it makes with .Key
+		a.playerBar()
 	}, 920, 360)
 	settled(tt)
 	opened := false
@@ -542,11 +550,15 @@ func TestSourceAndPlaybackFeedbackFrames(t *testing.T) {
 		guardedOff.perms.Network = []string{"cdn.example.com"}
 		offLib := newLibrary(guardedOff)
 
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := ui.NewTester(func() {
+			c := ui.Current()
 			a.pal = paletteFor(c.Theme())
-			a.pluginCard(c.Key("on"), onLib, a.pal)
-			a.pluginCard(c.Key("remote"), remoteLib, a.pal)
-			a.pluginCard(c.Key("off"), offLib, a.pal)
+			// TODO(mygo 1.0): pluginCard no longer takes a context: give the key to the element it makes with .Key
+			a.pluginCard(onLib, a.pal)
+			// TODO(mygo 1.0): pluginCard no longer takes a context: give the key to the element it makes with .Key
+			a.pluginCard(remoteLib, a.pal)
+			// TODO(mygo 1.0): pluginCard no longer takes a context: give the key to the element it makes with .Key
+			a.pluginCard(offLib, a.pal)
 		}, 760, 720)
 		tt.SetDark(dark)
 		settled(tt)

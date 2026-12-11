@@ -21,6 +21,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -68,12 +69,13 @@ func TestFoliaEmbeddedFrames(t *testing.T) {
 				a.settings.StageStyle = "fume"
 				// Windows 有意不重建隐藏窗口。用同一 UI 主线程上的 Tester 驱动生产快照。
 				driver := ui.NewTester(a.view, 1200, 800)
-				a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Oh MyGo stage integration", Width: 1200, Height: 800, Hidden: true, Content: ui.View(func(c *ui.Context) {
+				a.win = mygo.NewWindow(mygo.WindowOptions{Title: "Oh MyGo stage integration", Width: 1200, Height: 800, Hidden: true, Content: ui.View(func() {
 					// 隐藏窗口不产生原生输入，在与真实播放页相同的桥上驱动快照。
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.stageWeb.view != nil {
-						ui.WebView(c, a.stageWeb.view).Fill()
+						ui.WebView(a.stageWeb.view).Style(s.Width(s.Fill), s.Height(s.Fill))
 						if a.stageWeb.ready {
-							a.updateWebStage(c, a.pl.Current(), nil)
+							a.updateWebStage(a.pl.Current(), nil)
 						}
 					}
 				})})
@@ -85,6 +87,7 @@ func TestFoliaEmbeddedFrames(t *testing.T) {
 					return
 				}
 				view := a.stageWeb.view
+				// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
 				a.win.Invalidate()
 				go func() {
 					defer mygo.App.Quit()
@@ -431,9 +434,9 @@ func TestFoliaEmbeddedFrames(t *testing.T) {
 				}
 			}
 			win := mygo.NewWindow(mygo.WindowOptions{Title: "Stage frame test", Hidden: true, Width: width, Height: height,
-				Content: ui.View(func(c *ui.Context) {
+				Content: ui.View(func() {
 					if view != nil {
-						ui.WebView(c, view).Fill()
+						ui.WebView(view).Style(s.Width(s.Fill), s.Height(s.Fill))
 					}
 				})})
 			if win == nil {
@@ -472,7 +475,7 @@ func TestFoliaEmbeddedFrames(t *testing.T) {
 					"theme": map[string]any{"name": "Tide", "fontStyle": "serif", "backgroundColor": "#152333", "primaryColor": "#fff5da", "secondaryColor": "#a4c3d4", "accentColor": "#f8ba62", "animationIntensity": "normal"}}
 				if os.Getenv("MM_STAGE_COVER") == "1" {
 					var encoded bytes.Buffer
-					if err := png.Encode(&encoded, coverImage(ui.Hex("#a04e37"), ui.Hex("#2f799e"))); err != nil {
+					if err := png.Encode(&encoded, coverImage(s.Hex("#a04e37"), s.Hex("#2f799e"))); err != nil {
 						result = err
 						return
 					}

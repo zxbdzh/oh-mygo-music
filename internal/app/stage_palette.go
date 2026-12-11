@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/ai"
 	"mygo-music/internal/lyrics"
@@ -44,7 +45,7 @@ type stagePaletteState struct {
 	lastColors   ai.StagePalette
 	lastInk      stageInk
 }
-type stageInk struct{ bg, primary, secondary, accent ui.Color }
+type stageInk struct{ bg, primary, secondary, accent mygostyle.Color }
 
 func (a *app) stageSong(tr *music.Track) stageSong {
 	if tr == nil {
@@ -155,19 +156,25 @@ func (a *app) stagePaletteMenu(menu *ui.Menu) {
 	// 在当前选项里显示实际颜色；禁用菜单项会把整张色样一起调灰。
 	selected.Content(func(item ui.MenuItemContent) {
 		c := item.Context
-		ui.Column(c).Gap(6).Padding(4, 0).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, selectedLabel).FontSize(13).TextColor(item.Text).Grow(1)
-				for i, color := range []ui.Color{ink.bg, ink.primary, ink.secondary, ink.accent} {
-					ui.Box(c.Key(i)).Size(14, 14).Radius(4).Background(color).Border(1, item.Muted.Alpha(0.45))
+		ui.Column(c).Style(mygostyle.Gap(6), mygostyle.Padding(4, 0)).Children(func() {
+			ui.Row(c).Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(item.Text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(c, selectedLabel).Style(mygostyle.FontSize(13), mygostyle.TextColor(item.Text), mygostyle.Grow(1))
+				for i, color := range []mygostyle.Color{ink.bg, ink.primary, ink.secondary, ink.accent} {
+					// TODO(mygo 1.0): .Background(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .Border(item.Muted.Alpha(0.45)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(…), s.BorderColor(…), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box(c.Key(i)).Style(mygostyle.Width(14), mygostyle.Height(14), mygostyle.Radius(4), mygostyle.Background(color), mygostyle.BorderWidth(1), mygostyle.BorderColor(item.Muted.Alpha(0.45)))
 				}
 			})
 			if word.Word != "" {
 				before, after, _ := strings.Cut(line, word.Word)
-				ui.RichText(c).Padding(7, 9).Radius(6).Background(ink.bg).FontSize(13).TextColor(ink.primary).
+				// TODO(mygo 1.0): .Background(ink.bg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .TextColor(ink.primary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Spans([]ui.Span{c}).Style(mygostyle.Padding(7, 9), mygostyle.Radius(6), mygostyle.Background(ink.bg), mygostyle.FontSize(13), mygostyle.TextColor(ink.primary)).
 					Children(func() {
 						ui.Text(c, before)
-						ui.Text(c, word.Word).TextColor(readableOn(ink.bg, ui.Hex(word.Color))).FontWeight(650)
+						// TODO(mygo 1.0): .TextColor(readableOn(ink.bg, mygostyle.Hex(word.Color))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(c, word.Word).Style(mygostyle.TextColor(readableOn(ink.bg, mygostyle.Hex(word.Color))), mygostyle.FontWeight(650))
 						ui.Text(c, after)
 					})
 			}
@@ -175,20 +182,22 @@ func (a *app) stagePaletteMenu(menu *ui.Menu) {
 	})
 	menu.Separator()
 	if strings.TrimSpace(a.settings.AIBaseURL) == "" || strings.TrimSpace(a.settings.AIModel) == "" {
-		if menu.Item(T("Configure AI Connection")).Chosen() {
+		// TODO(mygo 1.0): this handler changes a.settingsPage, a.settingsQuery, a.stagePanelOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		menu.Item(T("Configure AI Connection")).OnClick(func() {
 			a.settingsPage, a.settingsQuery = "ai", ""
 			a.stagePanelOpen = false
 			a.openSettings()
-		}
+		})
 		return
 	}
 	include := a.stagePalette.excerptFor == song
-	if menu.Item(T("Include Lyric Excerpt")).Subtitle(T("Up to 8 lines and 300 characters")).Checked(include).Disabled(job != nil || len(lines) == 0).Chosen() {
+	// TODO(mygo 1.0): this handler changes a.stagePalette.excerptFor, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	menu.Item(T("Include Lyric Excerpt")).Subtitle(T("Up to 8 lines and 300 characters")).Checked(include).Disabled(job != nil || len(lines) == 0).OnClick(func() {
 		a.stagePalette.excerptFor = song
 		if include {
 			a.stagePalette.excerptFor = stageSong{}
 		}
-	}
+	})
 	label := T("Generate Song Colors")
 	if exists {
 		label = T("Regenerate Song Colors")
@@ -196,9 +205,9 @@ func (a *app) stagePaletteMenu(menu *ui.Menu) {
 	if job != nil {
 		label = T("Generating Colors…")
 	}
-	if menu.Item(label).Subtitle(T("Uses your configured model and may incur a charge")).Disabled(job != nil || strings.TrimSpace(tr.Name) == "").Chosen() {
+	menu.Item(label).Subtitle(T("Uses your configured model and may incur a charge")).Disabled(job != nil || strings.TrimSpace(tr.Name) == "").OnClick(func() {
 		a.generateStagePalette(tr)
-	}
+	})
 }
 
 // 预览只用当前显示歌词里实际命中的词，避免用另一首或原文已隐藏的摘录。
@@ -295,7 +304,7 @@ func stagePaletteError(err error) string {
 	return T("Could not reach the color service. Try again.")
 }
 
-func stageLuminance(c ui.Color) float64 {
+func stageLuminance(c mygostyle.Color) float64 {
 	linear := func(b uint8) float64 {
 		v := float64(b) / 255
 		if v <= 0.04045 {
@@ -307,14 +316,14 @@ func stageLuminance(c ui.Color) float64 {
 }
 
 func readableStageInk(colors ai.StagePalette) stageInk {
-	bg := ui.Hex(colors.Background)
+	bg := mygostyle.Hex(colors.Background)
 	// 原生舞台的按钮是浅色。适配模型给的亮底，同时给极亮视频透出的 10% 预留对比度。
 	for stageLuminance(bg) > 0.075 {
-		bg = bg.Mix(ui.RGB(0, 0, 0), 0.16)
+		bg = bg.Mix(mygostyle.RGB(0, 0, 0), 0.16)
 	}
 	worst := stageLuminance(bg.Alpha(0.90).Over(white))
-	ink := func(s string) ui.Color {
-		c := ui.Hex(s)
+	ink := func(s string) mygostyle.Color {
+		c := mygostyle.Hex(s)
 		for (stageLuminance(c)+0.05)/(worst+0.05) < 4.5 {
 			c = c.Mix(white, 0.18)
 		}
@@ -323,7 +332,7 @@ func readableStageInk(colors ai.StagePalette) stageInk {
 	return stageInk{bg: bg, primary: ink(colors.Primary), secondary: ink(colors.Secondary), accent: ink(colors.Accent)}
 }
 
-func (a *app) resolveStageInk(tr *music.Track, accent ui.Color) stageInk {
+func (a *app) resolveStageInk(tr *music.Track, accent mygostyle.Color) stageInk {
 	base := stageInk{primary: white, secondary: white.Alpha(0.72), accent: accent}
 	if len(a.settings.SongStagePalettes) == 0 && a.stagePalette.temporary.Version == 0 {
 		return base
@@ -514,11 +523,11 @@ func stageBackgroundPick(id string) bool {
 	return false
 }
 
-func readableOn(bg, fg ui.Color) ui.Color {
+func readableOn(bg, fg mygostyle.Color) mygostyle.Color {
 	l := stageLuminance(bg)
 	end := white
 	if l > 0.179 {
-		end = ui.RGB(0, 0, 0)
+		end = mygostyle.RGB(0, 0, 0)
 	}
 	for {
 		f := stageLuminance(fg)
@@ -543,21 +552,21 @@ func stageThemeInk(key stageWebKey, entry songStagePalette) (stageInk, ai.StageP
 		}
 	}
 	if !p.Valid() || key.light && !entry.Theme.Valid() {
-		tint := ui.Hex("#6377a2")
+		tint := mygostyle.Hex("#6377a2")
 		if key.art != nil && !key.art.failed {
 			tint = key.art.tint
 		}
 		if entry.Colors.Valid() {
-			tint = ui.Hex(entry.Colors.Accent)
+			tint = mygostyle.Hex(entry.Colors.Accent)
 		}
 		if key.light {
 			p = ai.StagePalette{Background: stageCSSColor(tint.Mix(white, .89)), Primary: "#192432", Secondary: "#435469", Accent: stageCSSColor(tint)}
 		} else {
-			p = ai.StagePalette{Background: stageCSSColor(tint.Mix(ui.Hex("#080c16"), .86)), Primary: "#f0f1ef", Secondary: "#c6ceda", Accent: stageCSSColor(tint.Mix(ui.Hex("#ffdf98"), .55))}
+			p = ai.StagePalette{Background: stageCSSColor(tint.Mix(mygostyle.Hex("#080c16"), .86)), Primary: "#f0f1ef", Secondary: "#c6ceda", Accent: stageCSSColor(tint.Mix(mygostyle.Hex("#ffdf98"), .55))}
 		}
 	}
-	bg := ui.Hex(p.Background)
-	ink := stageInk{bg: bg, primary: readableOn(bg, ui.Hex(p.Primary)), secondary: readableOn(bg, ui.Hex(p.Secondary)), accent: readableOn(bg, ui.Hex(p.Accent))}
+	bg := mygostyle.Hex(p.Background)
+	ink := stageInk{bg: bg, primary: readableOn(bg, mygostyle.Hex(p.Primary)), secondary: readableOn(bg, mygostyle.Hex(p.Secondary)), accent: readableOn(bg, mygostyle.Hex(p.Accent))}
 	return ink, p
 }
 
@@ -575,7 +584,7 @@ func (a *app) webStageTheme(key stageWebKey, entry songStagePalette) map[string]
 	if entry.Theme.Valid() {
 		words := make([]ai.StageWordColor, 0, len(entry.Theme.WordColors))
 		for _, w := range entry.Theme.WordColors {
-			w.Color = stageCSSColor(readableOn(ink.bg, ui.Hex(w.Color)))
+			w.Color = stageCSSColor(readableOn(ink.bg, mygostyle.Hex(w.Color)))
 			words = append(words, w)
 		}
 		t["wordColors"], t["lyricsIcons"] = words, entry.Theme.Icons

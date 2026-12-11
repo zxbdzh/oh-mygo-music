@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/lyrics"
@@ -51,12 +52,14 @@ func easeOutCubic(t float32) float32 {
 }
 
 // stageShapes lays out the words of a line at font size f.
-func stageShapes(c *ui.Context, l *lyrics.Line, f float32) []wordShape {
+func stageShapes(l *lyrics.Line, f float32) []wordShape {
+	c := ui.Current()
 	seed := float64(l.At / time.Millisecond)
 	shapes := make([]wordShape, len(l.Words))
 	widths := make([]float32, len(l.Words))
 	for i, w := range l.Words {
-		widths[i], _ = c.MeasureText(0, ui.Span{Text: w.Text, Size: f, Weight: 800})
+		// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
+		widths[i], _ = c.MeasureText(0, ui.Span{Text: w.Text, Style: mygostyle.Of(mygostyle.FontSize(f), mygostyle.FontWeight(800))})
 	}
 	for i := range l.Words {
 		ws := seed + float64(i)
@@ -92,13 +95,15 @@ func spaceWords(shapes []wordShape, widths []float32, gap float32) {
 }
 
 // stage shows the lyrics of tr on the whole stage.
-func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
+func (a *app) stage(tr *music.Track, accent mygostyle.Color) {
+	c := ui.Current()
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	lines = a.stageLyrics(tr, lines)
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	w, h := c.Size()
 	f := min(64, max(36, w*0.045))
-	box := ui.Box(c.Key("stage")).Grow(1)
+	box := ui.Box().Key("stage").Style(mygostyle.Grow(1))
 	if bounds := box.LayoutBounds(); bounds.W > 0 && bounds.H > 0 {
 		w, h = bounds.W, bounds.H
 	} else {
@@ -107,19 +112,21 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	a.npRise(box, 1)
 	// In a quiet part a hot comment takes the middle, the lyrics nearly
 	// gone under it (ui_quiet.go).
-	dim, quiet := a.quietShown(c, box, tr, lines, loaded)
+	dim, quiet := a.quietShown(box, tr, lines, loaded)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(lines) == 0 {
 		box.Children(func() {
-			defer a.stageQuiet(c, dim, f, w)
+			defer a.stageQuiet(dim, f, w)
 			if quiet && dim > 0.98 {
 				return
 			}
-			quietUnder(ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center(), dim).Children(func() {
+			quietUnder(ui.Column().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)), dim).Children(func() {
 				if !loaded {
-					stageSkeleton(c, npShimmer(c), f, w)
+					stageSkeleton(npShimmer(), f, w)
 					return
 				}
-				ui.Text(c, T("No lyrics. Enjoy the music.")).FontSize(28).FontWeight(800).TextColor(a.stagePalette.ink.secondary)
+				// TODO(mygo 1.0): .TextColor(a.stagePalette.ink.secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("No lyrics. Enjoy the music.")).Style(mygostyle.FontSize(28), mygostyle.FontWeight(800), mygostyle.TextColor(a.stagePalette.ink.secondary))
 			})
 		})
 		return
@@ -131,14 +138,17 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	cur := lyrics.Index(lines, pos)
 	// Under a hot comment there is nothing to move: the quiet asks for
 	// the frame where it ends.
+	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 	if pl.Playing() && !c.WindowHidden() && !(quiet && dim > 0.98) {
 		lead := 80 * time.Millisecond
 		if c.Preferences().ReduceMotion {
+			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 			c.After(time.Duration(float64(stageBoundaryWait(lines, cur, pos)) / max(0.5, pl.Speed())))
 		} else if (style == "fume" || style == "cadenza") && cur >= 0 && pos < lines[cur].End+900*time.Millisecond {
+			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 			c.After(time.Second / 30)
 		} else {
-			stageNextFrame(c, lines, cur, pos, lead, pl.Speed())
+			stageNextFrame(lines, cur, pos, lead, pl.Speed())
 		}
 	}
 
@@ -146,53 +156,58 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	// their translations in the app's language.
 	lang := a.stageDisplay.textLang
 	box.Children(func() {
-		defer a.stageQuiet(c, dim, f, w)
+		defer a.stageQuiet(dim, f, w)
 		if quiet && dim > 0.98 {
 			return
 		}
-		quietUnder(ui.Box(c.Key("sung")).Lang(lang).Absolute().Top(0).Left(0).Right(0).Bottom(0).Clip().PassThrough(), dim).Children(func() {
+		quietUnder(ui.Box().Key("sung").Lang(lang).Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0), mygostyle.Overflow(mygostyle.Clip)).PassThrough(true), dim).Children(func() {
 			// The line before goes as the new one comes.
 			if cur > 0 && !c.Preferences().ReduceMotion && style != "fume" && style != "cadenza" {
 				gone := float32((pos - lines[cur].At).Seconds()) / 0.4
 				if gone < 1 {
-					a.stageLine(c, &lines[cur-1], pos, f, w, h, 1-easeOutCubic(gone), accent)
+					a.stageLine(&lines[cur-1], pos, f, w, h, 1-easeOutCubic(gone), accent)
 				}
 			}
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case cur < 0:
-				a.interlude(c, tr, accent, pos, 0, lines[0].At)
+				a.interlude(tr, accent, pos, 0, lines[0].At)
 			case cur+1 < len(lines) && pos > lines[cur].End+time.Second && lines[cur+1].At-lines[cur].End > 4*time.Second:
 				// A long break before the next line.
-				a.interlude(c, tr, accent, pos, lines[cur].End, lines[cur+1].At)
+				a.interlude(tr, accent, pos, lines[cur].End, lines[cur+1].At)
 			case style == "fume":
-				a.fumeStage(c, lines, cur, pos, w, max(1, h-84), accent)
+				a.fumeStage(lines, cur, pos, w, max(1, h-84), accent)
 			default:
 				if style == "cadenza" && cur > 0 && pos < lines[cur].At+220*time.Millisecond && !c.Preferences().ReduceMotion {
 					// 旧字群向上远离并先淡出，当前句保持在焦点位置。
 					k := clamp01(float32((pos - lines[cur].At).Seconds() / 0.22))
-					prev := a.lineLayout(c, &lines[cur-1], f, w, h)
-					ui.Box(c.Key("cloud-trace")).Absolute().Top(0).Left(0).Right(0).Bottom(66).Clip().PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
+					prev := a.lineLayout(&lines[cur-1], f, w, h)
+					ui.Box().Key("cloud-trace").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(66), mygostyle.Overflow(mygostyle.Clip)).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
 						r.Y -= h * (0.14 + 0.08*k)
 						drawCadenza(p, r, prev.cloud, pos, lines[cur-1].WordsSource, 0.22*(1-k), 0, a.stagePalette.ink.primary, accent)
 					})
 				}
-				a.stageLine(c, &lines[cur], pos, f, w, h, 1, accent)
+				a.stageLine(&lines[cur], pos, f, w, h, 1, accent)
 				if style == "cadenza" && cur+1 < len(lines) {
-					a.lineLayout(c, &lines[cur+1], f, w, h)
+					a.lineLayout(&lines[cur+1], f, w, h)
 				}
 			}
 
 			// The translation, and the line coming next, along the foot.
-			ui.Column(c).Absolute().Left(0).Right(0).Bottom(24).AlignItems(ui.Center).Gap(8).PassThrough().Children(func() {
+			ui.Column().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(24), mygostyle.Align(mygostyle.Center), mygostyle.Gap(8)).PassThrough(true).Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if cur >= 0 && lines[cur].Translation != "" {
-					ui.Text(c.Key("translation"), lines[cur].Translation).Lang(c.Locale()).FontSize(18).FontWeight(600).TextColor(a.stagePalette.ink.secondary).TextAlign(ui.Center)
+					// TODO(mygo 1.0): .TextColor(a.stagePalette.ink.secondary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(lines[cur].Translation).Key("translation").Lang(c.Locale()).Style(mygostyle.FontSize(18), mygostyle.FontWeight(600), mygostyle.TextColor(a.stagePalette.ink.secondary), mygostyle.TextAlign(mygostyle.Center))
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if cur+1 < len(lines) {
 					color := a.stagePalette.ink.secondary
 					if a.stagePalette.ink.bg.A == 0 {
 						color = white.Alpha(0.32)
 					}
-					ui.Text(c.Key("next"), lines[cur+1].Text).FontSize(14).TextColor(color).TextAlign(ui.Center).SingleLine()
+					// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(lines[cur+1].Text).Key("next").Style(mygostyle.FontSize(14), mygostyle.TextColor(color), mygostyle.TextAlign(mygostyle.Center), mygostyle.SingleLine(true))
 				}
 			})
 		})
@@ -224,9 +239,11 @@ func stageBoundaryWait(lines []lyrics.Line, current int, position time.Duration)
 // changes: at once while a word springs in or its glow changes, a few
 // times a second while words only drift, and else when the next word is
 // due, lead before it. Most of a song is the slow kind.
-func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.Duration, speed float64) {
+func stageNextFrame(lines []lyrics.Line, cur int, pos, lead time.Duration, speed float64) {
+	c := ui.Current()
 	if cur < 0 {
 		if len(lines) > 0 {
+			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 			c.After(min(100*time.Millisecond, time.Duration(float64(lines[0].At-pos)/max(0.5, speed))))
 		}
 		return
@@ -238,6 +255,7 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.
 			switch {
 			case pos >= start && pos < max(start+700*time.Millisecond, end+900*time.Millisecond):
 				// Springing in, filling, or its glow fading.
+				// TODO(mygo 1.0): c.AnimationFrame is gone: an animated value (ui.NewAnimated, ui.Spring) or ui.OnFrame asks for frames while it moves; in a Draw, p.RepaintNext()
 				c.AnimationFrame()
 				return
 			case pos >= end && pos < end+5*time.Second:
@@ -254,51 +272,57 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.
 	if !drifting && next < 0 && cur == len(lines)-1 {
 		return
 	}
+	// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 	c.After(wait)
 }
 
 // stageLine shows the words of l as they are at pos, the whole line at
 // opacity fade.
-func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
+func (a *app) stageLine(l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent mygostyle.Color) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.stageStyleFor(a.pl.Current()) == "cadenza" {
-		layout := a.lineLayout(c, l, f, w, h)
-		motion := a.stageMotion(c)
-		ui.Box(c.Key(l)).Absolute().Top(0).Left(0).Right(0).Bottom(66).Clip().Label(l.Text).PassThrough().
+		layout := a.lineLayout(l, f, w, h)
+		motion := a.stageMotion()
+		ui.Box().Key(l).Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(66), mygostyle.Overflow(mygostyle.Clip)).Label(l.Text).PassThrough(true).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				drawCadenza(p, r, layout.cloud, pos, l.WordsSource, fade, motion, a.stagePalette.ink.primary, accent)
 			})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(l.Words) == 0 {
-		ui.Column(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Padding(32, 64).Opacity(fade).PassThrough().Children(func() {
-			ui.Text(c, l.Text).FontSize(f).FontWeight(700).TextAlign(ui.Center).TextColor(a.stagePalette.ink.primary)
+		ui.Column().Key(l.At).Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Padding(32, 64), mygostyle.Opacity(fade)).PassThrough(true).Children(func() {
+			// TODO(mygo 1.0): .TextColor(a.stagePalette.ink.primary) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(l.Text).Style(mygostyle.FontSize(f), mygostyle.FontWeight(700), mygostyle.TextAlign(mygostyle.Center), mygostyle.TextColor(a.stagePalette.ink.primary))
 		})
 		return
 	}
 	switch a.stageStyleFor(a.pl.Current()) {
 	case "partita":
-		a.partitaLine(c, l, pos, f, w, h, fade, accent)
+		a.partitaLine(l, pos, f, w, h, fade, accent)
 		return
 	}
 	seed := float64(l.At / time.Millisecond)
-	layout := a.lineLayout(c, l, f, w, h)
+	layout := a.lineLayout(l, f, w, h)
 	shapes, f := layout.shapes, layout.size
 	// Where the line sits: to one side or the middle, a little up or down.
-	justify := []ui.Align{ui.Start, ui.Center, ui.End}[int(seed)%3]
+	justify := []mygostyle.Alignment{mygostyle.Start, mygostyle.Center, mygostyle.End}[int(seed)%3]
 	lift := []float32{-0.14, 0, 0.12}[int(seed*2)%3] * h
 
-	ui.Row(c.Key(l)).Absolute().Top(0).Left(0).Right(0).Bottom(60).Padding(0, w*0.1).
-		Wrap().Justify(justify).AlignContent(ui.Center).AlignItems(ui.Center).Translate(0, lift*a.stageMotion(c)).
-		Opacity(fade).PassThrough().Children(func() {
+	// TODO(mygo 1.0): .Justify(justify) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Justify(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+	ui.Row().Key(l).Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(60), mygostyle.Padding(0, w*0.1), mygostyle.Wrap(true), mygostyle.Justify(justify), mygostyle.AlignContent(mygostyle.Center), mygostyle.Align(mygostyle.Center), mygostyle.Opacity(fade)).Translate(0, lift*a.stageMotion()).
+		PassThrough(true).Children(func() {
 		for i, word := range l.Words {
-			a.stageWord(c.Key(i), word, shapes[i], pos, f, accent, !l.WordsSource)
+			// TODO(mygo 1.0): stageWord no longer takes a context: give the key to the element it makes with .Key
+			a.stageWord(word, shapes[i], pos, f, accent, !l.WordsSource)
 		}
 	})
 }
 
 // stageWord shows a word as it is at pos: waiting to be sung, being sung,
 // or sung.
-func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.Duration, f float32, accent ui.Color, estimated bool) {
+func (a *app) stageWord(word lyrics.Word, s wordShape, pos time.Duration, f float32, accent mygostyle.Color, estimated bool) {
 	const lookahead = 80 * time.Millisecond
 	start := word.Start - lookahead
 	end := max(word.End, word.Start+150*time.Millisecond)
@@ -333,13 +357,16 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 		glow = 1 - clamp01(after/0.9)
 	}
 
-	motion := a.stageMotion(c)
+	motion := a.stageMotion()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if motion == 0 || estimated && since <= 0 {
 		color = a.stagePalette.ink.secondary
 		if !estimated && pos >= word.Start && pos < word.End {
 			color = accent
 		}
-		ui.Text(c, word.Text).MarginEnd(s.margin).FontSize(f).FontWeight(800).NoWrap().TextColor(color)
+		// TODO(mygo 1.0): .MarginEnd(s.margin) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MarginEnd(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(word.Text).Style(mygostyle.MarginEnd(s.margin), mygostyle.FontSize(f), mygostyle.FontWeight(800), mygostyle.NoWrap(true), mygostyle.TextColor(color))
 		return
 	}
 	scale = 1 + (scale-1)*motion
@@ -359,15 +386,18 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 		opacity = 1
 		blur = 0
 	}
-	box := ui.Box(c).MarginEnd(s.margin).Translate(x*motion, y*motion).Rotate(rotate*motion).Scale(scale, scale).Opacity(opacity)
+	// TODO(mygo 1.0): .MarginEnd(s.margin) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.MarginEnd(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+	box := ui.Box().Style(mygostyle.MarginEnd(s.margin), mygostyle.Opacity(opacity)).Translate(x*motion, y*motion).Rotate(rotate*motion).Scale(scale, scale)
 	box.Children(func() {
 		if glow > 0.01 {
 			// The glow: the word again, in light, blurred around it.
-			ui.Text(c.Key("glow"), word.Text).Absolute().Top(0).Left(0).FontSize(f).FontWeight(800).NoWrap().
-				TextColor(accent.Alpha(min(1, 0.85*glow*motion))).Blur(f * 0.2).PassThrough()
+			// TODO(mygo 1.0): .TextColor(accent.Alpha(min(1, 0.85*glow*motion))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(word.Text).Key("glow").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.FontSize(f), mygostyle.FontWeight(800), mygostyle.NoWrap(true), mygostyle.TextColor(accent.Alpha(min(1, 0.85*glow*motion)))).Blur(f * 0.2).PassThrough(true)
 		}
 		// 柔光在后、正文在前，活跃字的字骨仍清晰。
-		text := ui.Text(c.Key("body"), word.Text).FontSize(f).FontWeight(800).NoWrap().TextColor(color)
+		// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		text := ui.Text(word.Text).Key("body").Style(mygostyle.FontSize(f), mygostyle.FontWeight(800), mygostyle.NoWrap(true), mygostyle.TextColor(color))
 		if blur*motion > 0.3 {
 			text.Blur(blur * motion)
 		}
@@ -378,9 +408,9 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 }
 
 // 间奏按播放位置衔接下一句；暂停或 Seek 不依赖壁钟，热评仍由上层淡入覆盖。
-func (a *app) interlude(c *ui.Context, track *music.Track, accent ui.Color, pos, from, to time.Duration) {
+func (a *app) interlude(track *music.Track, accent mygostyle.Color, pos, from, to time.Duration) {
 	progress := clamp01(float32((pos - from).Seconds() / max(0.1, (to-from).Seconds())))
-	motion := a.stageMotion(c)
+	motion := a.stageMotion()
 	energy := float32(0)
 	if bands, available := a.pl.Levels(); available {
 		for _, value := range bands {
@@ -388,9 +418,10 @@ func (a *app) interlude(c *ui.Context, track *music.Track, accent ui.Color, pos,
 		}
 	}
 	breath := 1 + motion*(0.018*float32(math.Sin(pos.Seconds()*1.1))+0.045*clamp01(energy))
-	ui.Column(c.Key("interlude")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(26).PassThrough().Children(func() {
-		ui.Box(c.Key("interlude-cover")).Scale(breath, breath).Children(func() { a.cover(c, track.Album.ImageURL, 400, 164, 18) })
-		ui.Box(c).Size(164, 2).Draw(func(p *ui.Painter, bounds ui.Rect) {
+	ui.Column().Key("interlude").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Gap(26)).PassThrough(true).Children(func() {
+		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+		ui.Box().Key("interlude-cover").Scale(breath, breath).Children(func() { a.cover(track.Album.ImageURL, 400, 164, 18) })
+		ui.Box().Style(mygostyle.Width(164), mygostyle.Height(2)).Draw(func(p *ui.Painter, bounds ui.Rect) {
 			p.Fill(bounds, white.Alpha(0.15), 1)
 			bounds.W *= progress
 			p.Fill(bounds, accent.Alpha(0.8), 1)

@@ -5,12 +5,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/music"
 )
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // commentState is the comments of the song or episode Now Playing shows,
 // loaded a page at a time as they scroll, for a source that has them.
 type commentState struct {
@@ -108,6 +110,7 @@ func (a *app) commentCount() int {
 	return a.tabCount.n
 }
 
+// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 // rollState is a count as it rolls from one value to another.
 type rollState struct {
 	n    int
@@ -121,7 +124,7 @@ const rollLine = 16
 // rollCount shows n as text, each character in a slot of its own, as
 // the wheels of a counter: one that changes rolls out as the next rolls
 // in, upward as n grows and downward as it shrinks, the others staying.
-func rollCount(c *ui.Context, st *rollState, n int, text string, fg ui.Color) {
+func rollCount(st *rollState, n int, text string, fg style.Color) {
 	if n != st.n {
 		st.up = n > st.n
 		dir := float32(1)
@@ -133,6 +136,7 @@ func rollCount(c *ui.Context, st *rollState, n int, text string, fg ui.Color) {
 			// knows the way.
 			st.exit.Y = -dir * rollLine
 		}
+		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 		st.n, st.exit = n, &ui.Motion{}
 	}
 	dir := float32(1)
@@ -141,19 +145,22 @@ func rollCount(c *ui.Context, st *rollState, n int, text string, fg ui.Color) {
 	}
 	chars := []rune(text)
 	// Clipped to its line, a character leaves out of sight.
-	ui.Row(c).ClipY().Children(func() {
+	ui.Row().Style(style.Overflow(style.ClipY)).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, ch := range chars {
 			// Slots go by their place from the right, as the wheels of a
 			// counter do: the units are always the last.
 			k := len(chars) - 1 - i
 			roll := ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.15}, Delay: time.Duration(k) * 30 * time.Millisecond}
-			slot := ui.Box(c.Key(k)).Transition(ui.ElementTransition{
+			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
+			// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
+			slot := ui.Box().Key(k).Transition(ui.ElementTransition{
 				Animation: &roll, Size: true,
 				Enter: &ui.Motion{Y: dir * rollLine, Collapse: true},
 				Exit:  &ui.Motion{Collapse: true},
 			})
 			slot.Children(func() {
-				ui.Text(c.Key(ch), string(ch)).FontSize(13).FontWeight(600).FontFeatures("tnum").TextColor(fg).
+				ui.Text(string(ch)).Key(ch).Style(style.FontSize(13), style.FontWeight(600), style.FontFeatures("tnum"), style.TextColor(fg)).
 					Transition(ui.ElementTransition{Animation: &roll, Colors: true, Enter: &ui.Motion{Y: dir * rollLine}, Exit: st.exit})
 			})
 		}
@@ -165,61 +172,67 @@ func count(n int) string { return i18n.Count(n) }
 
 // commentsPane lists the comments of tr, which load on as they scroll into
 // view, under a place to write one, if the source takes them.
-func (a *app) commentsPane(c *ui.Context, tr *music.Track) {
+func (a *app) commentsPane(tr *music.Track) {
+	c := ui.Current()
 	cs := a.commentsFor(tr)
 	if cs.lib.can("postComment") {
-		a.commentBox(c, cs)
+		a.commentBox(cs)
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(cs.list) == 0 {
 		if cs.loading || !cs.loaded && cs.err == "" {
-			ui.Column(c).Grow(1).Padding(4, 8, 0, 0).Gap(2).Children(func() {
-				s := npShimmer(c)
-				s.text(c, 13, 1.3).Width(56).Margin(18, 12, 6, 12)
-				commentSkeleton(c, s, 6)
+			ui.Column().Style(style.Grow(1), style.Padding(4, 8, 0, 0), style.Gap(2)).Children(func() {
+				s := npShimmer()
+				s.text(13, 1.3).Style(style.Width(56), style.Margin(18, 12, 6, 12))
+				commentSkeleton(s, 6)
 			})
 			return
 		}
-		ui.Column(c).Grow(1).Center().Gap(14).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(14)).Children(func() {
 			switch {
 			case cs.err != "":
-				ui.Text(c, cs.err).FontSize(15).TextColor(white.Alpha(0.5))
-				if pillButton(c.Key("retry"), iconComment, T("Retry"), white.Alpha(0.14), white).Clicked() {
+				ui.Text(cs.err).Style(style.FontSize(15), style.TextColor(white.Alpha(0.5)))
+				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+				pillButton(c.Key("retry"), iconComment, T("Retry"), white.Alpha(0.14), white).OnClick(func() {
 					a.loadComments()
-				}
+				})
 			default:
-				ui.Icon(c, iconComment).Size(40, 40).TextColor(white.Alpha(0.3))
-				ui.Text(c, T("No comments yet")).FontSize(17).FontWeight(600).TextColor(white.Alpha(0.45))
+				ui.Icon(iconComment).Style(style.Width(40), style.Height(40), style.TextColor(white.Alpha(0.3)))
+				ui.Text(T("No comments yet")).Style(style.FontSize(17), style.FontWeight(600), style.TextColor(white.Alpha(0.45)))
 			}
 		})
 		return
 	}
 	now := c.Now()
-	scroll := ui.Scroll(c.Key("comments")).Grow(1).TrackScroll(&cs.scroll).Padding(4, 8, 48, 0)
+	scroll := ui.ScrollView().Key("comments").Style(style.Grow(1), style.Padding(4, 8, 48, 0)).TrackScroll(&cs.scroll)
 	var end ui.Rect
 	scroll.Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
+		ui.Column().Style(style.Gap(2)).Children(func() {
 			for i := range cs.list {
-				a.commentRow(c.Key(cs.list[i].ID), cs, &cs.list[i], now)
+				// TODO(mygo 1.0): commentRow no longer takes a context: give the key to the element it makes with .Key
+				a.commentRow(cs, &cs.list[i], now)
 			}
 			if cs.loading {
-				commentSkeleton(c.Key("more"), npShimmer(c), 2)
+				// TODO(mygo 1.0): commentSkeleton no longer takes a context: give the key to the element it makes with .Key
+				commentSkeleton(npShimmer(), 2)
 			}
-			ui.Row(c.Key("foot")).Height(56).Center().Children(func() {
+			ui.Row().Key("foot").Style(style.Height(56), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				switch {
 				case cs.loading:
 				case cs.err != "":
-					retry := ui.ButtonBase(c.Key("retry")).Padding(6, 14).Radius(999).Background(white.Alpha(0.1)).Label(T("Retry"))
+					retry := ui.ButtonBase().Key("retry").Style(style.Padding(6, 14), style.Radius(999), style.Background(white.Alpha(0.1))).Label(T("Retry"))
 					retry.Children(func() {
-						ui.Text(c, T("Couldn't load. Click to try again.")).FontSize(12.5).TextColor(white.Alpha(0.7))
+						ui.Text(T("Couldn't load. Click to try again.")).Style(style.FontSize(12.5), style.TextColor(white.Alpha(0.7)))
 					})
-					if retry.Clicked() {
+					retry.OnClick(func() {
 						a.loadComments()
-					}
+					})
 				case !cs.more:
-					ui.Text(c, T("That's all the comments")).FontSize(12).TextColor(white.Alpha(0.35))
+					ui.Text(T("That's all the comments")).Style(style.FontSize(12), style.TextColor(white.Alpha(0.35)))
 				}
 			})
-			end = ui.Box(c.Key("end")).Height(0).Bounds()
+			end = ui.Box().Key("end").Style(style.Height(0)).Bounds()
 		})
 	})
 	// The next page, once the foot is within a screen of coming into view.
@@ -229,8 +242,9 @@ func (a *app) commentsPane(c *ui.Context, tr *music.Track) {
 }
 
 // commentBox is where the listener writes a comment.
-func (a *app) commentBox(c *ui.Context, cs *commentState) {
+func (a *app) commentBox(cs *commentState) {
 	// 只读书评的音源没有发言接口，不显示输入框。
+	c := ui.Current()
 	if cs.kind != "" && !canPostCommentOf(cs.lib) {
 		return
 	}
@@ -238,12 +252,17 @@ func (a *app) commentBox(c *ui.Context, cs *commentState) {
 	if cs.kind != "" {
 		bg, fg = a.pal.hover.Over(a.pal.bg), a.pal.text
 	}
-	ui.Row(c.Key("comment-box")).Gap(8).AlignItems(ui.Center).Margin(0, 8, 8, 0).Children(func() {
-		in := ui.TextInput(c.Key("draft"), &cs.draft).Placeholder(T("Write a comment…")).Label(T("Write a comment…")).FontSize(13.5).Grow(1).Shrink(1).MinWidth(0)
+	ui.Row().Key("comment-box").Style(style.Gap(8), style.Align(style.Center), style.Margin(0, 8, 8, 0)).Children(func() {
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep cs.draft in a *ui.Signal and pass it
+		in := ui.TextInput(&cs.draft).Placeholder(T("Write a comment…")).Key("draft").Label(T("Write a comment…")).Style(style.FontSize(13.5), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		send := pillButton(c.Key("send"), nil, T("Post"), bg, fg)
 		if strings.TrimSpace(cs.draft) == "" || cs.posting {
-			send.Disabled(true).Opacity(0.5)
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			send.Disabled(true).Style(ui.LiveOpacity(0.5))
 		}
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+		// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 		if send.Clicked() || in.Submitted() {
 			a.postComment(cs)
 		}
@@ -290,22 +309,25 @@ func (a *app) postComment(cs *commentState) {
 
 // commentRow is a comment: who wrote it, what, when, and how many liked it,
 // with a thumb to like it too.
-func (a *app) commentRow(c *ui.Context, cs *commentState, cm *music.Comment, now time.Time) {
+func (a *app) commentRow(cs *commentState, cm *music.Comment, now time.Time) {
 	text, muted := white.Alpha(0.92), white.Alpha(0.6)
 	if cs.kind != "" {
 		text, muted = a.pal.text, a.pal.muted
 	}
-	ui.Row(c).Padding(12).Gap(12).Radius(12).AlignItems(ui.Start).Children(func() {
-		a.avatar(c, cm.AvatarURL, 34, white.Alpha(0.1))
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, cm.Author).FontSize(13).FontWeight(600).TextColor(muted).SingleLine().Shrink(1).MinWidth(0)
-				ui.Spacer(c)
-				a.commentLike(c.Key("like"), cs, cm)
+	ui.Row().Style(style.Padding(12), style.Gap(12), style.Radius(12), style.Align(style.Start)).Children(func() {
+		a.avatar(cm.AvatarURL, 34, white.Alpha(0.1))
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(6)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(cm.Author).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				ui.Spacer()
+				// TODO(mygo 1.0): commentLike no longer takes a context: give the key to the element it makes with .Key
+				a.commentLike(cs, cm)
 			})
-			ui.Text(c, cm.Text).FontSize(15).LineHeight(1.55).TextColor(text)
+			ui.Text(cm.Text).Style(style.FontSize(15), style.LineHeight(1.55), style.TextColor(text))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if cm.Time > 0 {
-				ui.Text(c, i18n.Ago(time.UnixMilli(cm.Time), now)).FontSize(11.5).TextColor(muted.Alpha(0.7))
+				// TODO(mygo 1.0): .TextColor(muted.Alpha(0.7)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.Ago(time.UnixMilli(cm.Time), now)).Style(style.FontSize(11.5), style.TextColor(muted.Alpha(0.7)))
 			}
 		})
 	})
@@ -313,7 +335,7 @@ func (a *app) commentRow(c *ui.Context, cs *commentState, cm *music.Comment, now
 
 // commentLike is a comment's thumb, with how many liked it, which likes it
 // or unlikes it, if the source lets it: in red once liked.
-func (a *app) commentLike(c *ui.Context, cs *commentState, cm *music.Comment) {
+func (a *app) commentLike(cs *commentState, cm *music.Comment) {
 	can := cs.lib.can("likeComment")
 	if cs.kind != "" {
 		can = resourceCommenter(cs.lib) != nil && canLikeCommentOf(cs.lib)
@@ -328,34 +350,38 @@ func (a *app) commentLike(c *ui.Context, cs *commentState, cm *music.Comment) {
 	if cm.Liked {
 		label, fg = T("Unlike"), a.pal.accent
 	}
-	b := ui.ButtonBase(c).Gap(4).Padding(3, 6).Margin(-3, -6).Radius(999).AlignItems(ui.Center).FocusRing(false).Label(label).Disabled(!can)
+	b := ui.ButtonBase().Style(style.Gap(4), style.Padding(3, 6), style.Margin(-3, -6), style.Radius(999), style.Align(style.Center)).FocusRing(false).Label(label).Disabled(!can)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() && !cm.Liked && can {
 		fg = white.Alpha(0.75)
 		if cs.kind != "" {
 			fg = a.pal.text
 		}
 	}
+	// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	b.TextColor(b.AnimateColor("fg", fg, ui.Animation{Duration: 120 * time.Millisecond}))
 	b.Children(func() {
 		icon := iconThumb
 		if cm.Liked {
 			icon = iconThumbFill
 		}
-		ui.Icon(c, icon).Size(13, 13)
+		ui.Icon(icon).Style(style.Width(13), style.Height(13))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if cm.Likes > 0 {
-			ui.Text(c, count(cm.Likes)).FontSize(12).FontFeatures("tnum")
+			ui.Text(count(cm.Likes)).Style(style.FontSize(12), style.FontFeatures("tnum"))
 		}
 	})
 	if cs.liking[cm.ID] {
 		b.Disabled(true)
 	}
-	if b.Clicked() {
+	b.OnClick(func() {
 		if cs.kind != "" {
 			a.toggleResourceCommentLike(cs, cm.ID)
 		} else {
 			a.toggleCommentLike(cm.ID)
 		}
-	}
+	})
 }
 
 // toggleCommentLike likes a comment, or unlikes it, at once in the app and

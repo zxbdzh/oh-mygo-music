@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -12,7 +13,9 @@ import (
 
 const sidebarWidth = 232
 
-func (a *app) view(c *ui.Context) {
+func (a *app) view() {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 	if a.stageWeb.open && (!a.nowPlaying || a.npPane != paneStage || a.pl.Current() == nil || a.pl.Current().ShowID != "" || c.WindowHidden()) {
 		a.leaveWebStage()
 	}
@@ -28,24 +31,27 @@ func (a *app) view(c *ui.Context) {
 	c.SetTheme(&t)
 
 	a.checkSleepTimer()
-	a.shortcuts(c)
+	a.shortcuts()
 	if a.nowPlaying {
 		a.queueOpen = false
 	}
 
 	// Back to the front, after the listener may have changed their
 	// playlists elsewhere.
+	// TODO(mygo 1.0): c.WindowActive() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 	active := c.WindowActive()
 	if active && a.wasBehind {
 		a.freshen()
 	}
 	a.wasBehind = !active
 
+	// TODO(mygo 1.0): c.Vibrancy() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 	if c.Vibrancy() {
-		c.Root().Background(ui.Transparent)
+		c.Root().Style(s.Background(s.Transparent))
 	}
-	root := ui.Box(c).Fill()
-	a.updateStageControls(c, root)
+	root := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+	a.updateStageControls(root)
+	// TODO(mygo 1.0): c.Focused(h) is gone: el.Focused() in a binding, or .OnFocus(fn), on the ui.Element itself
 	if !c.Focused(a.searchBox) && !a.commandPalette.open && !a.stagePanelOpen && (a.sharing == nil || !a.sharing.open) && !a.sleep.open && !a.recognition.open && a.playbackSwitch == nil && a.alternatives == nil && a.resourceComments == nil {
 		// Space plays and pauses wherever the focus is, as in Music. On
 		// the container around everything, it comes before a button the
@@ -54,84 +60,92 @@ func (a *app) view(c *ui.Context) {
 		root.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
 		// And where nothing has the focus, as once Now Playing covers the
 		// button that had it.
+		// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
 		c.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
 	}
 	npOpen := a.nowPlaying && (a.pl.Current() != nil || a.wallBrowse != nil)
 	npSettled := a.npAtRest(npOpen)
 	root.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !(npOpen && npSettled) {
 			// 浏览页整窗底层绘出独立封面氛围，侧栏、主内容区与悬浮胶囊共享同一片通透底色。
-			page := ui.Box(c).Fill()
+			page := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+			// TODO(mygo 1.0): c.Vibrancy() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 			if !c.Vibrancy() && !a.settings.CoverBackdrop {
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				page.Background(p.bg)
 				a.browseBackdrop = browseBackdropCache{}
 			}
 			page.Children(func() {
+				// TODO(mygo 1.0): c.Vibrancy() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 				if !c.Vibrancy() && a.settings.CoverBackdrop {
-					a.browseBackdropView(c)
+					a.browseBackdropView()
 				}
 				// 与背景同为定位层，保证流式子内容绘制在封面氛围之上而非被定位背景覆盖。
-				ui.Row(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).AlignItems(ui.Stretch).Children(func() {
-					side := ui.Column(c).Width(sidebarWidth).Padding(10, 4, 10, 10)
+				ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Align(s.Stretch)).Children(func() {
+					side := ui.Column().Style(s.Width(sidebarWidth), s.Padding(10, 4, 10, 10))
 					side.Children(func() {
-						card := ui.Column(c.Key("sidebar-glass")).Fill().Radius(18).Clip()
+						card := ui.Column().Key("sidebar-glass").Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(18), s.Overflow(s.Clip))
+						// TODO(mygo 1.0): c.Vibrancy() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 						if !c.Vibrancy() {
 							g := shellGlass(p.dark, 0.40, 0.48)
+							// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
+							// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 							card.Material(glass.Glass{Style: glass.Regular, Clarity: 0.78, Tint: g.tint}).
 								Border(1, g.border).Shadow(0, 10, 28, -8, g.shade)
 						}
-						card.Children(func() { a.sidebar(c) })
+						card.Children(func() { a.sidebar() })
 					})
 					// Keyed, so that a popover of the sidebar opening or closing
 					// keeps what the page and its bars hold, their edges' fades.
-					ui.Box(c.Key("main")).Grow(1).Children(func() {
-						a.content(c)
+					ui.Box().Key("main").Style(s.Grow(1)).Children(func() {
+						a.content()
 						// The bars float over the page, which scrolls under them:
 						// positioned, they paint over it.
-						a.pageTop(c)
-						a.playerBar(c)
+						a.pageTop()
+						a.playerBar()
 					})
 				})
 			})
 		}
-		a.nowPlayingLayer(c, npOpen, npSettled)
+		a.nowPlayingLayer(npOpen, npSettled)
 		a.syncNPWindowButtons(npOpen)
 		// 推荐条画在封面页之后：封面页打开时浏览页整个不再绘制，放在
 		// 浏览页里就永远看不到它。
-		a.aiSuggestOverlay(c, npOpen && npSettled)
-		a.stageLoading(c)
+		a.aiSuggestOverlay(npOpen && npSettled)
+		a.stageLoading()
 	})
-	a.backgroundTasksLayer(c)
+	a.backgroundTasksLayer()
 	// 评论写入可能要求登录，登录框须能接收点击，取消后仍回到原草稿。
-	a.resourceCommentsView(c)
-	a.signInDialog(c, a.pal)
-	a.installDialog(c, a.pal)
-	a.playlistNameDialog(c)
-	a.aiSuggestionDialog(c)
-	a.aiRefineDialog(c)
-	a.sourceDiagnosisView(c)
-	a.mvDialogView(c)
-	a.playbackSwitchView(c)
-	a.alternativesView(c)
-	a.mvLoginDialog(c)
-	a.deletePlaylistDialog(c)
-	a.stagePanel(c)
-	a.stageVideoDialog(c)
-	a.stageVideoDownloadDialog(c)
-	a.uploadAskDialog(c)
-	a.shareDialog(c)
-	a.downloadPromptDialog(c)
-	a.recognitionDialog(c)
-	a.playlistPickView(c)
-	a.roamConfigView(c)
+	a.resourceCommentsView()
+	a.signInDialog(a.pal)
+	a.installDialog(a.pal)
+	a.playlistNameDialog()
+	a.aiSuggestionDialog()
+	a.aiRefineDialog()
+	a.sourceDiagnosisView()
+	a.mvDialogView()
+	a.playbackSwitchView()
+	a.alternativesView()
+	a.mvLoginDialog()
+	a.deletePlaylistDialog()
+	a.stagePanel()
+	a.stageVideoDialog()
+	a.stageVideoDownloadDialog()
+	a.uploadAskDialog()
+	a.shareDialog()
+	a.downloadPromptDialog()
+	a.recognitionDialog()
+	a.playlistPickView()
+	a.roamConfigView()
 	// 行封面飞向播放栏，画在页面之上、命令面板之下。
-	a.coverFlightView(c)
+	a.coverFlightView()
 	// 命令面板画在所有页面和弹窗之上。
-	a.commandPaletteView(c)
+	a.commandPaletteView()
 	if a.wantSearchFocus {
 		a.wantSearchFocus = false
 		a.nowPlaying = false
-		a.searchBox.Focus(c)
+		a.searchBox.Focus()
 	}
 	if a.aiToast != nil {
 		c.AddToast(*a.aiToast)
@@ -145,8 +159,10 @@ func (a *app) view(c *ui.Context) {
 	a.syncWindows()
 }
 
-func (a *app) shortcuts(c *ui.Context) {
+func (a *app) shortcuts() {
+	c := ui.Current()
 	if a.commandPalette.open {
+		// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
 		c.OnShortcut(ui.Cmd, ui.KeyK, a.closeCommandPalette)
 		c.OnShortcut(0, ui.KeyEscape, a.closeCommandPalette)
 		return
@@ -166,8 +182,9 @@ func (a *app) shortcuts(c *ui.Context) {
 	c.OnShortcut(ui.Cmd, ui.KeyBracketRight, a.goForward)
 	c.OnShortcut(ui.Cmd, ui.KeyF, func() {
 		a.nowPlaying = false
-		a.searchBox.Focus(c)
+		a.searchBox.Focus()
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.nowPlaying {
 		// 墙上的方向键走卡片，Enter 展开选中的卡；设置抽屉有自己的控件。
 		if a.npPane == paneWall && !a.wallState.settingsOpen {
@@ -340,77 +357,83 @@ func (a *app) goForward() {
 	a.show(r)
 }
 
-func (a *app) sidebar(c *ui.Context) {
+func (a *app) sidebar() {
 	// Under the window buttons where they sit over the sidebar, as the
 	// traffic lights do; elsewhere, as close to the top as to the sides.
+	c := ui.Current()
 	top := float32(12)
 	if c.TitleBar().Left > 0 {
-		top = max(12, topBar(c)-6)
+		top = max(12, topBar()-6)
 	}
 	// Where nothing in it takes the press, the sidebar moves the window, as
 	// the title bar it reaches up into would.
-	ui.Column(c).Fill().Padding(top, 8, 12, 8).Gap(4).DragWindow().Children(func() {
-		a.sidebarBrand(c)
-		a.sourceSwitcher(c)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(top, 8, 12, 8), s.Gap(4)).DragWindow().Children(func() {
+		a.sidebarBrand()
+		a.sourceSwitcher()
 		if a.can("search") {
-			a.searchField(c)
+			a.searchField()
 		}
-		a.recognitionEntry(c)
+		a.recognitionEntry()
 
-		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
+		ui.ScrollView().Key("nav").TrackScroll(&a.navScroll).Style(s.Grow(1), s.Margin(0, -6), s.Padding(0, 6), s.Gap(4)).Children(func() {
 			for _, n := range a.sidebarItems() {
-				a.navItem(c, n.icon, n.label, n.route)
+				a.navItem(n.icon, n.label, n.route)
 			}
 			// 聚合漫游横跨所有来源，不随当前来源的导航变化；没有可漫游的来源时不出入口。
 			// 图标用跨来源的地球，避免和单源「私人漫游」的声波图标重合。
 			if len(a.roamSources()) > 0 {
-				a.navItem(c, iconGlobe, T("Mixed Radio"), route{page: pageRoam})
+				a.navItem(iconGlobe, T("Mixed Radio"), route{page: pageRoam})
 			}
 			if a.searched.query != "" && a.searched.src == a.id {
-				a.navItem(c, iconSearch, T("Search Results"), a.searched)
+				a.navItem(iconSearch, T("Search Results"), a.searched)
 			}
-			a.navItem(c, iconDownload, T("Downloads"), route{page: pageDownloads})
-			a.navItem(c, iconCharts, T("Listening Stats"), route{page: pagePlayStats})
+			a.navItem(iconDownload, T("Downloads"), route{page: pageDownloads})
+			a.navItem(iconCharts, T("Listening Stats"), route{page: pagePlayStats})
 			if a.can("playlists") {
-				a.myPlaylists(c, T("My Playlists"), a.mine, true, &a.mineCollapsed)
-				a.myPlaylists(c, T("Saved Playlists"), a.saved, false, &a.savedCollapsed)
+				a.myPlaylists(T("My Playlists"), a.mine, true, &a.mineCollapsed)
+				a.myPlaylists(T("Saved Playlists"), a.saved, false, &a.savedCollapsed)
 			}
 		})
 
 		// The plugins others made are the app's, whichever source is active.
-		a.navItem(c, iconPlug, T("Plugins"), route{page: pagePlugins})
-		a.accountRow(c)
+		a.navItem(iconPlug, T("Plugins"), route{page: pagePlugins})
+		a.accountRow()
 	})
 }
 
-func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
+func (a *app) navItem(icon *ui.SVG, label string, r route) {
 	p := a.pal
 	selected := a.route.page == r.page && !a.nowPlaying && (r.page != pageBrowse || a.route.id == r.id)
-	b := ui.ButtonBase(c.Key(label)).Height(34).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
+	b := ui.ButtonBase().Key(label).Style(s.Height(34), s.Padding(0, 10, 0, 10), s.Gap(10), s.Radius(8), s.Align(s.Center), s.Justify(s.Start)).FocusRing(false)
 	// 侧栏项在指针下的频率很高，底色用常驻叠层 + 姿态淡入淡出，
 	// 不使用 AnimateColor（它会每帧重建整份视图）。
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	selectedBg, hoverBg := selected, !selected && b.Hovered()
 	color := p.text
 	if selected {
 		color = p.accent
 	}
 	b.Children(func() {
-		fadeLayer(c, p.press, selectedBg, 8)
-		fadeLayer(c, p.hover, hoverBg, 8)
+		fadeLayer(p.press, selectedBg, 8)
+		fadeLayer(p.hover, hoverBg, 8)
 		// 选中指示条同样靠淡入淡出，选中时展开到可见。
-		marker := ui.Box(c.Key("nav-active")).Absolute().Left(-1).Top(9).Width(3).Height(16).
-			Radius(2).Background(p.accent)
+		// TODO(mygo 1.0): .Background(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		marker := ui.Box().Key("nav-active").Style(s.Position(s.Absolute), s.Left(-1), s.Top(9), s.Width(3), s.Height(16), s.Radius(2), s.Background(p.accent))
 		markerFade := float32(1)
 		if selected {
 			markerFade = 0
 		}
-		marker.AnimatePose(ui.Pose{Fade: markerFade}, ui.Animation{Duration: 160 * time.Millisecond})
-		ui.Icon(c, icon).Size(17, 17).TextColor(color)
-		ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(color)
+		// TODO(mygo 1.0): style.Transform has no Fade: fade with s.Opacity(1 - fade) (Fade markerFade was left out)
+		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+		marker.AnimatePose(s.Transform{}, ui.Animation{Duration: 160 * time.Millisecond})
+		// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(icon).Style(s.Width(17), s.Height(17), s.TextColor(color))
+		// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(500), s.TextColor(color))
 	})
-	if b.Clicked() {
+	b.OnClick(func() {
 		a.open(r)
-	}
+	})
 }
 
 // clearSearch empties the field and forgets the search last shown, which
@@ -431,8 +454,8 @@ const pageGap = 12
 
 // insets returns the room the bars over a page take at its top and its
 // bottom: pages pad their content by it, and scroll under the bars.
-func (a *app) insets(c *ui.Context) (top, bottom float32) {
-	top = topBar(c)
+func (a *app) insets() (top, bottom float32) {
+	top = topBar()
 	if runtime.GOOS == "darwin" {
 		// The edge reaches a little below the traffic lights' strip.
 		top += topEdgePad
@@ -451,7 +474,8 @@ const buttonsHeight = topBarHeight + topEdgePad
 // topBar returns the height of the strip along the top of the window, as
 // tall as the window buttons and the room above and below them, which
 // what sits in it centers on.
-func topBar(c *ui.Context) float32 {
+func topBar() float32 {
+	c := ui.Current()
 	if runtime.GOOS != "darwin" {
 		// The whole edge, which the buttons fill: what sits in the strip
 		// centers on their glyphs.
@@ -465,21 +489,23 @@ const topBarHeight = 40
 
 // startMark marks where a page's content starts, first in what scrolls:
 // once it has moved up, content is under the bar at the top.
-func (a *app) startMark(c *ui.Context) {
-	b := ui.Box(c.Key("start-mark")).Height(0).Bounds()
+func (a *app) startMark() {
+	b := ui.Box().Key("start-mark").Style(s.Height(0)).Bounds()
 	if b.W > 0 {
-		top, _ := a.insets(c)
+		top, _ := a.insets()
 		a.underTop = b.Y < top+pageGap-0.5
 	}
 }
 
 // endMark marks where a page's content ends, last in what scrolls: while it
 // is below the top of the player, content is under the player.
-func (a *app) endMark(c *ui.Context) {
-	b := ui.Box(c.Key("end-mark")).Height(0).Bounds()
+func (a *app) endMark() {
+	c := ui.Current()
+	b := ui.Box().Key("end-mark").Style(s.Height(0)).Bounds()
 	if b.W > 0 {
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		_, h := c.Size()
-		_, bottom := a.insets(c)
+		_, bottom := a.insets()
 		a.underBottom = b.Y > h-bottom+0.5
 	}
 }
@@ -496,39 +522,45 @@ func edgeShown(el ui.Element, under bool) float32 {
 }
 
 // shellGlass 为悬浮玻璃侧栏、顶部导航胶囊与底部播放胶囊提供一致的浅/深色调色参数。
-func shellGlass(dark bool, lightAlpha, darkAlpha float32) (res struct{ tint, border, shade ui.Color }) {
+func shellGlass(dark bool, lightAlpha, darkAlpha float32) (res struct{ tint, border, shade s.Color }) {
 	if dark {
-		res.tint = ui.RGBA(26, 26, 32, darkAlpha)
-		res.border = ui.RGBA(255, 255, 255, 0.13)
-		res.shade = ui.RGBA(0, 0, 0, 0.36)
+		res.tint = s.RGBA(26, 26, 32, darkAlpha)
+		res.border = s.RGBA(255, 255, 255, 0.13)
+		res.shade = s.RGBA(0, 0, 0, 0.36)
 		return res
 	}
-	res.tint = ui.RGBA(255, 255, 255, lightAlpha)
-	res.border = ui.RGBA(255, 255, 255, 0.68)
-	res.shade = ui.RGBA(0, 0, 0, 0.12)
+	res.tint = s.RGBA(255, 255, 255, lightAlpha)
+	res.border = s.RGBA(255, 255, 255, 0.68)
+	res.shade = s.RGBA(0, 0, 0, 0.12)
 	return res
 }
 
 // pageTop is the strip over the top of a page, frosting what scrolls under
 // it as macOS 26's scroll edge does, with a floating glass capsule for back/forward.
-func (a *app) pageTop(c *ui.Context) {
-	top, _ := a.insets(c)
+func (a *app) pageTop() {
+	c := ui.Current()
+	top, _ := a.insets()
 	// 顶部条只负责拖动窗口，不画材质——浅色主题下的实心白条会盖住封面氛围。
-	ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow()
+	// TODO(mygo 1.0): .Height(top) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Key("top-edge").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(top)).DragWindow()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(a.history) > 0 || len(a.forward) > 0 {
 		g := shellGlass(a.pal.dark, 0.50, 0.54)
-		pill := ui.Row(c.Key("nav-pill")).Absolute().Top(10).Left(16).Height(34).PaddingX(6).Gap(2).
-			Radius(999).AlignItems(ui.Center).
-			Material(glass.Glass{Style: glass.Regular, Clarity: 0.74, Tint: g.tint}).
-			Border(1, g.border).Shadow(0, 6, 18, -4, g.shade)
+		// TODO(mygo 1.0): .Border(g.border) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.BorderWidth(…), s.BorderColor(…), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Shadow(g.shade) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		pill := ui.Row().Key("nav-pill").Style(s.Position(s.Absolute), s.Top(10), s.Left(16), s.Height(34), s.Padding(0, 6, 0, 6), s.Gap(2), s.Radius(999), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(g.border), s.Shadow(s.BoxShadow{X: 0, Y: 6, Blur: 18, Spread: -4, Color: g.shade})).Material(glass.Glass{Style: glass.Regular, Clarity: 0.74, Tint: g.tint})
+
 		pill.Children(func() {
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 			back := iconButton(c.Key("back"), iconBack, 17, a.pal.text.Alpha(0.75), T("Back")).Disabled(len(a.history) == 0)
 			if len(a.history) == 0 {
-				back.Opacity(0.35)
+				// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+				back.Style(ui.LiveOpacity(0.35))
 			}
-			if back.Clicked() {
+			back.OnClick(func() {
 				a.back()
-			}
+			})
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 17, a.pal.text.Alpha(0.75), T("Forward")).Clicked() {
 				a.goForward()
 			}
@@ -536,66 +568,70 @@ func (a *app) pageTop(c *ui.Context) {
 	}
 }
 
-func (a *app) content(c *ui.Context) {
+func (a *app) content() {
 	// 切页动作可能发生在列表头构建中，等下一次构建再交换页面状态。
 	a.restorePagePosition()
 	// Pages mark where their content is, as they scroll.
 	a.underTop, a.underBottom = false, false
 	switch a.route.page {
 	case pageHome:
-		a.homePage(c)
+		a.homePage()
 	case pagePlaylist:
-		a.playlistPage(c)
+		a.playlistPage()
 	case pageSearch:
-		a.searchPage(c)
+		a.searchPage()
 	case pageStations:
-		a.stationsPage(c)
+		a.stationsPage()
 	case pageRoam:
-		a.roamPage(c)
+		a.roamPage()
 	case pageArtist:
-		a.artistPage(c)
+		a.artistPage()
 	case pageAlbum:
-		a.albumPage(c)
+		a.albumPage()
 	case pageShow:
-		a.showPage(c)
+		a.showPage()
 	case pageShows:
-		a.showsPage(c)
+		a.showsPage()
 	case pageSimilar:
-		a.similarPage(c)
+		a.similarPage()
 	case pageLiked:
-		a.likedPage(c)
+		a.likedPage()
 	case pageSavedAlbums:
-		a.savedAlbumsPage(c)
+		a.savedAlbumsPage()
 	case pageBrowse:
-		a.browsePage(c)
+		a.browsePage()
 	case pageSection:
-		a.sectionPage(c)
+		a.sectionPage()
 	case pageDownloads:
-		a.downloadPage(c)
+		a.downloadPage()
 	case pagePlugins:
-		a.pluginsPage(c)
+		a.pluginsPage()
 	case pagePlayStats:
-		a.playStatsPage(c)
+		a.playStatsPage()
 	case pageStatsRecap:
-		a.statsRecapPage(c)
+		a.statsRecapPage()
 	}
 	// 从队列的「播放自」回来：列表已经建好，滚到当前歌。
 	if loc := a.locate; loc != nil && loc.r == a.route {
 		a.locate = nil
-		a.trackList.ScrollTo(loc.row+1, ui.Start)
+		a.trackList.ScrollTo(loc.row+1, s.Start)
 	}
 }
 
 // centered shows a message, with a retry button if retry is set: what a
 // page shows in place of what failed to load. Where the source wants the
 // listener to sign in or set it up, it offers that.
-func (a *app) centered(c *ui.Context, err string, retry func()) {
-	top, bottom := a.insets(c)
-	ui.Column(c).Grow(1).Padding(top, 0, bottom, 0).Center().Gap(12).Children(func() {
-		ui.Text(c, err).TextColor(a.pal.muted).FontSize(13).TextAlign(ui.Center).MaxWidth(520)
-		ui.Row(c).Gap(10).Children(func() {
-			a.remedy(c)
-			if retry != nil && ui.Button(c.Key("retry"), T("Retry")).Clicked() {
+func (a *app) centered(err string, retry func()) {
+	top, bottom := a.insets()
+	// TODO(mygo 1.0): .Padding(top) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Grow(1), s.Padding(top, 0, bottom, 0), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(a.pal.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(err).Style(s.TextColor(a.pal.muted), s.FontSize(13), s.TextAlign(s.Center), s.MaxWidth(520))
+		ui.Row().Style(s.Gap(10)).Children(func() {
+			a.remedy()
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if retry != nil && ui.Button(T("Retry")).Key("retry").Clicked() {
 				retry()
 			}
 		})
@@ -604,17 +640,18 @@ func (a *app) centered(c *ui.Context, err string, retry func()) {
 
 // remedy is a button that takes the listener where the source's error can be
 // fixed, if it said one.
-func (a *app) remedy(c *ui.Context) {
+func (a *app) remedy() {
 	lib := a.library
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case lib.needsSignIn && lib.signedOut():
-		if ui.PrimaryButton(c.Key("sign-in"), T("Sign In")).Clicked() {
+		ui.PrimaryButton(T("Sign In")).Key("sign-in").OnClick(func() {
 			a.promptSignIn(lib)
-		}
+		})
 	case lib.needsSetup:
-		if ui.PrimaryButton(c.Key("setup"), T("Open Plugins")).Clicked() {
+		ui.PrimaryButton(T("Open Plugins")).Key("setup").OnClick(func() {
 			a.openPlugins()
-		}
+		})
 	}
 }
 
@@ -850,21 +887,23 @@ func (a *app) builtinTitle(name string) string {
 // the strip they leave empty, and elsewhere just a line of text atop it. It
 // drops down a list of the sources, in the colors of the account menu, with a
 // check by the active one.
-func (a *app) sourceSwitcher(c *ui.Context) {
+func (a *app) sourceSwitcher() {
+	c := ui.Current()
 	if len(a.libs) < 2 {
 		return
 	}
 	p := a.pal
 	const height = 24
 	chosen := a.library.id
-	sel := ui.SelectBase(c.Key("source"), &chosen)
-	b := sel.Trigger.Height(height).PaddingX(7).Gap(4).Radius(7).AlignItems(ui.Center).
+	// TODO(mygo 1.0): ui.SelectBase takes a signal in 1.0, not a pointer: keep chosen in a *ui.Signal and pass it
+	sel := ui.SelectBase(&chosen).Key("source")
+	b := sel.Trigger.Height(height).PaddingX(7).Gap(4).Radius(7).AlignItems(s.Center).
 		FocusRing(false).Label(T("Plugin"))
 	if left := c.TitleBar().Left; left > 0 {
 		// 悬浮侧栏外层已有 10px 边距，macOS 窗口按钮旁的来源选择器坐标同步扣除外边距。
-		b.Absolute().Top(max(4, (topBar(c)-height)/2-10)).Left(max(4, left+2)).MaxWidth(sidebarWidth - left - 26)
+		b.Absolute().Top(max(4, (topBar()-height)/2-10)).Left(max(4, left+2)).MaxWidth(sidebarWidth - left - 26)
 	} else {
-		b.AlignSelf(ui.Start).Margin(0, 0, 4, -7).MaxWidth(sidebarWidth - 32)
+		b.AlignSelf(s.Start).Margin(0, 0, 4, -7).MaxWidth(sidebarWidth - 32)
 	}
 	color := p.muted
 	if b.Hovered() || sel.Open() {
@@ -872,25 +911,36 @@ func (a *app) sourceSwitcher(c *ui.Context) {
 		color = p.text
 	}
 	b.Children(func() {
-		ui.Text(c, a.name()).FontSize(12.5).FontWeight(600).TextColor(color).SingleLine().Shrink(1).MinWidth(0)
-		ui.Icon(c, iconUpDown).Size(11, 11).TextColor(p.faint)
+		// TODO(mygo 1.0): .TextColor(color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(a.name()).Style(s.FontSize(12.5), s.FontWeight(600), s.TextColor(color), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+		// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(iconUpDown).Style(s.Width(11), s.Height(11), s.TextColor(p.faint))
 	})
 	pop := popoverColors(p.dark)
 	sel.Popup(func(panel ui.Element) {
 		panel.Margin(6, 0, 0, 0).Padding(5).Gap(1).MinWidth(180).MaxWidth(sidebarWidth+60).
-			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2))
+			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, s.RGBA(0, 0, 0, 0.2))
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, lib := range a.libs {
 			name := lib.name()
-			item := sel.Item(lib.id).Label(name).Height(30).PaddingX(8).Gap(8).Radius(7).AlignItems(ui.Center)
+			// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .PaddingX is an attribute now: put s.PaddingX(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
+			item := sel.Item(lib.id).Label(name).Height(30).PaddingX(8).Gap(8).Radius(7).AlignItems(s.Center)
 			if item.Highlighted() {
 				item.Background(p.press)
 			}
 			item.Children(func() {
-				check := ui.Icon(c, iconCheck).Size(14, 14).TextColor(p.text).Shrink(0)
+				// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				check := ui.Icon(iconCheck).Style(s.Width(14), s.Height(14), s.TextColor(p.text), s.NoShrink(true))
 				if lib != a.library {
-					check.Opacity(0)
+					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+					check.Style(ui.LiveOpacity(0))
 				}
-				ui.Text(c, name).FontSize(13).TextColor(p.text).SingleLine().Shrink(1).MinWidth(0)
+				// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(name).Style(s.FontSize(13), s.TextColor(p.text), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 			})
 		}
 	})

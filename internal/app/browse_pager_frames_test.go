@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -16,7 +17,7 @@ func pagerFramePage(a *app) *music.Browse {
 	names := []string{"粤语慵懒夜晚热爱", "水手精神逆风翱翔", "情歌教父黄昏暴击", "旧日金曲慢慢听", "深夜独处城市霓虹", "清晨通勤清醒提神", "雨天窗边安静阅读", "公路旅行一路向北"}
 	mode := func(i int) music.Station {
 		url := fmt.Sprintf("https://example.invalid/mode-%d.png", i)
-		giveCover(a, url, coverImage(ui.Oklch(0.55, 0.12, float32(i)*40), ui.Oklch(0.32, 0.08, float32(i)*40+60)))
+		giveCover(a, url, coverImage(s.Oklch(0.55, 0.12, float32(i)*40), s.Oklch(0.32, 0.08, float32(i)*40+60)))
 		return music.Station{ID: fmt.Sprintf("radio:%d", i), Name: names[i], ImageURL: url, Description: "点击模式持续播放"}
 	}
 	var modes []music.Station
@@ -31,11 +32,11 @@ func pagerFramePage(a *app) *music.Browse {
 	var cards []music.Station
 	for i, d := range discover {
 		url := fmt.Sprintf("https://example.invalid/card-%d.png", i)
-		giveCover(a, url, coverImage(ui.Oklch(0.6, 0.1, float32(i)*33+15), ui.Oklch(0.28, 0.06, float32(i)*33+200)))
+		giveCover(a, url, coverImage(s.Oklch(0.6, 0.1, float32(i)*33+15), s.Oklch(0.28, 0.06, float32(i)*33+200)))
 		cards = append(cards, music.Station{ID: fmt.Sprintf("radio:9%d", i), Name: d.name, ImageURL: url, Description: d.desc})
 	}
 	lurl := "https://example.invalid/list-1.png"
-	giveCover(a, lurl, coverImage(ui.Oklch(0.58, 0.1, 300), ui.Oklch(0.3, 0.08, 30)))
+	giveCover(a, lurl, coverImage(s.Oklch(0.58, 0.1, 300), s.Oklch(0.3, 0.08, 30)))
 	return &music.Browse{
 		Title:    "听歌模式",
 		Subtitle: "选择常用模式，或用图片发现更多音乐",
@@ -58,7 +59,7 @@ func openListeningFixture(t *testing.T, w, h int) (*app, *ui.Tester, chan func()
 	extra := modeCards("发现", 12, 17)
 	for i := range extra {
 		url := fmt.Sprintf("https://example.invalid/discovery-%d.png", i)
-		giveCover(a, url, coverImage(ui.Oklch(0.68, 0.10, float32(i)*25), ui.Oklch(0.35, 0.08, float32(i)*25+120)))
+		giveCover(a, url, coverImage(s.Oklch(0.68, 0.10, float32(i)*25), s.Oklch(0.35, 0.08, float32(i)*25+120)))
 		extra[i].ImageURL, extra[i].Description = url, "根据喜好推荐"
 	}
 	explore.Stations = append(explore.Stations, extra...)

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/makiuchi-d/gozxing"
 	"github.com/makiuchi-d/gozxing/qrcode"
@@ -38,10 +39,11 @@ func TestShareQRCodeFrames(t *testing.T) {
 	a.settings.CardTemplate, a.settings.CardSquare = "", false
 
 	// 正常入口：歌曲菜单 → 更多 → 分享卡片。
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.songMenu(c, &track, 22, a.pal.text)
-		a.shareDialog(c)
+		a.songMenu(&track, 22, a.pal.text)
+		a.shareDialog()
 	}, 1200, 800)
 	tester.Frame()
 	if err := tester.Click(T("More")); err != nil {
@@ -120,9 +122,10 @@ func TestShareQRCodeFrames(t *testing.T) {
 			}
 			a.settings.CardTemplate, a.settings.CardSquare = template.id, square
 			a.openShare(track)
-			grid := ui.NewTester(func(c *ui.Context) {
+			grid := ui.NewTester(func() {
+				c := ui.Current()
 				a.pal = paletteFor(c.Theme())
-				a.shareDialog(c)
+				a.shareDialog()
 			}, 1200, 800)
 			frameSharePreview(t, posted, grid)
 			for index := 2; index <= 3; index++ {
@@ -143,9 +146,10 @@ func TestShareQRCodeFrames(t *testing.T) {
 	// 短歌词与长歌词（三句双语）在同一模板下的对比。
 	a.settings.CardTemplate, a.settings.CardSquare = "", false
 	a.openShare(track)
-	short := ui.NewTester(func(c *ui.Context) {
+	short := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.shareDialog(c)
+		a.shareDialog()
 	}, 1200, 800)
 	frameSharePreview(t, posted, short)
 	saveFrame(t, dir, "share-qr-lyrics-short.png", short.Image())
@@ -161,9 +165,10 @@ func TestShareQRCodeFrames(t *testing.T) {
 	noLink := track
 	noLink.URL = ""
 	a.openShare(noLink)
-	noQR := ui.NewTester(func(c *ui.Context) {
+	noQR := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.shareDialog(c)
+		a.shareDialog()
 	}, 1200, 800)
 	frameSharePreview(t, posted, noQR)
 	if _, ok := noQR.Find(T("Move QR Code")); ok {
@@ -180,10 +185,11 @@ func TestShareQRCodeFrames(t *testing.T) {
 	a.settings.ShareServerURL = shareServer.URL
 	a.settings.CardTemplate, a.settings.CardSquare = "", false
 	a.openShare(track)
-	online := ui.NewTester(func(c *ui.Context) {
+	online := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.shareDialog(c)
-		a.backgroundTasksLayer(c)
+		a.shareDialog()
+		a.backgroundTasksLayer()
 	}, 1200, 800)
 	frameSharePreview(t, posted, online)
 	if err := online.Click(T("Create Listen Link")); err != nil {
@@ -237,7 +243,7 @@ func frameShareTrack(coverURL string) music.Track {
 // frameCoverServer serves a cover the normal share flow can fetch.
 func frameCoverServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	cover := coverImage(ui.RGB(28, 94, 132), ui.RGB(214, 162, 78))
+	cover := coverImage(s.RGB(28, 94, 132), s.RGB(214, 162, 78))
 	var encoded bytes.Buffer
 	if err := png.Encode(&encoded, cover); err != nil {
 		t.Fatal(err)

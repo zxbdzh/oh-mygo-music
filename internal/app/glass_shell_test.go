@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -47,7 +48,7 @@ func TestBrowseAndNowPlayingBackdropsStayIsolatedAndIdle(t *testing.T) {
 	second.Album.ImageURL = "cover-second"
 	plain := song("3", "无封面曲目", "Local")
 
-	giveCover(a, "cover-first", coverImage(ui.RGB(42, 118, 134), ui.RGB(210, 178, 120)))
+	giveCover(a, "cover-first", coverImage(s.RGB(42, 118, 134), s.RGB(210, 178, 120)))
 	giveCover(a, "cover-second", patternedCover())
 	a.pl.Cue([]music.Track{first, second, plain})
 	a.pl.Hold(10 * time.Second)

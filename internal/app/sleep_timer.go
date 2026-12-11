@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -219,12 +220,14 @@ func (a *app) sleepStatusText() string {
 	return formatSleepClock(a.sleepRemaining())
 }
 
-func (a *app) tickSleepTimer(c *ui.Context) {
+func (a *app) tickSleepTimer() {
+	c := ui.Current()
 	if !a.sleep.active || a.sleep.waitingForEnd {
 		return
 	}
 	rem := a.sleepRemaining()
 	if rem <= 0 {
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(time.Millisecond)
 		return
 	}
@@ -232,33 +235,37 @@ func (a *app) tickSleepTimer(c *ui.Context) {
 	if step == 0 {
 		step = time.Second
 	}
+	// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 	c.After(step + 10*time.Millisecond)
 }
 
-func (a *app) sleepTimerButton(c *ui.Context, kind string, color ui.Color, dark, centerAnchor bool) {
-	a.tickSleepTimer(c)
+func (a *app) sleepTimerButton(kind string, color style.Color, dark, centerAnchor bool) {
+	c := ui.Current()
+	a.tickSleepTimer()
 	active := a.sleep.active
 	accent := a.pal.accent
 	status := a.sleepStatusText()
 	var button ui.Element
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !active {
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		button = iconButton(c.Key("sleep-timer"), iconSleep, 16, color, T("Sleep Timer")).Tooltip(T("Sleep Timer"))
 	} else {
-		button = ui.ButtonBase(c.Key("sleep-timer")).Height(28).PaddingX(9).Gap(5).Radius(999).
-			AlignItems(ui.Center).Label(T("Sleep Timer")).Tooltip(status).TextColor(accent)
+		// TODO(mygo 1.0): .TextColor(accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		button = ui.ButtonBase().Key("sleep-timer").Style(style.Height(28), style.Padding(0, 9, 0, 9), style.Gap(5), style.Radius(999), style.Align(style.Center), style.TextColor(accent)).Label(T("Sleep Timer")).Tooltip(status)
 		bg := accent.Alpha(0.14)
 		if button.Hovered() {
 			bg = accent.Alpha(0.22)
 		}
 		button.Background(button.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
-		pose := ui.Pose{}
+		pose := style.Transform{}
 		if button.Pressed() {
 			pose.Scale = 0.94
 		}
 		button.AnimatePose(pose, ui.Snappy)
 		button.Children(func() {
-			ui.Icon(c, iconSleep).Size(14, 14)
-			ui.Text(c, status).FontSize(11.5).FontWeight(650).FontFeatures("tnum").SingleLine()
+			ui.Icon(iconSleep).Style(style.Width(14), style.Height(14))
+			ui.Text(status).Style(style.FontSize(11.5), style.FontWeight(650), style.FontFeatures("tnum"), style.SingleLine(true))
 		})
 	}
 	if button.Clicked() {
@@ -272,9 +279,11 @@ func (a *app) sleepTimerButton(c *ui.Context, kind string, color ui.Color, dark,
 	}
 	open := a.sleep.open && a.sleep.anchor == kind
 	wasOpen := open
-	ui.PopoverBase(c.Key("sleep-timer-popover"), button, &open, func(panel ui.Element) {
-		a.sleepTimerPopover(c, panel, button, dark, centerAnchor)
-	})
+	// TODO(mygo 1.0): ui.PopoverBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+	ui.PopoverBase(button, &open, func(panel ui.Element) {
+		a.sleepTimerPopover(panel, button, dark, centerAnchor)
+	}).Key("sleep-timer-popover")
+
 	if wasOpen && !open {
 		a.sleep.open = false
 	}
@@ -282,7 +291,7 @@ func (a *app) sleepTimerButton(c *ui.Context, kind string, color ui.Color, dark,
 
 type sleepPopoverTheme struct {
 	pop                      popover
-	ink, muted, hover, press ui.Color
+	ink, muted, hover, press style.Color
 }
 
 func (a *app) sleepTheme(dark bool) sleepPopoverTheme {
@@ -295,48 +304,56 @@ func (a *app) sleepTheme(dark bool) sleepPopoverTheme {
 	}
 	if dark && !a.pal.dark {
 		// 全屏播放页在浅色系统主题下也使用深色背景，面板配色需保持高对比浅字。
-		th.ink = ui.Hex("#f5f5f7")
-		th.muted = ui.RGBA(235, 235, 245, 0.56)
-		th.hover = ui.RGBA(255, 255, 255, 0.08)
-		th.press = ui.RGBA(255, 255, 255, 0.14)
+		th.ink = style.Hex("#f5f5f7")
+		th.muted = style.RGBA(235, 235, 245, 0.56)
+		th.hover = style.RGBA(255, 255, 255, 0.08)
+		th.press = style.RGBA(255, 255, 255, 0.14)
 	}
 	return th
 }
 
-func (a *app) sleepTimerPopover(c *ui.Context, panel, anchor ui.Element, dark, centerAnchor bool) {
+func (a *app) sleepTimerPopover(panel, anchor ui.Element, dark, centerAnchor bool) {
 	th := a.sleepTheme(dark)
 	pop, ink, muted, hover, press := th.pop, th.ink, th.muted, th.hover, th.press
 	if centerAnchor {
-		panel.AttachTo(anchor, ui.AnchorTop, ui.AnchorBottom)
+		panel.AttachTo(anchor, style.AnchorTop, style.AnchorBottom)
 	} else {
-		panel.AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorBottomEnd)
+		panel.AttachTo(anchor, style.AnchorTopEnd, style.AnchorBottomEnd)
 	}
 	panel.Margin(0, 0, 10, 0).Width(288).Padding(14).Gap(12).Radius(14).
 		Background(pop.fill).Border(0.5, pop.edge).
-		Shadow(0, 8, 28, -4, ui.RGBA(0, 0, 0, 0.24)).
+		Shadow(0, 8, 28, -4, style.RGBA(0, 0, 0, 0.24)).
 		TextColor(ink).Label(T("Sleep Timer"))
 
 	// 标题行
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Icon(c, iconSleep).Size(16, 16).TextColor(a.pal.accent)
-		ui.Text(c, T("Sleep Timer")).FontSize(14).FontWeight(650).Grow(1)
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .TextColor(a.pal.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(iconSleep).Style(style.Width(16), style.Height(16), style.TextColor(a.pal.accent))
+		ui.Text(T("Sleep Timer")).Style(style.FontSize(14), style.FontWeight(650), style.Grow(1))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.sleep.active {
-			ui.Text(c, a.sleepStatusText()).FontSize(12).FontWeight(650).FontFeatures("tnum").TextColor(a.pal.accent)
+			// TODO(mygo 1.0): .TextColor(a.pal.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.sleepStatusText()).Style(style.FontSize(12), style.FontWeight(650), style.FontFeatures("tnum"), style.TextColor(a.pal.accent))
 		}
 	})
 
 	// 启用状态卡
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.sleep.active {
-		ui.Column(c).Padding(9, 11).Gap(2).Radius(10).Background(a.pal.accent.Alpha(0.12)).Children(func() {
+		// TODO(mygo 1.0): .Background(a.pal.accent.Alpha(0.12)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(style.Padding(9, 11), style.Gap(2), style.Radius(10), style.Background(a.pal.accent.Alpha(0.12))).Children(func() {
 			if a.sleep.waitingForEnd {
-				ui.Text(c, T("Pausing after current track")).FontSize(13).FontWeight(600).TextColor(ink)
+				// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("Pausing after current track")).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(ink))
 			} else {
-				ui.Text(c, formatSleepClock(a.sleepRemaining())).FontSize(18).FontWeight(700).FontFeatures("tnum").TextColor(ink)
+				// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(formatSleepClock(a.sleepRemaining())).Style(style.FontSize(18), style.FontWeight(700), style.FontFeatures("tnum"), style.TextColor(ink))
 				modeLabel := T("Pausing when timer ends")
 				if a.sleep.mode == sleepModeEndOfTrack {
 					modeLabel = T("Waiting for track to finish after timer")
 				}
-				ui.Text(c, modeLabel).FontSize(11.5).TextColor(muted)
+				// TODO(mygo 1.0): .TextColor(muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(modeLabel).Style(style.FontSize(11.5), style.TextColor(muted))
 			}
 		})
 	}
@@ -346,8 +363,9 @@ func (a *app) sleepTimerPopover(c *ui.Context, panel, anchor ui.Element, dark, c
 	if remote && a.sleep.mode == sleepModeEndOfTrack {
 		a.sleep.mode = sleepModeAtDeadline
 	}
-	ui.Column(c).Gap(5).Children(func() {
-		ui.Row(c).Padding(3).Gap(3).Radius(9).Background(hover).Children(func() {
+	ui.Column().Style(style.Gap(5)).Children(func() {
+		// TODO(mygo 1.0): .Background(hover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(style.Padding(3), style.Gap(3), style.Radius(9), style.Background(hover)).Children(func() {
 			modes := []struct {
 				mode     sleepMode
 				label    string
@@ -356,12 +374,13 @@ func (a *app) sleepTimerPopover(c *ui.Context, panel, anchor ui.Element, dark, c
 				{sleepModeAtDeadline, T("At timer end"), false},
 				{sleepModeEndOfTrack, T("After current track"), remote},
 			}
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, item := range modes {
 				selected := a.sleep.mode == item.mode
-				btn := ui.ButtonBase(c.Key(item.mode)).Grow(1).Basis(0).Height(28).PaddingX(6).Radius(7).
-					Center().Disabled(item.disabled).Label(item.label).FocusRing(false)
-				bg := ui.Transparent
+				btn := ui.ButtonBase().Key(item.mode).Style(style.Grow(1), style.Basis(0), style.Height(28), style.Padding(0, 6, 0, 6), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).Disabled(item.disabled).Label(item.label).FocusRing(false)
+				bg := style.Transparent
 				fg := muted
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if selected {
 					bg = a.pal.accent
 					fg = a.pal.onAccent
@@ -372,42 +391,50 @@ func (a *app) sleepTimerPopover(c *ui.Context, panel, anchor ui.Element, dark, c
 				if item.disabled {
 					fg = muted.Alpha(0.45)
 				}
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				btn.Background(bg).TextColor(fg).Children(func() {
-					ui.Text(c, item.label).FontSize(12).FontWeight(600).SingleLine()
+					ui.Text(item.label).Style(style.FontSize(12), style.FontWeight(600), style.SingleLine(true))
 				})
-				if btn.Clicked() {
+				btn.OnClick(func() {
 					a.setSleepMode(item.mode)
-				}
+				})
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if remote {
-			ui.Text(c, T("Remote playback only supports pausing at timer end")).FontSize(11).TextColor(muted)
+			// TODO(mygo 1.0): .TextColor(muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("Remote playback only supports pausing at timer end")).Style(style.FontSize(11), style.TextColor(muted))
 		}
 	})
 
 	// 快捷时长按钮
-	ui.Row(c).Gap(6).Children(func() {
+	ui.Row().Style(style.Gap(6)).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, mins := range sleepPresetMinutes {
 			label := Tf("%dm", mins)
-			btn := ui.ButtonBase(c.Key(mins)).Grow(1).Basis(0).Height(30).Radius(8).
-				Center().Label(label).FocusRing(false)
+			btn := ui.ButtonBase().Key(mins).Style(style.Grow(1), style.Basis(0), style.Height(30), style.Radius(8), style.Align(style.Center), style.Justify(style.Center)).Label(label).FocusRing(false)
 			bg, fg := hover, ink
+			// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if btn.Pressed() {
 				bg = press
 			} else if btn.Hovered() {
 				bg = press
 			}
+			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			btn.Background(bg).TextColor(fg).Children(func() {
-				ui.Text(c, label).FontSize(12).FontWeight(600).FontFeatures("tnum").SingleLine()
+				ui.Text(label).Style(style.FontSize(12), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true))
 			})
-			if btn.Clicked() {
+			btn.OnClick(func() {
 				a.startSleepTimer(mins, a.sleep.mode)
-			}
+			})
 		}
 	})
 
 	// 自定义整分钟输入（1–720）
-	ui.Column(c).Gap(5).Children(func() {
+	ui.Column().Style(style.Gap(5)).Children(func() {
 		submitCustom := func() {
 			mins, ok := parseSleepMinutes(a.sleep.customMinutes)
 			if !ok {
@@ -417,38 +444,50 @@ func (a *app) sleepTimerPopover(c *ui.Context, panel, anchor ui.Element, dark, c
 			a.sleep.customError = ""
 			a.startSleepTimer(mins, a.sleep.mode)
 		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			in := ui.TextInput(c.Key("sleep-custom-minutes"), &a.sleep.customMinutes).
-				Placeholder(T("1–720 min")).Label(T("Custom minutes")).FontSize(12.5).Grow(1).MinWidth(0)
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.sleep.customMinutes in a *ui.Signal and pass it
+			in := ui.TextInput(&a.sleep.customMinutes).
+				Placeholder(T("1–720 min")).Key("sleep-custom-minutes").
+				Label(T("Custom minutes")).Style(style.FontSize(12.5), style.Grow(1), style.MinWidth(0))
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			if in.Changed() && a.sleep.customError != "" {
 				a.sleep.customError = ""
 			}
-			setBtn := ui.ButtonBase(c.Key("sleep-set")).Height(30).PaddingX(12).Radius(8).
-				Center().Label(T("Set")).Background(a.pal.accent).TextColor(a.pal.onAccent).FocusRing(false)
+			// TODO(mygo 1.0): .Background(a.pal.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .TextColor(a.pal.onAccent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			setBtn := ui.ButtonBase().Key("sleep-set").Style(style.Height(30), style.Padding(0, 12, 0, 12), style.Radius(8), style.Align(style.Center), style.Justify(style.Center), style.Background(a.pal.accent), style.TextColor(a.pal.onAccent)).Label(T("Set")).FocusRing(false)
 			setBtn.Children(func() {
-				ui.Text(c, T("Set")).FontSize(12).FontWeight(600).SingleLine()
+				ui.Text(T("Set")).Style(style.FontSize(12), style.FontWeight(600), style.SingleLine(true))
 			})
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+			// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 			if setBtn.Clicked() || in.Submitted() {
 				submitCustom()
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.sleep.customError != "" {
-			ui.Text(c, a.sleep.customError).FontSize(11).TextColor(ui.RGB(218, 72, 72))
+			ui.Text(a.sleep.customError).Style(style.FontSize(11), style.TextColor(style.RGB(218, 72, 72)))
 		}
 	})
 
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.sleep.active {
-		cancelBtn := ui.ButtonBase(c.Key("sleep-cancel")).Height(32).Radius(8).Center().
+		cancelBtn := ui.ButtonBase().Key("sleep-cancel").Style(style.Height(32), style.Radius(8), style.Align(style.Center), style.Justify(style.Center)).
 			Label(T("Cancel Timer")).FocusRing(false)
 		bg := hover
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 		if cancelBtn.Hovered() || cancelBtn.Pressed() {
 			bg = press
 		}
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		cancelBtn.Background(bg).TextColor(ink).Children(func() {
-			ui.Text(c, T("Cancel Timer")).FontSize(12.5).FontWeight(600).SingleLine()
+			ui.Text(T("Cancel Timer")).Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true))
 		})
-		if cancelBtn.Clicked() {
+		cancelBtn.OnClick(func() {
 			a.cancelSleepTimer()
-		}
+		})
 	}
 }

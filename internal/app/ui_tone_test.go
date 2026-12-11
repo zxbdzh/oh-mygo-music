@@ -82,6 +82,7 @@ func TestToneDrawerRemembersEachShow(t *testing.T) {
 		t.Fatalf("saved %q", got)
 	}
 }
+
 // 音色按钮直接显示当前选中的声音，不能固定写设置名。
 func TestVoiceButtonShowsCurrentTone(t *testing.T) {
 	a := newTestApp()

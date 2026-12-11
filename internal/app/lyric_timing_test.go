@@ -248,7 +248,7 @@ func TestLyricTimingWordAndTranslationPreview(t *testing.T) {
 		}},
 	}})
 	a.pl.SetLyrics(lines)
-	tester := ui.NewTester(func(c *ui.Context) { a.lyricsPane(c, a.pl.Current(), 480) }, 640, 480)
+	tester := ui.NewTester(func() { a.lyricsPane(a.pl.Current(), 480) }, 640, 480)
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 	measure := func(pos time.Duration, offset int) {
 		t.Helper()
@@ -283,7 +283,7 @@ func TestLyricTimingWordAndTranslationPreview(t *testing.T) {
 func TestLyricTimingDefaultControls(t *testing.T) {
 	a := newTestApp()
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
-	tester := ui.NewTester(func(c *ui.Context) { a.lyricTimingControls(c, nil, true) }, 600, 100)
+	tester := ui.NewTester(func() { a.lyricTimingControls(nil, true) }, 600, 100)
 	if err := tester.Click("Later 100 ms"); err != nil {
 		t.Fatal(err)
 	}

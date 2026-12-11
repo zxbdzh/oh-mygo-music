@@ -27,9 +27,10 @@ func TestBackgroundTaskCenterCollapseAndReopen(t *testing.T) {
 	task.update(task.generation, backgroundTaskSucceeded, "Scan complete")
 	exported := 0
 	task.actions = []backgroundTaskAction{{label: "Export index", run: func() { exported++ }}}
-	tester := ui.NewTester(func(context *ui.Context) {
+	tester := ui.NewTester(func() {
+		context := ui.Current()
 		a.pal = paletteFor(context.Theme())
-		a.backgroundTasksLayer(context)
+		a.backgroundTasksLayer()
 	}, 800, 600)
 	tester.Frame()
 	if err := tester.Click("Background Tasks (1)"); err != nil {
@@ -53,9 +54,10 @@ func TestBackgroundTaskCollapsedStatus(t *testing.T) {
 	done := a.newBackgroundTask("Scan", "Second")
 	done.update(done.generation, backgroundTaskSucceeded, "Complete")
 	a.backgroundTasksOpen = false
-	tester := ui.NewTester(func(context *ui.Context) {
+	tester := ui.NewTester(func() {
+		context := ui.Current()
 		a.pal = paletteFor(context.Theme())
-		a.backgroundTasksLayer(context)
+		a.backgroundTasksLayer()
 	}, 800, 600)
 	tester.Frame()
 	if _, ok := tester.Find("In progress · Scan"); !ok {
@@ -86,9 +88,10 @@ func TestBackgroundTaskCenterScrollsToOlderTask(t *testing.T) {
 			task.open = func() { opened = true }
 		}
 	}
-	tester := ui.NewTester(func(context *ui.Context) {
+	tester := ui.NewTester(func() {
+		context := ui.Current()
 		a.pal = paletteFor(context.Theme())
-		a.backgroundTasksLayer(context)
+		a.backgroundTasksLayer()
 	}, 800, 600)
 	tester.Frame()
 	tester.Scroll(700, 350, 0, 2000)
@@ -105,9 +108,10 @@ func TestBackgroundTaskHooksHideReopenAndRemove(t *testing.T) {
 	task := a.newBackgroundTask("Library scan", "Local music")
 	task.open = func() { opened++ }
 	task.cancel = func() { canceled++ }
-	tester := ui.NewTester(func(context *ui.Context) {
+	tester := ui.NewTester(func() {
+		context := ui.Current()
 		a.pal = paletteFor(context.Theme())
-		a.backgroundTasksLayer(context)
+		a.backgroundTasksLayer()
 	}, 800, 600)
 	tester.Frame()
 	if err := tester.Click("Background Tasks (1)"); err != nil {
@@ -180,10 +184,11 @@ func TestBackgroundSharesCompleteOutOfOrderWithFrozenCards(t *testing.T) {
 	a.settings.ShareServerURL = server.URL
 	fake(a).lyrics = func(string) (*music.Lyrics, error) { return &music.Lyrics{}, nil }
 	posted := posts(a)
-	tester := ui.NewTester(func(context *ui.Context) {
+	tester := ui.NewTester(func() {
+		context := ui.Current()
 		a.pal = paletteFor(context.Theme())
-		a.shareDialog(context)
-		a.backgroundTasksLayer(context)
+		a.shareDialog()
+		a.backgroundTasksLayer()
 	}, 1200, 900)
 	a.openShare(music.Track{ID: "first", Source: "fake", Name: "First", Duration: 12000})
 	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })

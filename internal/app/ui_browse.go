@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -62,31 +63,31 @@ func (a *app) loadBrowse(lib *library, page string, again bool) {
 	}()
 }
 
-func (a *app) browsePage(c *ui.Context) {
+func (a *app) browsePage() {
 	lib := a.library
 	id := a.route.id
 	d := lib.browses[id]
 	if d == nil || d.page == nil {
 		if d != nil && !d.loading {
-			a.centered(c, d.err, func() { a.loadBrowse(lib, id, true) })
+			a.centered(d.err, func() { a.loadBrowse(lib, id, true) })
 			return
 		}
-		a.trackSkeleton(c, a.pageShimmer(c), true, func(c *ui.Context) {})
+		a.trackSkeleton(a.pageShimmer(), true, func() {})
 		return
 	}
-	if lib.id == "qishui-app-login" && id == "listening-modes" && a.listeningModes(c, d) {
+	if lib.id == "qishui-app-login" && id == "listening-modes" && a.listeningModes(d) {
 		return
 	}
-	if lib.id == "netease" && id == "listen" && a.listenReport(c, d.page) {
+	if lib.id == "netease" && id == "listen" && a.listenReport(d.page) {
 		return
 	}
-	a.browseRows(c, d.page, id, func(c *ui.Context) { a.browseHeader(c, d.page) })
+	a.browseRows(d.page, id, func() { a.browseHeader(d.page) })
 }
 
 // browseHeader heads a page the source made up: its title, and what it says
 // of it, a line to each line. With a picture, it's of someone, and headed as
 // an artist's page is.
-func (a *app) browseHeader(c *ui.Context, page *music.Browse) {
+func (a *app) browseHeader(page *music.Browse) {
 	p := a.pal
 	var lines []string
 	for line := range strings.SplitSeq(page.Description, "\n") {
@@ -96,39 +97,46 @@ func (a *app) browseHeader(c *ui.Context, page *music.Browse) {
 	}
 	about := func() {
 		for i, line := range lines {
-			t := ui.Text(c.Key(i), line).FontSize(13).TextColor(p.muted).MaxLines(2).LineHeight(1.45)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			t := ui.Text(line).Key(i).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45))
 			if i == 0 {
+				// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
 				t.Margin(2, 0, 0, 0)
 			}
 		}
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if page.ImageURL == "" {
 		if len(lines) == 0 {
 			if page.Title != "" {
-				a.heading(c, page.Title, page.Subtitle)
+				a.heading(page.Title, page.Subtitle)
 			}
 			return
 		}
-		ui.Column(c).Gap(4).Margin(0, 0, 18, 0).Children(func() {
+		ui.Column().Style(style.Gap(4), style.Margin(0, 0, 18, 0)).Children(func() {
 			if page.Subtitle != "" {
-				ui.Text(c, page.Subtitle).FontSize(12).FontWeight(600).TextColor(p.muted).LetterSpacing(0.4)
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(page.Subtitle).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.muted), style.LetterSpacing(0.4))
 			}
-			ui.Text(c, page.Title).FontSize(30).FontWeight(700).LetterSpacing(-0.6)
+			ui.Text(page.Title).Style(style.FontSize(30), style.FontWeight(700), style.LetterSpacing(-0.6))
 			about()
 		})
 		return
 	}
 	// As far below as an artist's sections are, as its first title keeps
 	// none of its own.
-	ui.Row(c).Gap(28).AlignItems(ui.End).Margin(0, 0, 34, 0).Children(func() {
-		ui.Box(c).Size(artistPhotoSize, artistPhotoSize).Radius(artistPhotoSize/2).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.coverFill(c, page.ImageURL, 600, artistPhotoSize/2)
+	ui.Row().Style(style.Gap(28), style.Align(style.End), style.Margin(0, 0, 34, 0)).Children(func() {
+		// TODO(mygo 1.0): .Shadow(p.cardShade) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(artistPhotoSize), style.Height(artistPhotoSize), style.Radius(artistPhotoSize/2), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
+			a.coverFill(page.ImageURL, 600, artistPhotoSize/2)
 		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if page.Subtitle != "" {
-				ui.Text(c, page.Subtitle).FontSize(12).FontWeight(600).TextColor(p.accent)
+				// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(page.Subtitle).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
 			}
-			ui.Text(c, page.Title).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+			ui.Text(page.Title).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
 			about()
 		})
 	})
@@ -265,11 +273,12 @@ func browseLayout(page *music.Browse, pageID string, cols, artistCols int) []bro
 }
 
 // browseRows shows a page under a header, which scrolls with it.
-func (a *app) browseRows(c *ui.Context, page *music.Browse, pageID string, header func(c *ui.Context)) {
-	cols := a.columns(c, 156)
-	artistCols := a.columns(c, artistCardMinWidth)
+func (a *app) browseRows(page *music.Browse, pageID string, header func()) {
+	c := ui.Current()
+	cols := a.columns(156)
+	artistCols := a.columns(artistCardMinWidth)
 	layout := browseLayout(page, pageID, cols, artistCols)
-	top, bottom := a.insets(c)
+	top, bottom := a.insets()
 	a.underTop, a.underBottom = true, true
 	rows := len(layout) + 1
 	keys := make([]any, rows)
@@ -289,11 +298,13 @@ func (a *app) browseRows(c *ui.Context, page *music.Browse, pageID string, heade
 	a.trackList.Key = func(index int) any { return keys[index] }
 	a.rowKeys = trackRowKeys{}
 	now := c.Now()
-	ui.List(c.Key(a.route), &a.trackList, rows, func(i int) {
+	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+	// TODO(mygo 1.0): .Padding(top + pageGap) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.List(&a.trackList, rows, func(i int) {
 		if i == 0 {
-			ui.Column(c).PaddingX(12).Children(func() {
-				a.startMark(c)
-				header(c)
+			ui.Column().Style(style.Padding(0, 12, 0, 12)).Children(func() {
+				a.startMark()
+				header()
 				// 首页是推荐流，选择按钮没有明确对象；批量操作留给有曲目列表的页面。
 				if pageID != "" {
 					// 批量操作只包含实际渲染成行的曲目，不把推荐卡片里的隐藏曲目加入全选。
@@ -303,16 +314,17 @@ func (a *app) browseRows(c *ui.Context, page *music.Browse, pageID string, heade
 							tracks = append(tracks, page.Sections[row.section].Tracks[row.from])
 						}
 					}
-					a.trackListSelection(c, tracks)
+					a.trackListSelection(tracks)
 				}
 			})
 			return
 		}
 		if i == rows-1 {
-			defer a.endMark(c)
+			defer a.endMark()
 		}
 		r := layout[i-1]
 		sec := &page.Sections[r.section]
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch r.kind {
 		case rowFeature:
 			// What else its section has follows it untitled, as the card has
@@ -321,44 +333,45 @@ func (a *app) browseRows(c *ui.Context, page *music.Browse, pageID string, heade
 			if i < len(layout) && layout[i].section == r.section {
 				below = cardRowGap
 			}
-			ui.Box(c).Padding(0, 12, below, 12).Children(func() { a.featureCard(c, sec, pageID, r.section, now) })
+			ui.Box().Style(style.Padding(0, 12, below, 12)).Children(func() { a.featureCard(sec, pageID, r.section, now) })
 		default:
-			a.browseSectionRow(c, pageID, sec, r, cols, artistCols)
+			a.browseSectionRow(pageID, sec, r, cols, artistCols)
 		}
-	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
+	}).Key(a.route).
+		Style(style.Grow(1), style.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12)).ScrollbarInsets(style.Pad(top, 0, bottom, 0))
 }
 
 // browseSectionRow 让详情页追加区块沿用浏览页的卡片、链接和交互。
-func (a *app) browseSectionRow(c *ui.Context, pageID string, sec *music.Section, r browseRow, cols, artistCols int) {
+func (a *app) browseSectionRow(pageID string, sec *music.Section, r browseRow, cols, artistCols int) {
 	switch r.kind {
 	case rowTitle:
-		a.browseTitle(c, pageID, r.section, cols, sec, r.section == 0)
+		a.browseTitle(pageID, r.section, cols, sec, r.section == 0)
 	case rowFilters:
-		a.browseChips(c, sec.Filters)
+		a.browseChips(sec.Filters)
 	case rowStats:
-		a.browseStats(c, sec.Stats)
+		a.browseStats(sec.Stats)
 	case rowBars:
-		a.browseBars(c, sec.Bars)
+		a.browseBars(sec.Bars)
 	case rowTextLinks:
-		a.browseChips(c, sec.Links[r.from:r.to])
+		a.browseChips(sec.Links[r.from:r.to])
 	case rowInput:
-		a.inputRow(c, pageID, r.section, sec.Input)
+		a.inputRow(pageID, r.section, sec.Input)
 	case rowTrack:
-		a.trackRow(c, sec.Tracks, r.from, true, "")
+		a.trackRow(sec.Tracks, r.from, true, "")
 	case rowPager:
-		a.cardPager(c, pageID, r.section, cols, cols, sec)
+		a.cardPager(pageID, r.section, cols, cols, sec)
 	case rowEmpty:
-		ui.Column(c).Margin(0, 12, cardRowGap, 12).Children(func() { a.empty(c, sec.Empty) })
+		ui.Column().Style(style.Margin(0, 12, cardRowGap, 12)).Children(func() { a.empty(sec.Empty) })
 	case rowArtists:
 		// 末行不足一行时也沿用分行列数，避免把剩余歌手拉伸。
-		a.cardRow(c, sec, r, artistCols)
+		a.cardRow(sec, r, artistCols)
 	default:
-		a.cardRow(c, sec, r, cols)
+		a.cardRow(sec, r, cols)
 	}
 }
 
 // resourceSectionRows 返回独立列表行，长歌单仍只构建可见曲目和区块。
-func (a *app) resourceSectionRows(c *ui.Context, sections []music.Section) []func(*ui.Context) {
+func (a *app) resourceSectionRows(sections []music.Section) []func() {
 	if len(sections) == 0 {
 		return nil
 	}
@@ -369,52 +382,60 @@ func (a *app) resourceSectionRows(c *ui.Context, sections []music.Section) []fun
 		a.browses[pageID] = &browseData{}
 	}
 	a.browses[pageID].page = page
-	cols := a.columns(c, 156)
-	artistCols := a.columns(c, artistCardMinWidth)
+	cols := a.columns(156)
+	artistCols := a.columns(artistCardMinWidth)
 	layout := browseLayout(page, pageID, cols, artistCols)
-	rows := make([]func(*ui.Context), 0, len(layout))
+	rows := make([]func(), 0, len(layout))
 	for _, row := range layout {
-		rows = append(rows, func(c *ui.Context) {
-			a.browseSectionRow(c.Key(row), pageID, &sections[row.section], row, cols, artistCols)
+		rows = append(rows, func() {
+			// TODO(mygo 1.0): browseSectionRow no longer takes a context: give the key to the element it makes with .Key
+			a.browseSectionRow(pageID, &sections[row.section], row, cols, artistCols)
 		})
 	}
 	return rows
 }
 
-func (a *app) browseStats(c *ui.Context, stats []music.Stat) {
+func (a *app) browseStats(stats []music.Stat) {
 	p := a.pal
-	ui.Row(c).Wrap().Gap(12).AlignItems(ui.Start).Margin(0, 12, 16, 12).Children(func() {
+	ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Start), style.Margin(0, 12, 16, 12)).Children(func() {
 		for i, stat := range stats {
-			ui.Column(c.Key(i)).Basis(148).Grow(1).MinWidth(0).Padding(12, 16).Gap(4).Radius(10).Background(p.hover).Children(func() {
-				ui.Text(c, stat.Label).FontSize(13).TextColor(p.muted)
-				ui.Text(c, stat.Value).FontSize(24).FontWeight(700).FontFeatures("tnum")
+			// TODO(mygo 1.0): .Background(p.hover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Column().Key(i).Style(style.Basis(148), style.Grow(1), style.MinWidth(0), style.Padding(12, 16), style.Gap(4), style.Radius(10), style.Background(p.hover)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(stat.Label).Style(style.FontSize(13), style.TextColor(p.muted))
+				ui.Text(stat.Value).Style(style.FontSize(24), style.FontWeight(700), style.FontFeatures("tnum"))
 				if stat.Hint != "" {
-					ui.Text(c, stat.Hint).FontSize(12).TextColor(p.muted)
+					// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(stat.Hint).Style(style.FontSize(12), style.TextColor(p.muted))
 				}
 			})
 		}
 	})
 }
 
-func (a *app) browseBars(c *ui.Context, bars []music.Bar) {
+func (a *app) browseBars(bars []music.Bar) {
 	var peak float64
 	for _, bar := range bars {
 		peak = max(peak, bar.Value)
 	}
 	p := a.pal
-	ui.Column(c).Gap(12).Margin(0, 12, 16, 12).Children(func() {
+	ui.Column().Style(style.Gap(12), style.Margin(0, 12, 16, 12)).Children(func() {
 		for i, bar := range bars {
-			ui.Column(c.Key(i)).Gap(5).Children(func() {
-				ui.Row(c).AlignItems(ui.Baseline).Gap(12).Children(func() {
-					ui.Text(c, bar.Label).Grow(1).Shrink(1).MinWidth(0).FontSize(13)
+			ui.Column().Key(i).Style(style.Gap(5)).Children(func() {
+				ui.Row().Style(style.Align(style.Baseline), style.Gap(12)).Children(func() {
+					ui.Text(bar.Label).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.FontSize(13))
 					if bar.Text != "" {
-						ui.Text(c, bar.Text).FontSize(13).TextColor(p.muted).FontFeatures("tnum")
+						// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(bar.Text).Style(style.FontSize(13), style.TextColor(p.muted), style.FontFeatures("tnum"))
 					}
 				})
-				ui.Box(c).Height(6).Radius(3).Background(p.hover).Children(func() {
+				// TODO(mygo 1.0): .Background(p.hover) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(style.Height(6), style.Radius(3), style.Background(p.hover)).Children(func() {
 					// 只有正值才绘制填充，此时区块峰值也必定为正；全零时保留空轨和文字。
 					if bar.Value > 0 {
-						ui.Box(c).Height(6).Radius(3).WidthPercent(float32(bar.Value / peak * 100)).Background(p.accent)
+						// TODO(mygo 1.0): .WidthPercent(float32(bar.Value / peak * 100)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.WidthPercent(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						// TODO(mygo 1.0): .Background(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Box().Style(style.Height(6), style.Radius(3), style.Width(style.Percent(float32(bar.Value/peak*100))), style.Background(p.accent))
 					}
 				})
 			})
@@ -422,21 +443,23 @@ func (a *app) browseBars(c *ui.Context, bars []music.Bar) {
 	})
 }
 
-func (a *app) browseChips(c *ui.Context, links []music.Link) {
-	ui.Row(c).Wrap().Gap(6).Margin(0, 12, 8, 12).Children(func() {
+func (a *app) browseChips(links []music.Link) {
+	c := ui.Current()
+	ui.Row().Style(style.Wrap(true), style.Gap(6), style.Margin(0, 12, 8, 12)).Children(func() {
 		for _, link := range links {
 			bg, fg := a.pal.hover, a.pal.text
 			if link.Active {
 				bg, fg = a.pal.accent, a.pal.onAccent
 			}
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 			chip := pillButton(c.Key(link.Page), nil, link.Title, bg, fg).
-				Height(28).PaddingX(12).Label(link.Title)
+				Style(style.Height(28), style.Padding(0, 12, 0, 12)).Label(link.Title)
 			if link.Subtitle != "" {
 				chip.Tooltip(link.Subtitle)
 			}
-			if chip.Clicked() {
+			chip.OnClick(func() {
 				a.open(route{page: pageBrowse, id: link.Page})
-			}
+			})
 		}
 	})
 }
@@ -449,7 +472,7 @@ type browseInputState struct {
 
 // inputRow is a page's field for text, such as songs to import. Submitting it
 // opens the page it names, with the text in place of "{value}".
-func (a *app) inputRow(c *ui.Context, pageID string, section int, in *music.Input) {
+func (a *app) inputRow(pageID string, section int, in *music.Input) {
 	key := pageID + "|" + strconv.Itoa(section)
 	s := &a.browseInput
 	if s.key != key {
@@ -470,51 +493,64 @@ func (a *app) inputRow(c *ui.Context, pageID string, section int, in *music.Inpu
 		}
 		a.open(r)
 	}
-	ui.Row(c).Margin(0, 12, cardRowGap, 12).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(style.Margin(0, 12, cardRowGap, 12), style.Gap(10), style.Align(style.Center)).Children(func() {
 		// 多行粘贴是常见输入（一行一首歌），用文本域而不是单行输入框。
-		field := ui.TextArea(c.Key("browse-input-"+strconv.Itoa(section)), &s.text).
-			Placeholder(T(in.Placeholder)).FontSize(14).Grow(1).MinWidth(0).MinHeight(76)
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep s.text in a *ui.Signal and pass it
+		field := ui.TextArea(&s.text).
+			Placeholder(T(in.Placeholder)).Key("browse-input-"+strconv.Itoa(section)).
+			Style(style.FontSize(14), style.Grow(1), style.MinWidth(0), style.MinHeight(76))
 		if in.Label != "" {
 			field.Label(T(in.Label))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if in.Submit != "" {
-			button := ui.ButtonBase(c.Key("browse-input-submit-"+strconv.Itoa(section))).
-				Padding(7, 16).Radius(8).FocusRing(false).Background(a.pal.accent)
-			button.Children(func() { ui.Text(c, in.Submit).FontSize(13).TextColor(a.pal.onAccent) })
-			if button.Clicked() {
+			// TODO(mygo 1.0): .Background(a.pal.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			button := ui.ButtonBase().Key("browse-input-submit-"+strconv.Itoa(section)).
+				Style(style.Padding(7, 16), style.Radius(8), style.Background(a.pal.accent)).FocusRing(false)
+			button.Children(func() {
+				// TODO(mygo 1.0): .TextColor(a.pal.onAccent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(in.Submit).Style(style.FontSize(13), style.TextColor(a.pal.onAccent))
+			})
+			button.OnClick(func() {
 				submit()
-			}
+			})
 		}
 	})
 }
 
 // browseTitle is a section's title, with the pages of it, or a way to all of
 // it, if there's more.
-func (a *app) browseTitle(c *ui.Context, pageID string, section, capacity int, sec *music.Section, first bool) {
+func (a *app) browseTitle(pageID string, section, capacity int, sec *music.Section, first bool) {
 	margin := float32(34)
 	if first {
 		margin = 0
 	}
-	a.browseHeading(c, sec, margin, func() {
+	a.browseHeading(sec, margin, func() {
 		if sec.Pager {
-			a.pagerControls(c, pageID, section, capacity, sec)
+			a.pagerControls(pageID, section, capacity, sec)
 		}
 	})
 }
 
-func (a *app) browseHeading(c *ui.Context, sec *music.Section, margin float32, controls func()) {
-	ui.Row(c).Margin(margin, 12, 14, 12).AlignItems(ui.Baseline).Children(func() {
-		ui.Text(c, sec.Title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Grow(1).Shrink(1).MinWidth(0)
+func (a *app) browseHeading(sec *music.Section, margin float32, controls func()) {
+	ui.Row().Style(style.Margin(margin, 12, 14, 12), style.Align(style.Baseline)).Children(func() {
+		ui.Text(sec.Title).Style(style.FontSize(19), style.FontWeight(700), style.LetterSpacing(-0.3), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 		controls()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if sec.MorePage != "" {
-			more := ui.ButtonBase(c.Key("more")).Padding(2, 8).Radius(6).FocusRing(false).Label(T("See All"))
+			more := ui.ButtonBase().Key("more").Style(style.Padding(2, 8), style.Radius(6)).FocusRing(false).Label(T("See All"))
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if more.Hovered() {
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				more.Background(a.pal.hover)
 			}
-			more.Children(func() { ui.Text(c, T("See All")).FontSize(13).TextColor(a.pal.muted) })
-			if more.Clicked() {
+			more.Children(func() {
+				// TODO(mygo 1.0): .TextColor(a.pal.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("See All")).Style(style.FontSize(13), style.TextColor(a.pal.muted))
+			})
+			more.OnClick(func() {
 				a.open(route{page: pageBrowse, id: sec.MorePage})
-			}
+			})
 		}
 	})
 }
@@ -524,31 +560,38 @@ const cardRowGap = 28
 
 // cardRow is a row of a section's cards, which keep their columns whatever
 // the number in the last row.
-func (a *app) cardRow(c *ui.Context, sec *music.Section, r browseRow, cols int) {
+func (a *app) cardRow(sec *music.Section, r browseRow, cols int) {
 	// 渲染与链接分行使用同一列数，避免六个入口在 Grid 内再次换行。
 	if r.kind == rowLinks && sec.Columns > 0 {
 		cols = sec.Columns
 	}
-	ui.Grid(c).Columns(cols).GapX(20).Margin(0, 12, cardRowGap, 12).Children(func() {
+	ui.Box().Style(style.Columns(style.Repeat(cols, style.Fr(1))), style.GapX(20), style.Margin(0, 12, cardRowGap, 12)).Children(func() {
 		for i := r.from; i < r.to; i++ {
 			switch r.kind {
 			case rowAlbums:
-				a.albumCard(c.Key(sec.Albums[i].ID), &sec.Albums[i])
+				// TODO(mygo 1.0): albumCard no longer takes a context: give the key to the element it makes with .Key
+				a.albumCard(&sec.Albums[i])
 			case rowArtists:
-				a.artistCard(c.Key(sec.Artists[i].ID), &sec.Artists[i])
+				// TODO(mygo 1.0): artistCard no longer takes a context: give the key to the element it makes with .Key
+				a.artistCard(&sec.Artists[i])
 			case rowPlaylists:
-				a.playlistCard(c.Key(sec.Playlists[i].ID), &sec.Playlists[i])
+				// TODO(mygo 1.0): playlistCard no longer takes a context: give the key to the element it makes with .Key
+				a.playlistCard(&sec.Playlists[i])
 			case rowShows:
-				a.showCard(c.Key(sec.Shows[i].ID), &sec.Shows[i])
+				// TODO(mygo 1.0): showCard no longer takes a context: give the key to the element it makes with .Key
+				a.showCard(&sec.Shows[i])
 			case rowStations:
-				a.stationCard(c.Key(sec.Stations[i].ID), &sec.Stations[i])
+				// TODO(mygo 1.0): stationCard no longer takes a context: give the key to the element it makes with .Key
+				a.stationCard(&sec.Stations[i])
 			case rowLinks:
 				l := &sec.Links[i]
+				// TODO(mygo 1.0): coverCard no longer takes a context: give the key to the element it makes with .Key
 				if sec.Circles {
-					if a.circleLinkCard(c.Key(l.Page), l) {
+					// TODO(mygo 1.0): circleLinkCard no longer takes a context: give the key to the element it makes with .Key
+					if a.circleLinkCard(l) {
 						a.open(route{page: pageBrowse, id: l.Page})
 					}
-				} else if a.coverCard(c.Key(l.Page), l.Title, l.ImageURL, l.Subtitle, nil) {
+				} else if a.coverCard(l.Title, l.ImageURL, l.Subtitle, nil) {
 					a.open(route{page: pageBrowse, id: l.Page})
 				}
 			}
@@ -557,27 +600,33 @@ func (a *app) cardRow(c *ui.Context, sec *music.Section, r browseRow, cols int) 
 }
 
 // circleLinkCard 只负责页面导航，不展示副标题或播放操作。
-func (a *app) circleLinkCard(c *ui.Context, l *music.Link) bool {
+func (a *app) circleLinkCard(l *music.Link) bool {
 	p := a.pal
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(l.Title)
+	card := ui.ButtonBase().Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch), style.Justify(style.Start)).FocusRing(false).Label(l.Title)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := card.Hovered()
 	card.Children(func() {
-		art := ui.Box(c).AspectRatio(1).Radius(999)
+		art := ui.Box().Style(style.AspectRatio(1), style.Radius(999))
 		if hovered {
+			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
 			art.Shadow(0, 12, 28, -6, p.cardShade)
 		} else {
-			art.Shadow(0, 0, 0, 0, ui.Color{})
+			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
+			art.Shadow(0, 0, 0, 0, style.Color{})
 		}
 		art.Children(func() {
-			a.coverFill(c, l.ImageURL, 400, 999)
+			a.coverFill(l.ImageURL, 400, 999)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if l.ImageURL == "" {
-				ui.Row(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconNote).Size(40, 40).TextColor(p.faint)
+				ui.Row().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
+					// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(iconNote).Style(style.Width(40), style.Height(40), style.TextColor(p.faint))
 				})
 			}
 		})
-		ui.Text(c, l.Title).FontSize(13).FontWeight(500).MaxLines(2).LineHeight(1.35).TextAlign(ui.Center)
+		ui.Text(l.Title).Style(style.FontSize(13), style.FontWeight(500), style.MaxLines(2), style.LineHeight(1.35), style.TextAlign(style.Center))
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	return card.Clicked()
 }
 
@@ -599,10 +648,11 @@ func (a *app) sectionOf(r route) *music.Section {
 // sectionPage lists the tracks of a section the feature card shows only a few
 // of. It's headed as the card is: the day over the first cover's colors, and
 // the day's date over the title.
-func (a *app) sectionPage(c *ui.Context) {
+func (a *app) sectionPage() {
+	c := ui.Current()
 	sec := a.sectionOf(a.route)
 	if sec == nil {
-		a.centered(c, T("This page is gone"), nil)
+		a.centered(T("This page is gone"), nil)
 		return
 	}
 	p := a.pal
@@ -615,14 +665,16 @@ func (a *app) sectionPage(c *ui.Context) {
 	if sec.Subtitle != "" {
 		about += " · " + sec.Subtitle
 	}
-	a.trackRows(c, sec.Tracks, true, func(c *ui.Context) {
-		ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-			a.dayCover(c, sec.Tracks, now)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				ui.Text(c, i18n.Today(now)).FontSize(12).FontWeight(600).LetterSpacing(0.3).TextColor(p.muted).MaxLines(1)
-				ui.Text(c, title).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-				ui.Text(c, about).FontSize(13).TextColor(p.muted).MaxLines(2)
-				ui.Row(c).Wrap().Gap(10).Margin(8, 0, 0, 0).Children(func() { a.playButtons(c, sec.Tracks) })
+	a.trackRows(sec.Tracks, true, func() {
+		ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 26, 0)).Children(func() {
+			a.dayCover(sec.Tracks, now)
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.Today(now)).Style(style.FontSize(12), style.FontWeight(600), style.LetterSpacing(0.3), style.TextColor(p.muted), style.MaxLines(1))
+				ui.Text(title).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(about).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2))
+				ui.Row().Style(style.Wrap(true), style.Gap(10), style.Margin(8, 0, 0, 0)).Children(func() { a.playButtons(sec.Tracks) })
 			})
 		})
 	})

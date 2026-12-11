@@ -108,7 +108,8 @@ func (a *app) mvQualityOptions() mv.QualityOptions {
 }
 
 // mvShown 只在独立 MV 页启用视频，关闭播放页或减少动效时立刻停止加载。
-func (a *app) mvShown(c *ui.Context) bool {
+func (a *app) mvShown() bool {
+	c := ui.Current()
 	return a.nowPlaying && a.npPane == paneMV && a.settings.MVBackground &&
 		a.pl.Current() != nil && a.pl.Current().ShowID == "" && !c.Preferences().ReduceMotion
 }
@@ -130,9 +131,10 @@ func (st *mvState) hasPicture(tr *music.Track) bool {
 //
 // 声音永远来自音频引擎，视频静音，只负责跟时间轴：小漂移微调播放速率，
 // 大漂移直接跳，和 ECHO 的三档方案一致；首版固定「平衡」档。
-func (a *app) mvSync(c *ui.Context, tr *music.Track) {
+func (a *app) mvSync(tr *music.Track) {
+	c := ui.Current()
 	st := &a.mv
-	if st.player == nil || !a.mvShown(c) {
+	if st.player == nil || !a.mvShown() {
 		return
 	}
 	p := st.player
@@ -141,6 +143,7 @@ func (a *app) mvSync(c *ui.Context, tr *music.Track) {
 		return
 	}
 	if !p.Ready() {
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(120 * time.Millisecond)
 		return
 	}
@@ -188,6 +191,7 @@ func (a *app) mvSync(c *ui.Context, tr *music.Track) {
 			p.SetRate(1)
 		}
 	}
+	// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 	c.After(400 * time.Millisecond)
 }
 

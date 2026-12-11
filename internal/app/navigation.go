@@ -10,6 +10,8 @@ import (
 
 const pagePositionLimit = 32
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 type pagePosition struct {
 	page      pageIdentity
 	list      ui.ListState
@@ -97,7 +99,7 @@ type trackRowFocus struct {
 	restore bool
 }
 
-func (a *app) trackFocus(c *ui.Context, row ui.Element, tracks []music.Track, index int) {
+func (a *app) trackFocus(row ui.Element, tracks []music.Track, index int) {
 	if !sameList(a.rowKeys.tracks, tracks) {
 		return
 	}
@@ -112,7 +114,7 @@ func (a *app) trackFocus(c *ui.Context, row ui.Element, tracks []music.Track, in
 	if focus.restore && focus.valid && focus.key == key {
 		// 只在需要恢复焦点时绑定目标行，避免同一帧内焦点移向新行时重复绑定同一句柄。
 		row.Bind(&a.pageFocusHandle)
-		a.pageFocusHandle.Focus(c)
+		a.pageFocusHandle.Focus()
 		focus.restore = false
 	}
 }

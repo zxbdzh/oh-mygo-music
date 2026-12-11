@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/ai"
 	"mygo-music/internal/i18n"
@@ -406,10 +407,12 @@ func webLines(source []lyrics.Line) []stageWebLine {
 	return out
 }
 
-func stageCSSColor(c ui.Color) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
+func stageCSSColor(c mygostyle.Color) string { return fmt.Sprintf("#%02x%02x%02x", c.R, c.G, c.B) }
 
-func (a *app) mountWebStage(c *ui.Context, tr *music.Track) bool {
+func (a *app) mountWebStage(tr *music.Track) bool {
+	c := ui.Current()
 	s := &a.stageWeb
+	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 	if a.win == nil || s.failed || c.WindowHidden() || !a.nowPlaying {
 		return false
 	}
@@ -426,22 +429,25 @@ func (a *app) mountWebStage(c *ui.Context, tr *music.Track) bool {
 		return false
 	}
 	// 画面铺到窗口四边，标题栏仅保留透明的原生拖动命中区。
-	web := ui.WebView(c.Key("folia-stage"), s.view).Absolute().Top(0).Bottom(0).Left(0).Right(0)
+	web := ui.WebView(s.view).Key("folia-stage").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Bottom(0), mygostyle.Left(0), mygostyle.Right(0))
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !a.stageControls.fullScreen {
-		ui.Box(c.Key("stage-top-drag")).Absolute().Top(0).Left(0).Right(0).Height(topBar(c)).DragWindow()
+		ui.Box().Key("stage-top-drag").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Height(topBar())).DragWindow()
 	}
 	if !s.ready {
 		return false
 	}
 	lines, loaded := a.pl.Lyrics()
-	dim, _ := a.quietShown(c, web, tr, lines, loaded)
+	dim, _ := a.quietShown(web, tr, lines, loaded)
 	quietUnder(web, dim)
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	w, _ := c.Size()
-	a.stageQuiet(c, dim, min(64, max(36, w*.045)), w)
+	a.stageQuiet(dim, min(64, max(36, w*.045)), w)
 	return true
 }
 
-func (a *app) updateWebStage(c *ui.Context, tr *music.Track, art *artwork) {
+func (a *app) updateWebStage(tr *music.Track, art *artwork) {
+	c := ui.Current()
 	s := &a.stageWeb
 	song := a.stageSong(tr)
 	playbackID := a.pl.StagePlaybackID()
@@ -481,6 +487,7 @@ func (a *app) updateWebStage(c *ui.Context, tr *music.Track, art *artwork) {
 	now := time.Now()
 	changed := newSong || s.force || key != s.last || first != s.lines || len(lines) != s.count
 	if playing {
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(100 * time.Millisecond)
 	}
 	if !changed && s.playing == playing && s.rate == rate && (pos == s.pos || playing && now.Sub(s.lastTick) < 75*time.Millisecond && math.Abs(float64(pos-s.pos)) < float64(160*time.Millisecond)) {
@@ -539,6 +546,7 @@ func (a *app) updateWebStage(c *ui.Context, tr *music.Track, art *artwork) {
 	default:
 		// 合并拥塞期间的时钟，下一次发送完整快照，暂停时也要补上最后一帧。
 		s.force = true
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(32 * time.Millisecond)
 	}
 }
@@ -547,16 +555,18 @@ var stageBackgrounds = []struct{ id, label string }{
 	{"latent", N("Latent")}, {"common", N("Common")}, {"monet", N("Monet")}, {"nomand", N("Nomand")}, {"sora", N("Sora")}, {"url", N("Embedded webpage")},
 }
 
-func (a *app) stageBackgroundMenu(c *ui.Context, menu *ui.Menu) {
+func (a *app) stageBackgroundMenu(menu *ui.Menu) {
+	c := ui.Current()
 	bg := a.stageBackgroundFor(a.pl.Current())
 	for _, item := range stageBackgrounds {
-		if menu.Item(T(item.label)).Radio(bg == item.id).Disabled(item.id == "url" && a.settings.StageBackgroundURL == "").Chosen() {
+		menu.Item(T(item.label)).Radio(bg == item.id).Disabled(item.id == "url" && a.settings.StageBackgroundURL == "").OnClick(func() {
 			a.saveStageChoice("", item.id)
-		}
+		})
 	}
-	if menu.Item(T("Use HTTPS address from clipboard")).Chosen() {
+	menu.Item(T("Use HTTPS address from clipboard")).OnClick(func() {
+		// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 		a.setStageBackgroundURL(c.Services().ReadClipboard())
-	}
+	})
 }
 
 func (a *app) setStageBackgroundURL(raw string) {

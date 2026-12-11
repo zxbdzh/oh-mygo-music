@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -232,7 +233,7 @@ func (a *app) startUploadTask(job *stageVideoJob, targets []string) {
 }
 
 // uploadAskDialog 在公开投稿前问一次，用户可以顺手关掉以后的询问。
-func (a *app) uploadAskDialog(c *ui.Context) {
+func (a *app) uploadAskDialog() {
 	ask := a.uploadAsk
 	if ask == nil {
 		return
@@ -244,29 +245,35 @@ func (a *app) uploadAskDialog(c *ui.Context) {
 		names = append(names, T(platformName(id)))
 	}
 	open := true
-	ui.DialogBase(c.Key("upload-ask"), &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.5))
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
+		backdrop.Background(s.RGBA(0, 0, 0, 0.5))
 		panel.Width(420).Padding(18, 20).Gap(12).Radius(16).
 			Background(p.bg).Border(1, p.hairline).TextColor(p.text)
-		ui.Text(c, T("Publish this video?")).FontSize(17).FontWeight(700)
-		ui.Text(c, Tf("The video will be public on %s straight away.", strings.Join(names, ", "))).
-			FontSize(12.5).TextColor(p.muted).LineHeight(1.5)
-		ui.Checkbox(c.Key("upload-ask-remember"), &remember, T("Don't ask again")).
-			FontSize(12.5)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c.Key("upload-ask-cancel"), T("Cancel")).Clicked() {
+		ui.Text(T("Publish this video?")).Style(s.FontSize(17), s.FontWeight(700))
+		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(Tf("The video will be public on %s straight away.", strings.Join(names, ", "))).
+			Style(s.FontSize(12.5), s.TextColor(p.muted), s.LineHeight(1.5))
+		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep remember in a *ui.Signal and pass it
+		ui.Checkbox(&remember, T("Don't ask again")).Key("upload-ask-remember").
+			Style(s.FontSize(12.5))
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(T("Cancel")).Key("upload-ask-cancel").OnClick(func() {
 				open = false
-			}
-			if ui.Button(c.Key("upload-ask-go"), T("Publish")).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes a.settings.UploadSkipPublicConfirm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(T("Publish")).Key("upload-ask-go").OnClick(func() {
 				if remember {
 					a.settings.UploadSkipPublicConfirm = true
 					a.changed()
 				}
 				ask.run(ask.targets)
 				open = false
-			}
+			})
 		})
-	})
+	}).Key("upload-ask")
+
 	if !open {
 		a.uploadAsk = nil
 	}

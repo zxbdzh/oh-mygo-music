@@ -4,6 +4,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/lyrics"
@@ -95,10 +96,13 @@ func (a *app) quietComment(tr *music.Track, lines []lyrics.Line, loaded bool, po
 // quietShown returns how far a hot comment has come in on el, the
 // lyrics, from 0 to 1, keeping it to show as it goes, and whether one
 // shows now.
-func (a *app) quietShown(c *ui.Context, el ui.Element, tr *music.Track, lines []lyrics.Line, loaded bool) (float32, bool) {
+func (a *app) quietShown(el ui.Element, tr *music.Track, lines []lyrics.Line, loaded bool) (float32, bool) {
+	c := ui.Current()
 	pl := a.pl
 	cm, next := a.quietComment(tr, lines, loaded, a.lyricPosition())
+	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 	if pl.Playing() && !c.WindowHidden() && next > 0 {
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(time.Duration(float64(next)/max(0.5, pl.Speed())) + 20*time.Millisecond)
 	}
 	to := float32(0)
@@ -121,46 +125,50 @@ func quietUnder(e ui.Element, dim float32) ui.Element {
 	if dim > 0.98 {
 		e.Invisible()
 	} else if dim > 0.01 {
-		e.Opacity(1 - (1-quietFaded)*dim)
+		e.Style(ui.LiveOpacity(1 - (1-quietFaded)*dim))
 	}
 	return e
 }
 
 // quietCard shows the hot comment kept, top down the pane, as far in as
 // dim.
-func (a *app) quietCard(c *ui.Context, dim, top float32) {
-	a.hotCard(c, dim, 22, func(card ui.Element) { card.Absolute().Top(top).Left(0).Right(24) })
+func (a *app) quietCard(dim, top float32) {
+	a.hotCard(dim, 22, func(card ui.Element) { card.Absolute().Top(top).Left(0).Right(24) })
 }
 
 // stageQuiet shows the hot comment kept in the middle of the stage, w
 // wide, its lines sung at f, as far in as dim.
-func (a *app) stageQuiet(c *ui.Context, dim, f, w float32) {
+func (a *app) stageQuiet(dim, f, w float32) {
 	if dim <= 0.01 || a.quiet.cm == nil {
 		return
 	}
-	ui.Column(c.Key("quiet-stage")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
-		a.hotCard(c, dim, min(34, max(24, f*0.55)), func(card ui.Element) { card.Width(min(760, w*0.6)) })
+	ui.Column().Key("quiet-stage").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center)).PassThrough(true).Children(func() {
+		a.hotCard(dim, min(34, max(24, f*0.55)), func(card ui.Element) { card.Width(min(760, w*0.6)) })
 	})
 }
 
 // hotCard shows the hot comment kept, its words at size, as far in as dim;
 // place puts it where it goes.
-func (a *app) hotCard(c *ui.Context, dim, size float32, place func(ui.Element)) {
+func (a *app) hotCard(dim, size float32, place func(ui.Element)) {
 	cm := a.quiet.cm
 	if dim <= 0.01 || cm == nil {
 		return
 	}
-	card := ui.ButtonBase(c.Key("quiet")).Column().AlignItems(ui.Start).
-		Padding(16, 12).Gap(14).Radius(14).FocusRing(false).Label(T("View Comments"))
+	card := ui.ButtonBase().Key("quiet").Style(s.Direction(s.Vertical), s.Align(s.Start), s.Padding(16, 12), s.Gap(14), s.Radius(14)).FocusRing(false).Label(T("View Comments"))
 	place(card)
 	// Each comment rises in on its own as it takes the last one's place.
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	seen := ui.Local(card, "seen", func() string { return "" })
 	if *seen != cm.ID {
 		*seen = cm.ID
+		// TODO(mygo 1.0): animations keyed on an element are gone: Jump, Velocity and Settled are methods of the *ui.Animated made once (see docs/ui/migration.md#animation)
 		card.Jump("in", 0)
 	}
+	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	in := card.AnimateTo("in", 1, ui.Animation{Spring: ui.SpringOptions{Duration: 700 * time.Millisecond, Bounce: 0.1}})
-	card.Opacity(min(dim, max(0, in))).Translate(0, (1-in)*16)
+	// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	card.Style(ui.LiveOpacity(min(dim, max(0, in)))).Translate(0, (1-in)*16)
 	text, label, author, likes := white.Alpha(0.92), white.Alpha(0.5), white.Alpha(0.6), white.Alpha(0.45)
 	hover := white.Alpha(0.06)
 	if a.stageChromeLight() {
@@ -168,27 +176,31 @@ func (a *app) hotCard(c *ui.Context, dim, size float32, place func(ui.Element)) 
 		text, label, author, likes = ink.primary, ink.secondary, ink.secondary, ink.secondary
 		hover = ink.primary.Alpha(0.04)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if card.Hovered() {
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		card.Background(hover)
 	}
 	card.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).TextColor(label).Children(func() {
-			ui.Icon(c, iconComment).Size(14, 14)
-			ui.Text(c, T("Top Comment")).FontSize(12.5).FontWeight(700).LetterSpacing(0.6)
+		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.TextColor(label)).Children(func() {
+			ui.Icon(iconComment).Style(s.Width(14), s.Height(14))
+			ui.Text(T("Top Comment")).Style(s.FontSize(12.5), s.FontWeight(700), s.LetterSpacing(0.6))
 		})
-		ui.Text(c, cm.Text).FontSize(size).FontWeight(600).LineHeight(1.5).TextColor(text).MaxLines(6)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			a.avatar(c, cm.AvatarURL, 22, text.Alpha(0.12))
-			ui.Text(c, cm.Author).FontSize(13).TextColor(author).SingleLine().Shrink(1).MinWidth(0)
+		ui.Text(cm.Text).Style(s.FontSize(size), s.FontWeight(600), s.LineHeight(1.5), s.TextColor(text), s.MaxLines(6))
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			a.avatar(cm.AvatarURL, 22, text.Alpha(0.12))
+			ui.Text(cm.Author).Style(s.FontSize(13), s.TextColor(author), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if cm.Likes > 0 {
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, 0, 0, 6).TextColor(likes).Children(func() {
-					ui.Icon(c, iconThumb).Size(13, 13)
-					ui.Text(c, count(cm.Likes)).FontSize(12).FontFeatures("tnum")
+				ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Margin(0, 0, 0, 6), s.TextColor(likes)).Children(func() {
+					ui.Icon(iconThumb).Style(s.Width(13), s.Height(13))
+					ui.Text(count(cm.Likes)).Style(s.FontSize(12), s.FontFeatures("tnum"))
 				})
 			}
 		})
 	})
-	if card.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.npPane, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	card.OnClick(func() {
 		a.npPane = paneComments
-	}
+	})
 }

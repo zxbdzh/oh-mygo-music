@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -537,7 +538,7 @@ func settled(tt *ui.Tester) {
 }
 
 // coverImage is a cover of its own, top to bottom from one color to another.
-func coverImage(from, to ui.Color) *image.RGBA {
+func coverImage(from, to style.Color) *image.RGBA {
 	const size = 96
 	img := image.NewRGBA(image.Rect(0, 0, size, size))
 	for y := range size {

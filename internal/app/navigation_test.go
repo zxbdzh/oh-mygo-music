@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -803,7 +804,7 @@ func TestNavigationFrames(t *testing.T) {
 					tracks[index].Album.ImageURL = "nav-cover"
 				}
 			}
-			giveCover(a, "nav-cover", coverImage(ui.RGB(38, 104, 134), ui.RGB(176, 167, 101)))
+			giveCover(a, "nav-cover", coverImage(s.RGB(38, 104, 134), s.RGB(176, 167, 101)))
 			a.pl.Cue(tracks[20:23])
 			tester := ui.NewTester(a.view, size.width, size.height)
 			tester.SetDark(dark)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/upload"
@@ -125,19 +126,20 @@ func (a *app) openUploadSignIn(p uploadPlatform) {
 
 // uploadSettings 是设置页的「账号与上传」：两个平台的登录状态、登录入口，
 // 以及公开投稿前是否还要确认一次。
-func (a *app) uploadSettings(c *ui.Context, p palette, row settingsRow, block settingsBlock) {
+func (a *app) uploadSettings(p palette, row settingsRow, block settingsBlock) {
 	block(T("Upload Accounts"), func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, platform := range uploadPlatforms {
 			platform := platform
 			acc := a.uploadAccount(platform.id)
 			row(T(platform.name), a.uploadAccountStatus(platform.id, acc), func() {
-				ui.Row(c).Gap(8).Children(func() {
-					if ui.Button(c.Key("upload-check-"+platform.id), T("Check")).Disabled(acc.checking).Clicked() {
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Button(T("Check")).Key("upload-check-" + platform.id).Disabled(acc.checking).OnClick(func() {
 						a.checkUploadAccount(platform.id)
-					}
-					if ui.Button(c.Key("upload-signin-"+platform.id), T("Open Sign-in Page")).Clicked() {
+					})
+					ui.Button(T("Open Sign-in Page")).Key("upload-signin-" + platform.id).OnClick(func() {
 						a.openUploadSignIn(platform)
-					}
+					})
 				})
 			})
 		}
@@ -146,7 +148,11 @@ func (a *app) uploadSettings(c *ui.Context, p palette, row settingsRow, block se
 		T("Uploads are public by default. With this on, ask once before the first public upload."),
 		func() {
 			ask := !a.settings.UploadSkipPublicConfirm
-			if ui.Switch(c.Key("upload-ask-public"), &ask).Label(T("Ask Before Publishing Publicly")).Changed() {
+			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep ask in a *ui.Signal and pass it
+			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Switch(&ask).Key("upload-ask-public").Label(T("Ask Before Publishing Publicly")).Changed() {
 				a.settings.UploadSkipPublicConfirm = !ask
 				a.changed()
 			}

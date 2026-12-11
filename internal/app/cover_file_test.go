@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -45,7 +46,7 @@ func TestCoverExt(t *testing.T) {
 // The cover is written beside the audio under the audio's own name, and an
 // older cover of the same song stays as it is.
 func TestSaveDownloadCoverKeepsOldPicture(t *testing.T) {
-	first := pngBytes(t, coverImage(ui.RGB(20, 40, 60), ui.RGB(200, 210, 220)))
+	first := pngBytes(t, coverImage(s.RGB(20, 40, 60), s.RGB(200, 210, 220)))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
 		w.Write(first)
@@ -64,7 +65,7 @@ func TestSaveDownloadCoverKeepsOldPicture(t *testing.T) {
 	}
 
 	// 同名封面已经在了，再下一次保留旧图。
-	second := pngBytes(t, coverImage(ui.RGB(200, 30, 30), ui.RGB(30, 30, 200)))
+	second := pngBytes(t, coverImage(s.RGB(200, 30, 30), s.RGB(30, 30, 200)))
 	server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(second) })
 	if saveDownloadCover(t.Context(), audio, server.URL, false) {
 		t.Error("a second save should leave the old cover alone")
@@ -76,7 +77,7 @@ func TestSaveDownloadCoverKeepsOldPicture(t *testing.T) {
 
 // 点播放条封面上的存封面徽标只保存封面，不会顺带打开播放页。
 func TestBarCoverBadgeSavesWithoutOpening(t *testing.T) {
-	picture := pngBytes(t, coverImage(ui.RGB(20, 40, 60), ui.RGB(200, 210, 220)))
+	picture := pngBytes(t, coverImage(s.RGB(20, 40, 60), s.RGB(200, 210, 220)))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/png")
 		w.Write(picture)

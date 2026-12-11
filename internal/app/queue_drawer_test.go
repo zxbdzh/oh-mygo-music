@@ -99,9 +99,10 @@ func TestQueueDrawerEscapeClosesMenuFirst(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1", "当前歌"), song("2", "队列中的歌曲")})
 	// 无头环境用同框架的绘制菜单验证层级；真实原生菜单由系统接收 Escape。
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		c.SetMenuPresentation(ui.PopoverMenus)
-		a.view(c)
+		a.view()
 	}, 1180, 780)
 	settled(tester)
 	if err := tester.Click("Queue"); err != nil {

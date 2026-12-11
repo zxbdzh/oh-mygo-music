@@ -52,9 +52,10 @@ func TestShareClipTimelineDrag(t *testing.T) {
 	draft.onlineURL = "https://example.com/s/old"
 	draft.onlinePublishedRevision = draft.onlineRevision
 	a.sharing = draft
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.shareDialog(c)
+		a.shareDialog()
 	}, 880, 580)
 	tester.Frame()
 	if dir := os.Getenv("MM_FRAMES"); dir != "" {
@@ -106,9 +107,10 @@ func TestShareQRCodeDragAndReset(t *testing.T) {
 	track := song("shared", "Shared")
 	track.URL = "https://example.com/song/shared"
 	a.openShare(track)
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.shareDialog(c)
+		a.shareDialog()
 	}, 1200, 800)
 	// 定位框用上一帧的图片布局换算，预览出现后再多画一帧才可拖动。
 	until(t, posted, func() bool {
@@ -216,9 +218,10 @@ func TestShareTranslationTogglesWithoutSelectingTranslatedLyrics(t *testing.T) {
 		return &music.Lyrics{LRC: "[00:01]First\n[00:05]Second", Translation: "[00:05]Translated second"}, nil
 	}
 	a.openShare(song("shared", "Shared"))
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.shareDialog(c)
+		a.shareDialog()
 	}, 1200, 800)
 	until(t, posted, func() bool { tester.Frame(); return tester.HasText("Translated second") })
 	if !a.sharing.selected[0] || a.sharing.selected[1] {
@@ -266,10 +269,11 @@ func TestShareSaveRemembersOnlySuccessfulDirectory(t *testing.T) {
 	previous := saveCardAs
 	saveCardAs = func(*app, string, string) (string, error) { return destination, nil }
 	defer func() { saveCardAs = previous }()
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.songMenu(c, &track, 22, a.pal.text)
-		a.shareDialog(c)
+		a.songMenu(&track, 22, a.pal.text)
+		a.shareDialog()
 	}, 1200, 800)
 	tester.Frame()
 	if err := tester.Click("More"); err != nil {
@@ -327,10 +331,11 @@ func TestShareImageExportRetriesWithChosenSize(t *testing.T) {
 		return &music.Lyrics{LRC: "[00:01]First", Translation: "[00:01]One"}, nil
 	}
 	track := music.Track{ID: "shared", Source: "fake", Name: "Shared", URL: "https://example.com/song/1"}
-	tester := ui.NewTester(func(c *ui.Context) {
+	tester := ui.NewTester(func() {
+		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
-		a.songMenu(c, &track, 22, a.pal.text)
-		a.shareDialog(c)
+		a.songMenu(&track, 22, a.pal.text)
+		a.shareDialog()
 	}, 1200, 800)
 	tester.Frame()
 	if err := tester.Click("More"); err != nil {

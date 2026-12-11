@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/audio"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/lyrics"
@@ -41,10 +42,10 @@ func TestListenReportIdleFrameBudget(t *testing.T) {
 	a := openListenReportFixture(t)
 	var viewport ui.Rect
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		builds++
-		viewport = listenViewport(a, c)
-		a.view(c)
+		viewport = listenViewport(a)
+		a.view()
 	}, listenFixtureWidth, listenFixtureHeight)
 	settled(tt)
 	checkIdle := func(phase string) {
@@ -90,7 +91,7 @@ func playingApp() (*app, *ui.Tester, *int) {
 	a.pl.SetLyrics(lines)
 	a.pl.Hold(0)
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; a.view(c) }, 1200, 800)
+	tt := ui.NewTester(func() { builds++; a.view() }, 1200, 800)
 	return a, tt, &builds
 }
 
@@ -145,9 +146,9 @@ func TestNowPlayingFrameBudget(t *testing.T) {
 func TestStageControlsIdleFrameBudget(t *testing.T) {
 	a, _ := stagePreviewSong()
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		builds++
-		a.view(c)
+		a.view()
 	}, 1200, 800)
 	tt.Move(500, 300)
 	settled(tt)
@@ -236,8 +237,8 @@ func TestHomeFrameBudget(t *testing.T) {
 // go, so that the backdrop stops asking for frames.
 func TestBackdropFadeEnds(t *testing.T) {
 	a, tt, _ := coverApp(t)
-	a.art.art[sized("a", 600)+"#backdrop"] = &artwork{tint: ui.RGB(200, 40, 40)}
-	a.art.art[sized("b", 600)+"#backdrop"] = &artwork{tint: ui.RGB(40, 40, 200)}
+	a.art.art[sized("a", 600)+"#backdrop"] = &artwork{tint: mygostyle.RGB(200, 40, 40)}
+	a.art.art[sized("b", 600)+"#backdrop"] = &artwork{tint: mygostyle.RGB(40, 40, 200)}
 	q := a.pl.Queue()
 	q[1].Album.ImageURL, q[2].Album.ImageURL = "a", "b"
 	tt.Frame()

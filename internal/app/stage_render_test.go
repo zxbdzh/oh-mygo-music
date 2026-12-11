@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/audio"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/ai"
 	"mygo-music/internal/i18n"
@@ -122,7 +123,7 @@ func TestFoliaStageFrames(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	track := a.pl.Current()
 	track.Album.ImageURL = "preview-cover"
-	giveCover(a, track.Album.ImageURL, coverImage(ui.RGB(35, 117, 133), ui.RGB(206, 125, 81)))
+	giveCover(a, track.Album.ImageURL, coverImage(s.RGB(35, 117, 133), s.RGB(206, 125, 81)))
 	song := a.stageSong(track)
 	entry := a.songStagePalette(song)
 	if !entry.Cover {
@@ -157,10 +158,10 @@ func TestFoliaStagePausesWithoutDrawing(t *testing.T) {
 				t.Fatal("fixture must be paused")
 			}
 			builds, draws := 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := ui.NewTester(func() {
 				builds++
 				a.stagePalette.ink = stageInk{primary: white, secondary: white, accent: white}
-				ui.Box(c).Fill().DrawOver(func(*ui.Painter, ui.Rect) { draws++ }).Children(func() { a.stage(c, a.pl.Current(), white) })
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).DrawOver(func(*ui.Painter, ui.Rect) { draws++ }).Children(func() { a.stage(a.pl.Current(), white) })
 			}, 900, 640)
 			tt.Advance(2 * time.Second)
 			beforeB, beforeD := builds, draws

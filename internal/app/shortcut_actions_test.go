@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -53,8 +54,8 @@ func TestShortcutMuteSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted.volume, restarted.mutedFrom = restarted.settings.Volume, restarted.settings.MutedFrom
-	tester := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Center().Children(func() { restarted.muteButton(c, white) })
+	tester := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() { restarted.muteButton(white) })
 	}, 200, 100)
 	tester.Frame()
 	clickShortcut(t, tester, "Mute")

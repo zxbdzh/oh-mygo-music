@@ -9,8 +9,8 @@ import (
 // 某一帧构建崩溃时切到兜底页，进程和音乐都还在。
 func TestGuardedViewFallsBackAfterPanic(t *testing.T) {
 	a := newTestApp()
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.guardedView(c, func(*ui.Context) { panic("boom") })
+	tt := ui.NewTester(func() {
+		a.guardedView(func() { panic("boom") })
 	}, 1000, 700)
 	tt.Frame()
 	if a.failure == nil || a.failure.message != "boom" {

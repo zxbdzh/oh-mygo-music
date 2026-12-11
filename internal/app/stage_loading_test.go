@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -88,7 +89,7 @@ func TestStageLoadingFrames(t *testing.T) {
 	}{{"light", false}, {"dark", true}} {
 		a, _ := stagePreviewSong()
 		a.pl.Current().Album.ImageURL = "stage-loading-cover"
-		giveCover(a, "stage-loading-cover", coverImage(ui.RGB(24, 72, 104), ui.RGB(205, 128, 74)))
+		giveCover(a, "stage-loading-cover", coverImage(s.RGB(24, 72, 104), s.RGB(205, 128, 74)))
 		a.stageWeb.open, a.stageWeb.opening = true, true
 		a.pl.Seek(15900 * time.Millisecond)
 		tt := ui.NewTesterWith(a.view, 1166, 756, ui.TesterOptions{Dark: sample.dark})

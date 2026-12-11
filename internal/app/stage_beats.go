@@ -128,11 +128,13 @@ func (a *app) prepareStageModels(download bool) {
 func (a *app) stageBeatMenu(m *ui.Menu) {
 	mode := a.stageBeatsFor(a.pl.Current())
 	for _, opt := range []struct{ id, label string }{{"", N("Off")}, {"cached", N("Cached analysis only")}, {"on", N("Analyze available audio")}} {
-		if m.Item(T(opt.label)).Radio(mode == opt.id).Disabled(opt.id == "on" && !a.stageWeb.beats.ready.Load()).Chosen() {
+		// TODO(mygo 1.0): this handler changes a.settings.StageBeatMode, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		m.Item(T(opt.label)).Radio(mode == opt.id).Disabled(opt.id == "on" && !a.stageWeb.beats.ready.Load()).OnClick(func() {
 			a.settings.StageBeatMode = opt.id
 			a.saveStageDisplay()
-		}
+		})
 	}
+	// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 	if !a.stageWeb.beats.ready.Load() && m.Item(T("Download analysis models (133 MB)")).Disabled(a.stageWeb.beats.cancel != nil).Chosen() {
 		a.prepareStageModels(true)
 	}

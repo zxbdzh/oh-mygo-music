@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -39,7 +40,7 @@ func (a *app) alternativeSource(tr *music.Track) (*library, music.AlternativeFin
 	return lib, finder
 }
 
-func (a *app) alternativeButton(c *ui.Context, tr *music.Track, fb player.PlaybackFeedback, fg, bg ui.Color) {
+func (a *app) alternativeButton(tr *music.Track, fb player.PlaybackFeedback, fg, bg s.Color) {
 	if tr == nil || tr != a.pl.Current() || (!tr.Unavailable && fb.Failure == "") {
 		return
 	}
@@ -47,12 +48,11 @@ func (a *app) alternativeButton(c *ui.Context, tr *music.Track, fb player.Playba
 		return
 	}
 	label := T("Other versions")
-	btn := ui.ButtonBase(c.Key("other-versions")).Height(24).PaddingX(8).Radius(6).Shrink(0).
-		Center().Background(bg).TextColor(fg).Label(label)
-	btn.Children(func() { ui.Text(c, label).FontSize(11).FontWeight(600).SingleLine() })
-	if btn.Clicked() {
+	btn := ui.ButtonBase().Key("other-versions").Style(s.Height(24), s.Padding(0, 8, 0, 8), s.Radius(6), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Background(bg), s.TextColor(fg)).Label(label)
+	btn.Children(func() { ui.Text(label).Style(s.FontSize(11), s.FontWeight(600), s.SingleLine(true)) })
+	btn.OnClick(func() {
 		a.openAlternatives(tr)
-	}
+	})
 }
 
 func (a *app) openAlternatives(tr *music.Track) {
@@ -110,42 +110,53 @@ func (a *app) loadAlternatives(d *alternativeState, finder music.AlternativeFind
 	}()
 }
 
-func (a *app) alternativesView(c *ui.Context) {
+func (a *app) alternativesView() {
+	c := ui.Current()
 	d := a.alternatives
 	open := d != nil && a.alternativesCurrent(d)
 	p := a.pal
-	ui.DialogBase(c.Key("other-versions-dialog"), &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
+		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		w, h := c.Size()
 		panel.Width(min(480, w-24)).Height(min(380, h-24)).Padding(16).Gap(10).Radius(12).
 			Background(p.bg).Border(1, p.hairline).Label(T("Other versions"))
 		panel.Children(func() {
-			ui.Text(c, T("Other versions")).FontSize(15).FontWeight(700)
-			ui.Text(c, d.seed.Name).FontSize(13).TextColor(p.muted).SingleLine()
-			ui.Text(c, T("Choosing a version replaces Up Next and starts from the beginning.")).FontSize(12).TextColor(p.muted)
-			ui.Scroll(c.Key("alternative-tracks")).Grow(1).MinHeight(0).Gap(6).Children(func() {
+			ui.Text(T("Other versions")).Style(s.FontSize(15), s.FontWeight(700))
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(d.seed.Name).Style(s.FontSize(13), s.TextColor(p.muted), s.SingleLine(true))
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("Choosing a version replaces Up Next and starts from the beginning.")).Style(s.FontSize(12), s.TextColor(p.muted))
+			ui.ScrollView().Key("alternative-tracks").Style(s.Grow(1), s.MinHeight(0), s.Gap(6)).Children(func() {
+				// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				switch {
 				case d.loading:
-					ui.Text(c, T("Loading…")).FontSize(13).TextColor(p.muted)
+					// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(T("Loading…")).Style(s.FontSize(13), s.TextColor(p.muted))
 				case d.err != "":
-					ui.Text(c, d.err).FontSize(13).TextColor(p.muted)
-					if ui.Button(c.Key("retry-alternatives"), T("Retry")).Clicked() {
+					// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(d.err).Style(s.FontSize(13), s.TextColor(p.muted))
+					ui.Button(T("Retry")).Key("retry-alternatives").OnClick(func() {
 						_, finder := a.alternativeSource(&d.seed)
 						if finder != nil && a.alternativesCurrent(d) {
 							a.loadAlternatives(d, finder)
 						}
-					}
+					})
 				case len(d.tracks) == 0:
-					ui.Text(c, T("No playable alternatives found.")).FontSize(13).TextColor(p.muted)
+					// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(T("No playable alternatives found.")).Style(s.FontSize(13), s.TextColor(p.muted))
 				}
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, track := range d.tracks {
-					row := ui.ButtonBase(c.Key(i)).Fill().Column().AlignItems(ui.Start).
-						Padding(8).Radius(6).Gap(3).Label(track.Name)
+					row := ui.ButtonBase().Key(i).Style(s.Width(s.Fill), s.Height(s.Fill), s.Direction(s.Vertical), s.Align(s.Start), s.Padding(8), s.Radius(6), s.Gap(3)).Label(track.Name)
+					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					if row.Hovered() {
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 						row.Background(p.hover)
 					}
 					row.Children(func() {
-						ui.Text(c, track.Name).FontSize(13).FontWeight(600).SingleLine()
+						ui.Text(track.Name).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
 						var meta []string
 						for _, text := range []string{track.ArtistNames(), track.Album.Name} {
 							if text != "" {
@@ -156,9 +167,11 @@ func (a *app) alternativesView(c *ui.Context) {
 							meta = append(meta, clock(track.Length()))
 						}
 						if len(meta) != 0 {
-							ui.Text(c, strings.Join(meta, " · ")).FontSize(11).TextColor(p.muted).SingleLine()
+							// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text(strings.Join(meta, " · ")).Style(s.FontSize(11), s.TextColor(p.muted), s.SingleLine(true))
 						}
 					})
+					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 					if row.Clicked() && a.alternativesCurrent(d) {
 						// shortcut: 其他版本直接替换队列，需要保留原队列时再升级为插入或单项替换。
 						a.pl.PlayTrack(d.tracks, i)
@@ -166,13 +179,15 @@ func (a *app) alternativesView(c *ui.Context) {
 					}
 				}
 			})
-			ui.Row(c).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("close"), T("Close")).Clicked() {
+			ui.Row().Style(s.Justify(s.End)).Children(func() {
+				// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				ui.Button(T("Close")).Key("close").OnClick(func() {
 					open = false
-				}
+				})
 			})
 		})
-	})
+	}).Key("other-versions-dialog")
+
 	if !open {
 		a.alternatives = nil
 	}

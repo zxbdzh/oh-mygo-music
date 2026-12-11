@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/buildinfo"
@@ -583,29 +584,32 @@ func more(had, wants []string) bool {
 }
 
 // installMenu is the + by the Plugins page's heading: the ways to install one.
-func (a *app) installMenu(c *ui.Context, p palette) {
+func (a *app) installMenu(p palette) {
+	c := ui.Current()
 	in := &a.installer
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	add := iconButton(c.Key("install-plugin"), iconPlus, 16, p.muted, T("Install a Plugin"))
 	add.Menu(func(m *ui.Menu) {
-		if m.Item(T("From GitHub…")).Disabled(in.busy).Chosen() {
+		m.Item(T("From GitHub…")).Disabled(in.busy).OnClick(func() {
 			a.askForRepo()
-		}
-		if m.Item(T("From a Folder…")).Disabled(in.busy).Chosen() {
+		})
+		m.Item(T("From a Folder…")).Disabled(in.busy).OnClick(func() {
 			a.installFromDisk(true)
-		}
-		if m.Item(T("From a Zip…")).Disabled(in.busy).Chosen() {
+		})
+		m.Item(T("From a Zip…")).Disabled(in.busy).OnClick(func() {
 			a.installFromDisk(false)
-		}
+		})
 		m.Separator()
-		if m.Item(T("Show Plugins Folder")).Chosen() {
+		m.Item(T("Show Plugins Folder")).OnClick(func() {
 			revealFolder(pluginsDir())
-		}
+		})
 	})
 }
 
 // installDialog asks for a repository to install from, and what's asked about a
 // plugin on its way, before it's in. Put away, it forgets the plugin.
-func (a *app) installDialog(c *ui.Context, p palette) {
+func (a *app) installDialog(p palette) {
+	c := ui.Current()
 	in := &a.installer
 	if !in.open && in.pending != nil {
 		a.cancelInstall()
@@ -613,23 +617,30 @@ func (a *app) installDialog(c *ui.Context, p palette) {
 	if !in.open && !in.busy {
 		in.err = ""
 	}
-	ui.DialogBase(c.Key("install-plugin-dialog"), &in.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep in.open in a *ui.Signal and pass it
+	ui.DialogBase(&in.open, func(backdrop, panel ui.Element) {
+		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
+		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
+		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 		panel.Width(380).Padding(24).Radius(18).Gap(10).
-			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
+			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, s.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
 		buttons := func(action string, disabled bool, label string, do func()) {
-			ui.Row(c).Gap(10).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
-				if pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).Clicked() {
+			ui.Row().Style(s.Gap(10), s.Justify(s.End), s.Margin(8, 0, 0, 0)).Children(func() {
+				// TODO(mygo 1.0): this handler changes in.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+				pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
 					in.open = false
-				}
+				})
 				if action == "" {
 					return
 				}
 				ok := pillButton(c.Key("ok"), nil, action, p.accent, p.onAccent).Label(label)
 				if disabled {
-					ok.Disabled(true).Opacity(0.5)
+					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+					ok.Disabled(true).Style(ui.LiveOpacity(0.5))
 				}
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 				if ok.Clicked() && !disabled {
 					do()
 				}
@@ -637,55 +648,67 @@ func (a *app) installDialog(c *ui.Context, p palette) {
 		}
 		problem := func() {
 			if in.err != "" {
-				ui.Text(c, in.err).FontSize(12.5).TextColor(p.accent).LineHeight(1.4)
+				// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(in.err).Style(s.FontSize(12.5), s.TextColor(p.accent), s.LineHeight(1.4))
 			}
 		}
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch pending := in.pending; {
 		case pending != nil:
-			ui.Text(c, Tf("Install %s?", strings.TrimSpace(pending.Manifest.Name+" "+pending.Version))).FontSize(17).FontWeight(700)
+			ui.Text(Tf("Install %s?", strings.TrimSpace(pending.Manifest.Name+" "+pending.Version))).Style(s.FontSize(17), s.FontWeight(700))
 			from := pending.Repo
 			if from == "" {
 				from = pending.Path
 			}
-			ui.Text(c, Tf("From %s", from)).FontSize(13).TextColor(p.muted).LineHeight(1.45)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(Tf("From %s", from)).Style(s.FontSize(13), s.TextColor(p.muted), s.LineHeight(1.45))
 			perms := pending.Manifest.Permissions
 			switch {
 			case slices.Contains(perms.Network, "*"):
-				ui.Text(c, T("Can reach any website")).FontSize(13).TextColor(p.muted)
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("Can reach any website")).Style(s.FontSize(13), s.TextColor(p.muted))
 			case len(perms.Network) > 0:
-				ui.Text(c, Tf("Can reach %s", strings.Join(perms.Network, ", "))).FontSize(13).TextColor(p.muted).LineHeight(1.45)
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(Tf("Can reach %s", strings.Join(perms.Network, ", "))).Style(s.FontSize(13), s.TextColor(p.muted), s.LineHeight(1.45))
 			default:
-				ui.Text(c, T("Asks for no network")).FontSize(13).TextColor(p.muted)
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("Asks for no network")).Style(s.FontSize(13), s.TextColor(p.muted))
 			}
 			if len(perms.Process) > 0 {
-				ui.Text(c, programsWarning(perms.Process)).FontSize(13).TextColor(p.muted).LineHeight(1.45)
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(programsWarning(perms.Process)).Style(s.FontSize(13), s.TextColor(p.muted), s.LineHeight(1.45))
 			}
 			problem()
 			buttons(T("Install"), in.busy, Tf("Install %s", pending.Manifest.Name), a.confirmInstall)
 		case in.github:
-			ui.Text(c, T("Install from GitHub")).FontSize(17).FontWeight(700)
-			ui.Text(c, T("A repository with a plugin, as owner/repo or its address on GitHub")).FontSize(13).TextColor(p.muted).LineHeight(1.45)
-			field := ui.TextInput(c.Key("repo"), &in.repo).Label(T("Install from GitHub")).Placeholder(T("owner/repo or URL")).FontSize(14).AutoFocus()
+			ui.Text(T("Install from GitHub")).Style(s.FontSize(17), s.FontWeight(700))
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("A repository with a plugin, as owner/repo or its address on GitHub")).Style(s.FontSize(13), s.TextColor(p.muted), s.LineHeight(1.45))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep in.repo in a *ui.Signal and pass it
+			field := ui.TextInput(&in.repo).Placeholder(T("owner/repo or URL")).Key("repo").Label(T("Install from GitHub")).Style(s.FontSize(14)).AutoFocus()
 			problem()
 			action := T("Install")
 			if in.busy {
 				action = T("Downloading…")
 			}
 			empty := strings.TrimSpace(in.repo) == ""
+			// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 			if field.Submitted() && !in.busy && !empty {
 				a.installFromRepo()
 			}
 			buttons(action, in.busy || empty, action, a.installFromRepo)
 		default:
 			// One from this computer on its way in, or what went wrong with it.
-			ui.Text(c, T("Install a Plugin")).FontSize(17).FontWeight(700)
+			ui.Text(T("Install a Plugin")).Style(s.FontSize(17), s.FontWeight(700))
 			if in.busy {
-				ui.Text(c, T("Opening the plugin…")).FontSize(13).TextColor(p.muted)
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("Opening the plugin…")).Style(s.FontSize(13), s.TextColor(p.muted))
 			}
 			problem()
 			buttons("", false, "", nil)
 		}
-	})
+	}).Key("install-plugin-dialog")
+
 }
 
 // pluginFrom says where a plugin came from: its repository, with its address
@@ -704,7 +727,7 @@ func pluginFrom(lib *library) (from, url string) {
 
 // pluginUpdateButton installs the new version of a plugin from GitHub, when
 // there's one.
-func (a *app) pluginUpdateButton(c *ui.Context, lib *library) {
+func (a *app) pluginUpdateButton(lib *library) {
 	plug := pluginOf(lib)
 	if plug == nil {
 		return
@@ -719,50 +742,58 @@ func (a *app) pluginUpdateButton(c *ui.Context, lib *library) {
 	if in.updating[lib.id] {
 		label = T("Updating…")
 	}
-	if ui.Button(c.Key("update"), label).Disabled(in.updating[lib.id]).Clicked() {
+	ui.Button(label).Key("update").Disabled(in.updating[lib.id]).OnClick(func() {
 		a.updatePlugin(lib, false)
-	}
+	})
 }
 
 // pluginUpdateError says what went wrong updating a plugin, if anything did,
 // or what checking it for a new version came to.
-func (a *app) pluginUpdateError(c *ui.Context, lib *library, p palette) {
+func (a *app) pluginUpdateError(lib *library, p palette) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if msg := a.installer.updateErr[lib.id]; msg != "" {
-		ui.Text(c, msg).FontSize(12).TextColor(p.accent).LineHeight(1.4)
+		// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(msg).Style(s.FontSize(12), s.TextColor(p.accent), s.LineHeight(1.4))
 		return
 	}
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch a.installer.checked[lib.id] {
 	case checking:
-		ui.Text(c, T("Checking for updates…")).FontSize(12).TextColor(p.muted)
+		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(T("Checking for updates…")).Style(s.FontSize(12), s.TextColor(p.muted))
 	case upToDate:
-		ui.Text(c, T("Up to date")).FontSize(12).TextColor(p.muted)
+		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(T("Up to date")).Style(s.FontSize(12), s.TextColor(p.muted))
 	case checkFailed:
-		ui.Text(c, T("Couldn't check for updates")).FontSize(12).TextColor(p.accent)
+		// TODO(mygo 1.0): .TextColor(p.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(T("Couldn't check for updates")).Style(s.FontSize(12), s.TextColor(p.accent))
 	}
 }
 
 // pluginMenu is what else can be done with a plugin: showing its folder, and
 // removing it, but the last one on, as there would be nothing to show.
-func (a *app) pluginMenu(c *ui.Context, lib *library, p palette) {
+func (a *app) pluginMenu(lib *library, p palette) {
+	c := ui.Current()
 	plug := pluginOf(lib)
 	if plug == nil {
 		return
 	}
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	more := iconButton(c.Key("plugin-more"), iconMore, 16, p.muted, Tf("More for %s", lib.name()))
 	more.Menu(func(m *ui.Menu) {
 		if plug.Origin() != nil {
 			busy := a.installer.checked[lib.id] == checking || a.installer.updating[lib.id]
-			if m.Item(T("Check for Updates")).Disabled(busy).Chosen() {
+			m.Item(T("Check for Updates")).Disabled(busy).OnClick(func() {
 				a.checkPluginUpdate(lib)
-			}
+			})
 		}
-		if m.Item(T("Show Folder")).Chosen() {
+		m.Item(T("Show Folder")).OnClick(func() {
 			revealFolder(plug.Dir())
-		}
+		})
 		m.Separator()
 		last := len(a.libs) == 1 && a.libs[0] == lib
-		if m.Item(T("Remove…")).Disabled(last || a.installer.updating[lib.id]).Chosen() {
+		m.Item(T("Remove…")).Disabled(last || a.installer.updating[lib.id]).OnClick(func() {
 			confirmRemovePlugin(a, lib.name(), func() { a.removePlugin(lib) })
-		}
+		})
 	})
 }

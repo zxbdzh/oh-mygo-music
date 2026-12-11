@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -70,58 +71,61 @@ func similarTracks(tracks []music.Track, seed string) []music.Track {
 	return out
 }
 
-func (a *app) similarPage(c *ui.Context) {
+func (a *app) similarPage() {
 	lib := a.library
 	id := a.route.id
 	d := lib.similar[id]
 	if d == nil {
-		a.centered(c, T("Couldn't load similar songs"), nil)
+		a.centered(T("Couldn't load similar songs"), nil)
 		return
 	}
 	a.loadSimilar(lib, id)
 	if !d.loaded {
 		if d.loading {
-			s := a.pageShimmer(c)
-			a.trackSkeleton(c, s, false, func(c *ui.Context) { a.similarHeaderSkeleton(c, s) })
+			s := a.pageShimmer()
+			a.trackSkeleton(s, false, func() { a.similarHeaderSkeleton(s) })
 			return
 		}
-		a.centered(c, d.err, func() {
+		a.centered(d.err, func() {
 			d.err = ""
 			a.loadSimilar(lib, id)
 		})
 		return
 	}
-	a.trackRows(c, d.tracks, false, func(c *ui.Context) { a.similarHeader(c, d) }, func(c *ui.Context) {
+	a.trackRows(d.tracks, false, func() { a.similarHeader(d) }, func() {
 		if len(d.tracks) == 0 {
-			a.empty(c, T("No similar songs"))
+			a.empty(T("No similar songs"))
 		}
 	})
 }
 
-func (a *app) similarHeader(c *ui.Context, d *similarData) {
+func (a *app) similarHeader(d *similarData) {
 	p := a.pal
-	ui.Row(c).Gap(24).AlignItems(ui.End).Padding(0, 0, 24, 0).Children(func() {
-		ui.Box(c).Size(128, 128).Radius(12).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-			a.coverFill(c, d.seed.Album.ImageURL, 400, 12)
+	ui.Row().Style(style.Gap(24), style.Align(style.End), style.Padding(0, 0, 24, 0)).Children(func() {
+		// TODO(mygo 1.0): .Shadow(p.cardShade) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Shadow(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(128), style.Height(128), style.Radius(12), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
+			a.coverFill(d.seed.Album.ImageURL, 400, 12)
 		})
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, T("Similar Songs")).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-			ui.Text(c, Tf("Songs like %s", d.seed.Name)).FontSize(13).TextColor(p.muted).MaxLines(2)
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
+			ui.Text(T("Similar Songs")).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(Tf("Songs like %s", d.seed.Name)).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(d.tracks) > 0 {
-				ui.Row(c).Wrap().Gap(10).Margin(10, 0, 0, 0).Children(func() {
-					a.playButtons(c, d.tracks)
+				ui.Row().Style(style.Wrap(true), style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
+					a.playButtons(d.tracks)
 				})
 			}
 		})
 	})
 }
 
-func (a *app) similarHeaderSkeleton(c *ui.Context, s shimmer) {
-	ui.Row(c).Gap(24).AlignItems(ui.End).Padding(0, 0, 24, 0).Children(func() {
-		s.bone(c, 12).Size(128, 128)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			s.text(c, 30, 1.2).WidthPercent(40)
-			s.text(c, 13, 1.3).WidthPercent(60)
+func (a *app) similarHeaderSkeleton(s shimmer) {
+	ui.Row().Style(style.Gap(24), style.Align(style.End), style.Padding(0, 0, 24, 0)).Children(func() {
+		s.bone(12).Style(style.Width(128), style.Height(128))
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
+			s.text(30, 1.2).Style(style.Width(style.Percent(40)))
+			s.text(13, 1.3).Style(style.Width(style.Percent(60)))
 		})
 	})
 }

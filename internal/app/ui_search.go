@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -123,11 +124,11 @@ func (a *app) clearSearchHistory() {
 	a.settings.save()
 }
 
-func (a *app) searchPage(c *ui.Context) {
+func (a *app) searchPage() {
 	r := a.route
 	// 跨源首版只做歌曲；其它分类仍按当前来源搜索。
 	if a.settings.SearchAll && r.kind == music.SearchTracks {
-		a.crossSearchPage(c)
+		a.crossSearchPage()
 		return
 	}
 	lib := a.library
@@ -136,69 +137,78 @@ func (a *app) searchPage(c *ui.Context) {
 		a.loadSearch(r, false)
 		d = lib.searches[r]
 	}
-	header := func(c *ui.Context) { a.searchHeader(c, d) }
+	header := func() { a.searchHeader(d) }
 	more := func() { a.moreResults(lib, r, d) }
 	if r.kind == music.SearchTracks {
 		if !d.page.loaded && d.page.loading {
-			a.trackSkeleton(c, a.pageShimmer(c), true, header)
+			a.trackSkeleton(a.pageShimmer(), true, header)
 			return
 		}
-		a.trackRows(c, d.res.Tracks, true, header, func(c *ui.Context) {
-			a.pageFoot(c, &d.page, more)
-			a.searchEmpty(c, d)
+		a.trackRows(d.res.Tracks, true, header, func() {
+			a.pageFoot(&d.page, more)
+			a.searchEmpty(d)
 		})
 		return
 	}
-	a.scrollPage(c, func() {
-		header(c)
+	a.scrollPage(func() {
+		header()
 		res := &d.res
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch r.kind {
 		case music.SearchArtists:
-			ui.Grid(c).Columns(a.columns(c, artistCardMinWidth)).GapX(20).GapY(28).Children(func() {
+			// TODO(mygo 1.0): .Columns(a.columns(artistCardMinWidth)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Columns(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Columns(style.Repeat(a.columns(artistCardMinWidth), style.Fr(1))), style.GapX(20), style.GapY(28)).Children(func() {
 				for i := range res.Artists {
-					a.artistCard(c.Key(res.Artists[i].ID), &res.Artists[i])
+					// TODO(mygo 1.0): artistCard no longer takes a context: give the key to the element it makes with .Key
+					a.artistCard(&res.Artists[i])
 				}
 			})
 		case music.SearchAlbums:
-			a.albumGrid(c, res.Albums)
+			a.albumGrid(res.Albums)
 		case music.SearchPlaylists:
-			ui.Grid(c).Columns(a.columns(c, 156)).GapX(20).GapY(28).Children(func() {
+			// TODO(mygo 1.0): .Columns(a.columns(156)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Columns(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Columns(style.Repeat(a.columns(156), style.Fr(1))), style.GapX(20), style.GapY(28)).Children(func() {
 				for i := range res.Playlists {
-					a.playlistCard(c.Key(res.Playlists[i].ID), &res.Playlists[i])
+					// TODO(mygo 1.0): playlistCard no longer takes a context: give the key to the element it makes with .Key
+					a.playlistCard(&res.Playlists[i])
 				}
 			})
 		case music.SearchShows:
 			for i := range res.Shows {
-				a.showRow(c.Key(res.Shows[i].ID), &res.Shows[i])
+				// TODO(mygo 1.0): showRow no longer takes a context: give the key to the element it makes with .Key
+				a.showRow(&res.Shows[i])
 			}
 		}
 		if !d.page.loaded && d.page.loading {
-			a.playlistCardsSkeleton(c, a.pageShimmer(c), a.columns(c, 156), 156, false)
+			a.playlistCardsSkeleton(a.pageShimmer(), a.columns(156), 156, false)
 			return
 		}
-		a.pageFoot(c, &d.page, more)
-		a.searchEmpty(c, d)
+		a.pageFoot(&d.page, more)
+		a.searchEmpty(d)
 	})
 }
 
-func (a *app) searchEmpty(c *ui.Context, d *searchData) {
+func (a *app) searchEmpty(d *searchData) {
 	if d.page.loaded && d.res.Len() == 0 {
-		a.empty(c, T("Nothing found"))
+		a.empty(T("Nothing found"))
 	}
 }
 
 // searchHeader is what was searched for, and the tabs of what it may look for
 // instead, as far as the source has their pages.
-func (a *app) searchHeader(c *ui.Context, d *searchData) {
+func (a *app) searchHeader(d *searchData) {
+	c := ui.Current()
 	r := a.route
 	sub := T("Search")
 	if d.page.loaded && r.kind == music.SearchTracks {
 		sub = Tf("Search · %s", i18n.Songs(len(d.res.Tracks)))
 	}
-	a.heading(c, "“"+r.query+"”", sub)
+	a.heading("“"+r.query+"”", sub)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if r.kind == music.SearchTracks && len(d.res.Tracks) > 0 {
-		ui.Row(c).Margin(0, 0, 18, 0).Children(func() {
-			if b := a.wallBrowseButton(c, T("Search Results"), d.res.Tracks); b.Clicked() {
+		ui.Row().Style(style.Margin(0, 0, 18, 0)).Children(func() {
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+			if b := a.wallBrowseButton(T("Search Results"), d.res.Tracks); b.Clicked() {
 				a.browseWall(T("Search Results"), d.res.Tracks)
 			}
 		})
@@ -216,7 +226,8 @@ func (a *app) searchHeader(c *ui.Context, d *searchData) {
 		}
 	}
 	if len(kinds) >= 2 {
-		ui.Row(c).Margin(0, 0, 18, 0).Children(func() {
+		ui.Row().Style(style.Margin(0, 0, 18, 0)).Children(func() {
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 			if segmented(c.Key("kind"), &at, labels...) {
 				r.kind = kinds[at]
 				a.resetPagePosition(r)
@@ -224,29 +235,34 @@ func (a *app) searchHeader(c *ui.Context, d *searchData) {
 			}
 		})
 	}
-	a.searchScopeControl(c)
+	a.searchScopeControl()
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if r.kind == music.SearchTracks && a.countDownloadable(d.res.Tracks) > 0 {
-		ui.Row(c).Wrap().Gap(10).Margin(0, 0, 14, 0).Children(func() {
-			a.batchDownloadButtons(c, d.res.Tracks)
+		ui.Row().Style(style.Wrap(true), style.Gap(10), style.Margin(0, 0, 14, 0)).Children(func() {
+			a.batchDownloadButtons(d.res.Tracks)
 		})
 	}
 }
 
 // artistCard is an artist's round photo over their name, opening their page.
-func (a *app) artistCard(c *ui.Context, ar *music.Artist) {
+func (a *app) artistCard(ar *music.Artist) {
 	p := a.pal
-	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).FocusRing(false).Label(ar.Name)
+	card := ui.ButtonBase().Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch)).FocusRing(false).Label(ar.Name)
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := card.Hovered()
 	card.Children(func() {
-		art := ui.Box(c).AspectRatio(1).Radius(999)
+		art := ui.Box().Style(style.AspectRatio(1), style.Radius(999))
 		if hovered {
+			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
 			art.Shadow(0, 12, 28, -6, p.cardShade)
 		} else {
+			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
 			art.Shadow(0, 2, 8, -2, p.cardShade)
 		}
-		art.Children(func() { a.coverFill(c, ar.ImageURL, 400, 999) })
-		ui.Text(c, ar.Name).FontSize(13).FontWeight(500).SingleLine().AlignSelf(ui.Center)
+		art.Children(func() { a.coverFill(ar.ImageURL, 400, 999) })
+		ui.Text(ar.Name).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.AlignSelf(style.Center))
 	})
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if card.Clicked() && a.can("artist") {
 		a.open(route{page: pageArtist, id: ar.ID})
 	}

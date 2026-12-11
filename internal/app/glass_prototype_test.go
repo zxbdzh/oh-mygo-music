@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -20,7 +21,7 @@ func TestStageLightThemeBackdropCoversControls(t *testing.T) {
 	a, tester, _ := playingApp()
 	track := a.pl.Current()
 	track.Album.ImageURL = "stage-cover"
-	giveCover(a, track.Album.ImageURL, coverImage(ui.RGB(25, 92, 132), ui.RGB(210, 164, 82)))
+	giveCover(a, track.Album.ImageURL, coverImage(s.RGB(25, 92, 132), s.RGB(210, 164, 82)))
 	a.nowPlaying, a.npPane = true, paneStage
 	tester.SetDark(false)
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -40,7 +41,7 @@ func TestDesktopAtmosphereFrames(t *testing.T) {
 	dir := framesDir(t)
 	i18n.SetLanguage(i18n.Chinese)
 	defer i18n.SetLanguage(i18n.English)
-	cover := coverImage(ui.RGB(45, 102, 115), ui.RGB(174, 196, 164))
+	cover := coverImage(s.RGB(45, 102, 115), s.RGB(174, 196, 164))
 	if path := os.Getenv("MM_FRAME_COVER"); path != "" {
 		file, err := os.Open(path)
 		if err != nil {

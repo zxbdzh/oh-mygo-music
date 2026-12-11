@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -140,8 +141,8 @@ func TestPlaylistPickFrame(t *testing.T) {
 	defer i18n.SetLanguage(i18n.English)
 	i18n.SetLanguage(i18n.Chinese)
 	a := editTestApp()
-	giveCover(a, "cover:0", coverImage(ui.RGB(40, 90, 170), ui.RGB(220, 120, 160)))
-	giveCover(a, "cover:1", coverImage(ui.RGB(230, 150, 70), ui.RGB(120, 40, 90)))
+	giveCover(a, "cover:0", coverImage(s.RGB(40, 90, 170), s.RGB(220, 120, 160)))
+	giveCover(a, "cover:1", coverImage(s.RGB(230, 150, 70), s.RGB(120, 40, 90)))
 	a.mine[0].ImageURL, a.mine[1].ImageURL = "cover:0", "cover:1"
 	a.playlists["11"] = &music.Playlist{ID: "11", Name: "睡前", Mine: true, Tracks: []music.Track{
 		song("2", "宝船", "DOUDOU"),

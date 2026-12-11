@@ -13,8 +13,8 @@ import (
 // 移过闰日、空日和年外空格时，标题应跟随实际命中；离开后不能留下旧读数。
 func TestStatsCalendarHover(t *testing.T) {
 	a := newTestApp()
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.statsCalendarCard(c, []playStatsDay{{Date: "2020-02-29", Ms: 15000}}, 2020)
+	tt := ui.NewTester(func() {
+		a.statsCalendarCard([]playStatsDay{{Date: "2020-02-29", Ms: 15000}}, 2020)
 	}, 920, 360)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled(tt)

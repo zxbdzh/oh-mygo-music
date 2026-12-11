@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/lyrics"
@@ -57,7 +58,7 @@ func benchmarkStageSwitch(b *testing.B, withArt bool) {
 				lines := lyrics.FromSource(probeLyrics("Northern Lights", 80))
 				if withArt {
 					tracks[0].Album.ImageURL = "stage-cover"
-					giveCover(a, "stage-cover", coverImage(ui.RGB(20, 80, 110), ui.RGB(220, 143, 83)))
+					giveCover(a, "stage-cover", coverImage(s.RGB(20, 80, 110), s.RGB(220, 143, 83)))
 					for i := range lines {
 						lines[i].WordsSource = true
 					}

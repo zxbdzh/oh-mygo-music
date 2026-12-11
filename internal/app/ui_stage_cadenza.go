@@ -6,10 +6,12 @@ import (
 	"time"
 	"unicode/utf16"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/lyrics"
 )
 
+// TODO(mygo 1.0): ui.TextLayout is gone: lay text out with ui.ShapeText(s, style, width) (p.ShapeText in a Draw) and paint it with p.Text(l, x, y, color)
 // 心象保留词形而不是逐 rune 切字。用同一行种子排成疏密错落的词云，跳转不依赖之前画了几帧。
 type cloudWord struct {
 	text            *ui.TextLayout
@@ -59,6 +61,7 @@ func packCadenza(words []lyrics.Word, at time.Duration, size, avail float32, lan
 		if strings.TrimSpace(word.Text) == "" {
 			continue
 		}
+		// TODO(mygo 1.0): ui.ShapeText takes style attributes in place of a ui.Font in 1.0: s.Of(s.Font(family), s.FontSize(size), s.FontWeight(weight), s.Italic(…), s.FontFeatures(…), s.LineHeight(…))
 		lw, _ := ui.ShapeText(word.Text, font, 0).Size()
 		if lw*1.55 > avail {
 			continue // 跨行的片段不能各自变成中心词。
@@ -113,7 +116,7 @@ func packCadenza(words []lyrics.Word, at time.Duration, size, avail float32, lan
 	return out
 }
 
-func drawCadenza(p *ui.Painter, r ui.Rect, cloud []cloudWord, pos time.Duration, timed bool, fade, motion float32, primary, accent ui.Color) {
+func drawCadenza(p *ui.Painter, r ui.Rect, cloud []cloudWord, pos time.Duration, timed bool, fade, motion float32, primary, accent s.Color) {
 	for pass := range 2 {
 		for _, word := range cloud {
 			active := pos >= word.start && pos < word.end
@@ -151,7 +154,7 @@ func drawCadenza(p *ui.Painter, r ui.Rect, cloud []cloudWord, pos time.Duration,
 				color = primary.Mix(accent, 0.48*glow)
 			}
 			angle := word.rot * motion * (0.6 + 0.4*float32(math.Cos(float64(clamp01(elapsed/3))*math.Pi)))
-			p.Transform(ui.Rotation(angle).Then(ui.Scaling(scale, scale)), x+word.w/2, y+word.h/2, func() {
+			p.Transform(ui.Rotation(angle).Then(ui.Scaling(scale, scale)).Around(x+word.w/2, y+word.h/2), func() {
 				p.TextLayout(word.text, x, y, color.Alpha(alpha*fade))
 			})
 		}

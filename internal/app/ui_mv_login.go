@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"rsc.io/qr"
 
@@ -229,77 +230,93 @@ func (a *app) signOutMV() {
 	}
 }
 
-func (a *app) mvLoginDialog(c *ui.Context) {
+func (a *app) mvLoginDialog() {
 	// 内联模式由设置页绘制，主窗口不再弹一份。
 	if a.mvLogin.inline {
 		return
 	}
 	p := a.pal
 	d := &a.mvLogin
-	ui.DialogBase(c.Key("mv-login"), &d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep d.open in a *ui.Signal and pass it
+	ui.DialogBase(&d.open, func(backdrop, panel ui.Element) {
+		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
+		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
+		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 		panel.Width(420).Padding(20).Radius(18).Gap(12).
-			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
+			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, s.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
 		panel.Children(func() {
-			ui.Column(c).Gap(10).Children(func() {
-				ui.Text(c, T("Bilibili Account")).FontSize(17).FontWeight(700)
-				a.mvLoginBody(c, p, T("Close"), func() { d.open = false })
+			ui.Column().Style(s.Gap(10)).Children(func() {
+				ui.Text(T("Bilibili Account")).Style(s.FontSize(17), s.FontWeight(700))
+				a.mvLoginBody(p, T("Close"), func() { d.open = false })
 			})
 		})
-	})
+	}).Key("mv-login")
+
 }
 
 // mvLoginBody 是登录内容，主窗口弹窗和设置页内联共用同一份状态。
-func (a *app) mvLoginBody(c *ui.Context, p palette, closeLabel string, close func()) {
+func (a *app) mvLoginBody(p palette, closeLabel string, close func()) {
+	c := ui.Current()
 	d := &a.mvLogin
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.mvCredential != "" {
 		if a.mvAccount != "" {
-			ui.Text(c, Tf("Signed in as %s", a.mvAccount)).FontSize(13).TextColor(p.muted)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(Tf("Signed in as %s", a.mvAccount)).Style(s.FontSize(13), s.TextColor(p.muted))
 		} else {
-			ui.Text(c, T("Bilibili signed in.")).FontSize(13).TextColor(p.muted)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("Bilibili signed in.")).Style(s.FontSize(13), s.TextColor(p.muted))
 		}
-		ui.Row(c).Gap(10).Justify(ui.End).Children(func() {
-			if pillButton(c.Key("mv-login-out"), nil, T("Sign Out"), p.hover.Over(p.bg), p.text).Clicked() {
+		ui.Row().Style(s.Gap(10), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+			pillButton(c.Key("mv-login-out"), nil, T("Sign Out"), p.hover.Over(p.bg), p.text).OnClick(func() {
 				a.signOutMV()
-			}
-			if pillButton(c.Key("mv-login-close"), nil, closeLabel, p.hover.Over(p.bg), p.text).Clicked() {
+			})
+			pillButton(c.Key("mv-login-close"), nil, closeLabel, p.hover.Over(p.bg), p.text).OnClick(func() {
 				close()
-			}
+			})
 		})
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if d.err != "" {
-		ui.Text(c, d.err).FontSize(12).TextColor(p.muted)
+		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(d.err).Style(s.FontSize(12), s.TextColor(p.muted))
 	} else if d.status != "" {
-		ui.Text(c, d.status).FontSize(12).TextColor(p.muted)
+		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(d.status).Style(s.FontSize(12), s.TextColor(p.muted))
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if code := d.qrCode; code != nil {
-		ui.Row(c).Justify(ui.Center).Children(func() {
-			ui.Box(c).Size(192, 192).Radius(12).Background(ui.Hex("#ffffff")).
+		ui.Row().Style(s.Justify(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(192), s.Height(192), s.Radius(12), s.Background(s.Hex("#ffffff"))).
 				Draw(func(pt *ui.Painter, r ui.Rect) { drawQR(pt, r, code, 12) })
 		})
 	}
-	ui.Row(c).Justify(ui.Center).Children(func() {
-		if pillButton(c.Key("mv-login-refresh"), nil, T("Refresh QR"), p.hover.Over(p.bg), p.text).Clicked() {
+	ui.Row().Style(s.Justify(s.Center)).Children(func() {
+		pillButton(c.Key("mv-login-refresh"), nil, T("Refresh QR"), p.hover.Over(p.bg), p.text).OnClick(func() {
 			a.startMVQR()
-		}
+		})
 	})
-	ui.Box(c).Height(1).Background(p.hairline)
-	input := ui.TextInput(c.Key("mv-login-cookie"), &d.cookie).
-		Password().Label(T("Bilibili Cookie")).Placeholder(T("SESSDATA=...")).FontSize(12)
-	if input.Submitted() {
+	// TODO(mygo 1.0): .Background(p.hairline) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Height(1), s.Background(p.hairline))
+	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep d.cookie in a *ui.Signal and pass it
+	input := ui.TextInput(&d.cookie).
+		Password(true).Placeholder(T("SESSDATA=...")).Key("mv-login-cookie").
+		Label(T("Bilibili Cookie")).Style(s.FontSize(12))
+	input.OnSubmit(func() {
 		a.finishMVLogin(d.cookie)
-	}
-	ui.Row(c).Gap(10).Justify(ui.End).Children(func() {
-		if pillButton(c.Key("mv-login-cookie-ok"), nil, T("Use Cookie"), p.accent, p.onAccent).Clicked() {
+	})
+	ui.Row().Style(s.Gap(10), s.Justify(s.End)).Children(func() {
+		pillButton(c.Key("mv-login-cookie-ok"), nil, T("Use Cookie"), p.accent, p.onAccent).OnClick(func() {
 			a.finishMVLogin(d.cookie)
-		}
-		if pillButton(c.Key("mv-login-cancel"), nil, closeLabel, p.hover.Over(p.bg), p.text).Clicked() {
+		})
+		pillButton(c.Key("mv-login-cancel"), nil, closeLabel, p.hover.Over(p.bg), p.text).OnClick(func() {
 			if d.cancel != nil {
 				d.cancel()
 			}
 			close()
-		}
+		})
 	})
 }

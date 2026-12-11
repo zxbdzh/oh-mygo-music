@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -18,11 +19,11 @@ type stageControlState struct {
 	until, keyUntil           time.Time
 }
 
-func (a *app) stageControlTop(c *ui.Context) float32 {
+func (a *app) stageControlTop() float32 {
 	if a.stageControls.fullScreen {
 		return 0
 	}
-	return topBar(c)
+	return topBar()
 }
 
 func (a *app) setStageFullScreen(full bool) {
@@ -51,7 +52,8 @@ func (a *app) stageBack() {
 	a.stageControls.wake = true
 }
 
-func (a *app) updateStageControls(c *ui.Context, root ui.Element) {
+func (a *app) updateStageControls(root ui.Element) {
+	c := ui.Current()
 	s := &a.stageControls
 	active := a.nowPlaying && a.npPane == paneStage && a.pl.Current() != nil
 	overlay := a.stagePanelOpen || a.stageWeb.settingsOpen || a.volumeOpen || a.speedOpen || a.voiceOpen ||
@@ -81,9 +83,10 @@ func (a *app) updateStageControls(c *ui.Context, root ui.Element) {
 		s.until = c.Now().Add(stageControlsDelay)
 		s.wake = false
 	}
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	_, height := c.Size()
 	// 控件和打开的浮层保留操作时间，歌词区的静止指针不阻止收起。
-	hover := s.shown && over && (y < topBar(c)+npTabsHeight+16 || y > height-110)
+	hover := s.shown && over && (y < topBar()+npTabsHeight+16 || y > height-110)
 	s.keyboard = s.keyboard && c.Now().Before(s.keyUntil)
 	hold := hover || s.keyboard || s.popup || a.npScrub.held || a.npScrub.active ||
 		a.stagePanelOpen || a.stageWeb.settingsOpen || a.volumeOpen || a.speedOpen || a.voiceOpen ||
@@ -92,8 +95,10 @@ func (a *app) updateStageControls(c *ui.Context, root ui.Element) {
 	if hold {
 		s.until = c.Now().Add(stageControlsDelay)
 	}
+	// TODO(mygo 1.0): c.WindowHidden() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 	s.shown = !c.WindowHidden() && c.Now().Before(s.until)
 	if s.shown && !hold {
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(s.until.Sub(c.Now()))
 	}
 	root.ObserveInput(func(ev ui.InputEvent) {
@@ -106,6 +111,7 @@ func (a *app) updateStageControls(c *ui.Context, root ui.Element) {
 				ev.Key == ui.KeyLeft || ev.Key == ui.KeyRight {
 				s.keyboard = true
 				s.keyUntil = c.Now().Add(stageControlsDelay)
+				// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 				c.After(stageControlsDelay)
 			}
 		}
@@ -114,6 +120,7 @@ func (a *app) updateStageControls(c *ui.Context, root ui.Element) {
 
 func (a *app) stageControlMenu(button ui.Element, build func(*ui.Menu)) ui.Element {
 	// 持有展开状态才能在菜单跨出控件区域时继续显示播控，并在关闭后恢复倒计时。
+	// TODO(mygo 1.0): ui.Local is gone: make the state in the component with ui.NewSignal, and clean up with ui.OnCleanup
 	open := ui.Local(button, "stage-menu-open", func() bool { return false })
 	p := a.pal
 	button = button.PopoverMenuButton(build, ui.PopoverMenuButtonOptions{Open: open, Panel: func(panel ui.Element) {
@@ -137,7 +144,7 @@ func stageControlFade(e ui.Element, shown bool) ui.Element {
 		target = 1
 	}
 	fade := e.AnimateTo("stage-controls", target, ui.Animation{Duration: 200 * time.Millisecond, NonMotion: true})
-	e.Opacity(fade)
+	e.Style(ui.LiveOpacity(fade))
 	if fade <= 0.001 {
 		e.Invisible()
 	} else {
@@ -147,44 +154,49 @@ func stageControlFade(e ui.Element, shown bool) ui.Element {
 	return e
 }
 
-func (a *app) stageControlLayers(c *ui.Context, tr *music.Track, art *artwork, accent ui.Color, w float32) {
+func (a *app) stageControlLayers(tr *music.Track, art *artwork, accent style.Color, w float32) {
+	c := ui.Current()
 	shown := a.stageControls.shown
 	bg := a.stagePalette.ink.bg
 	if bg.A == 0 {
-		bg = ui.Hex("#0b0b0d")
+		bg = style.Hex("#0b0b0d")
 	}
-	controlTop := a.stageControlTop(c)
+	controlTop := a.stageControlTop()
 	height := controlTop + npTabsHeight + 24
-	top := stageControlFade(ui.Column(c.Key("stage-controls-top")).Absolute().Top(0).Left(0).Right(0).Height(height).PassThrough(), shown)
+	// TODO(mygo 1.0): .Height(height) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	top := stageControlFade(ui.Column().Key("stage-controls-top").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(height)).PassThrough(true), shown)
 	top.Draw(func(p *ui.Painter, r ui.Rect) {
 		p.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 			{Color: bg.Alpha(.97), At: 0}, {Color: bg.Alpha(.95), At: .78}, {Color: bg.Alpha(0), At: 1},
 		}}, 0)
 	}).Children(func() {
 		if !a.stageControls.fullScreen {
-			a.npClose(c, true, false)
+			a.npClose(true, false)
 		}
-		npTabsRowAt(c, w, controlTop).Children(func() {
-			a.paneTabs(c)
-			a.stageStyleButton(c)
-			a.stageLanguageButton(c)
-			a.stageExportButton(c)
-			a.lyricTimingButton(c, tr)
+		npTabsRowAt(w, controlTop).Children(func() {
+			a.paneTabs()
+			a.stageStyleButton()
+			a.stageLanguageButton()
+			a.stageExportButton()
+			a.lyricTimingButton(tr)
 		})
 		icon, label := iconFullScreen, T("Enter Full Screen")
 		if a.stageControls.fullScreen {
 			icon, label = iconExitFullScreen, T("Exit Full Screen")
 		}
 		left := float32(20)
+		// TODO(mygo 1.0): c.TitleBar() returns a ui.Reader[ui.TitleBar] in 1.0: read it with Get in a binding to follow it
 		if bar := c.TitleBar(); bar.Left > 0 {
 			left = bar.Left + 12
 		}
+		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		iconButton(c.Key("stage-fullscreen"), icon, 18, a.stagePalette.ink.primary, label).
-			Absolute().Top(max(4, (topBar(c)-32)/2)).Left(left).Size(32, 32).Tooltip(label + " (F11)").
+			Style(style.Position(style.Absolute), style.Top(max(4, (topBar()-32)/2)), style.Left(left), style.Width(32), style.Height(32)).Tooltip(label + " (F11)").
 			OnClick(a.toggleStageFullScreen)
 	})
 	// 播控独立浮在画面上，容器本身接收原生输入，网页不能遮住按钮间的空隙。
-	stageControlFade(ui.Column(c.Key("stage-controls-bottom")).Absolute().Left(0).Right(0).Bottom(0), shown).
+	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
+	stageControlFade(ui.Column().Key("stage-controls-bottom").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0)), shown).
 		HandleInput(func(ui.InputEvent) bool { return false }).
-		Children(func() { a.stageBar(c, tr, art, accent) })
+		Children(func() { a.stageBar(tr, art, accent) })
 }

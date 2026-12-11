@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
@@ -105,77 +106,95 @@ func stageVideoLanguageLabel(language string) string {
 	return T("Bilingual")
 }
 
-func (a *app) stageVideoBackgroundButton(c *ui.Context, d *stageVideoDraft) ui.Element {
+func (a *app) stageVideoBackgroundButton(d *stageVideoDraft) ui.Element {
+	c := ui.Current()
 	bg := d.bg
 	if bg == "" {
 		bg = "latent"
 	}
+	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 	return pillButton(c.Key("video-bg"), iconDown, stageBackgroundLabel(bg), a.pal.sidebar, a.pal.text).
 		Label(T("Stage background")).
 		Menu(func(m *ui.Menu) {
 			for _, item := range stageBackgrounds {
-				if m.Item(T(item.label)).Radio(item.id == bg).Chosen() {
+				// TODO(mygo 1.0): this handler changes d.bg, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				m.Item(T(item.label)).Radio(item.id == bg).OnClick(func() {
 					d.bg = item.id
-				}
+				})
 			}
 		})
 }
 
-func (a *app) stageVideoDialog(c *ui.Context) {
+func (a *app) stageVideoDialog() {
+	c := ui.Current()
 	d := &a.stageVideoDraft
 	if !d.open {
 		return
 	}
+	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	w, h := c.Size()
 	width := min(816, w-32)
 	p := a.pal
 	open := d.open
-	ui.DialogBase(c.Key("stage-video"), &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.5))
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
+		backdrop.Background(s.RGBA(0, 0, 0, 0.5))
 		panel.Width(width).Height(min(620, h-32)).Padding(16, 20).Gap(12).
 			Radius(16).Background(p.bg).Border(1, p.hairline).TextColor(p.text)
-		ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-				ui.Text(c, T("Export Stage Video")).FontSize(20).FontWeight(700)
+		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+				ui.Text(T("Export Stage Video")).Style(s.FontSize(20), s.FontWeight(700))
 				label := d.track.Name
 				if artists := d.track.ArtistNames(); artists != "" {
 					label += " · " + artists
 				}
-				ui.Text(c, label).FontSize(12.5).TextColor(p.muted).SingleLine()
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(label).Style(s.FontSize(12.5), s.TextColor(p.muted), s.SingleLine(true))
 			})
-			if iconButton(c.Key("close"), iconX, 18, p.muted, T("Close")).Clicked() {
+			// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+			iconButton(c.Key("close"), iconX, 18, p.muted, T("Close")).OnClick(func() {
 				open = false
-			}
+			})
 		})
 		// 和律动设置用同一个带预览、可折叠分组的样式网格。
-		a.stageStyleGrid(c, "video-styles", width, d.style, false, func(id string) {
+		a.stageStyleGrid("video-styles", width, d.style, false, func(id string) {
 			d.style = id
 		})
-		ui.Row(c).AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
-			a.stageVideoBackgroundButton(c, d)
-			ui.Text(c, T("Motion")).FontSize(12.5).TextColor(p.muted)
+		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
+			a.stageVideoBackgroundButton(d)
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("Motion")).Style(s.FontSize(12.5), s.TextColor(p.muted))
 			for _, option := range []struct{ id, label string }{
 				{"gentle", "Gentle"}, {"lively", "Lively"}, {"", "Off"},
 			} {
 				button := pillButton(c.Key("video-motion-"+option.label), nil, T(option.label), p.sidebar, p.text).
 					Label(T(option.label))
 				if d.intensity == option.id {
+					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 					button.Border(1, p.accent)
 				}
-				if button.Clicked() {
+				// TODO(mygo 1.0): this handler changes d.intensity, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				button.OnClick(func() {
 					d.intensity = option.id
-				}
+				})
 			}
 		})
-		ui.Row(c).AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
 			// Switch 的 Label 只给辅助技术，视觉文字要自己排。
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, T("Beat effects")).FontSize(12.5).TextColor(p.muted)
-				ui.Switch(c.Key("video-beats"), &d.beats)
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("Beat effects")).Style(s.FontSize(12.5), s.TextColor(p.muted))
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep d.beats in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				ui.Switch(&d.beats).Key("video-beats")
 			})
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Text(c, T("Lyrics")).FontSize(12.5).TextColor(p.muted)
-				ui.Switch(c.Key("video-lyrics"), &d.lyrics)
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(T("Lyrics")).Style(s.FontSize(12.5), s.TextColor(p.muted))
+				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep d.lyrics in a *ui.Signal and pass it
+				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
+				ui.Switch(&d.lyrics).Key("video-lyrics")
 			})
 			language := pillButton(c.Key("video-language"), iconDown, stageVideoLanguageLabel(d.language), p.sidebar, p.text).
 				Label(T("Stage Language")).Disabled(!d.lyrics)
@@ -190,7 +209,7 @@ func (a *app) stageVideoDialog(c *ui.Context) {
 					}
 				}
 			})
-			ui.Box(c).Grow(1)
+			ui.Box().Style(s.Grow(1))
 			for _, option := range []struct {
 				height int
 				label  string
@@ -198,34 +217,42 @@ func (a *app) stageVideoDialog(c *ui.Context) {
 				button := pillButton(c.Key("video-size-"+option.label), nil, option.label, p.sidebar, p.text).
 					Label(option.label)
 				if d.height == option.height {
+					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 					button.Border(1, p.accent)
 				}
-				if button.Clicked() {
+				// TODO(mygo 1.0): this handler changes d.height, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				button.OnClick(func() {
 					d.height = option.height
-				}
+				})
 			}
 		})
-		ui.Row(c).AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
-			ui.Text(c, T("Upload to")).FontSize(12.5).TextColor(p.muted)
+		ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("Upload to")).Style(s.FontSize(12.5), s.TextColor(p.muted))
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, platform := range uploadPlatforms {
 				id := platform.id
 				checked := uploadTargetChosen(d.targets, id)
-				if ui.Checkbox(c.Key("video-upload-"+id), &checked, platform.name).Clicked() {
+				// TODO(mygo 1.0): this handler changes d.targets, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep checked in a *ui.Signal and pass it
+				ui.Checkbox(&checked, platform.name).Key("video-upload-" + id).OnClick(func() {
 					d.targets = toggleUploadTarget(d.targets, id)
-				}
+				})
 			}
 		})
-		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.Text(c, T("You can keep listening while it exports")).FontSize(11.5).TextColor(p.muted).Grow(1).MinWidth(0).SingleLine()
-			if ui.Button(c.Key("cancel"), T("Cancel")).Clicked() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(T("You can keep listening while it exports")).Style(s.FontSize(11.5), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+			ui.Button(T("Cancel")).Key("cancel").OnClick(func() {
 				open = false
-			}
-			if ui.Button(c.Key("start"), T("Export")).Clicked() {
+			})
+			ui.Button(T("Export")).Key("start").OnClick(func() {
 				a.beginStageVideoExport(*d)
 				open = false
-			}
+			})
 		})
-	})
+	}).Key("stage-video")
+
 	d.open = open
 }
 
@@ -365,32 +392,41 @@ func (a *app) restartStageVideo(job *stageVideoJob) {
 }
 
 // stageVideoDownloadDialog 在下载编码器前问用户一次，说明大小和来源。
-func (a *app) stageVideoDownloadDialog(c *ui.Context) {
+func (a *app) stageVideoDownloadDialog() {
+	c := ui.Current()
 	pending := a.stageVideoDownload
 	if pending == nil {
 		return
 	}
 	p := a.pal
 	open := true
-	ui.DialogBase(c.Key("stagevideo-ffmpeg-dialog"), &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
+		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
+		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
+		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 		panel.Width(400).Padding(24).Radius(18).Gap(12).
-			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
+			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, s.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		ui.Text(c, T("Download the video encoder?")).FontSize(17).FontWeight(700)
-		ui.Text(c, T("Exporting a stage video needs ffmpeg (about 80 MB). It is downloaded once and stays on this computer.")).FontSize(13).TextColor(p.muted).LineHeight(1.45)
-		ui.Text(c, T("Downloads from a mirror when one answers, and checks the file with SHA-256.")).FontSize(12).TextColor(p.muted).LineHeight(1.4)
-		ui.Row(c).Gap(10).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
-			if pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).Clicked() {
+		ui.Text(T("Download the video encoder?")).Style(s.FontSize(17), s.FontWeight(700))
+		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(T("Exporting a stage video needs ffmpeg (about 80 MB). It is downloaded once and stays on this computer.")).Style(s.FontSize(13), s.TextColor(p.muted), s.LineHeight(1.45))
+		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(T("Downloads from a mirror when one answers, and checks the file with SHA-256.")).Style(s.FontSize(12), s.TextColor(p.muted), s.LineHeight(1.4))
+		ui.Row().Style(s.Gap(10), s.Justify(s.End), s.Margin(8, 0, 0, 0)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.stageVideoDownload, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
+			pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
 				a.stageVideoDownload = nil
-			}
-			if pillButton(c.Key("download"), nil, T("Download and Export"), p.accent, p.onAccent).Clicked() {
+			})
+			pillButton(c.Key("download"), nil, T("Download and Export"), p.accent, p.onAccent).OnClick(func() {
 				d, out := pending.draft, pending.output
 				a.stageVideoDownload = nil
 				a.beginStageVideoTask(d, out)
-			}
+			})
 		})
-	})
+	}).Key("stagevideo-ffmpeg-dialog")
+
 	if !open {
 		a.stageVideoDownload = nil
 	}
