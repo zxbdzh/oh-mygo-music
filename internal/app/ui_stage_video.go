@@ -30,6 +30,8 @@ type stageVideoDraft struct {
 	beats     bool
 	lyrics    bool
 	height    int
+	// targets 是这次导出后要投稿的平台；空表示只导出不上传。
+	targets []string
 }
 
 func (a *app) openStageVideoExport(tr music.Track) {
@@ -62,6 +64,7 @@ func (a *app) stageVideoDraftFor(tr music.Track, followStage bool) stageVideoDra
 		beats:     a.settings.StageBeatMode == "on",
 		lyrics:    true,
 		height:    1080,
+		targets:   a.uploadTargets(),
 	}
 }
 
@@ -202,6 +205,16 @@ func (a *app) stageVideoDialog(c *ui.Context) {
 				}
 			}
 		})
+		ui.Row(c).AlignItems(ui.Center).Gap(12).Wrap().Children(func() {
+			ui.Text(c, T("Upload to")).FontSize(12.5).TextColor(p.muted)
+			for _, platform := range uploadPlatforms {
+				id := platform.id
+				checked := uploadTargetChosen(d.targets, id)
+				if ui.Checkbox(c.Key("video-upload-"+id), &checked, platform.name).Clicked() {
+					d.targets = toggleUploadTarget(d.targets, id)
+				}
+			}
+		})
 		ui.Row(c).AlignItems(ui.Center).Gap(10).Children(func() {
 			ui.Text(c, T("You can keep listening while it exports")).FontSize(11.5).TextColor(p.muted).Grow(1).MinWidth(0).SingleLine()
 			if ui.Button(c.Key("cancel"), T("Cancel")).Clicked() {
@@ -220,6 +233,22 @@ func (a *app) stageVideoDialog(c *ui.Context) {
 // 主播放器完全不被占用。
 func (a *app) beginStageVideoExport(d stageVideoDraft) {
 	a.stageVideoDraft.open = false
+	// 勾了投稿平台就先确认一次公开投递，用户可以在对话框里关掉以后的询问。
+	if len(d.targets) > 0 && !a.settings.UploadSkipPublicConfirm {
+		a.uploadAsk = &uploadAsk{track: d.track, targets: d.targets, run: func(targets []string) {
+			d.targets = targets
+			a.exportStageVideoDraft(d)
+		}}
+		return
+	}
+	a.exportStageVideoDraft(d)
+}
+
+// exportStageVideoDraft 让听众选保存位置，再把任务挂到后台；导出期间
+// 主播放器完全不被占用。确认过公开投稿的调用也走到这里。
+func (a *app) exportStageVideoDraft(d stageVideoDraft) {
+	// 记住这次勾的平台，下次导出面板默认沿用。
+	a.setUploadTargets(d.targets)
 	output, err := a.pickStageVideoOutput(d.track)
 	if err != nil {
 		a.toast = T("Could not choose where to save")
@@ -239,6 +268,7 @@ func stageVideoOptionsOf(d stageVideoDraft) stageVideoOptions {
 	return stageVideoOptions{
 		style: d.style, bg: d.bg, intensity: d.intensity,
 		language: d.language, beats: d.beats, lyrics: d.lyrics, height: d.height,
+		targets: d.targets,
 	}
 }
 
@@ -290,6 +320,8 @@ func (a *app) beginStageVideoTask(d stageVideoDraft, output string) {
 	task.actions = []backgroundTaskAction{
 		{label: T("Open"), run: func() { _ = mygo.Shell.OpenPath(output) }},
 		{label: T("Show in Folder"), run: func() { showDownloadedFile(output) }},
+		// 导出时没勾投稿，也能在这里补传本次结果。
+		{label: T("Upload"), run: func() { a.requestStageVideoUpload(job) }},
 	}
 }
 
@@ -302,11 +334,24 @@ func (a *app) updateStageVideoTask(job *stageVideoJob) {
 		job.task.retry = func() { a.restartStageVideo(job) }
 		return
 	}
-	if job.recordDone == nil {
-		job.task.update(job.task.generation, backgroundTaskSucceeded, T("Video exported"))
+	if job.recordDone != nil {
+		job.task.status = job.status
 		return
 	}
-	job.task.status = job.status
+	// 导出成功后如果勾了投稿平台，同一张卡接着传；传完才结案。
+	if job.uploading {
+		job.task.status = job.uploadStatus
+		return
+	}
+	if !job.uploaded && len(job.options.targets) > 0 {
+		a.beginStageVideoUpload(job, job.options.targets)
+		return
+	}
+	if job.uploaded {
+		job.task.update(job.task.generation, backgroundTaskSucceeded, job.uploadStatus)
+		return
+	}
+	job.task.update(job.task.generation, backgroundTaskSucceeded, T("Video exported"))
 }
 
 func (a *app) restartStageVideo(job *stageVideoJob) {
@@ -314,6 +359,7 @@ func (a *app) restartStageVideo(job *stageVideoJob) {
 		track: job.track, style: job.options.style, bg: job.options.bg,
 		intensity: job.options.intensity, language: job.options.language,
 		beats: job.options.beats, lyrics: job.options.lyrics, height: job.options.height,
+		targets: job.options.targets,
 	}
 	a.startStageVideoTask(d, job.outputPath)
 }

@@ -118,6 +118,7 @@ func (a *app) view(c *ui.Context) {
 	a.stagePanel(c)
 	a.stageVideoDialog(c)
 	a.stageVideoDownloadDialog(c)
+	a.uploadAskDialog(c)
 	a.shareDialog(c)
 	a.downloadPromptDialog(c)
 	a.recognitionDialog(c)

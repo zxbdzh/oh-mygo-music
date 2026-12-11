@@ -122,7 +122,11 @@ func TestNoChineseInCode(t *testing.T) {
 	goFiles(t, func(path string, f *ast.File, fset *token.FileSet) {
 		// 旧音源的听歌报告只给本地化标题，listen_section_kinds.go 把标题映射回稳定标识；
 		// 界面标题仍由 T 翻译并受下面的检查约束。
-		if strings.Contains(path, filepath.Join("internal", "i18n")) || strings.Contains(path, filepath.Join("internal", "lyrics")) || strings.HasSuffix(path, filepath.Join("internal", "app", "listen_section_kinds.go")) {
+		// 抖音和 B 站的页面文案、控件选择器是平台页面自己的数据，不是本应用的界面文案：
+		// 改了这些字符串等于改要点击的控件，翻译不适用。
+		if strings.Contains(path, filepath.Join("internal", "i18n")) || strings.Contains(path, filepath.Join("internal", "lyrics")) ||
+			strings.Contains(path, filepath.Join("internal", "upload")) ||
+			strings.HasSuffix(path, filepath.Join("internal", "app", "listen_section_kinds.go")) {
 			return
 		}
 		ast.Inspect(f, func(n ast.Node) bool {

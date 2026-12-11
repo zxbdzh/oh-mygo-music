@@ -324,6 +324,7 @@ type app struct {
 	shareListLoading    bool
 	shareListError      string
 	uploadAccounts      map[string]*uploadAccount
+	uploadAsk           *uploadAsk
 
 	restored     bool   // playback picked up where it was left
 	savedSession string // the session as last kept

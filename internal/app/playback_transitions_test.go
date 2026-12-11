@@ -176,6 +176,7 @@ func TestSettingsCategoriesFrame(t *testing.T) {
 		{"settings-general-compact.png", "general", 640, 800, false},
 		{"settings-general-minimum.png", "general", 640, 420, false},
 		{"settings-playback-dark.png", "playback", 900, 1000, true},
+		{"settings-upload.png", "upload", 900, 900, false},
 	} {
 		a := newTestApp()
 		a.settingsPage = scenario.page

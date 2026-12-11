@@ -130,7 +130,7 @@ func (a *app) uploadSettings(c *ui.Context, p palette, row settingsRow, block se
 		for _, platform := range uploadPlatforms {
 			platform := platform
 			acc := a.uploadAccount(platform.id)
-			row(platform.name, a.uploadAccountStatus(platform.id, acc), func() {
+			row(T(platform.name), a.uploadAccountStatus(platform.id, acc), func() {
 				ui.Row(c).Gap(8).Children(func() {
 					if ui.Button(c.Key("upload-check-"+platform.id), T("Check")).Disabled(acc.checking).Clicked() {
 						a.checkUploadAccount(platform.id)

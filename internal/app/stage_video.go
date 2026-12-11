@@ -40,6 +40,8 @@ type stageVideoOptions struct {
 	beats     bool
 	lyrics    bool
 	height    int
+	// targets 是这次导出后要投稿的平台，空表示只导出不上传。
+	targets []string
 }
 
 // stageVideoLook 是导出启动时固定的舞台外观：之后舞台怎么改都不影响这次
@@ -102,6 +104,11 @@ type stageVideoJob struct {
 	analysisReady bool
 	analysisTimer *time.Timer
 	task          *backgroundTask
+
+	// 导出成功后的投稿；uploaded 之后任务卡才结案。
+	uploading    bool
+	uploaded     bool
+	uploadStatus string
 }
 
 // stageVideoToken 给导出页面一个只属于本次任务的动作令牌。
