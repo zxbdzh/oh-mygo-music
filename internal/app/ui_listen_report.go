@@ -115,7 +115,7 @@ func (a *app) listenReport(page *music.Browse) bool {
 			box := ui.Column().Key(r)
 			if r.index == 0 && i != 0 {
 				// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
-				box.Margin(26, 0, 0, 0)
+				box.Style(style.Margin(26, 0, 0, 0))
 			}
 			shown := a.reportReveal(box, view, r.part)
 			box.Children(func() {

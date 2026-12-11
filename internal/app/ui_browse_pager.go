@@ -350,7 +350,7 @@ func (a *app) pageArrows(prefix string, at, pages int, problem string, next bool
 			b.Disabled(true)
 		} else if b.Hovered() {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			b.Background(p.hover)
+			b.Style(s.Background(p.hover))
 		}
 		b.Children(func() {
 			color := p.muted

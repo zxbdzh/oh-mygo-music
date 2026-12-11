@@ -137,7 +137,7 @@ func (a *app) voicePopover(panel, anchor ui.Element, setting music.Setting, curr
 	} else {
 		panel.AttachTo(anchor, s.AnchorTopEnd, s.AnchorBottomEnd)
 	}
-	panel.Margin(0, 0, 10, 0).Width(240).Padding(12).Gap(8).Radius(14).
+	panel.Style(s.Margin(0, 0, 10, 0)).Width(240).Padding(12).Gap(8).Radius(14).
 		Background(pop.fill).Border(0.5, pop.edge).
 		Shadow(0, 8, 28, -4, s.RGBA(0, 0, 0, 0.24)).
 		TextColor(ink).Label(setting.Label)
@@ -155,7 +155,7 @@ func (a *app) voicePopover(panel, anchor ui.Element, setting music.Setting, curr
 		}
 		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Background(bg).TextColor(fg)
+		row.Style(s.Background(bg)).TextColor(fg)
 		row.Children(func() {
 			ui.Text(option.Label).Style(s.FontSize(12.5), s.FontWeight(600), s.Grow(1), s.SingleLine(true))
 			if selected {

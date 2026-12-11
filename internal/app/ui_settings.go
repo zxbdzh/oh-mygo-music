@@ -371,11 +371,11 @@ func (a *app) settingsSearch(p palette) {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent)
+		field.Style(mygostyle.Background(p.bg)).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent)
 	} else {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		field.Background(p.hover).Border(1, p.hairline)
+		field.Style(mygostyle.Background(p.hover)).Border(1, p.hairline)
 	}
 	field.Children(func() {
 		// The input fills the field, under its icon, so a click anywhere on
@@ -401,10 +401,10 @@ func (a *app) settingsNavItem(p palette, sec settingsSection, selected bool) {
 	switch {
 	case selected:
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(p.press)
+		b.Style(mygostyle.Background(p.press))
 	case b.Hovered():
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(p.hover)
+		b.Style(mygostyle.Background(p.hover))
 	}
 	color := p.muted
 	if selected {
@@ -508,10 +508,10 @@ func (a *app) settingsTOC(p palette, titles []string) {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if b.Hovered() {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			b.Background(p.hover)
+			b.Style(mygostyle.Background(p.hover))
 		} else if active {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			b.Background(p.press)
+			b.Style(mygostyle.Background(p.press))
 		}
 		color := p.muted
 		if active {
@@ -642,7 +642,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 					button := ui.Button(preset.label).Key(preset.key).Style(mygostyle.Height(28), mygostyle.Padding(0, 8, 0, 8)).Disabled(coverStyleDisabled)
 					if preset.key != "reset" && s.CoverBackdropStyle == preset.style {
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						button.Background(p.press)
+						button.Style(mygostyle.Background(p.press))
 					}
 					// TODO(mygo 1.0): this handler changes s.CoverBackdropStyle, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					button.OnClick(func() {

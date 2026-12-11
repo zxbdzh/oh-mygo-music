@@ -61,7 +61,7 @@ func (a *app) link(text string, color, hover style.Color, r route) {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if link.Hovered() {
 		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-		link.TextColor(hover)
+		link.Style(style.TextColor(hover))
 	}
 	// Once built: a song's row is in a list, which a new page resets.
 	link.OnClick(func() { a.openPage(r) })

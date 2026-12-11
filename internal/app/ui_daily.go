@@ -44,11 +44,11 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int, now time.Ti
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
 	deep, rich, glow = card.AnimateColor("deep", deep, fade), card.AnimateColor("rich", rich, fade), card.AnimateColor("glow", glow, fade)
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	card.Background(deep)
+	card.Style(style.Background(deep))
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
 	lift := card.AnimateTo("lift", b2f(hovered), ui.Snappy)
 	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
-	card.Shadow(0, 14+8*lift, 34+12*lift, -14, a.pal.cardShade)
+	card.Style(style.Shadow(style.BoxShadow{X: 0, Y: 14 + 8*lift, Blur: 34 + 12*lift, Spread: -14, Color: a.pal.cardShade}))
 	// A sheen sweeps across once as the pointer comes in.
 	sweep := float32(0)
 	if hovered && !still {
@@ -344,7 +344,7 @@ func (a *app) dailyPlayButton(title string, songs []music.Track, ours, playing b
 	}
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	b.Background(b.AnimateColor("bg", fill, ui.Animation{Duration: 120 * time.Millisecond}))
+	b.Style(style.Background(b.AnimateColor("bg", fill, ui.Animation{Duration: 120 * time.Millisecond})))
 	pose := style.Transform{}
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	if b.Pressed() {
@@ -410,7 +410,7 @@ func (a *app) dailyPicks(title string, songs []music.Track, ours bool) {
 			}
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-			row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+			row.Style(style.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond})))
 			current := ours && sameTrack(cur, tr)
 			row.Children(func() {
 				ui.Box().Style(style.Width(18), style.Align(style.Center), style.Justify(style.Center)).Children(func() {

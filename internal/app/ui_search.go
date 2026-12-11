@@ -254,10 +254,10 @@ func (a *app) artistCard(ar *music.Artist) {
 		art := ui.Box().Style(style.AspectRatio(1), style.Radius(999))
 		if hovered {
 			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
-			art.Shadow(0, 12, 28, -6, p.cardShade)
+			art.Style(style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: -6, Color: p.cardShade}))
 		} else {
 			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
-			art.Shadow(0, 2, 8, -2, p.cardShade)
+			art.Style(style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: -2, Color: p.cardShade}))
 		}
 		art.Children(func() { a.coverFill(ar.ImageURL, 400, 999) })
 		ui.Text(ar.Name).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.AlignSelf(style.Center))

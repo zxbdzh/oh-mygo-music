@@ -57,11 +57,11 @@ func (a *app) playbackSwitchView() {
 	p := a.pal
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
 	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
-		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		sz := c.Size().Get()
 		w, h := sz.Width, sz.Height
-		panel.Width(min(480, w-24)).Height(min(380, h-24)).Padding(16).Gap(10).Radius(12).
+		panel.Style(s.Width(min(480, w-24))).Height(min(380, h-24)).Padding(16).Gap(10).Radius(12).
 			Background(p.bg).Border(1, p.hairline).Label(T("Switch source"))
 		panel.Children(func() {
 			ui.Text(T("Switch source")).Style(s.FontSize(15), s.FontWeight(700))
@@ -105,7 +105,7 @@ func (a *app) playbackSwitchView() {
 						// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 						if row.Hovered() {
 							// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-							row.Background(p.hover)
+							row.Style(s.Background(p.hover))
 						}
 						row.Children(func() {
 							ui.Text(group, track.Name).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))

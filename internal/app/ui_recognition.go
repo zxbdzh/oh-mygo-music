@@ -22,11 +22,11 @@ func (a *app) recognitionEntry() {
 	if a.recognition.open {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(p.accent.Alpha(0.14)).Border(1, p.accent.Alpha(0.5))
+		b.Style(style.Background(p.accent.Alpha(0.14))).Border(1, p.accent.Alpha(0.5))
 	} else {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(p.hover).Border(1, p.hairline)
+		b.Style(style.Background(p.hover)).Border(1, p.hairline)
 	}
 	b.Children(func() {
 		color := p.muted
@@ -52,10 +52,10 @@ func (a *app) recognitionDialog() {
 	p := a.pal
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep d.open in a *ui.Signal and pass it
 	ui.DialogBase(&d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(style.RGBA(0, 0, 0, 0.35))
+		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
 		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-		panel.Width(440).Padding(20).Radius(18).Gap(12).
+		panel.Style(style.Width(440)).Padding(20).Radius(18).Gap(12).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, style.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
 		panel.Children(func() {
@@ -171,7 +171,7 @@ func (a *app) recognitionSourcePicker(d *recognitionState) {
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if b.Hovered() && !selected {
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				b.Background(p.hover.Over(p.bg))
+				b.Style(style.Background(p.hover.Over(p.bg)))
 			}
 			b.Children(func() {
 				// TODO(mygo 1.0): .TextColor(fg) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

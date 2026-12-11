@@ -224,10 +224,10 @@ func (a *app) coverCardWith(name, cover string, icon *ui.SVG, sub string, play f
 		if hovered {
 			lift = style.Transform{Y: -3}
 			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
-			art.Shadow(0, 12, 28, -6, p.cardShade)
+			art.Style(style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: -6, Color: p.cardShade}))
 		} else {
 			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
-			art.Shadow(0, 2, 8, -2, p.cardShade)
+			art.Style(style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: -2, Color: p.cardShade}))
 		}
 		// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 		art.AnimatePose(lift, ui.Snappy)
@@ -262,7 +262,7 @@ func (a *app) coverFill(url string, px int, radius float32) {
 	in := artIn(box, bmp)
 	if in < 1 {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		box.Background(a.pal.hover)
+		box.Style(style.Background(a.pal.hover))
 	}
 	box.Children(func() { artImage(bmp, radius, in) })
 }
@@ -843,7 +843,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 			title := ui.Text(tr.Name).Style(style.FontSize(14), style.FontWeight(500), style.SingleLine(true))
 			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-			title.TextColor(title.AnimateColor("name", name, ui.Animation{Duration: 120 * time.Millisecond}))
+			title.Style(style.TextColor(title.AnimateColor("name", name, ui.Animation{Duration: 120 * time.Millisecond})))
 			// 音源给的副标题优先，比如续播卡的「上次听到 3:52」。
 			if tr.Description != "" {
 				// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -918,13 +918,13 @@ func (a *app) trackSelectionMark(selected bool) {
 	if selected {
 		// TODO(mygo 1.0): .Center is an attribute now: put s.Align(s.Center), s.Justify(s.Center) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		box.Background(p.accent).Center().Children(func() {
+		box.Style(style.Background(p.accent)).Center().Children(func() {
 			// TODO(mygo 1.0): .TextColor(p.onAccent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(iconCheck).Style(style.Width(12), style.Height(12), style.TextColor(p.onAccent))
 		})
 	} else {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		box.Border(1.5, p.muted)
+		box.Style(style.BorderWidth(1.5), style.BorderColor(p.muted))
 	}
 }
 

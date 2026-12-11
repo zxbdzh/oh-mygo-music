@@ -101,7 +101,7 @@ func (a *app) browseHeader(page *music.Browse) {
 			t := ui.Text(line).Key(i).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45))
 			if i == 0 {
 				// TODO(mygo 1.0): .Margin is an attribute now: put s.Margin(…) in the element's Style, given a signal or a function of the state
-				t.Margin(2, 0, 0, 0)
+				t.Style(style.Margin(2, 0, 0, 0))
 			}
 		}
 	}
@@ -542,7 +542,7 @@ func (a *app) browseHeading(sec *music.Section, margin float32, controls func())
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if more.Hovered() {
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				more.Background(a.pal.hover)
+				more.Style(style.Background(a.pal.hover))
 			}
 			more.Children(func() {
 				// TODO(mygo 1.0): .TextColor(a.pal.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -609,10 +609,10 @@ func (a *app) circleLinkCard(l *music.Link) bool {
 		art := ui.Box().Style(style.AspectRatio(1), style.Radius(999))
 		if hovered {
 			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
-			art.Shadow(0, 12, 28, -6, p.cardShade)
+			art.Style(style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: -6, Color: p.cardShade}))
 		} else {
 			// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
-			art.Shadow(0, 0, 0, 0, style.Color{})
+			art.Style(style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 0, Color: style.Color{}}))
 		}
 		art.Children(func() {
 			a.coverFill(l.ImageURL, 400, 999)

@@ -119,7 +119,7 @@ func (a *app) playlistPickView() {
 	p := a.pal
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep d.open in a *ui.Signal and pass it
 	ui.DialogBase(&d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		sz := c.Size().Get()
 		w, h := sz.Width, sz.Height
@@ -128,7 +128,7 @@ func (a *app) playlistPickView() {
 		if p.dark {
 			surface = p.sidebar
 		}
-		panel.Width(min(520, max(1, w-40))).Padding(18).Gap(12).Radius(18).
+		panel.Style(s.Width(min(520, max(1, w-40)))).Padding(18).Gap(12).Radius(18).
 			Background(surface).Border(1, p.hairline).Shadow(0, 24, 60, -12, s.RGBA(0, 0, 0, 0.4))
 		ui.Row().Key("title").Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Text(T("Add to Playlist")).Style(s.FontSize(16), s.FontWeight(700), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
@@ -186,7 +186,7 @@ func (a *app) playlistPickRow(p palette, key string, glyph *ui.SVG, imageURL, la
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() && !added {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(p.hover)
+		b.Style(s.Background(p.hover))
 	}
 	color := p.muted
 	b.Children(func() {

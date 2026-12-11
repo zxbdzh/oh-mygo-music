@@ -131,7 +131,7 @@ func (a *app) stageControlMenu(button ui.Element, build func(*ui.Menu)) ui.Eleme
 		if p.dark {
 			edge = p.muted.Alpha(.25)
 		}
-		panel.Background(p.sidebar).Border(1, edge).LetterSpacing(-0.3)
+		panel.Style(style.Background(p.sidebar)).Border(1, edge).LetterSpacing(-0.3)
 	}})
 	if *open {
 		a.stageControls.popup = true

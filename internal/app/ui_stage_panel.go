@@ -117,7 +117,7 @@ func (a *app) stagePanel() {
 	p := a.pal
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep a.stagePanelOpen in a *ui.Signal and pass it
 	ui.DialogBase(&a.stagePanelOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(s.RGBA(0, 0, 0, .38))
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, .38)))
 		panel.Label(T("Stage Style")).Width(width).Height(min(582, h-32)).Padding(16, 20).Gap(12).
 			Radius(16).Background(p.bg).Border(1, p.hairline).TextColor(p.text)
 		// 鼠标停在一张卡上时按 Tab，预览应跟随键盘；再次移动鼠标即可接回。
@@ -347,7 +347,7 @@ func (a *app) stageStyleGrid(key string, width float32, selected string, keyboar
 						}
 						// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						card.Background(fill).Border(1, edge).Children(func() {
+						card.Style(s.Background(fill)).Border(1, edge).Children(func() {
 							// 模组样式没有预置静帧，不占预览位，名字直接靠左排。
 							if bmp := previews[style.id]; bmp != nil {
 								preview := ui.Box().Key("preview").Style(s.Width(104), s.Height(56), s.NoShrink(true), s.Overflow(s.Clip), s.Radius(5)).PassThrough(true)

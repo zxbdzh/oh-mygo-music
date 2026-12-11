@@ -53,7 +53,7 @@ func (a *app) speedButton(kind string, color s.Color, dark, centerAnchor bool) {
 		if button.Hovered() {
 			bg = a.pal.accent.Alpha(0.22)
 		}
-		button.Background(button.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+		button.Style(s.Background(button.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond})))
 	}
 	button.Children(func() {
 		ui.Text(speedText(speed)).Style(s.FontSize(11.5), s.FontWeight(650), s.FontFeatures("tnum"), s.SingleLine(true))
@@ -90,7 +90,7 @@ func (a *app) speedPopover(panel, anchor ui.Element, dark, centerAnchor bool) {
 	} else {
 		panel.AttachTo(anchor, s.AnchorTopEnd, s.AnchorBottomEnd)
 	}
-	panel.Margin(0, 0, 10, 0).Width(248).Padding(12).Gap(10).Radius(14).
+	panel.Style(s.Margin(0, 0, 10, 0)).Width(248).Padding(12).Gap(10).Radius(14).
 		Background(pop.fill).Border(0.5, pop.edge).
 		Shadow(0, 8, 28, -4, s.RGBA(0, 0, 0, 0.24)).
 		TextColor(ink).Label(T("Playback speed"))
@@ -116,7 +116,7 @@ func (a *app) speedPopover(panel, anchor ui.Element, dark, centerAnchor bool) {
 			}
 			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			btn.Background(bg).TextColor(fg).Children(func() {
+			btn.Style(s.Background(bg)).TextColor(fg).Children(func() {
 				ui.Text(speedText(v)).Style(s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true))
 			})
 			// TODO(mygo 1.0): this handler changes a.speedOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function

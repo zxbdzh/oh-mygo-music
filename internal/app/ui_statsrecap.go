@@ -440,10 +440,10 @@ func (a *app) recapButton(key, label string, t statsRecapTheme, primary bool) bo
 	}
 	// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(fill).TextColor(fg)
+	b.Style(s.Background(fill)).TextColor(fg)
 	if !primary {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		b.Border(1, t.hairline)
+		b.Style(s.BorderWidth(1), s.BorderColor(t.hairline))
 	}
 	b.Children(func() {
 		ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(650), s.SingleLine(true))

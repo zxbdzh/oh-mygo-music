@@ -247,8 +247,8 @@ func (a *app) uploadAskDialog() {
 	open := true
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
 	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
-		backdrop.Background(s.RGBA(0, 0, 0, 0.5))
-		panel.Width(420).Padding(18, 20).Gap(12).Radius(16).
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.5)))
+		panel.Style(s.Width(420)).Padding(18, 20).Gap(12).Radius(16).
 			Background(p.bg).Border(1, p.hairline).TextColor(p.text)
 		ui.Text(T("Publish this video?")).Style(s.FontSize(17), s.FontWeight(700))
 		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

@@ -1020,10 +1020,10 @@ func (a *app) aiSuggestionDialog() {
 	}
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep d.open in a *ui.Signal and pass it
 	ui.DialogBase(&d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(style.RGBA(0, 0, 0, 0.35))
+		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
 		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-		panel.Width(420).MinHeight(240).MaxHeight(560).Padding(24).Radius(18).Gap(14).
+		panel.Style(style.Width(420)).MinHeight(240).MaxHeight(560).Padding(24).Radius(18).Gap(14).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, style.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
 		panel.Children(func() {
@@ -1297,10 +1297,10 @@ func (a *app) aiRefineDialog() {
 	d := &a.aiRefine
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep d.open in a *ui.Signal and pass it
 	ui.DialogBase(&d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(style.RGBA(0, 0, 0, 0.35))
+		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
 		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-		panel.Width(460).Padding(24).Radius(18).Gap(14).
+		panel.Style(style.Width(460)).Padding(24).Radius(18).Gap(14).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, style.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
 		panel.Children(func() {

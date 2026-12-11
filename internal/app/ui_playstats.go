@@ -559,7 +559,7 @@ func (a *app) statsSortChips() {
 		b := ui.ButtonBase().Key("stats-sort-"+strconv.Itoa(i)).Style(style.Height(24), style.Padding(0, 8, 0, 8), style.Radius(6)).Label(label)
 		if active {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			b.Background(a.pal.press)
+			b.Style(style.Background(a.pal.press))
 		}
 		color := a.pal.muted
 		if active {
@@ -869,10 +869,10 @@ func statsRankHover(row ui.Element, tint style.Color) {
 	c := ui.Current()
 	hot := row.Hovered()
 	if hot {
-		row.Radius(6).Background(tint)
+		row.Style(style.Radius(6)).Background(tint)
 	}
 	if !c.Preferences().ReduceMotion {
-		row.Padding(0, 0, 0, 3*row.AnimateTo("indent", b2f(hot), ui.Animation{Duration: 130 * time.Millisecond}))
+		row.Style(style.Padding(0, 0, 0, 3*row.AnimateTo("indent", b2f(hot), ui.Animation{Duration: 130 * time.Millisecond})))
 	}
 }
 
@@ -961,7 +961,7 @@ func (a *app) statsShelfTile() ui.Element {
 		tile = ui.Box().Style(style.Grow(1), style.Radius(10), style.Background(a.pal.sidebar))
 	})
 	if hot {
-		tile.Background(a.pal.sidebar.Mix(a.pal.accent, 0.08))
+		tile.Style(style.Background(a.pal.sidebar.Mix(a.pal.accent, 0.08)))
 	}
 	if !c.Preferences().ReduceMotion {
 		// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
@@ -1211,7 +1211,7 @@ func statsPlot(values []int64, labels []string, height float32, at int, strong, 
 				fill = strong
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
-				cell.Radius(4).Background(strong.Alpha(0.12))
+				cell.Style(style.Radius(4)).Background(strong.Alpha(0.12))
 			}
 			phase := clamp01(progress*1.3 - 0.3*float32(i)/float32(max(1, len(values)-1)))
 			cell.Label(Tf("%s · %s", labels[i], statsBarDuration(value))).Children(func() {

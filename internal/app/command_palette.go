@@ -246,10 +246,10 @@ func (a *app) commandPaletteView() {
 			switch {
 			case i == st.at:
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				row.Background(p.accent.Alpha(0.14))
+				row.Style(s.Background(p.accent.Alpha(0.14)))
 			case row.Hovered():
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				row.Background(p.hover)
+				row.Style(s.Background(p.hover))
 			}
 			row.Children(func() {
 				// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

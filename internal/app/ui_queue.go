@@ -119,10 +119,10 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if rowIndex == at {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			row.Background(ink.Alpha(0.09))
+			row.Style(s.Background(ink.Alpha(0.09)))
 		} else if row.Hovered() {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			row.Background(ink.Alpha(0.05))
+			row.Style(s.Background(ink.Alpha(0.05)))
 		}
 		row.Children(func() {
 			play := ui.ButtonBase().Key("play").Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(10), s.Align(s.Center), s.Justify(s.Start)).Label(track.Name).Disabled(track.Unavailable)

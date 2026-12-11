@@ -212,13 +212,13 @@ func (a *app) signInDialog(p palette) {
 	d := &a.signIn
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep d.open in a *ui.Signal and pass it
 	ui.DialogBase(&d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(style.RGBA(0, 0, 0, 0.35))
+		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
 		// What it holds changes its height, and it follows at once: a spring
 		// moved it, and its text with it, by fractions of a pixel for as long
 		// as half a second after a sign-in failed.
 		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-		panel.Width(360).Padding(24).Radius(18).Gap(10).
+		panel.Style(style.Width(360)).Padding(24).Radius(18).Gap(10).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, style.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Colors: true, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
 		name := ""
@@ -317,7 +317,7 @@ func (a *app) accountRow() {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() || a.accountOpen && lib.account != nil {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(p.hover)
+		b.Style(style.Background(p.hover))
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if lib.account == nil {
@@ -376,7 +376,7 @@ func (a *app) accountMenu(row ui.Element) {
 			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, style.RGBA(0, 0, 0, 0.2)).
 			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(T("Account"))
 		if w := row.Bounds().W; w > 0 {
-			panel.Width(w)
+			panel.Style(style.Width(w))
 		}
 		shortcut := "Ctrl+,"
 		if runtime.GOOS == "darwin" {
@@ -425,7 +425,7 @@ func (a *app) menuItem(icon *ui.SVG, label, shortcut string) ui.Element {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() || b.FocusVisible() {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(p.press)
+		b.Style(style.Background(p.press))
 	}
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -446,7 +446,7 @@ func (a *app) avatar(url string, size float32, empty style.Color) {
 	in := artIn(box, bmp)
 	if in < 1 {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		box.Background(empty)
+		box.Style(style.Background(empty))
 	}
 	box.Children(func() { artImage(bmp, size/2, in) })
 }
@@ -471,7 +471,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if b.Hovered() {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			b.Background(p.hover)
+			b.Style(style.Background(p.hover))
 		}
 		b.Children(func() {
 			// TODO(mygo 1.0): .TextColor(p.faint) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -500,10 +500,10 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 		switch {
 		case selected:
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			b.Background(p.press)
+			b.Style(style.Background(p.press))
 		case b.Hovered():
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			b.Background(p.hover)
+			b.Style(style.Background(p.hover))
 		}
 		b.Children(func() {
 			a.cover(pl.ImageURL, 80, 22, 5)

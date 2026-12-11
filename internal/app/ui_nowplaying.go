@@ -842,7 +842,7 @@ func (a *app) npClose(pointerIn, overlay bool) {
 	// TODO(mygo 1.0): .AlignItems is an attribute now: put s.Align(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
-	row = row.Height(height).Justify(mygostyle.Center).AlignItems(mygostyle.Center)
+	row = row.Style(mygostyle.Height(height)).Justify(mygostyle.Center).AlignItems(mygostyle.Center)
 	if a.npPane != paneStage || !a.stageControls.fullScreen {
 		row.DragWindow()
 	}
@@ -950,14 +950,14 @@ func (a *app) npTabs() []npTab {
 
 // npGlassControl 是按钮型半透明胶囊：按下轻微生长，减少动效时 MyGo 直接跳到终态。
 func npGlassControl(e ui.Element) ui.Element {
-	return e.Radius(999).
+	return e.Style(mygostyle.Radius(999)).
 		Material(forcedGlass{interactive: true}).
 		Border(1, white.Alpha(0.14))
 }
 
 // npGlassControlDark 是浮在深色封面上的顶部按钮用的暗底胶囊，避免浅底发白。
 func npGlassControlDark(e ui.Element) ui.Element {
-	return e.Radius(999).
+	return e.Style(mygostyle.Radius(999)).
 		Material(forcedGlass{interactive: true, dark: true}).
 		Border(1, white.Alpha(0.14))
 }
@@ -970,7 +970,7 @@ func (a *app) stageChromeLight() bool {
 func (a *app) npStageGlassControl(e ui.Element) ui.Element {
 	e = npGlassControl(e)
 	if a.stageChromeLight() {
-		e.Border(1, a.stagePalette.ink.primary.Alpha(0.16))
+		e.Style(mygostyle.BorderWidth(1), mygostyle.BorderColor(a.stagePalette.ink.primary.Alpha(0.16)))
 	}
 	return e
 }
@@ -1016,10 +1016,10 @@ func (a *app) paneTabs() {
 	track := ui.Row().Key("np-tabs-pill").Style(mygostyle.Width(segW*float32(len(tabs))+2*inset), mygostyle.Height(30), mygostyle.NoShrink(true), mygostyle.Gap(0), mygostyle.Padding(inset), mygostyle.Radius(15), mygostyle.Background(mygostyle.Hex("#ffffff").Alpha(0.1))).FocusRing(false)
 	if lightStage {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		track.Background(ink.primary.Alpha(0.08))
+		track.Style(mygostyle.Background(ink.primary.Alpha(0.08)))
 	} else if theme.Dark {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		track.Background(mygostyle.Hex("#000000").Alpha(0.16))
+		track.Style(mygostyle.Background(mygostyle.Hex("#000000").Alpha(0.16)))
 	}
 	// 胶囊位置用弹簧滑移，切换页签时从旧位置平滑滑到新位置。
 	// TODO(mygo 1.0): animations keyed on an element are gone: make an animated value once (ui.AnimateTo, ui.Spring) or animate the element's style with ui.Animate(…)
@@ -1120,12 +1120,12 @@ func (a *app) upNextModes(seg ui.Element, width float32) {
 			iconInk, textInk, checkInk = ink.secondary, ink.primary, ink.primary
 			edge, hover = ink.primary.Alpha(0.14), ink.primary.Alpha(0.09)
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			menu.Background(ink.bg)
+			menu.Style(mygostyle.Background(ink.bg))
 		} else {
 			menu.Material(forcedGlass{})
 		}
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-		menu.Border(1, edge)
+		menu.Style(mygostyle.BorderWidth(1), mygostyle.BorderColor(edge))
 		menu.Children(func() {
 			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, m := range []struct {
@@ -1145,7 +1145,7 @@ func (a *app) upNextModes(seg ui.Element, width float32) {
 				}
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-				row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+				row.Style(mygostyle.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond})))
 				chosen := a.npPane == pane
 				row.Children(func() {
 					// 两种模式都带自己的图标；打勾留在选中项的右边。
@@ -1213,7 +1213,7 @@ func (a *app) radioChip(name string) {
 	// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): animations keyed on an element are gone: ui.AnimateColorTo(func() style.Color { … }, a) or ui.NewAnimatedColor, made once (see docs/ui/migration.md#animation)
-	chip.Background(chip.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond})).TextColor(fg)
+	chip.Style(mygostyle.Background(chip.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))).TextColor(fg)
 	chip.Children(func() {
 		ui.Icon(iconRadio).Style(mygostyle.Width(12), mygostyle.Height(12))
 		ui.Text(radioLabel(name)).Style(mygostyle.FontSize(11.5), mygostyle.FontWeight(700), mygostyle.LetterSpacing(0.3))
@@ -1423,7 +1423,7 @@ func (a *app) timedLines(scroll ui.Element, lines []lyrics.Line, pos time.Durati
 				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if line.Hovered() {
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					line.Background(white.Alpha(0.06))
+					line.Style(mygostyle.Background(white.Alpha(0.06)))
 				}
 				// The lines are set at the size of the one sung and only
 				// scaled down when they are not, so the list never reflows

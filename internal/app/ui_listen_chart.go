@@ -99,7 +99,7 @@ func (a *app) reportChart(bars []music.Bar, shown bool) {
 				if hot {
 					preview = i
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					cell.Background(blue.Alpha(0.12))
+					cell.Style(s.Background(blue.Alpha(0.12)))
 				}
 				cell.Children(func() {
 					h := float32(0)

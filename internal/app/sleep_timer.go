@@ -257,7 +257,7 @@ func (a *app) sleepTimerButton(kind string, color style.Color, dark, centerAncho
 		if button.Hovered() {
 			bg = accent.Alpha(0.22)
 		}
-		button.Background(button.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+		button.Style(style.Background(button.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond})))
 		pose := style.Transform{}
 		if button.Pressed() {
 			pose.Scale = 0.94
@@ -320,7 +320,7 @@ func (a *app) sleepTimerPopover(panel, anchor ui.Element, dark, centerAnchor boo
 	} else {
 		panel.AttachTo(anchor, style.AnchorTopEnd, style.AnchorBottomEnd)
 	}
-	panel.Margin(0, 0, 10, 0).Width(288).Padding(14).Gap(12).Radius(14).
+	panel.Style(style.Margin(0, 0, 10, 0)).Width(288).Padding(14).Gap(12).Radius(14).
 		Background(pop.fill).Border(0.5, pop.edge).
 		Shadow(0, 8, 28, -4, style.RGBA(0, 0, 0, 0.24)).
 		TextColor(ink).Label(T("Sleep Timer"))
@@ -393,7 +393,7 @@ func (a *app) sleepTimerPopover(panel, anchor ui.Element, dark, centerAnchor boo
 				}
 				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				btn.Background(bg).TextColor(fg).Children(func() {
+				btn.Style(style.Background(bg)).TextColor(fg).Children(func() {
 					ui.Text(item.label).Style(style.FontSize(12), style.FontWeight(600), style.SingleLine(true))
 				})
 				btn.OnClick(func() {
@@ -424,7 +424,7 @@ func (a *app) sleepTimerPopover(panel, anchor ui.Element, dark, centerAnchor boo
 			}
 			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			btn.Background(bg).TextColor(fg).Children(func() {
+			btn.Style(style.Background(bg)).TextColor(fg).Children(func() {
 				ui.Text(label).Style(style.FontSize(12), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true))
 			})
 			btn.OnClick(func() {
@@ -483,7 +483,7 @@ func (a *app) sleepTimerPopover(panel, anchor ui.Element, dark, centerAnchor boo
 		}
 		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		cancelBtn.Background(bg).TextColor(ink).Children(func() {
+		cancelBtn.Style(style.Background(bg)).TextColor(ink).Children(func() {
 			ui.Text(T("Cancel Timer")).Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true))
 		})
 		cancelBtn.OnClick(func() {

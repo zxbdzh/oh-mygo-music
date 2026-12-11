@@ -29,8 +29,8 @@ func (a *app) shareDialog() {
 	open := draft.open
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
 	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
-		backdrop.Background(style.RGBA(0, 0, 0, 0.5))
-		panel.Width(min(1040, width-48)).Padding(20, 24).Radius(20).Gap(14).Background(palette.bg).Border(1, palette.hairline)
+		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.5)))
+		panel.Style(style.Width(min(1040, width-48))).Padding(20, 24).Radius(20).Gap(14).Background(palette.bg).Border(1, palette.hairline)
 		ui.Row().Style(style.Align(style.Center), style.Gap(16)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
 				ui.Text(T("Share Card")).Style(style.FontSize(20), style.FontWeight(700))
@@ -87,7 +87,7 @@ func (a *app) shareDialog() {
 							if draft.selected[index] {
 								// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 								// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-								row.Background(palette.accent.Alpha(0.12)).Border(1, palette.accent.Alpha(0.35))
+								row.Style(style.Background(palette.accent.Alpha(0.12))).Border(1, palette.accent.Alpha(0.35))
 							}
 							row.Children(func() {
 								// TODO(mygo 1.0): .TextColor(palette.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -392,7 +392,7 @@ func (a *app) shareAction(label string, icon *ui.SVG, disabled, primary bool) ui
 	}
 	shareButtonFace(button, base, hover, pressed)
 	// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-	button.TextColor(text).Children(func() {
+	button.Style(style.TextColor(text)).Children(func() {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon != nil {
 			ui.Icon(icon).Style(style.Width(15), style.Height(15))
@@ -411,7 +411,7 @@ func shareButtonFace(button ui.Element, base, hover, pressed style.Color) {
 			fill = hover
 		}
 	}
-	button.Background(button.AnimateColor("fill", fill, ui.Animation{Duration: 120 * time.Millisecond}))
+	button.Style(style.Background(button.AnimateColor("fill", fill, ui.Animation{Duration: 120 * time.Millisecond})))
 }
 
 func (a *app) shareField(title, value string, disabled bool, checked *bool) ui.Element {
@@ -451,7 +451,7 @@ func (a *app) shareField(title, value string, disabled bool, checked *bool) ui.E
 
 func (a *app) shareMenu(title, value string, disabled bool, build func(*ui.Menu)) ui.Element {
 	return a.shareField(title, value, disabled, nil).PopoverMenuButton(build, ui.PopoverMenuButtonOptions{
-		Panel: func(panel ui.Element) { panel.Background(a.pal.bg).Border(1, a.pal.hairline).Radius(10) },
+		Panel: func(panel ui.Element) { panel.Style(style.Background(a.pal.bg)).Border(1, a.pal.hairline).Radius(10) },
 	})
 }
 

@@ -223,11 +223,11 @@ func (a *app) communitySearch(p palette) {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
+		field.Style(style.Background(p.bg)).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
 	} else {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		field.Background(p.hover).Border(1, p.hairline)
+		field.Style(style.Background(p.hover)).Border(1, p.hairline)
 	}
 	clearable := d.query != ""
 	end := float32(10)
@@ -429,7 +429,7 @@ func (a *app) localCard(lib *library, p palette) {
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					if row.Hovered() {
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						row.Background(p.hover)
+						row.Style(style.Background(p.hover))
 					}
 					row.Children(func() {
 						// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -485,7 +485,7 @@ func (a *app) pluginFrame(p palette, lib *library, enabled bool, tile, about, co
 	marked := card.AnimateTo("marked", boolTo(in.marked == lib.id), ui.Animation{Duration: 240 * time.Millisecond})
 	// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	card.Border(1, p.hairline.Mix(p.accent, marked)).
+	card.Style(style.BorderWidth(1), style.BorderColor(p.hairline.Mix(p.accent, marked))).
 		Shadow(0, 1, 2, 0, style.RGBA(0, 0, 0, 0.03)).
 		Shadow(0, 0, 0, 3*marked, p.accent.Alpha(0.18*marked))
 	if in.marked == lib.id && in.reveal {
@@ -540,7 +540,7 @@ func (a *app) pluginPermissions(lib *library, g guarded, p palette) {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-			box.Padding(10, 12).Radius(10).Background(p.accent.Alpha(0.08)).Border(1, p.accent.Alpha(0.18)).Margin(2, 0, 0, 0)
+			box.Style(style.Padding(10, 12)).Radius(10).Background(p.accent.Alpha(0.08)).Border(1, p.accent.Alpha(0.18)).Margin(2, 0, 0, 0)
 			color = p.text
 		}
 		box.Children(func() {

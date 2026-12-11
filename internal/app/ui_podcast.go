@@ -332,13 +332,13 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 	switch {
 	case selected:
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Background(p.accent.Alpha(0.12))
+		row.Style(style.Background(p.accent.Alpha(0.12)))
 	case playing:
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Background(p.accent.Alpha(0.08))
+		row.Style(style.Background(p.accent.Alpha(0.08)))
 	case row.Hovered():
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Background(p.hover)
+		row.Style(style.Background(p.hover))
 	}
 	a.wantLike(tr)
 	row.Children(func() {
@@ -354,7 +354,7 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 			title := ui.Text(tr.Name).Style(style.FontSize(13.5), style.FontWeight(500), style.SingleLine(true))
 			if playing {
 				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-				title.TextColor(p.accent)
+				title.Style(style.TextColor(p.accent))
 			}
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if tr.Published != "" {
@@ -392,7 +392,7 @@ func (a *app) showRow(show *music.Show) {
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if row.Hovered() {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Background(p.hover)
+		row.Style(style.Background(p.hover))
 	}
 	row.Children(func() {
 		a.cover(show.ImageURL, 160, 64, 8)

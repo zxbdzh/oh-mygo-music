@@ -315,7 +315,7 @@ func (a *app) roamConfigView() {
 	p := a.pal
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep a.roam.config in a *ui.Signal and pass it
 	ui.DialogBase(&a.roam.config, func(backdrop, panel ui.Element) {
-		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		sz := c.Size().Get()
 		w, _ := sz.Width, sz.Height
@@ -324,7 +324,7 @@ func (a *app) roamConfigView() {
 		if p.dark {
 			surface = p.sidebar
 		}
-		panel.Width(min(560, max(1, w-40))).Padding(18).Gap(12).Radius(18).
+		panel.Style(s.Width(min(560, max(1, w-40)))).Padding(18).Gap(12).Radius(18).
 			Background(surface).Border(1, p.hairline).Shadow(0, 24, 60, -12, s.RGBA(0, 0, 0, 0.4))
 		ui.Row().Key("roam-config-title").Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {

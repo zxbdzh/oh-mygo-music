@@ -407,7 +407,7 @@ func (a *app) playbackDetailsPopover(panel, anchor ui.Element, tr *music.Track, 
 	sz := c.Size().Get()
 	w, _ := sz.Width, sz.Height
 	panelWidth := min(336, max(220, w-32))
-	panel.Margin(0, 0, 10, 0).Width(panelWidth).Padding(14).Gap(10).Radius(14).
+	panel.Style(s.Margin(0, 0, 10, 0)).Width(panelWidth).Padding(14).Gap(10).Radius(14).
 		Background(pop.fill).Border(0.5, pop.edge).
 		Shadow(0, 8, 28, -4, s.RGBA(0, 0, 0, 0.24)).
 		TextColor(ink).Label(T("Playback details"))

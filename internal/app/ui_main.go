@@ -73,7 +73,7 @@ func (a *app) view() {
 			// TODO(mygo 1.0): c.Vibrancy() returns a ui.Reader[bool] in 1.0: read it with Get in a binding to follow it
 			if !c.Vibrancy() && !a.settings.CoverBackdrop {
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				page.Background(p.bg)
+				page.Style(s.Background(p.bg))
 				a.browseBackdrop = browseBackdropCache{}
 			}
 			page.Children(func() {
@@ -919,7 +919,7 @@ func (a *app) sourceSwitcher() {
 	})
 	pop := popoverColors(p.dark)
 	sel.Popup(func(panel ui.Element) {
-		panel.Margin(6, 0, 0, 0).Padding(5).Gap(1).MinWidth(180).MaxWidth(sidebarWidth+60).
+		panel.Style(s.Margin(6, 0, 0, 0)).Padding(5).Gap(1).MinWidth(180).MaxWidth(sidebarWidth+60).
 			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, s.RGBA(0, 0, 0, 0.2))
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, lib := range a.libs {

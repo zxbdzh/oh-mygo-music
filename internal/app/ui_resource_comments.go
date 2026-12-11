@@ -193,8 +193,8 @@ func (a *app) resourceCommentsView() {
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		sz := c.Size().Get()
 		w, h := sz.Width, sz.Height
-		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
-		panel.Width(min(640, w-32)).Height(min(600, h-32)).Padding(20).Gap(12).Radius(14).
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
+		panel.Style(s.Width(min(640, w-32))).Height(min(600, h-32)).Padding(20).Gap(12).Radius(14).
 			Background(p.bg).TextColor(p.text).Border(1, p.hairline).Label(T("Comments"))
 		panel.Children(func() {
 			cs := &d.comments

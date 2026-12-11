@@ -188,11 +188,11 @@ func (a *app) sourceChip(key, label string, on bool) bool {
 	if on {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		chip.Background(p.accent.Alpha(0.14)).Border(1, p.accent.Alpha(0.5))
+		chip.Style(s.Background(p.accent.Alpha(0.14))).Border(1, p.accent.Alpha(0.5))
 	} else {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		chip.Background(p.hover).Border(1, p.hairline)
+		chip.Style(s.Background(p.hover)).Border(1, p.hairline)
 	}
 	chip.Children(func() {
 		text := p.muted

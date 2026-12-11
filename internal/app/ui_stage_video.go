@@ -141,8 +141,8 @@ func (a *app) stageVideoDialog() {
 	open := d.open
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
 	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
-		backdrop.Background(s.RGBA(0, 0, 0, 0.5))
-		panel.Width(width).Height(min(620, h-32)).Padding(16, 20).Gap(12).
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.5)))
+		panel.Style(s.Width(width)).Height(min(620, h-32)).Padding(16, 20).Gap(12).
 			Radius(16).Background(p.bg).Border(1, p.hairline).TextColor(p.text)
 		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
@@ -175,7 +175,7 @@ func (a *app) stageVideoDialog() {
 					Label(T(option.label))
 				if d.intensity == option.id {
 					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-					button.Border(1, p.accent)
+					button.Style(s.BorderWidth(1), s.BorderColor(p.accent))
 				}
 				// TODO(mygo 1.0): this handler changes d.intensity, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				button.OnClick(func() {
@@ -223,7 +223,7 @@ func (a *app) stageVideoDialog() {
 					Label(label)
 				if d.portrait == option.portrait {
 					// TODO(mygo 1.0): .Border is an attribute now: see the size pills below
-					button.Border(1, p.accent)
+					button.Style(s.BorderWidth(1), s.BorderColor(p.accent))
 				}
 				portrait := option.portrait
 				// TODO(mygo 1.0): this handler changes d.portrait, which the view now reads once
@@ -239,7 +239,7 @@ func (a *app) stageVideoDialog() {
 					Label(option.label)
 				if d.height == option.height {
 					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-					button.Border(1, p.accent)
+					button.Style(s.BorderWidth(1), s.BorderColor(p.accent))
 				}
 				// TODO(mygo 1.0): this handler changes d.height, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				button.OnClick(func() {
@@ -423,10 +423,10 @@ func (a *app) stageVideoDownloadDialog() {
 	open := true
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
 	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
-		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
 		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-		panel.Width(400).Padding(24).Radius(18).Gap(12).
+		panel.Style(s.Width(400)).Padding(24).Radius(18).Gap(12).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, s.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
 		ui.Text(T("Download the video encoder?")).Style(s.FontSize(17), s.FontWeight(700))

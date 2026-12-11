@@ -765,7 +765,7 @@ func (a *app) wallToolButton(key string, icon *ui.SVG, label string) ui.Element 
 	base := style.RGBA(8, 12, 16, 0.55)
 	b := ui.ButtonBase().Key(key).Style(style.Width(42), style.Height(42), style.Radius(21), style.BorderWidth(1), style.BorderColor(white.Alpha(0.14)), style.Background(base), style.Align(style.Center), style.Justify(style.Center)).Label(label).FocusRing(false)
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(wallButtonFace(b, "face", base))
+	b.Style(style.Background(wallButtonFace(b, "face", base)))
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(a.wallState.pal.ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(icon).Style(style.Width(19), style.Height(19), style.TextColor(a.wallState.pal.ink))
@@ -785,7 +785,7 @@ func (a *app) wallReshuffleButton() ui.Element {
 	b := ui.ButtonBase().Key("wall-reshuffle").Style(style.Width(42), style.Height(42), style.Radius(21), style.BorderWidth(1), style.BorderColor(white.Alpha(0.14)), style.Background(base), style.Align(style.Center), style.Justify(style.Center)).
 		Label(T("Reshuffle on Song Change")).FocusRing(false)
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(wallButtonFace(b, "face", base))
+	b.Style(style.Background(wallButtonFace(b, "face", base)))
 	b.Children(func() {
 		// TODO(mygo 1.0): .TextColor(ink) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(iconShuffle).Style(style.Width(19), style.Height(19), style.TextColor(ink))
@@ -1033,7 +1033,7 @@ func (a *app) wall(y, w, h float32) {
 			if ref := wallRefWorld(float64(px)+ws.cam.x, float64(py)+ws.cam.y, p, gap, ws); ref.ok {
 				ws.hover = ref
 				// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
-				area.Cursor(style.CursorPointer)
+				area.Style(style.Cursor(style.CursorPointer))
 			}
 		}
 	}
@@ -1665,7 +1665,7 @@ func (a *app) wallBigPreview(tr *music.Track, pos int, entry uint64, r wallRect,
 			// TODO(mygo 1.0): .Background(pal.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			play := ui.ButtonBase().Key("wall-card-play").Style(style.Width(playW), style.Height(h), style.Radius(h/2), style.Background(pal.accent), style.Align(style.Center), style.Justify(style.Center)).Label(T("Play")).FocusRing(false)
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			play.Background(wallButtonFace(play, "face", pal.accent))
+			play.Style(style.Background(wallButtonFace(play, "face", pal.accent)))
 			play.Children(func() {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					// TODO(mygo 1.0): .TextColor(pal.accentInk) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -1682,7 +1682,7 @@ func (a *app) wallBigPreview(tr *music.Track, pos int, entry uint64, r wallRect,
 			// TODO(mygo 1.0): .Background(pal.deep) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			next := ui.ButtonBase().Key("wall-card-next").Style(style.Width(nextW), style.Height(h), style.Radius(h/2), style.Background(pal.deep), style.Align(style.Center), style.Justify(style.Center)).Label(T("Play Next")).FocusRing(false)
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			next.Background(wallButtonFace(next, "face", pal.deep))
+			next.Style(style.Background(wallButtonFace(next, "face", pal.deep)))
 			next.Children(func() {
 				// TODO(mygo 1.0): .TextColor(pal.deepInk) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(T("Play Next")).Style(style.FontSize(btnText), style.FontWeight(600), style.TextColor(pal.deepInk))
@@ -1698,7 +1698,7 @@ func (a *app) wallBigPreview(tr *music.Track, pos int, entry uint64, r wallRect,
 			// TODO(mygo 1.0): .Background(pal.chip.Alpha(0.9)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			more := ui.ButtonBase().Key("wall-card-more").Style(style.Width(moreW), style.Height(h), style.Radius(h/2), style.Background(pal.chip.Alpha(0.9)), style.Align(style.Center), style.Justify(style.Center)).Label(T("More")).FocusRing(false)
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			more.Background(wallButtonFace(more, "face", pal.chip.Alpha(0.9)))
+			more.Style(style.Background(wallButtonFace(more, "face", pal.chip.Alpha(0.9))))
 			more.Children(func() {
 				// TODO(mygo 1.0): .TextColor(pal.chipInk) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(iconMore).Style(style.Width(22), style.Height(22), style.TextColor(pal.chipInk))
@@ -1825,7 +1825,7 @@ func (a *app) wallBigPlaying(tr *music.Track, pos int, entry uint64, r wallRect,
 			// TODO(mygo 1.0): .Background(pal.chip.Alpha(0.9)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			more := ui.ButtonBase().Key("wall-card-more").Style(style.Width(side), style.Height(side), style.Radius(side/2), style.Background(pal.chip.Alpha(0.9)), style.Align(style.Center), style.Justify(style.Center)).Label(T("More")).FocusRing(false)
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			more.Background(wallButtonFace(more, "face", pal.chip.Alpha(0.9)))
+			more.Style(style.Background(wallButtonFace(more, "face", pal.chip.Alpha(0.9))))
 			more.Children(func() {
 				// TODO(mygo 1.0): .TextColor(pal.chipInk) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(iconMore).Style(style.Width(side*0.45), style.Height(side*0.45), style.TextColor(pal.chipInk))
@@ -1842,7 +1842,7 @@ func (a *app) wallPlayPause(size float32, pl *player.Player) {
 	// TODO(mygo 1.0): .Background(pal.accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	b := ui.ButtonBase().Key("wall-card-toggle").Style(style.Width(size), style.Height(size), style.Radius(size/2), style.Background(pal.accent), style.Align(style.Center), style.Justify(style.Center)).Label(T("Play")).FocusRing(false)
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(wallButtonFace(b, "face", pal.accent))
+	b.Style(style.Background(wallButtonFace(b, "face", pal.accent)))
 	b.Children(func() {
 		icon := iconPlay
 		ico := float32(24)
@@ -1866,7 +1866,7 @@ func (a *app) wallRoundButton(key string, icon *ui.SVG, size float32, _ bool, ac
 	// TODO(mygo 1.0): .Background(pal.chip.Alpha(0.9)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	b := ui.ButtonBase().Key(key).Style(style.Width(size), style.Height(size), style.Radius(size/2), style.Background(pal.chip.Alpha(0.9)), style.Align(style.Center), style.Justify(style.Center)).Label(key).FocusRing(false)
 	// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-	b.Background(wallButtonFace(b, "face", pal.chip.Alpha(0.9)))
+	b.Style(style.Background(wallButtonFace(b, "face", pal.chip.Alpha(0.9))))
 	b.Children(func() {
 		ico := float32(20)
 		if size >= 48 {
@@ -2007,10 +2007,10 @@ func (a *app) wallSettings(w float32) {
 					if level == s.tintLevelOrMedium() {
 						// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						btn.Background(pal.accent.Alpha(0.18)).Border(1, pal.accent.Alpha(0.55))
+						btn.Style(style.Background(pal.accent.Alpha(0.18))).Border(1, pal.accent.Alpha(0.55))
 					} else {
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						btn.Background(white.Alpha(0.06))
+						btn.Style(style.Background(white.Alpha(0.06)))
 					}
 					btn.Children(func() {
 						ui.Text(label).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(white.Alpha(0.90)), style.SingleLine(true))
@@ -2037,7 +2037,7 @@ func (a *app) wallSettings(w float32) {
 					btn := ui.ButtonBase().Key(fmt.Sprintf("wall-preset-%v", m.scale)).Style(style.Padding(6, 9), style.Radius(7)).FocusRing(false)
 					if s.wallScaleOf() == m.scale {
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						btn.Background(white.Alpha(0.18))
+						btn.Style(style.Background(white.Alpha(0.18)))
 					}
 					btn.Children(func() {
 						ui.Text(m.label).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(white.Alpha(0.85)))
