@@ -451,7 +451,8 @@ func systemArtwork(b []byte) []byte {
 	if err != nil {
 		return b
 	}
-	_, data, err := shrinkArt(img, 600)
+	// 缩略图不必比它显示的大；小封面保持原尺寸，免得放大成 600 像素。
+	_, data, err := shrinkArt(img, min(max(img.Bounds().Dx(), img.Bounds().Dy()), 600))
 	if err != nil {
 		return b
 	}
