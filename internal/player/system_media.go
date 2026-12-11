@@ -138,6 +138,10 @@ func (p *Player) publishSystemMedia(artworkChanged bool) {
 	}
 }
 
+// SystemArtwork, when set, turns the bytes of a cover into ones the system
+// media session can show other apps, such as a JPEG of a HEIC cover.
+var SystemArtwork func([]byte) []byte
+
 // loadCover 沿用音源封面的请求规则，只把仍属于当前会话的结果交给系统。
 func (p *Player) loadCover(gen int, t *music.Track) {
 	if p.coverCancel != nil {
@@ -152,6 +156,9 @@ func (p *Player) loadCover(gen int, t *music.Track) {
 	p.coverCancel = cancel
 	go func() {
 		cover, err := music.FetchContext(ctx, music.SizedImage(coverURL, 600))
+		if err == nil && SystemArtwork != nil {
+			cover = SystemArtwork(cover)
+		}
 		if err == nil {
 			p.post(func() {
 				if p.media == m && p.track == t && p.gen == gen {
