@@ -31,21 +31,21 @@ func (a *app) playbackTransitionSettings(row settingsRow, block settingsBlock) {
 	}
 	row(T("Crossfade"), T("Blend the end of a song into the next on automatic track changes"), func() {
 		// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep preferences.CrossfadeEnabled in a *ui.Signal and pass it
-		// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
-		ui.Switch(&preferences.CrossfadeEnabled).Key("crossfade").Label(T("Crossfade")).OnClick(func() { a.savePlaybackTransitions() })
+		// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label", T("Crossfade"))
+		ui.Switch(&preferences.CrossfadeEnabled).Key("crossfade").OnClick(func() { a.savePlaybackTransitions() })
 	})
 	a.transitionDuration(row, "crossfade-duration", T("Crossfade duration"), &preferences.CrossfadeDurationMs, 1000, 12000, 500, !preferences.CrossfadeEnabled)
 	// 自动混音只改淡化长度，不做变速；节奏测不准时仍用上面的时长。
 	row(T("Automatic mixing"), T("Fit the crossfade to the beat; falls back to the duration above when the beat is unclear"), func() {
 		// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep preferences.AutoMixEnabled in a *ui.Signal and pass it
-		// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
-		ui.Switch(&preferences.AutoMixEnabled).Key("auto-mix").Label(T("Automatic mixing")).Disabled(!preferences.CrossfadeEnabled).OnClick(func() { a.savePlaybackTransitions() })
+		// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label", T("Automatic mixing"))
+		ui.Switch(&preferences.AutoMixEnabled).Key("auto-mix").Disabled(!preferences.CrossfadeEnabled).OnClick(func() { a.savePlaybackTransitions() })
 	})
 	settingsHeading(block, T("Play and Pause"), iconVolumeLow)
 	row(T("Fade playback and pause"), T("Fade in when starting or resuming, and fade out before pausing"), func() {
 		// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep preferences.PlaybackFadeEnabled in a *ui.Signal and pass it
-		// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
-		ui.Switch(&preferences.PlaybackFadeEnabled).Key("playback-fade").Label(T("Fade playback and pause")).OnClick(func() { a.savePlaybackTransitions() })
+		// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label", T("Fade playback and pause"))
+		ui.Switch(&preferences.PlaybackFadeEnabled).Key("playback-fade").OnClick(func() { a.savePlaybackTransitions() })
 	})
 	a.transitionDuration(row, "pause-fade-duration", T("Pause fade out"), &preferences.PauseFadeOutMs, 50, 1000, 50, !preferences.PlaybackFadeEnabled)
 	a.transitionDuration(row, "play-fade-duration", T("Playback fade in"), &preferences.PlayFadeInMs, 50, 1000, 50, !preferences.PlaybackFadeEnabled)

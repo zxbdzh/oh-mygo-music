@@ -206,7 +206,7 @@ func (a *app) stagePanelOptions() {
 			// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep a.settings.StageSparks in a *ui.Signal and pass it
 			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-			if ui.Switch(&a.settings.StageSparks).Key("sparks").Label(T("Sparks")).Changed() {
+			if ui.Switch(&a.settings.StageSparks, T("Sparks")).Key("sparks").Changed() {
 				a.saveStageDisplay()
 			}
 			// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -220,7 +220,7 @@ func (a *app) stagePanelOptions() {
 		// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.Switch(&a.settings.StageRandom).Key("stage-random").Label(T("Random stage")).Changed() {
+		if ui.Switch(&a.settings.StageRandom, T("Random stage")).Key("stage-random").Changed() {
 			a.saveStageDisplay()
 		}
 		// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

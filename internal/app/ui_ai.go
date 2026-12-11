@@ -408,7 +408,7 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ui.Switch(&s.AIEnabled).Key("ai-enabled").Label(T("Enable AI Suggestions")).Changed() {
+			if ui.Switch(&s.AIEnabled, T("Enable AI Suggestions")).Key("ai-enabled").Changed() {
 				a.changed()
 			}
 		})
@@ -460,7 +460,7 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ui.Switch(&on).Key("ai-auto-suggest").Label(T("Suggest After Like")).Changed() {
+			if ui.Switch(&on, T("Suggest After Like")).Key("ai-auto-suggest").Changed() {
 				s.AIAutoSuggestDisabled = !on
 				a.changed()
 			}
@@ -470,7 +470,7 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ui.Switch(&s.AIAutoAdd).Key("ai-auto-add").Label(T("Add When Confident")).Changed() {
+			if ui.Switch(&s.AIAutoAdd, T("Add When Confident")).Key("ai-auto-add").Changed() {
 				a.changed()
 			}
 		})

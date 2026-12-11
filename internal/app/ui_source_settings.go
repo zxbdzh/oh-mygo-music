@@ -69,7 +69,7 @@ func (a *app) typedSourceSetting(lib *library, st music.Setting, p palette) bool
 				return getDraft().value == "true"
 			}, func(v, _ bool) { on.Set(v) })
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-				ui.Switch(on, "").Key("value").Label(st.Label).Disabled(savingFn).OnChange(func() {
+				ui.Switch(on, "", st.Label).Key("value").Disabled(savingFn).OnChange(func() {
 					d := getDraft()
 					d.value = strconv.FormatBool(on.Peek())
 					d.val.Set(d.value)

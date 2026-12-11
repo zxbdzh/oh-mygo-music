@@ -205,7 +205,7 @@ func (a *app) captionSettings(row func(label, desc string, control func())) {
 	row(T("Podcast Captions"), T("Writes down episodes on this device as they play, into captions that scroll. Uses a little more power."), func() {
 		on := ui.NewSignal(s.Captions)
 		ui.Watch(func() bool { a.settingsRev.Get(); return s.Captions }, func(v, _ bool) { on.Set(v) })
-		ui.Switch(on, "").Key("captions").Label(T("Podcast Captions")).Disabled(func() bool {
+		ui.Switch(on, "", T("Podcast Captions")).Key("captions").Disabled(func() bool {
 			if cs.rev != nil {
 				cs.rev.Get()
 			}

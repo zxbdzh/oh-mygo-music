@@ -93,7 +93,7 @@ func (a *app) shortcutSettings(p palette, row settingsRow, block settingsBlock) 
 		// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.Switch(&on).Key("shortcuts-enabled").Label(T("Global Shortcuts")).Disabled(a.shortcutEdit.recording != "").Changed() {
+		if ui.Switch(&on, T("Global Shortcuts")).Key("shortcuts-enabled").Disabled(a.shortcutEdit.recording != "").Changed() {
 			cfg := manager.config.clone()
 			cfg.Enabled = on
 			a.applyShortcutConfig(cfg, true, "")
@@ -204,7 +204,7 @@ func (a *app) shortcutSettingsRow(p palette, id shortcutAction, label string) {
 				// TODO(mygo 1.0): ui.Switch takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
 				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
 				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-				if ui.Switch(&on).Key("enabled").Label(Tf("Enable %s shortcut", label)).Disabled(editor.recording != "").Changed() {
+				if ui.Switch(&on, Tf("Enable %s shortcut", label)).Key("enabled").Disabled(editor.recording != "").Changed() {
 					cfg := manager.config.clone()
 					next := cfg.Bindings[id]
 					next.Enabled = on

@@ -152,7 +152,7 @@ func (a *app) uploadSettings(p palette, row settingsRow, block settingsBlock) {
 			// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if ui.Switch(&ask).Key("upload-ask-public").Label(T("Ask Before Publishing Publicly")).Changed() {
+			if ui.Switch(&ask, T("Ask Before Publishing Publicly")).Key("upload-ask-public").Changed() {
 				a.settings.UploadSkipPublicConfirm = !ask
 				a.changed()
 			}
