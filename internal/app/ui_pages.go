@@ -20,7 +20,8 @@ const pagePad = 40
 func (a *app) columns(min float32) int {
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, _ := c.Size()
+	sz := c.Size().Get()
+	w, _ := sz.Width, sz.Height
 	inner := w - sidebarWidth - 2*pagePad
 	return max(2, int((inner+20)/(min+20)))
 }
@@ -159,12 +160,12 @@ func (a *app) emptyHome() {
 			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(sub).Style(style.FontSize(13.5), style.TextColor(p.muted), style.TextAlign(style.Center), style.MaxWidth(420), style.LineHeight(1.45))
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			pillButton(c.Key("add-folder"), iconPlus, T("Add a Music Folder"), p.accent, p.onAccent).Style(style.Margin(10, 0, 0, 0)).OnClick(func() {
+			pillButton(iconPlus, T("Add a Music Folder"), p.accent, p.onAccent).Key("add-folder").Style(style.Margin(10, 0, 0, 0)).OnClick(func() {
 				a.addMusicFolder()
 			})
 		case lib.signedOut():
 			ui.Text(Tf("Sign in to %s", lib.name())).Style(style.FontSize(22), style.FontWeight(700), style.LetterSpacing(-0.3))
-			pillButton(c.Key("sign-in"), iconUser, T("Sign In"), p.accent, p.onAccent).Style(style.Margin(10, 0, 0, 0)).OnClick(func() {
+			pillButton(iconUser, T("Sign In"), p.accent, p.onAccent).Key("sign-in").Style(style.Margin(10, 0, 0, 0)).OnClick(func() {
 				a.promptSignIn(lib)
 			})
 		default:
@@ -363,7 +364,7 @@ func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, onSearch 
 						icon, label = iconCheck, T("Saved")
 					}
 					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-					pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).OnClick(func() {
+					pillButton(icon, label, p.hover.Over(p.bg), p.text).Key("save").OnClick(func() {
 						a.toggleSaved(*pl)
 					})
 				}
@@ -372,12 +373,12 @@ func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, onSearch 
 					if a.localSearch.open {
 						color = p.accent
 					}
-					iconButton(c.Key("search-songs"), iconSearch, 16, color, T("Search Songs")).OnClick(func() {
+					iconButton(iconSearch, 16, color, T("Search Songs")).Key("search-songs").OnClick(func() {
 						onSearch()
 					})
 				}
 				if mine := a.editable(pl.ID); mine != nil && (a.can("renamePlaylist") || a.can("deletePlaylist")) {
-					more := iconButton(c.Key("more"), iconMore, 18, p.muted, T("More"))
+					more := iconButton(iconMore, 18, p.muted, T("More")).Key("more")
 					more.Menu(func(m *ui.Menu) { a.playlistMenu(m, mine) })
 				}
 			})
@@ -395,14 +396,14 @@ func (a *app) playButtons(tracks []music.Track) {
 	}
 	p := a.pal
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	pillButton(c.Key("play"), iconPlay, T("Play"), p.accent, p.onAccent).OnClick(func() {
+	pillButton(iconPlay, T("Play"), p.accent, p.onAccent).Key("play").OnClick(func() {
 		if a.pl.Shuffle() {
 			a.pl.ToggleShuffle()
 		}
 		a.playQueueFrom(a.playSourceName(), tracks, firstPlayable(tracks))
 	})
 	// TODO(mygo 1.0): this handler changes a.playSource, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-	pillButton(c.Key("shuffle"), iconShuffle, T("Shuffle"), p.hover.Over(p.bg), p.text).OnClick(func() {
+	pillButton(iconShuffle, T("Shuffle"), p.hover.Over(p.bg), p.text).Key("shuffle").OnClick(func() {
 		a.playSource = &playSource{title: a.playSourceName(), r: a.route}
 		a.pl.PlayShuffled(tracks)
 	})
@@ -417,7 +418,7 @@ func (a *app) batchDownloadButtons(tracks []music.Track) {
 	p := a.pal
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	if a.countDownloadable(tracks) > 0 && pillButton(c.Key("batch-download"), iconDownload, T("Batch Download"), p.hover.Over(p.bg), p.text).Clicked() {
+	if a.countDownloadable(tracks) > 0 && pillButton(iconDownload, T("Batch Download"), p.hover.Over(p.bg), p.text).Key("batch-download").Clicked() {
 		a.downloadBatch(tracks)
 	}
 	a.trackSelectButton()
@@ -442,7 +443,7 @@ func (a *app) trackSelectButton() {
 		label, icon = T("Done"), iconX
 	}
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	pillButton(c.Key("select-tracks"), icon, label, p.hover.Over(p.bg), p.text).OnClick(func() {
+	pillButton(icon, label, p.hover.Over(p.bg), p.text).Key("select-tracks").OnClick(func() {
 		if a.trackSelectActive() {
 			a.exitTrackSelect()
 		} else {
@@ -523,7 +524,7 @@ func (a *app) likedPage() {
 							color = p.accent
 						}
 						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-						iconButton(c.Key("search-songs"), iconSearch, 16, color, T("Search Songs")).OnClick(func() {
+						iconButton(iconSearch, 16, color, T("Search Songs")).Key("search-songs").OnClick(func() {
 							a.toggleLocalSearch()
 						})
 					})
@@ -701,7 +702,8 @@ func (a *app) trackRowsIn(fixed bool, tracks []music.Track, covers bool, header 
 					a.trackSelectionBar(tracks)
 				}
 				// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-				w, _ := c.Size()
+				sz := c.Size().Get()
+				w, _ := sz.Width, sz.Height
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(tracks) > 0 && w-sidebarWidth > 820 && a.route.page != pageAlbum {
 					ui.Column().Style(style.Gap(6), style.Padding(0, 12, 0, 12), style.Margin(0, 0, 6, 0)).Children(func() {
@@ -773,7 +775,8 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 	p := a.pal
 	tr := &tracks[i]
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, _ := c.Size()
+	sz := c.Size().Get()
+	w, _ := sz.Width, sz.Height
 	// An album's page has no column of the album its songs are on.
 	wide := w-sidebarWidth > 820 && a.route.page != pageAlbum
 	playing := sameTrack(a.pl.Current(), tr)

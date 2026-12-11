@@ -62,7 +62,8 @@ func (a *app) npAtRest(open bool) bool {
 func (a *app) nowPlayingLayer(open, settled bool) {
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	layer := ui.Box().Key("now-playing-layer").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0))
 	// Unless it grows out of the cover, an experiment, it slides up, or
 	// with less motion only fades.
@@ -203,7 +204,8 @@ func (a *app) npMorph(e ui.Element) ui.Element {
 		return e.Style(ui.LiveOpacity(0))
 	}
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	from := a.npFromRect(w, h)
 	k := 1 - a.npT
 	s := 1 + (from.W/b.W-1)*k
@@ -234,7 +236,8 @@ func (a *app) npRadius(r, size float32) float32 {
 		return r
 	}
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	k := 1 - clamp01(a.npT)
 	s := 1 + (a.npFromRect(w, h).W/size-1)*k // as npMorph scales it
 	return min(lerp(r, npFromRadius, k)/s, size/2)
@@ -263,7 +266,8 @@ func (a *app) nowPlayingView() {
 	pl := a.pl
 	tr := pl.Current()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if tr == nil && a.wallBrowse != nil {
 		// 还没在播放：浏览墙自己铺满，不画封面、页签和播控。
@@ -421,7 +425,7 @@ func (a *app) nowPlayingView() {
 			if label := a.mvFailureLabel(tr); label != "" {
 				ui.Row().Key("mv-failure").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Right(24), mygostyle.Bottom(84), mygostyle.Height(36)).Children(func() {
 					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-					pillButton(c.Key("mv-failure-open"), iconVideo, label, mygostyle.RGBA(8, 11, 16, 0.72), white.Alpha(0.9)).Label(label).OnClick(func() {
+					pillButton(iconVideo, label, mygostyle.RGBA(8, 11, 16, 0.72), white.Alpha(0.9)).Key("mv-failure-open").Label(label).OnClick(func() {
 						a.openMVDialog(tr)
 					})
 				})
@@ -722,7 +726,7 @@ func (a *app) mvBody(tr *music.Track, accent mygostyle.Color, w, h float32, poin
 		a.npRise(ui.Row().Style(mygostyle.Height(topBar()), mygostyle.Justify(mygostyle.Center), mygostyle.Align(mygostyle.Center)).DragWindow(), 0).Children(func() {
 			reveal(ui.Box().Key("close-reveal"), controls).Children(func() {
 				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-				closeBtn := iconButton(c.Key("close"), iconDown, 18, white.Alpha(0.8), T("Close"))
+				closeBtn := iconButton(iconDown, 18, white.Alpha(0.8), T("Close")).Key("close")
 				// TODO(mygo 1.0): this handler changes a.nowPlaying, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				closeBtn.OnClick(func() {
 					a.nowPlaying = false
@@ -850,7 +854,7 @@ func (a *app) npClose(pointerIn, overlay bool) {
 				fg = a.stagePalette.ink.primary
 			}
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			closeBtn := iconButton(c.Key("close"), iconDown, 18, fg, T("Close"))
+			closeBtn := iconButton(iconDown, 18, fg, T("Close")).Key("close")
 			if light {
 				closeBtn = a.npStageGlassControl(closeBtn)
 			} else {

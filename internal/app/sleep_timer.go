@@ -249,7 +249,7 @@ func (a *app) sleepTimerButton(kind string, color style.Color, dark, centerAncho
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !active {
 		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		button = iconButton(c.Key("sleep-timer"), iconSleep, 16, color, T("Sleep Timer")).Tooltip(T("Sleep Timer"))
+		button = iconButton(iconSleep, 16, color, T("Sleep Timer")).Key("sleep-timer").Tooltip(T("Sleep Timer"))
 	} else {
 		// TODO(mygo 1.0): .TextColor(accent) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		button = ui.ButtonBase().Key("sleep-timer").Style(style.Height(28), style.Padding(0, 9, 0, 9), style.Gap(5), style.Radius(999), style.Align(style.Center), style.TextColor(accent)).Label(T("Sleep Timer")).Tooltip(status)

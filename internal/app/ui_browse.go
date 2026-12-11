@@ -452,7 +452,7 @@ func (a *app) browseChips(links []music.Link) {
 				bg, fg = a.pal.accent, a.pal.onAccent
 			}
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			chip := pillButton(c.Key(link.Page), nil, link.Title, bg, fg).
+			chip := pillButton(nil, link.Title, bg, fg).Key(link.Page).
 				Style(style.Height(28), style.Padding(0, 12, 0, 12)).Label(link.Title)
 			if link.Subtitle != "" {
 				chip.Tooltip(link.Subtitle)

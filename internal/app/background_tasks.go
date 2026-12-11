@@ -248,7 +248,8 @@ func (a *app) backgroundTasksLayer() {
 		}
 	}
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	width, height := c.Size()
+	sz := c.Size().Get()
+	width, height := sz.Width, sz.Height
 	panelWidth := min(float32(360), max(1, width-32))
 	if !a.backgroundTasksOpen {
 		panelWidth = min(float32(288), max(1, width-32))
@@ -398,7 +399,7 @@ func (a *app) backgroundTaskFooter() {
 		ui.Box().Style(s.Grow(1))
 		if len(a.downloads.tasks) > 0 {
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			iconButton(c.Key("open-downloads"), iconDownload, 15, a.pal.muted, T("Open Downloads")).
+			iconButton(iconDownload, 15, a.pal.muted, T("Open Downloads")).Key("open-downloads").
 				Tooltip(T("Open Downloads")).OnClick(func() {
 				a.open(route{page: pageDownloads})
 			})

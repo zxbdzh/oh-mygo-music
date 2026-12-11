@@ -113,7 +113,7 @@ func (a *app) stageVideoBackgroundButton(d *stageVideoDraft) ui.Element {
 		bg = "latent"
 	}
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	return pillButton(c.Key("video-bg"), iconDown, stageBackgroundLabel(bg), a.pal.sidebar, a.pal.text).
+	return pillButton(iconDown, stageBackgroundLabel(bg), a.pal.sidebar, a.pal.text).Key("video-bg").
 		Label(T("Stage background")).
 		Menu(func(m *ui.Menu) {
 			for _, item := range stageBackgrounds {
@@ -132,7 +132,8 @@ func (a *app) stageVideoDialog() {
 		return
 	}
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	width := min(816, w-32)
 	p := a.pal
 	open := d.open
@@ -153,7 +154,7 @@ func (a *app) stageVideoDialog() {
 			})
 			// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			iconButton(c.Key("close"), iconX, 18, p.muted, T("Close")).OnClick(func() {
+			iconButton(iconX, 18, p.muted, T("Close")).Key("close").OnClick(func() {
 				open = false
 			})
 		})
@@ -168,7 +169,7 @@ func (a *app) stageVideoDialog() {
 			for _, option := range []struct{ id, label string }{
 				{"gentle", "Gentle"}, {"lively", "Lively"}, {"", "Off"},
 			} {
-				button := pillButton(c.Key("video-motion-"+option.label), nil, T(option.label), p.sidebar, p.text).
+				button := pillButton(nil, T(option.label), p.sidebar, p.text).Key("video-motion-" + option.label).
 					Label(T(option.label))
 				if d.intensity == option.id {
 					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
@@ -196,7 +197,7 @@ func (a *app) stageVideoDialog() {
 				// TODO(mygo 1.0): ui.Switch takes a label in 1.0, as Checkbox does: ui.Switch(on, "Label")
 				ui.Switch(&d.lyrics).Key("video-lyrics")
 			})
-			language := pillButton(c.Key("video-language"), iconDown, stageVideoLanguageLabel(d.language), p.sidebar, p.text).
+			language := pillButton(iconDown, stageVideoLanguageLabel(d.language), p.sidebar, p.text).Key("video-language").
 				Label(T("Stage Language")).Disabled(!d.lyrics)
 			language.Menu(func(m *ui.Menu) {
 				for _, option := range stageLanguages {
@@ -214,7 +215,7 @@ func (a *app) stageVideoDialog() {
 				height int
 				label  string
 			}{{1080, "1080p"}, {720, "720p"}} {
-				button := pillButton(c.Key("video-size-"+option.label), nil, option.label, p.sidebar, p.text).
+				button := pillButton(nil, option.label, p.sidebar, p.text).Key("video-size-" + option.label).
 					Label(option.label)
 				if d.height == option.height {
 					// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
@@ -416,10 +417,10 @@ func (a *app) stageVideoDownloadDialog() {
 		ui.Row().Style(s.Gap(10), s.Justify(s.End), s.Margin(8, 0, 0, 0)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.stageVideoDownload, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).Key("cancel").OnClick(func() {
 				a.stageVideoDownload = nil
 			})
-			pillButton(c.Key("download"), nil, T("Download and Export"), p.accent, p.onAccent).OnClick(func() {
+			pillButton(nil, T("Download and Export"), p.accent, p.onAccent).Key("download").OnClick(func() {
 				d, out := pending.draft, pending.output
 				a.stageVideoDownload = nil
 				a.beginStageVideoTask(d, out)

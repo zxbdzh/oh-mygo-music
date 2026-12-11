@@ -175,7 +175,7 @@ func (a *app) downloadDetailCard(d *downloadTask, p palette) {
 						showDownloadedFile(d.path)
 					})
 					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-					iconButton(c.Key("remove"), iconTrash, 15, p.muted, Tf("Remove download: %s", d.track.Name)).
+					iconButton(iconTrash, 15, p.muted, Tf("Remove download: %s", d.track.Name)).Key("remove").
 						Tooltip(T("Remove")).OnClick(func() { a.removeBackgroundTask(task) })
 				}
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -190,7 +190,7 @@ func (a *app) downloadDetailCard(d *downloadTask, p palette) {
 							Label(Tf("Retry download: %s", d.track.Name)).
 							Style(s.FontSize(12), s.Padding(5, 10)).OnClick(task.retry)
 					}
-					iconButton(c.Key("remove"), iconTrash, 15, p.muted, Tf("Remove download: %s", d.track.Name)).
+					iconButton(iconTrash, 15, p.muted, Tf("Remove download: %s", d.track.Name)).Key("remove").
 						Tooltip(T("Remove")).OnClick(func() { a.removeBackgroundTask(task) })
 				}
 			})
@@ -238,7 +238,8 @@ func (a *app) downloadPromptDialog() {
 	p := a.pal
 	d := &a.downloadPrompt
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	width, _ := c.Size()
+	sz := c.Size().Get()
+	width, _ := sz.Width, sz.Height
 	panelWidth := float32(440)
 	if width > 0 && width-32 < panelWidth {
 		panelWidth = max(280, width-32)
@@ -338,10 +339,10 @@ func (a *app) downloadPromptDialog() {
 		ui.Row().Style(s.Gap(10), s.Justify(s.End), s.Margin(4, 0, 0, 0)).Children(func() {
 			// TODO(mygo 1.0): this handler changes d.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).Key("cancel").OnClick(func() {
 				d.open = false
 			})
-			pillButton(c.Key("confirm"), nil, T("Download"), p.accent, p.onAccent).OnClick(func() {
+			pillButton(nil, T("Download"), p.accent, p.onAccent).Key("confirm").OnClick(func() {
 				a.confirmDownloadPrompt()
 			})
 		})

@@ -113,7 +113,7 @@ func (a *app) albumHeader(d *albumData) {
 						icon, label = iconCheck, T("Saved")
 					}
 					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-					pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).OnClick(func() {
+					pillButton(icon, label, p.hover.Over(p.bg), p.text).Key("save").OnClick(func() {
 						a.toggleAlbumSaved(a.library, d)
 					})
 				}

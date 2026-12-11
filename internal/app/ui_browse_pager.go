@@ -122,7 +122,8 @@ func pagerSnap(width float32, pages int) func(ui.Point) ui.Point {
 func (a *app) pageWidth() float32 {
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, _ := c.Size()
+	sz := c.Size().Get()
+	w, _ := sz.Width, sz.Height
 	return max(1, w-sidebarWidth-2*pagePad)
 }
 

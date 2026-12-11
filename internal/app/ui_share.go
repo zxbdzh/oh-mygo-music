@@ -22,7 +22,8 @@ func (a *app) shareDialog() {
 		return
 	}
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	width, height := c.Size()
+	sz := c.Size().Get()
+	width, height := sz.Width, sz.Height
 	palette := a.pal
 	// 面板可见性与任务生命周期分离，Escape 或遮罩只关闭编辑页。
 	open := draft.open
@@ -42,7 +43,7 @@ func (a *app) shareDialog() {
 			})
 			// TODO(mygo 1.0): this handler changes draft.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			iconButton(c.Key("close-share"), iconX, 20, palette.muted, T("Close Share Card")).OnClick(func() {
+			iconButton(iconX, 20, palette.muted, T("Close Share Card")).Key("close-share").OnClick(func() {
 				draft.open = false
 			})
 		})

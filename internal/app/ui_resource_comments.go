@@ -52,7 +52,7 @@ func (a *app) resourceCommentsButton(kind, id, title string) {
 		return
 	}
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	pillButton(c.Key("resource-comments"), iconComment, T("Comments"), a.pal.hover.Over(a.pal.bg), a.pal.text).OnClick(func() {
+	pillButton(iconComment, T("Comments"), a.pal.hover.Over(a.pal.bg), a.pal.text).Key("resource-comments").OnClick(func() {
 		a.openResourceComments(kind, id, title)
 	})
 }
@@ -191,7 +191,8 @@ func (a *app) resourceCommentsView() {
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
 	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		w, h := c.Size()
+		sz := c.Size().Get()
+		w, h := sz.Width, sz.Height
 		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
 		panel.Width(min(640, w-32)).Height(min(600, h-32)).Padding(20).Gap(12).Radius(14).
 			Background(p.bg).TextColor(p.text).Border(1, p.hairline).Label(T("Comments"))
@@ -205,7 +206,7 @@ func (a *app) resourceCommentsView() {
 				})
 				// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-				iconButton(c.Key("close-resource-comments"), iconX, 18, p.muted, T("Close")).OnClick(func() {
+				iconButton(iconX, 18, p.muted, T("Close")).Key("close-resource-comments").OnClick(func() {
 					open = false
 				})
 			})

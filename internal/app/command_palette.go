@@ -173,7 +173,8 @@ func (a *app) commandPaletteView() {
 	}
 	p := a.pal
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	if st.query != st.lastQuery {
 		st.at, st.lastQuery = 0, st.query
 	}

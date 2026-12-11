@@ -288,15 +288,15 @@ func (a *app) statsPageHeader(localSelected bool) {
 		ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 			label := T("Open Review")
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			pillButton(c.Key("stats-recap"), iconAlbum, label, p.text, p.bg).Label(label).OnClick(func() {
+			pillButton(iconAlbum, label, p.text, p.bg).Key("stats-recap").Label(label).OnClick(func() {
 				a.openStatsRecap(a.statsPage.period)
 			})
 			label = T("Save Share Card")
-			iconButton(c.Key("stats-share"), iconCopyImage, 17, p.text, label).Tooltip(label).OnClick(func() {
+			iconButton(iconCopyImage, 17, p.text, label).Key("stats-share").Tooltip(label).OnClick(func() {
 				a.shareLocalStatistics()
 			})
 			label = T("Export")
-			iconButton(c.Key("stats-export"), iconDownload, 17, p.text, label).Tooltip(label).OnClick(func() {
+			iconButton(iconDownload, 17, p.text, label).Key("stats-export").Tooltip(label).OnClick(func() {
 				a.exportPlayStatsFor(a.statsPage.period)
 			})
 		})

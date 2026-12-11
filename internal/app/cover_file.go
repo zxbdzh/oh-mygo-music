@@ -172,7 +172,7 @@ func (a *app) saveCoverButton(key string, tr *music.Track, size float32, color s
 	c := ui.Current()
 	label := T("Save Cover")
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	b := iconButton(c.Key(key), iconSaveCover, size, color, label)
+	b := iconButton(iconSaveCover, size, color, label).Key(key)
 	if tr == nil || tr.Album.ImageURL == "" {
 		return b.Disabled(true).Tooltip(T("This song has no cover"))
 	}

@@ -226,7 +226,7 @@ func (a *app) searchMoreButton(pl *music.Playlist, s *localSearchState, primary 
 	}
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	if pillButton(c.Key("search-more"), iconSearch, label, bg, fg).Clicked() && !s.loadingMore {
+	if pillButton(iconSearch, label, bg, fg).Key("search-more").Clicked() && !s.loadingMore {
 		a.loadMorePlaylistTracks(pl, s)
 	}
 }

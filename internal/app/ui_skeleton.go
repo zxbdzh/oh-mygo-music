@@ -140,7 +140,8 @@ func (a *app) playlistCardsSkeleton(s shimmer, n int, min float32, freq bool) {
 func (a *app) trackSkeleton(s shimmer, covers bool, header func()) {
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	wide := w-sidebarWidth > 820
 	top, bottom := a.insets()
 	a.underTop, a.underBottom = false, true

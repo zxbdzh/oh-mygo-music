@@ -96,7 +96,7 @@ func (a *app) recognitionBody(d *recognitionState) {
 		ui.ProgressBar(float64(d.progress))
 		ui.Row().Style(style.Gap(10), style.Justify(style.End)).Children(func() {
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			pillButton(c.Key("recognition-cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).Key("recognition-cancel").OnClick(func() {
 				a.stopRecognition()
 			})
 		})
@@ -105,7 +105,7 @@ func (a *app) recognitionBody(d *recognitionState) {
 		ui.Text(T("The fingerprint is computed on this computer. Only the fingerprint is sent, with no audio and no account.")).
 			Style(style.FontSize(12.5), style.TextColor(p.muted))
 		ui.Row().Style(style.Gap(10), style.Justify(style.End)).Children(func() {
-			pillButton(c.Key("recognition-cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).Key("recognition-cancel").OnClick(func() {
 				a.stopRecognition()
 			})
 		})
@@ -220,10 +220,10 @@ func (a *app) recognitionFooter(d *recognitionState) {
 	p := a.pal
 	ui.Row().Style(style.Gap(10), style.Justify(style.End)).Children(func() {
 		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		pillButton(c.Key("recognition-retry"), nil, T("Try Again"), p.hover.Over(p.bg), p.text).OnClick(func() {
+		pillButton(nil, T("Try Again"), p.hover.Over(p.bg), p.text).Key("recognition-retry").OnClick(func() {
 			a.restartRecognition()
 		})
-		pillButton(c.Key("recognition-close"), nil, T("Close"), p.accent, p.onAccent).OnClick(func() {
+		pillButton(nil, T("Close"), p.accent, p.onAccent).Key("recognition-close").OnClick(func() {
 			a.stopRecognition()
 		})
 	})

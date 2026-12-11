@@ -404,7 +404,8 @@ func (a *app) playbackDetailsPopover(panel, anchor ui.Element, tr *music.Track, 
 		panel.AttachTo(anchor, s.AnchorTopStart, s.AnchorBottomStart)
 	}
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, _ := c.Size()
+	sz := c.Size().Get()
+	w, _ := sz.Width, sz.Height
 	panelWidth := min(336, max(220, w-32))
 	panel.Margin(0, 0, 10, 0).Width(panelWidth).Padding(14).Gap(10).Radius(14).
 		Background(pop.fill).Border(0.5, pop.edge).

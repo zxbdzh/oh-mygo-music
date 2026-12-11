@@ -271,7 +271,7 @@ func (a *app) showPage() {
 						playLabel = d.episodes[i].Name
 					}
 					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-					pillButton(c.Key("play"), iconPlay, playLabel, p.accent, p.onAccent).OnClick(func() {
+					pillButton(iconPlay, playLabel, p.accent, p.onAccent).Key("play").OnClick(func() {
 						a.playEpisodes(d)
 					})
 					if a.can("subscribeShow") {
@@ -279,7 +279,7 @@ func (a *app) showPage() {
 						if show.Subscribed {
 							icon, label = iconCheck, T("Subscribed")
 						}
-						pillButton(c.Key("subscribe"), icon, label, p.hover.Over(p.bg), p.text).OnClick(func() {
+						pillButton(icon, label, p.hover.Over(p.bg), p.text).Key("subscribe").OnClick(func() {
 							a.toggleSubscribe(lib, d)
 						})
 					}

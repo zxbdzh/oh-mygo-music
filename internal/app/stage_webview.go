@@ -441,7 +441,8 @@ func (a *app) mountWebStage(tr *music.Track) bool {
 	dim, _ := a.quietShown(web, tr, lines, loaded)
 	quietUnder(web, dim)
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, _ := c.Size()
+	sz := c.Size().Get()
+	w, _ := sz.Width, sz.Height
 	a.stageQuiet(dim, min(64, max(36, w*.045)), w)
 	return true
 }

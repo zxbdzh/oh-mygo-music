@@ -1023,7 +1023,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		}
 		row(T("Bilibili Account"), account, func() {
 			if a.mvCredential != "" {
-				pillButton(c.Key("mv-account-out"), nil, T("Sign Out"), p.hover.Over(p.bg), p.text).OnClick(func() {
+				pillButton(nil, T("Sign Out"), p.hover.Over(p.bg), p.text).Key("mv-account-out").OnClick(func() {
 					a.signOutMV()
 				})
 				return
@@ -1031,10 +1031,10 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 				// 插件登录只作建议，用户点了才复用。
 				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				if a.mvPluginAvailable && pillButton(c.Key("mv-account-plugin"), nil, T("Use the plugin's sign-in"), p.hover.Over(p.bg), p.text).Clicked() {
+				if a.mvPluginAvailable && pillButton(nil, T("Use the plugin's sign-in"), p.hover.Over(p.bg), p.text).Key("mv-account-plugin").Clicked() {
 					a.useMVPluginLogin()
 				}
-				pillButton(c.Key("mv-account-in"), nil, T("Sign In"), p.accent, p.onAccent).OnClick(func() {
+				pillButton(nil, T("Sign In"), p.accent, p.onAccent).Key("mv-account-in").OnClick(func() {
 					a.openMVLoginInline()
 				})
 			})

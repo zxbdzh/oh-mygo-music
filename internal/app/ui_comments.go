@@ -193,7 +193,7 @@ func (a *app) commentsPane(tr *music.Track) {
 			case cs.err != "":
 				ui.Text(cs.err).Style(style.FontSize(15), style.TextColor(white.Alpha(0.5)))
 				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-				pillButton(c.Key("retry"), iconComment, T("Retry"), white.Alpha(0.14), white).OnClick(func() {
+				pillButton(iconComment, T("Retry"), white.Alpha(0.14), white).Key("retry").OnClick(func() {
 					a.loadComments()
 				})
 			default:
@@ -256,7 +256,7 @@ func (a *app) commentBox(cs *commentState) {
 		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep cs.draft in a *ui.Signal and pass it
 		in := ui.TextInput(&cs.draft).Placeholder(T("Write a comment…")).Key("draft").Label(T("Write a comment…")).Style(style.FontSize(13.5), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		send := pillButton(c.Key("send"), nil, T("Post"), bg, fg)
+		send := pillButton(nil, T("Post"), bg, fg).Key("send")
 		if strings.TrimSpace(cs.draft) == "" || cs.posting {
 			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 			send.Disabled(true).Style(ui.LiveOpacity(0.5))

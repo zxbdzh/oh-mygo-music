@@ -21,7 +21,7 @@ func (a *app) queueDrawerButton() {
 	}
 	// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	button := iconButton(c.Key("queue"), iconQueue, 16, color, T("Queue")).Bind(&a.queueButton)
+	button := iconButton(iconQueue, 16, color, T("Queue")).Key("queue").Bind(&a.queueButton)
 	// TODO(mygo 1.0): this handler changes a.queueOpen, a.queueDrawer.current, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	button.OnClick(func() {
 		a.queueOpen = !a.queueOpen
@@ -30,11 +30,13 @@ func (a *app) queueDrawerButton() {
 		}
 	})
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	_, height := c.Size()
+	sz := c.Size().Get()
+	_, height := sz.Width, sz.Height
 	// TODO(mygo 1.0): ui.PopoverBase takes a signal in 1.0, not a pointer: keep a.queueOpen in a *ui.Signal and pass it
 	panel := ui.PopoverBase(button, &a.queueOpen, func(panel ui.Element) {
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		width, _ := c.Size()
+		sz := c.Size().Get()
+		width, _ := sz.Width, sz.Height
 		panel.AttachTo(button, s.AnchorTopEnd, s.AnchorBottomEnd).
 			Margin(10, 0, 10, 0).Width(min(400, width-sidebarWidth-24)).
 			Height(max(200, height-playerBarHeight-topBar()-32)).
@@ -46,7 +48,7 @@ func (a *app) queueDrawerButton() {
 			ui.Text(T("Up Next")).Style(s.FontSize(16), s.FontWeight(650), s.Grow(1))
 			// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Textf("%d", len(a.pl.Queue())).Style(s.FontSize(12), s.TextColor(p.muted))
-			close := iconButton(c.Key("close-queue"), iconX, 16, p.muted, T("Close Queue")).AutoFocus()
+			close := iconButton(iconX, 16, p.muted, T("Close Queue")).Key("close-queue").AutoFocus()
 			close.OnClick(func() {
 				a.queueOpen = false
 				a.queueButton.Focus()
@@ -136,7 +138,7 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 			})
 			play.OnClick(func() { pl.JumpQueued(entryID) })
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			iconButton(c.Key("remove"), iconX, 14, ink.Alpha(0.5), Tf("Remove from Queue: %s", track.Name)).
+			iconButton(iconX, 14, ink.Alpha(0.5), Tf("Remove from Queue: %s", track.Name)).Key("remove").
 				OnClick(func() { pl.RemoveQueued(entryID) })
 		})
 	}).Key("queue").

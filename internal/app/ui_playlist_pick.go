@@ -121,7 +121,8 @@ func (a *app) playlistPickView() {
 	ui.DialogBase(&d.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		w, h := c.Size()
+		sz := c.Size().Get()
+		w, h := sz.Width, sz.Height
 		// 深色下内容底与遮罩几乎同色，用侧栏底色把面板托起来。
 		surface := p.bg
 		if p.dark {
@@ -132,7 +133,7 @@ func (a *app) playlistPickView() {
 		ui.Row().Key("title").Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Text(T("Add to Playlist")).Style(s.FontSize(16), s.FontWeight(700), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			iconButton(c.Key("close"), iconX, 16, p.muted, T("Close")).OnClick(func() { d.open = false })
+			iconButton(iconX, 16, p.muted, T("Close")).Key("close").OnClick(func() { d.open = false })
 		})
 		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep d.query in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)

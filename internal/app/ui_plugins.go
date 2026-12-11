@@ -436,7 +436,7 @@ func (a *app) localCard(lib *library, p palette) {
 						ui.Icon(iconFolder).Style(style.Width(15), style.Height(15), style.TextColor(p.muted), style.NoShrink(true))
 						ui.Text(dir).Style(style.FontSize(12.5), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-						iconButton(c.Key("remove"), iconX, 13, p.muted, Tf("Remove %s", dir)).Tooltip(T("Remove")).OnClick(func() {
+						iconButton(iconX, 13, p.muted, Tf("Remove %s", dir)).Key("remove").Tooltip(T("Remove")).OnClick(func() {
 							a.local.RemoveFolder(dir)
 						})
 					})
@@ -699,7 +699,8 @@ func boolTo(on bool) float32 {
 func (a *app) settingColumns() int {
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, _ := c.Size()
+	sz := c.Size().Get()
+	w, _ := sz.Width, sz.Height
 	inner := w - sidebarWidth - 2*pagePad - (16 + pluginTileSize + 12) - 16
 	if inner >= 2*320+24 {
 		return 2

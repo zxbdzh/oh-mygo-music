@@ -119,7 +119,8 @@ func (a *app) alternativesView() {
 	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
 		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		w, h := c.Size()
+		sz := c.Size().Get()
+		w, h := sz.Width, sz.Height
 		panel.Width(min(480, w-24)).Height(min(380, h-24)).Padding(16).Gap(10).Radius(12).
 			Background(p.bg).Border(1, p.hairline).Label(T("Other versions"))
 		panel.Children(func() {

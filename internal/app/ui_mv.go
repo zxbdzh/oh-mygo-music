@@ -116,7 +116,7 @@ func (a *app) mvButton(tr *music.Track) {
 		}
 	}
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	button := pillButton(c.Key("mv-open"), iconVideo, label, style.RGBA(8, 11, 16, 0.45), white.Alpha(0.9)).Style(style.Height(30)).Label(accessLabel).Tooltip(accessLabel)
+	button := pillButton(iconVideo, label, style.RGBA(8, 11, 16, 0.45), white.Alpha(0.9)).Key("mv-open").Style(style.Height(30)).Label(accessLabel).Tooltip(accessLabel)
 	if !bound {
 		button.OnClick(func() {
 			a.openMVDialog(tr)
@@ -288,10 +288,10 @@ func (a *app) mvDialogView() {
 						// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Text(label).Style(style.FontSize(11), style.TextColor(p.muted), style.SingleLine(true))
 						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-						pillButton(c.Key("mv-login-out"), nil, T("Sign Out"), p.hover.Over(p.bg), p.text).OnClick(func() {
+						pillButton(nil, T("Sign Out"), p.hover.Over(p.bg), p.text).Key("mv-login-out").OnClick(func() {
 							a.signOutMV()
 						})
-					} else if pillButton(c.Key("mv-login-open"), nil, T("Sign In"), p.hover.Over(p.bg), p.text).Clicked() {
+					} else if pillButton(nil, T("Sign In"), p.hover.Over(p.bg), p.text).Key("mv-login-open").Clicked() {
 						a.mvDialog.open = false
 						a.openMVLogin()
 					}
@@ -311,7 +311,7 @@ func (a *app) mvDialogView() {
 				input.OnSubmit(func() {
 					a.searchMV()
 				})
-				pillButton(c.Key("mv-search"), iconSearch, T("Search"), p.accent, p.onAccent).OnClick(func() {
+				pillButton(iconSearch, T("Search"), p.accent, p.onAccent).Key("mv-search").OnClick(func() {
 					a.searchMV()
 				})
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -371,7 +371,7 @@ func (a *app) mvDialogView() {
 				})
 				ui.Row().Style(style.Justify(style.End)).Children(func() {
 					// TODO(mygo 1.0): this handler changes d.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-					pillButton(c.Key("mv-close"), nil, T("Close"), p.hover.Over(p.bg), p.text).OnClick(func() {
+					pillButton(nil, T("Close"), p.hover.Over(p.bg), p.text).Key("mv-close").OnClick(func() {
 						d.open = false
 					})
 				})

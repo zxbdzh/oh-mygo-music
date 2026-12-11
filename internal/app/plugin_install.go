@@ -588,7 +588,7 @@ func (a *app) installMenu(p palette) {
 	c := ui.Current()
 	in := &a.installer
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	add := iconButton(c.Key("install-plugin"), iconPlus, 16, p.muted, T("Install a Plugin"))
+	add := iconButton(iconPlus, 16, p.muted, T("Install a Plugin")).Key("install-plugin")
 	add.Menu(func(m *ui.Menu) {
 		m.Item(T("From GitHub…")).Disabled(in.busy).OnClick(func() {
 			a.askForRepo()
@@ -629,13 +629,13 @@ func (a *app) installDialog(p palette) {
 			ui.Row().Style(s.Gap(10), s.Justify(s.End), s.Margin(8, 0, 0, 0)).Children(func() {
 				// TODO(mygo 1.0): this handler changes in.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-				pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+				pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).Key("cancel").OnClick(func() {
 					in.open = false
 				})
 				if action == "" {
 					return
 				}
-				ok := pillButton(c.Key("ok"), nil, action, p.accent, p.onAccent).Label(label)
+				ok := pillButton(nil, action, p.accent, p.onAccent).Key("ok").Label(label)
 				if disabled {
 					// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 					ok.Disabled(true).Style(ui.LiveOpacity(0.5))
@@ -779,7 +779,7 @@ func (a *app) pluginMenu(lib *library, p palette) {
 		return
 	}
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	more := iconButton(c.Key("plugin-more"), iconMore, 16, p.muted, Tf("More for %s", lib.name()))
+	more := iconButton(iconMore, 16, p.muted, Tf("More for %s", lib.name())).Key("plugin-more")
 	more.Menu(func(m *ui.Menu) {
 		if plug.Origin() != nil {
 			busy := a.installer.checked[lib.id] == checking || a.installer.updating[lib.id]

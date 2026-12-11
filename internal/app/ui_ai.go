@@ -545,7 +545,7 @@ func (a *app) aiPreferencesSettings(p palette, block settingsBlock) {
 					}
 				})
 				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-				iconButton(c.Key("ai-pref-remove"), iconTrash, 15, p.muted, T("Remove")).
+				iconButton(iconTrash, 15, p.muted, T("Remove")).Key("ai-pref-remove").
 					Style(style.Width(28), style.Height(28), style.Radius(7)).OnClick(func() {
 					a.aiPrefs.remove(a.library.id, a.library.listener(), i)
 					a.redraw()
@@ -950,19 +950,19 @@ func (a *app) suggestionBar(p palette, left, bottom float32) {
 				label := Tf("Searched %d pages", len(b.sources))
 				// TODO(mygo 1.0): this handler changes b.evidenceOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-				pillButton(c.Key("ai-bar-evidence"), nil, label, p.hover.Over(p.bg), p.text).OnClick(func() {
+				pillButton(nil, label, p.hover.Over(p.bg), p.text).Key("ai-bar-evidence").OnClick(func() {
 					b.evidenceOpen = !b.evidenceOpen
 				})
 			}
 			// 主操作用 accent，次操作用 hover 底，与对话框按钮的层级一致。
-			pillButton(c.Key("ai-bar-add"), nil, T("Add"), p.accent, p.onAccent).OnClick(func() {
+			pillButton(nil, T("Add"), p.accent, p.onAccent).Key("ai-bar-add").OnClick(func() {
 				a.addSuggested(b.lib, &b.track, b.pick)
 			})
-			pillButton(c.Key("ai-bar-adjust"), nil, T("Adjust"), p.hover.Over(p.bg), p.text).OnClick(func() {
+			pillButton(nil, T("Adjust"), p.hover.Over(p.bg), p.text).Key("ai-bar-adjust").OnClick(func() {
 				a.openAIRefine()
 			})
 		}
-		pillButton(c.Key("ai-bar-close"), nil, T("Close"), p.hover.Over(p.bg), p.text).OnClick(func() {
+		pillButton(nil, T("Close"), p.hover.Over(p.bg), p.text).Key("ai-bar-close").OnClick(func() {
 			a.closeSuggestion()
 		})
 	})
@@ -1058,8 +1058,8 @@ func (a *app) aiSuggestionDialog() {
 					if d.query != "" || len(d.sources) > 0 {
 						// TODO(mygo 1.0): this handler changes d.evidenceOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-						pillButton(c.Key("ai-dialog-evidence"), nil,
-							Tf("Evidence · %d pages", len(d.sources)), p.hover.Over(p.bg), p.text).OnClick(func() {
+						pillButton(nil,
+							Tf("Evidence · %d pages", len(d.sources)), p.hover.Over(p.bg), p.text).Key("ai-dialog-evidence").OnClick(func() {
 							d.evidenceOpen = !d.evidenceOpen
 						})
 						if d.evidenceOpen {
@@ -1068,23 +1068,23 @@ func (a *app) aiSuggestionDialog() {
 					}
 				}
 				ui.Row().Style(style.Width(372), style.Height(36), style.Gap(10), style.Justify(style.End)).Children(func() {
-					pillButton(c.Key("ai-cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+					pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).Key("ai-cancel").OnClick(func() {
 						a.dropAISuggestion()
 					})
 					if d.busy {
-						pillButton(c.Key("ai-fold"), nil, T("Fold"), p.hover.Over(p.bg), p.text).OnClick(func() {
+						pillButton(nil, T("Fold"), p.hover.Over(p.bg), p.text).Key("ai-fold").OnClick(func() {
 							a.foldAISuggestion()
 						})
 					} else if d.failed {
 						// 失败不必关掉弹窗再从头点一遍，原地再问一次。
-						pillButton(c.Key("ai-suggestion-retry"), nil, T("Retry"), p.accent, p.onAccent).OnClick(func() {
+						pillButton(nil, T("Retry"), p.accent, p.onAccent).Key("ai-suggestion-retry").OnClick(func() {
 							a.retryAISuggestion()
 						})
 					} else {
-						pillButton(c.Key("ai-suggestion-adjust"), nil, T("Adjust"), p.hover.Over(p.bg), p.text).OnClick(func() {
+						pillButton(nil, T("Adjust"), p.hover.Over(p.bg), p.text).Key("ai-suggestion-adjust").OnClick(func() {
 							a.openAIRefineFromSuggestion()
 						})
-						pillButton(c.Key("ai-add"), nil, T("Add"), p.accent, p.onAccent).OnClick(func() {
+						pillButton(nil, T("Add"), p.accent, p.onAccent).Key("ai-add").OnClick(func() {
 							a.addSuggested(d.lib, &d.track, d.pick)
 						})
 					}
@@ -1332,19 +1332,19 @@ func (a *app) aiRefineDialog() {
 				ui.Row().Style(style.Gap(10), style.Justify(style.End)).Children(func() {
 					// TODO(mygo 1.0): this handler changes d.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-					pillButton(c.Key("ai-refine-cancel"), nil, T("Close"), p.hover.Over(p.bg), p.text).OnClick(func() {
+					pillButton(nil, T("Close"), p.hover.Over(p.bg), p.text).Key("ai-refine-cancel").OnClick(func() {
 						d.open = false
 					})
 					action := T("Send")
 					if d.busy {
 						action = T("Thinking…")
 					}
-					pillButton(c.Key("ai-refine-send"), nil, action, p.accent, p.onAccent).Disabled(d.busy || strings.TrimSpace(d.draft) == "").OnClick(func() {
+					pillButton(nil, action, p.accent, p.onAccent).Key("ai-refine-send").Disabled(d.busy || strings.TrimSpace(d.draft) == "").OnClick(func() {
 						a.refineSuggestion()
 					})
 					// 采用是新建议明确后才出现的主操作，按钮比 Send 更醒目。
 					if !d.busy && d.learned != "" {
-						pillButton(c.Key("ai-refine-adopt"), nil, T("Use This"), p.accent, p.onAccent).OnClick(func() {
+						pillButton(nil, T("Use This"), p.accent, p.onAccent).Key("ai-refine-adopt").OnClick(func() {
 							a.adoptRefined()
 						})
 					}

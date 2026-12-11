@@ -111,7 +111,8 @@ func (a *app) stagePanel() {
 		return
 	}
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	width := min(816, w-32)
 	p := a.pal
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep a.stagePanelOpen in a *ui.Signal and pass it
@@ -139,7 +140,7 @@ func (a *app) stagePanel() {
 			ui.Text(T("Stage Style")).Style(s.Grow(1), s.FontSize(20), s.FontWeight(700))
 			// TODO(mygo 1.0): this handler changes a.stagePanelOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			iconButton(c.Key("close"), iconX, 18, p.muted, T("Close")).AutoFocus().OnClick(func() {
+			iconButton(iconX, 18, p.muted, T("Close")).Key("close").AutoFocus().OnClick(func() {
 				a.stagePanelOpen = false
 			})
 		})
@@ -157,22 +158,22 @@ func (a *app) stagePanelOptions() {
 	ui.Row().Key("stage-settings").Style(s.Wrap(true), s.Align(s.Center), s.Gap(6)).Children(func() {
 		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
 		a.stageControlMenu(
-			pillButton(c.Key("background"), iconDown, T("Stage background"), p.sidebar, p.text).Label(T("Stage background")),
+			pillButton(iconDown, T("Stage background"), p.sidebar, p.text).Key("background").Label(T("Stage background")),
 			func(menu *ui.Menu) { a.stageBackgroundMenu(menu) })
 		a.stageControlMenu(
-			pillButton(c.Key("colors"), iconDown, T("Song Colors"), p.sidebar, p.text).Label(T("Song Colors")),
+			pillButton(iconDown, T("Song Colors"), p.sidebar, p.text).Key("colors").Label(T("Song Colors")),
 			a.stagePaletteMenu)
 		a.stageControlMenu(
-			pillButton(c.Key("beats"), iconDown, T("Beat effects"), p.sidebar, p.text).Label(T("Beat effects")),
+			pillButton(iconDown, T("Beat effects"), p.sidebar, p.text).Key("beats").Label(T("Beat effects")),
 			a.stageBeatMenu)
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		if a.stageWeb.failed {
 			// TODO(mygo 1.0): this handler changes a.stageWeb.failed, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			pillButton(c.Key("retry"), nil, T("Retry full lyric stage"), p.sidebar, p.text).
+			pillButton(nil, T("Retry full lyric stage"), p.sidebar, p.text).Key("retry").
 				Label(T("Retry full lyric stage")).OnClick(func() {
 				a.stageWeb.failed = false
 			})
-		} else if pillButton(c.Key("details"), nil, T("Style settings"), p.sidebar, p.text).
+		} else if pillButton(nil, T("Style settings"), p.sidebar, p.text).Key("details").
 			Label(T("Style settings")).Disabled(!a.stageWeb.ready).Clicked() {
 			a.stagePanelOpen = false
 			a.stageWeb.settingsOpen = true
@@ -192,7 +193,7 @@ func (a *app) stagePanelOptions() {
 				fill, fg = p.accent, p.onAccent
 			}
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if pillButton(c.Key(option.id), nil, T(option.label), fill, fg).
+			if pillButton(nil, T(option.label), fill, fg).Key(option.id).
 				Label(T(option.label)).Selected(picked).Clicked() && !picked {
 				a.settings.StageIntensity = option.id
 				a.saveStageDisplay()
@@ -225,7 +226,7 @@ func (a *app) stagePanelOptions() {
 		// TODO(mygo 1.0): .TextColor(p.text) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(T("Random stage")).Style(s.FontSize(12), s.TextColor(p.text))
 		if a.songStagePalette(a.stageSong(a.pl.Current())).Locked {
-			pillButton(c.Key("reset-song-stage"), nil, T("Reset this song's stage"), p.sidebar, p.text).OnClick(func() {
+			pillButton(nil, T("Reset this song's stage"), p.sidebar, p.text).Key("reset-song-stage").OnClick(func() {
 				a.resetStageChoice()
 			})
 		}
@@ -266,7 +267,7 @@ func (a *app) stageQuickTuning() {
 	p := a.pal
 	// TODO(mygo 1.0): this handler changes tuning[key], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	pillButton(c.Key("stage-quick-tuning"), nil, T(caption), p.sidebar, p.text).OnClick(func() {
+	pillButton(nil, T(caption), p.sidebar, p.text).Key("stage-quick-tuning").OnClick(func() {
 		tuning[key] = value
 		if encoded, err := json.Marshal(tuning); err == nil {
 			a.saveStageTuning(style, encoded)

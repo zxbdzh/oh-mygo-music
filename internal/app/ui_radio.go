@@ -284,7 +284,7 @@ func (a *app) radioCard(lib *library) {
 							label = T("Tuning in…")
 						}
 						// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-						pillButton(c.Key("start"), iconPlay, label, white, s.Hex("#1d1d1f")).OnClick(func() {
+						pillButton(iconPlay, label, white, s.Hex("#1d1d1f")).Key("start").OnClick(func() {
 							a.playStation(lib, first)
 						})
 					})
@@ -320,7 +320,7 @@ func (a *app) radioCard(lib *library) {
 					play.OnClick(func() {
 						pl.TogglePlay()
 					})
-					iconButton(c.Key("next"), iconNext, 20, white.Alpha(0.8), T("Next")).OnClick(func() {
+					iconButton(iconNext, 20, white.Alpha(0.8), T("Next")).Key("next").OnClick(func() {
 						pl.Next()
 					})
 				})

@@ -84,7 +84,8 @@ func (a *app) updateStageControls(root ui.Element) {
 		s.wake = false
 	}
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	_, height := c.Size()
+	sz := c.Size().Get()
+	_, height := sz.Width, sz.Height
 	// 控件和打开的浮层保留操作时间，歌词区的静止指针不阻止收起。
 	hover := s.shown && over && (y < topBar()+npTabsHeight+16 || y > height-110)
 	s.keyboard = s.keyboard && c.Now().Before(s.keyUntil)
@@ -190,7 +191,7 @@ func (a *app) stageControlLayers(tr *music.Track, art *artwork, accent style.Col
 			left = bar.Left + 12
 		}
 		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		iconButton(c.Key("stage-fullscreen"), icon, 18, a.stagePalette.ink.primary, label).
+		iconButton(icon, 18, a.stagePalette.ink.primary, label).Key("stage-fullscreen").
 			Style(style.Position(style.Absolute), style.Top(max(4, (topBar()-32)/2)), style.Left(left), style.Width(32), style.Height(32)).Tooltip(label + " (F11)").
 			OnClick(a.toggleStageFullScreen)
 	})

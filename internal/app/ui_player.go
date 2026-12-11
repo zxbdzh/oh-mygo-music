@@ -202,7 +202,7 @@ func (a *app) tickTimes() {
 func (a *app) volumeButton(color style.Color) {
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	b := iconButton(c.Key("volume-button"), volumeIcon(a.volume), 16, color, T("Volume"))
+	b := iconButton(volumeIcon(a.volume), 16, color, T("Volume")).Key("volume-button")
 	// TODO(mygo 1.0): this handler changes a.volumeOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	b.OnClick(func() {
 		a.volumeOpen = !a.volumeOpen
@@ -332,7 +332,7 @@ func (a *app) muteButton(color style.Color) {
 		icon = iconMute
 	}
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	iconButton(c.Key("mute"), icon, 16, color, T("Mute")).OnClick(func() {
+	iconButton(icon, 16, color, T("Mute")).Key("mute").OnClick(func() {
 		a.toggleMute()
 	})
 }
@@ -375,16 +375,16 @@ func (a *app) transport(color, dim, on style.Color, size float32) {
 			shuffle = on
 		}
 		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		iconButton(c.Key("shuffle"), iconShuffle, size*0.62, shuffle, T("Shuffle")).OnClick(func() {
+		iconButton(iconShuffle, size*0.62, shuffle, T("Shuffle")).Key("shuffle").OnClick(func() {
 			pl.ToggleShuffle()
 		})
-		iconButton(c.Key("prev"), iconPrev, size*0.85, color, T("Previous")).OnClick(func() {
+		iconButton(iconPrev, size*0.85, color, T("Previous")).Key("prev").OnClick(func() {
 			pl.Prev()
 		})
 		playButton(c.Key("play"), pl.Playing(), size*1.25, color).OnClick(func() {
 			pl.TogglePlay()
 		})
-		iconButton(c.Key("next"), iconNext, size*0.85, color, T("Next")).OnClick(func() {
+		iconButton(iconNext, size*0.85, color, T("Next")).Key("next").OnClick(func() {
 			pl.Next()
 		})
 		repeat, ricon := dim, iconRepeat
@@ -394,7 +394,7 @@ func (a *app) transport(color, dim, on style.Color, size float32) {
 		case player.RepeatOne:
 			repeat, ricon = on, iconRepeat1
 		}
-		iconButton(c.Key("repeat"), ricon, size*0.62, repeat, T("Repeat")).OnClick(func() {
+		iconButton(ricon, size*0.62, repeat, T("Repeat")).Key("repeat").OnClick(func() {
 			pl.CycleRepeat()
 		})
 	})
@@ -539,7 +539,7 @@ func (a *app) playerBar() {
 			}
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			if iconButton(c.Key("lyrics"), iconLyrics, 16, lyr, label).Clicked() && tr != nil {
+			if iconButton(iconLyrics, 16, lyr, label).Key("lyrics").Clicked() && tr != nil {
 				a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
 			}
 			a.queueDrawerButton()

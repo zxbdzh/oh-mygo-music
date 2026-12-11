@@ -504,7 +504,8 @@ func (a *app) endMark() {
 	b := ui.Box().Key("end-mark").Style(s.Height(0)).Bounds()
 	if b.W > 0 {
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		_, h := c.Size()
+		sz := c.Size().Get()
+		_, h := sz.Width, sz.Height
 		_, bottom := a.insets()
 		a.underBottom = b.Y > h-bottom+0.5
 	}
@@ -552,7 +553,7 @@ func (a *app) pageTop() {
 
 		pill.Children(func() {
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			back := iconButton(c.Key("back"), iconBack, 17, a.pal.text.Alpha(0.75), T("Back")).Disabled(len(a.history) == 0)
+			back := iconButton(iconBack, 17, a.pal.text.Alpha(0.75), T("Back")).Key("back").Disabled(len(a.history) == 0)
 			if len(a.history) == 0 {
 				// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 				back.Style(ui.LiveOpacity(0.35))
@@ -561,7 +562,7 @@ func (a *app) pageTop() {
 				a.back()
 			})
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 17, a.pal.text.Alpha(0.75), T("Forward")).Clicked() {
+			if len(a.forward) > 0 && iconButton(iconForward, 17, a.pal.text.Alpha(0.75), T("Forward")).Key("forward").Clicked() {
 				a.goForward()
 			}
 		})

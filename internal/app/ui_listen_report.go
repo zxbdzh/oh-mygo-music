@@ -177,7 +177,8 @@ func (a *app) reportReveal(box ui.Element, view *listenView, part string) bool {
 	if !shown {
 		top, bottom := a.insets()
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		_, h := c.Size()
+		sz := c.Size().Get()
+		_, h := sz.Width, sz.Height
 		// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 		svc := c.Services()
 		// List 会预构建视口外的行。等到实际绘制且越过播放器边缘才起片，每一章只触发一次。

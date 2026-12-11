@@ -263,7 +263,7 @@ func (a *app) signInDialog(p palette) {
 		ui.Row().Style(style.Gap(10), style.Justify(style.End), style.Margin(8, 0, 0, 0)).Children(func() {
 			// TODO(mygo 1.0): this handler changes d.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).Key("cancel").OnClick(func() {
 				d.open = false
 				// Its page goes too. Put away otherwise, the dialog leaves it to
 				// finish signing in on.
@@ -272,7 +272,7 @@ func (a *app) signInDialog(p palette) {
 				}
 			})
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			if !waiting && pillButton(c.Key("ok"), nil, T("Sign In"), p.accent, p.onAccent).Clicked() {
+			if !waiting && pillButton(nil, T("Sign In"), p.accent, p.onAccent).Key("ok").Clicked() {
 				a.startSignIn()
 			}
 		})
@@ -485,7 +485,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 		})
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-		if canCreate && iconButton(c.Key("new"), iconPlus, 13, p.faint, T("New Playlist")).Style(style.Width(26), style.Height(26), style.Radius(6)).Clicked() {
+		if canCreate && iconButton(iconPlus, 13, p.faint, T("New Playlist")).Key("new").Style(style.Width(26), style.Height(26), style.Radius(6)).Clicked() {
 			a.newPlaylist(nil)
 		}
 	})

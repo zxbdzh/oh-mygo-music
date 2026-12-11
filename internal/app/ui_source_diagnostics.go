@@ -34,7 +34,7 @@ func (a *app) sourceDiagnosisButton(lib *library, p palette) {
 	label := T("Source diagnostics")
 	// TODO(mygo 1.0): this handler changes a.sourceDiagnosis, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-	iconButton(c.Key("diagnosis"), iconFlask, 16, p.muted, label).Tooltip(label).OnClick(func() {
+	iconButton(iconFlask, 16, p.muted, label).Key("diagnosis").Tooltip(label).OnClick(func() {
 		a.sourceDiagnosis = lib
 	})
 }
@@ -144,7 +144,8 @@ func (a *app) sourceDiagnosisView() {
 	ui.DialogBase(&open, func(backdrop, panel ui.Element) {
 		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		w, h := c.Size()
+		sz := c.Size().Get()
+		w, h := sz.Width, sz.Height
 		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 		// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 		panel.Width(min(560, w-24)).Height(min(460, h-24)).Padding(20).Radius(18).Gap(12).
@@ -176,7 +177,7 @@ func (a *app) sourceDiagnosisView() {
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				// TODO(mygo 1.0): this handler changes a.toast, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-				pillButton(c.Key("copy"), nil, T("Copy diagnostics"), p.hover.Over(p.bg), p.text).OnClick(func() {
+				pillButton(nil, T("Copy diagnostics"), p.hover.Over(p.bg), p.text).Key("copy").OnClick(func() {
 					if err := copyText(a.sourceDiagnostics(lib)); err != nil {
 						a.toast = T("Could not copy diagnostics")
 					} else {
@@ -184,7 +185,7 @@ func (a *app) sourceDiagnosisView() {
 					}
 				})
 				// TODO(mygo 1.0): this handler changes open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-				pillButton(c.Key("close"), nil, T("Close"), p.hover.Over(p.bg), p.text).OnClick(func() {
+				pillButton(nil, T("Close"), p.hover.Over(p.bg), p.text).Key("close").OnClick(func() {
 					open = false
 				})
 			})

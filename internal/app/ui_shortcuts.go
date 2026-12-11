@@ -212,7 +212,7 @@ func (a *app) shortcutSettingsRow(p palette, id shortcutAction, label string) {
 					a.applyShortcutConfig(cfg, true, id)
 				}
 				// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-				iconButton(c.Key("restore"), iconRefresh, 14, p.muted, Tf("Restore %s shortcut", label)).
+				iconButton(iconRefresh, 14, p.muted, Tf("Restore %s shortcut", label)).Key("restore").
 					Disabled(editor.recording != "").OnClick(func() {
 					cfg := manager.config.clone()
 					next := cfg.Bindings[id]

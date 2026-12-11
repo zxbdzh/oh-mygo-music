@@ -28,7 +28,8 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int, now time.Ti
 		return
 	}
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, _ := c.Size()
+	sz := c.Size().Get()
+	w, _ := sz.Width, sz.Height
 	inner := w - sidebarWidth - 2*pagePad
 	still := c.Preferences().ReduceMotion
 	art := a.art.get(sized(songs[0].Album.ImageURL, 600), true)
@@ -107,11 +108,11 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int, now time.Ti
 					a.dailyPlayButton(sec.Title, songs, ours, playing)
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
 					// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-					if b := pillButton(c.Key("browse-wall"), iconWall, T("Browse as Wall"), white.Alpha(0.16), white); b.Clicked() {
+					if b := pillButton(iconWall, T("Browse as Wall"), white.Alpha(0.16), white).Key("browse-wall"); b.Clicked() {
 						a.browseWall(sec.Title, songs)
 					}
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-					if a.library.signedOut() && pillButton(c.Key("login"), iconUser, T("Sign In"), white.Alpha(0.16), white).Clicked() {
+					if a.library.signedOut() && pillButton(iconUser, T("Sign In"), white.Alpha(0.16), white).Key("login").Clicked() {
 						a.promptSignIn(a.library)
 					}
 				})

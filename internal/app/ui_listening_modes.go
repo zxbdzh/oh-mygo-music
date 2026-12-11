@@ -33,7 +33,8 @@ func (a *app) listeningModes(d *browseData) bool {
 	cols := a.columns(156)
 	top, bottom := a.insets()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	_, height := c.Size()
+	sz := c.Size().Get()
+	_, height := sz.Width, sz.Height
 	width := a.pageWidth()
 	cardHeight := modeRowHeight(width, cols)
 	room := height - top - bottom - 2*pageGap - d.headingHeight

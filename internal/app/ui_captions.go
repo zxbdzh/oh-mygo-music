@@ -17,7 +17,7 @@ import (
 // it offers to download it.
 func (a *app) captionsPane(tr *music.Track) {
 	c := ui.Current()
-	size := c.Size()
+	size := c.Size().Get()
 	cs := &a.captions
 	key := captionKey(tr)
 

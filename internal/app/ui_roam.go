@@ -210,7 +210,7 @@ func (a *app) roamCard() {
 			}
 			// TODO(mygo 1.0): this handler changes a.nowPlaying, a.roam.config, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			pillButton(c.Key("roam-start"), iconPlay, label, p.accent, p.onAccent).OnClick(func() {
+			pillButton(iconPlay, label, p.accent, p.onAccent).Key("roam-start").OnClick(func() {
 				switch {
 				case a.roam.starting:
 					// 第一批还在路上，再点没有意义。
@@ -317,7 +317,8 @@ func (a *app) roamConfigView() {
 	ui.DialogBase(&a.roam.config, func(backdrop, panel ui.Element) {
 		backdrop.Background(s.RGBA(0, 0, 0, 0.35))
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		w, _ := c.Size()
+		sz := c.Size().Get()
+		w, _ := sz.Width, sz.Height
 		// 深色下内容底与遮罩几乎同色，用侧栏底色把面板托起来。
 		surface := p.bg
 		if p.dark {
@@ -332,7 +333,7 @@ func (a *app) roamConfigView() {
 				ui.Text(T("One station per source, saved as you choose")).Style(s.FontSize(12), s.TextColor(p.muted))
 			})
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			iconButton(c.Key("roam-config-close"), iconX, 16, p.muted, T("Close")).OnClick(func() { a.roam.config = false })
+			iconButton(iconX, 16, p.muted, T("Close")).Key("roam-config-close").OnClick(func() { a.roam.config = false })
 		})
 		// TODO(mygo 1.0): .TextColor(p.muted) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(T("Personal recommendations need a signed-in account; sources that can't answer are skipped and the rest keep playing.")).

@@ -270,10 +270,10 @@ func (a *app) mvLoginBody(p palette, closeLabel string, close func()) {
 		}
 		ui.Row().Style(s.Gap(10), s.Justify(s.End)).Children(func() {
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			pillButton(c.Key("mv-login-out"), nil, T("Sign Out"), p.hover.Over(p.bg), p.text).OnClick(func() {
+			pillButton(nil, T("Sign Out"), p.hover.Over(p.bg), p.text).Key("mv-login-out").OnClick(func() {
 				a.signOutMV()
 			})
-			pillButton(c.Key("mv-login-close"), nil, closeLabel, p.hover.Over(p.bg), p.text).OnClick(func() {
+			pillButton(nil, closeLabel, p.hover.Over(p.bg), p.text).Key("mv-login-close").OnClick(func() {
 				close()
 			})
 		})
@@ -295,7 +295,7 @@ func (a *app) mvLoginBody(p palette, closeLabel string, close func()) {
 		})
 	}
 	ui.Row().Style(s.Justify(s.Center)).Children(func() {
-		pillButton(c.Key("mv-login-refresh"), nil, T("Refresh QR"), p.hover.Over(p.bg), p.text).OnClick(func() {
+		pillButton(nil, T("Refresh QR"), p.hover.Over(p.bg), p.text).Key("mv-login-refresh").OnClick(func() {
 			a.startMVQR()
 		})
 	})
@@ -309,10 +309,10 @@ func (a *app) mvLoginBody(p palette, closeLabel string, close func()) {
 		a.finishMVLogin(d.cookie)
 	})
 	ui.Row().Style(s.Gap(10), s.Justify(s.End)).Children(func() {
-		pillButton(c.Key("mv-login-cookie-ok"), nil, T("Use Cookie"), p.accent, p.onAccent).OnClick(func() {
+		pillButton(nil, T("Use Cookie"), p.accent, p.onAccent).Key("mv-login-cookie-ok").OnClick(func() {
 			a.finishMVLogin(d.cookie)
 		})
-		pillButton(c.Key("mv-login-cancel"), nil, closeLabel, p.hover.Over(p.bg), p.text).OnClick(func() {
+		pillButton(nil, closeLabel, p.hover.Over(p.bg), p.text).Key("mv-login-cancel").OnClick(func() {
 			if d.cancel != nil {
 				d.cancel()
 			}

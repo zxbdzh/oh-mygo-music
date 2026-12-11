@@ -125,7 +125,8 @@ func listenViewport(a *app) ui.Rect {
 	c := ui.Current()
 	top, bottom := a.insets()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	w, h := c.Size()
+	sz := c.Size().Get()
+	w, h := sz.Width, sz.Height
 	return ui.Rect{X: sidebarWidth, Y: top, W: w - sidebarWidth, H: h - top - bottom}
 }
 

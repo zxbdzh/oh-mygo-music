@@ -94,10 +94,10 @@ type stageVideoJob struct {
 
 	options stageVideoOptions
 	// width/height 是舞台渲染（也就是截图）的画幅；out* 是输出文件的画幅。
-	width     int
-	height    int
-	outWidth  int
-	outHeight int
+	width         int
+	height        int
+	outWidth      int
+	outHeight     int
 	outputPath    string
 	ffmpegPath    string
 	recording     bool

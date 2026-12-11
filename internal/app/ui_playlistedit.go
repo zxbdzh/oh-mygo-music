@@ -533,10 +533,10 @@ func (a *app) playlistNameDialog() {
 		ui.Row().Style(style.Gap(10), style.Justify(style.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes d.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).Key("cancel").OnClick(func() {
 				d.open = false
 			})
-			ok := pillButton(c.Key("ok"), nil, action, p.accent, p.onAccent)
+			ok := pillButton(nil, action, p.accent, p.onAccent).Key("ok")
 			if strings.TrimSpace(d.name) == "" {
 				// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 				ok.Disabled(true).Style(ui.LiveOpacity(0.5))
@@ -569,10 +569,10 @@ func (a *app) deletePlaylistDialog() {
 		ui.Row().Style(style.Gap(10), style.Justify(style.End), style.Margin(8, 0, 0, 0)).Children(func() {
 			// TODO(mygo 1.0): this handler changes d.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			// TODO(mygo 1.0): c.Key is gone: give an element its key with .Key(k), and keyed rows with ui.For
-			pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).Key("cancel").OnClick(func() {
 				d.open = false
 			})
-			pillButton(c.Key("ok"), nil, T("Delete"), p.accent, p.onAccent).OnClick(func() {
+			pillButton(nil, T("Delete"), p.accent, p.onAccent).Key("ok").OnClick(func() {
 				a.deleteChosen()
 			})
 		})
