@@ -148,6 +148,32 @@ func TestStageVideoExportsMP4(t *testing.T) {
 		t.Fatalf("decoding the export failed: %v: %s", err, data)
 	}
 	t.Logf("exported %s (%d bytes)", output, info.Size())
+
+	// 同一份素材再导一次竖屏：舞台照样横屏渲染，产出必须是 1080x1920。
+	mygo.RunOnMain(func() { a.stopStageVideo(job) })
+	portraitOut := filepath.Join(dir, "export-9x16.mp4")
+	os.Remove(portraitOut)
+	var vertical *stageVideoJob
+	mygo.RunOnMain(func() {
+		vertical, err = a.startStageVideo(tr, portraitOut, stageVideoOptions{lyrics: true, height: 1080, portrait: true})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mygo.RunOnMain(func() { a.stopStageVideo(vertical) })
+	select {
+	case <-vertical.recordDone:
+	case <-time.After(120 * time.Second):
+		t.Fatal("the portrait export did not finish")
+	}
+	if vertical.recordErr != nil {
+		t.Fatal(vertical.recordErr)
+	}
+	probe := exec.Command(ffmpeg, "-hide_banner", "-i", portraitOut)
+	if data, _ := probe.CombinedOutput(); !bytes.Contains(data, []byte("1080x1920")) {
+		t.Fatalf("portrait export is not 1080x1920: %s", data)
+	}
+	t.Logf("exported %s", portraitOut)
 }
 
 // 真实歌曲：从本地音乐库选一首，导出整首，检查文件、时长和抽帧。

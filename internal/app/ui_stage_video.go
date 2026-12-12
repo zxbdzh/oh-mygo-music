@@ -30,6 +30,8 @@ type stageVideoDraft struct {
 	beats     bool
 	lyrics    bool
 	height    int
+	// portrait 为真时输出竖屏 9:16；舞台仍按横屏渲染，编码时上下补虚化背景。
+	portrait bool
 	// targets 是这次导出后要投稿的平台；空表示只导出不上传。
 	targets []string
 }
@@ -191,6 +193,21 @@ func (a *app) stageVideoDialog(c *ui.Context) {
 				}
 			})
 			ui.Box(c).Grow(1)
+			// 画幅先选：竖屏仍按横屏渲染，编码时再补成 9:16。
+			for _, option := range []struct {
+				portrait bool
+				label    string
+			}{{false, "Landscape"}, {true, "Portrait"}} {
+				label := T(option.label)
+				button := pillButton(c.Key("video-frame-"+option.label), nil, label, p.sidebar, p.text).
+					Label(label)
+				if d.portrait == option.portrait {
+					button.Border(1, p.accent)
+				}
+				if button.Clicked() {
+					d.portrait = option.portrait
+				}
+			}
 			for _, option := range []struct {
 				height int
 				label  string
@@ -268,7 +285,7 @@ func stageVideoOptionsOf(d stageVideoDraft) stageVideoOptions {
 	return stageVideoOptions{
 		style: d.style, bg: d.bg, intensity: d.intensity,
 		language: d.language, beats: d.beats, lyrics: d.lyrics, height: d.height,
-		targets: d.targets,
+		targets: d.targets, portrait: d.portrait,
 	}
 }
 
@@ -359,7 +376,7 @@ func (a *app) restartStageVideo(job *stageVideoJob) {
 		track: job.track, style: job.options.style, bg: job.options.bg,
 		intensity: job.options.intensity, language: job.options.language,
 		beats: job.options.beats, lyrics: job.options.lyrics, height: job.options.height,
-		targets: job.options.targets,
+		targets: job.options.targets, portrait: job.options.portrait,
 	}
 	a.startStageVideoTask(d, job.outputPath)
 }

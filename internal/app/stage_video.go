@@ -42,6 +42,8 @@ type stageVideoOptions struct {
 	height    int
 	// targets 是这次导出后要投稿的平台，空表示只导出不上传。
 	targets []string
+	// portrait 为真时输出竖屏 9:16：舞台仍按横屏渲染，编码时上下补虚化背景。
+	portrait bool
 }
 
 // stageVideoLook 是导出启动时固定的舞台外观：之后舞台怎么改都不影响这次
@@ -90,9 +92,12 @@ type stageVideoJob struct {
 	prepared    bool
 	prepErr     error
 
-	options       stageVideoOptions
+	options stageVideoOptions
+	// width/height 是舞台渲染（也就是截图）的画幅；out* 是输出文件的画幅。
 	width         int
 	height        int
+	outWidth      int
+	outHeight     int
 	outputPath    string
 	ffmpegPath    string
 	recording     bool
@@ -138,6 +143,11 @@ func (a *app) startStageVideo(tr music.Track, outputPath string, options stageVi
 		height = stageVideoHeight
 	}
 	width := height * 16 / 9
+	// 竖屏时舞台照旧按横屏渲染（大画面留足细节），输出再裁成 9:16。
+	outWidth, outHeight := width, height
+	if options.portrait {
+		outWidth, outHeight = height, width
+	}
 	win := mygo.NewWindow(mygo.WindowOptions{
 		Hidden:         true,
 		UseContentSize: true,
@@ -152,7 +162,7 @@ func (a *app) startStageVideo(tr music.Track, outputPath string, options stageVi
 	if win == nil {
 		return nil, errors.New("could not create the stage window")
 	}
-	job := &stageVideoJob{token: token, win: win, page: win.Page(), track: tr, epoch: 1, instance: 1, started: time.Now(), outputPath: outputPath, options: options, width: width, height: height}
+	job := &stageVideoJob{token: token, win: win, page: win.Page(), track: tr, epoch: 1, instance: 1, started: time.Now(), outputPath: outputPath, options: options, width: width, height: height, outWidth: outWidth, outHeight: outHeight}
 	// 导出沿用当前舞台的外观，并在启动时固定下来。
 	job.look = a.stageVideoLookFor(tr, options)
 	if outputPath != "" {
@@ -694,7 +704,7 @@ func (a *app) startStageVideoRecording(job *stageVideoJob) {
 		a.finishStageVideoRecording(job, errors.New("the video encoder is unavailable"))
 		return
 	}
-	encoder, err := stagevideo.StartEncoder(job.ffmpegPath, job.audioFile(), job.outputPath, job.width, job.height, stageVideoFPS, job.track.Name, job.track.ArtistNames())
+	encoder, err := stagevideo.StartEncoder(job.ffmpegPath, job.audioFile(), job.outputPath, job.outWidth, job.outHeight, stageVideoFPS, job.track.Name, job.track.ArtistNames())
 	if err != nil {
 		a.finishStageVideoRecording(job, err)
 		return
