@@ -243,12 +243,12 @@ func (a *app) settingsView() {
 	}
 	if a.shortcutEdit.recording == "" {
 		// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
-		c.OnShortcut(ui.Cmd, ui.KeyW, func() {
+		ui.Shortcut(ui.Cmd, ui.KeyW, func() {
 			if a.settingsWin != nil {
 				a.settingsWin.Close()
 			}
 		})
-		c.OnShortcut(ui.Cmd, ui.KeyF, func() { a.settingsSearchBox.Focus() })
+		ui.Shortcut(ui.Cmd, ui.KeyF, func() { a.settingsSearchBox.Focus() })
 	}
 
 	sections := a.settingsSections(p)

@@ -61,7 +61,7 @@ func (a *app) view() {
 		// And where nothing has the focus, as once Now Playing covers the
 		// button that had it.
 		// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
-		c.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
+		ui.Shortcut(0, ui.KeySpace, a.pl.TogglePlay)
 	}
 	npOpen := a.nowPlaying && (a.pl.Current() != nil || a.wallBrowse != nil)
 	npSettled := a.npAtRest(npOpen)
@@ -163,24 +163,24 @@ func (a *app) shortcuts() {
 	c := ui.Current()
 	if a.commandPalette.open {
 		// TODO(mygo 1.0): c.OnShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown; for the keys while the focus is inside an element, el.OnShortcut(mods, key, fn)
-		c.OnShortcut(ui.Cmd, ui.KeyK, a.closeCommandPalette)
-		c.OnShortcut(0, ui.KeyEscape, a.closeCommandPalette)
+		ui.Shortcut(ui.Cmd, ui.KeyK, a.closeCommandPalette)
+		ui.Shortcut(0, ui.KeyEscape, a.closeCommandPalette)
 		return
 	}
-	c.OnShortcut(ui.Cmd, ui.KeyK, a.openCommandPalette)
+	ui.Shortcut(ui.Cmd, ui.KeyK, a.openCommandPalette)
 	if a.nowPlaying && a.npPane == paneStage && a.pl.Current() != nil {
-		c.OnShortcut(0, ui.KeyF11, a.toggleStageFullScreen)
+		ui.Shortcut(0, ui.KeyF11, a.toggleStageFullScreen)
 	}
 	if a.stagePanelOpen || (a.sharing != nil && a.sharing.open) || a.downloadPrompt.open || a.recognition.open || a.playbackSwitch != nil || a.alternatives != nil || a.resourceComments != nil {
 		return
 	}
 	// The side buttons of a mouse, the keys of keyboards that have them
 	// and swipes between pages, and the keys of Music.
-	c.OnShortcut(0, ui.KeyBack, a.back)
-	c.OnShortcut(0, ui.KeyForward, a.goForward)
-	c.OnShortcut(ui.Cmd, ui.KeyBracketLeft, a.back)
-	c.OnShortcut(ui.Cmd, ui.KeyBracketRight, a.goForward)
-	c.OnShortcut(ui.Cmd, ui.KeyF, func() {
+	ui.Shortcut(0, ui.KeyBack, a.back)
+	ui.Shortcut(0, ui.KeyForward, a.goForward)
+	ui.Shortcut(ui.Cmd, ui.KeyBracketLeft, a.back)
+	ui.Shortcut(ui.Cmd, ui.KeyBracketRight, a.goForward)
+	ui.Shortcut(ui.Cmd, ui.KeyF, func() {
 		a.nowPlaying = false
 		a.searchBox.Focus()
 	})
@@ -188,13 +188,13 @@ func (a *app) shortcuts() {
 	if a.nowPlaying {
 		// 墙上的方向键走卡片，Enter 展开选中的卡；设置抽屉有自己的控件。
 		if a.npPane == paneWall && !a.wallState.settingsOpen {
-			c.OnShortcut(0, ui.KeyLeft, func() { a.wallStep(ui.KeyLeft) })
-			c.OnShortcut(0, ui.KeyRight, func() { a.wallStep(ui.KeyRight) })
-			c.OnShortcut(0, ui.KeyUp, func() { a.wallStep(ui.KeyUp) })
-			c.OnShortcut(0, ui.KeyDown, func() { a.wallStep(ui.KeyDown) })
-			c.OnShortcut(0, ui.KeyEnter, a.wallOpenFocused)
+			ui.Shortcut(0, ui.KeyLeft, func() { a.wallStep(ui.KeyLeft) })
+			ui.Shortcut(0, ui.KeyRight, func() { a.wallStep(ui.KeyRight) })
+			ui.Shortcut(0, ui.KeyUp, func() { a.wallStep(ui.KeyUp) })
+			ui.Shortcut(0, ui.KeyDown, func() { a.wallStep(ui.KeyDown) })
+			ui.Shortcut(0, ui.KeyEnter, a.wallOpenFocused)
 		}
-		c.OnShortcut(0, ui.KeyEscape, func() {
+		ui.Shortcut(0, ui.KeyEscape, func() {
 			if a.npPane == paneStage {
 				a.stageBack()
 				return
@@ -229,7 +229,7 @@ func (a *app) shortcuts() {
 		// ⌘ and a number choose Now Playing's tab of that place.
 		if a.pl.Current() != nil {
 			for i, t := range a.npTabs() {
-				c.OnShortcut(ui.Cmd, ui.Key1+ui.Key(i), func() { a.choosePane(t.pane) })
+				ui.Shortcut(ui.Cmd, ui.Key1+ui.Key(i), func() { a.choosePane(t.pane) })
 			}
 		}
 	}
