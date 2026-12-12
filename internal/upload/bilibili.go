@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"path/filepath"
 	"strings"
 	"time"
@@ -27,7 +28,11 @@ type BilibiliPost struct {
 	Video string
 	Title string
 	Tag   string
-	Cover string
+	// Tags 是预设里拆好的多个标签，逐个填进标签框；Tag 仍优先使用。
+	Tags []string
+	// Description 是稿件简介；页面上的简介框找不到时跳过，不算失败。
+	Description string
+	Cover       string
 }
 
 // SubmitBilibiliDraft 上传视频并保存为草稿，不会公开投稿。
@@ -71,8 +76,15 @@ func submitBilibili(ctx context.Context, w *mygo.Window, post BilibiliPost, acti
 	if err := setBilibiliInput(w, `input[placeholder="请输入稿件标题"]`, post.Title); err != nil {
 		return fmt.Errorf("upload: bilibili title: %w", err)
 	}
+	tags := post.Tags
 	if post.Tag != "" {
-		if err := setBilibiliInput(w, `input[placeholder="按回车键Enter创建标签"]`, post.Tag); err != nil {
+		tags = append([]string{post.Tag}, tags...)
+	}
+	for _, tag := range tags {
+		if tag == "" {
+			continue
+		}
+		if err := setBilibiliInput(w, `input[placeholder="按回车键Enter创建标签"]`, tag); err != nil {
 			return fmt.Errorf("upload: bilibili tag: %w", err)
 		}
 		if v, err := w.Page().Eval(`(() => {
@@ -83,6 +95,12 @@ func submitBilibili(ctx context.Context, w *mygo.Window, post BilibiliPost, acti
 			return true;
 		})()`); err != nil || v != true {
 			return fmt.Errorf("upload: bilibili tag submit failed: %v", err)
+		}
+	}
+	if post.Description != "" {
+		// 简介不是投稿必需项：填不进去就记一条日志继续，不让整次投稿失败。
+		if err := setBilibiliDescription(w, post.Description); err != nil {
+			log.Printf("upload: bilibili description: %v", err)
 		}
 	}
 	if err := selectBilibiliMusic(ctx, w); err != nil {
@@ -109,6 +127,29 @@ func submitBilibili(ctx context.Context, w *mygo.Window, post BilibiliPost, acti
 		return waitBilibiliRecord(ctx, w, []string{post.Title, strings.TrimSuffix(filepath.Base(post.Video), filepath.Ext(post.Video))}, "草稿")
 	}
 	return waitBilibiliRecord(ctx, w, []string{post.Title}, "已发布")
+}
+
+// setBilibiliDescription 填稿件简介。简介框是自绘的 textarea，按 maxlength
+// 或占位文案找；找不到返回错误由调用方记日志，不影响其余步骤。
+func setBilibiliDescription(w *mygo.Window, description string) error {
+	script := fmt.Sprintf(`(() => {
+		const el = [...document.querySelectorAll('textarea')].find(t =>
+			(t.getAttribute('maxlength') || '') === '2000' || (t.placeholder || '').includes('简介'));
+		if (!el) return false;
+		const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set;
+		el.focus();
+		setter.call(el, %q);
+		el.dispatchEvent(new Event('input', { bubbles: true }));
+		return true;
+	})()`, description)
+	v, err := w.Page().Eval(script)
+	if err != nil {
+		return err
+	}
+	if v != true {
+		return errors.New("the description box was not found")
+	}
+	return nil
 }
 
 func waitBilibiliUploadPage(ctx context.Context, w *mygo.Window) error {

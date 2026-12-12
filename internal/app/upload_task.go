@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,12 +27,77 @@ type uploadAsk struct {
 	run     func(targets []string)
 }
 
+// uploadPreset 是一个平台写死在设置里的投稿预设：标题模板、简介、标签。
+// 标题和简介里的 {song} 与 {artist} 在投稿时换成这首歌的实际值。
+type uploadPreset struct {
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	Tags        string `json:"tags,omitempty"`
+}
+
 // stageVideoUploadTitle 是两个平台共用的稿件标题：歌手 - 歌名。
 func stageVideoUploadTitle(tr music.Track) string {
 	if artists := tr.ArtistNames(); artists != "" {
 		return artists + " - " + tr.Name
 	}
 	return tr.Name
+}
+
+// uploadPresetText 把 {song} 与 {artist} 换成这首歌的值；留空时用默认值。
+func uploadPresetText(template, fallback string, tr music.Track) string {
+	text := strings.TrimSpace(template)
+	if text == "" {
+		return fallback
+	}
+	return strings.NewReplacer(
+		"{song}", tr.Name,
+		"{artist}", tr.ArtistNames(),
+	).Replace(text)
+}
+
+// uploadPresetTags 把预设里按逗号、顿号或换行分开的标签拆开，去掉空项和重复。
+func uploadPresetTags(raw string) []string {
+	fields := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == '，' || r == '、' || r == '\n' || r == ' ' || r == '#'
+	})
+	tags := make([]string, 0, len(fields))
+	for _, tag := range fields {
+		tag = strings.TrimSpace(tag)
+		if tag == "" || slices.Contains(tags, tag) {
+			continue
+		}
+		tags = append(tags, tag)
+	}
+	return tags
+}
+
+// uploadPostsFor 给出这次要投的每个平台各自的字段；没勾的平台不在里面。
+func (a *app) uploadPostsFor(tr music.Track, targets []string) map[string]uploadPostFields {
+	posts := make(map[string]uploadPostFields, len(targets))
+	for _, target := range targets {
+		posts[target] = a.uploadFieldsFor(target, tr)
+	}
+	return posts
+}
+
+// uploadFieldsFor 把设置里的预设套到这首歌上，得到这个平台要填的字段。
+func (a *app) uploadFieldsFor(platform string, tr music.Track) uploadPostFields {
+	preset := a.settings.UploadPresets[platform]
+	if preset == nil {
+		preset = &uploadPreset{}
+	}
+	return uploadPostFields{
+		title:       uploadPresetText(preset.Title, stageVideoUploadTitle(tr), tr),
+		description: uploadPresetText(preset.Description, "", tr),
+		tags:        uploadPresetTags(uploadPresetText(preset.Tags, "", tr)),
+	}
+}
+
+// uploadPostFields 是一个平台这次要填的标题、简介和标签，模板已经展开。
+type uploadPostFields struct {
+	title       string
+	description string
+	tags        []string
 }
 
 // uploadTargets 读出上次勾选的平台；没记录时退回已登录的平台。
@@ -95,7 +161,7 @@ var uploadFileFunc = uploadExportedVideo
 
 // uploadExportedVideo 用一个隐藏窗口把导出的视频发到各平台。
 // 每个平台独立成败：一个失败不影响另一个，也都不影响已经导出的文件。
-func uploadExportedVideo(video, title, tag string, cover []byte, targets []string) (done, failed []string, err error) {
+func uploadExportedVideo(video string, cover []byte, targets []string, posts map[string]uploadPostFields) (done, failed []string, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute)
 	defer cancel()
 	coverPath := ""
@@ -114,16 +180,17 @@ func uploadExportedVideo(video, title, tag string, cover []byte, targets []strin
 	})
 	defer w.Destroy()
 	for _, target := range targets {
+		fields := posts[target]
 		switch target {
 		case "bilibili":
-			post := upload.BilibiliPost{Video: video, Title: title, Tag: tag, Cover: coverPath}
+			post := upload.BilibiliPost{Video: video, Title: fields.title, Tags: fields.tags, Description: fields.description, Cover: coverPath}
 			if pubErr := upload.PublishBilibili(ctx, w, post); pubErr != nil {
 				log.Printf("upload: bilibili: %v", pubErr)
 				failed = append(failed, platformName(target))
 				continue
 			}
 		case "douyin":
-			post := upload.Post{Title: title}
+			post := upload.Post{Title: fields.title, Description: fields.description, Tags: fields.tags}
 			if pubErr := upload.PublishDouyin(ctx, w, video, post); pubErr != nil {
 				log.Printf("upload: douyin: %v", pubErr)
 				failed = append(failed, platformName(target))
@@ -194,10 +261,9 @@ func (a *app) beginStageVideoUpload(job *stageVideoJob, targets []string) {
 	if job.task != nil {
 		job.task.status = job.uploadStatus
 	}
-	video, title, tag := job.outputPath, stageVideoUploadTitle(job.track), job.track.Name
-	cover := job.cover
+	video, cover, posts := job.outputPath, job.cover, a.uploadPostsFor(job.track, targets)
 	go func() {
-		done, failed, err := uploadFileFunc(video, title, tag, cover, targets)
+		done, failed, err := uploadFileFunc(video, cover, targets, posts)
 		if err != nil {
 			log.Printf("upload: %v", err)
 		}
@@ -213,10 +279,9 @@ func (a *app) beginStageVideoUpload(job *stageVideoJob, targets []string) {
 func (a *app) startUploadTask(job *stageVideoJob, targets []string) {
 	task := a.newBackgroundTask(job.track.Name, T("Upload"))
 	task.status = T("Uploading…")
-	video, title, tag := job.outputPath, stageVideoUploadTitle(job.track), job.track.Name
-	cover := job.cover
+	video, cover, posts := job.outputPath, job.cover, a.uploadPostsFor(job.track, targets)
 	go func() {
-		done, failed, err := uploadFileFunc(video, title, tag, cover, targets)
+		done, failed, err := uploadFileFunc(video, cover, targets, posts)
 		if err != nil {
 			log.Printf("upload: %v", err)
 		}

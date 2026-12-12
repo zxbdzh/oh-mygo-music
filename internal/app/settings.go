@@ -127,6 +127,8 @@ type settings struct {
 	UploadTargets string `json:"uploadTargets,omitempty"`
 	// UploadSkipPublicConfirm 关掉后不再每次公开投稿前确认；默认每次先问。
 	UploadSkipPublicConfirm bool `json:"uploadSkipPublicConfirm,omitempty"`
+	// UploadPresets 是各平台的投稿预设，按平台 id 存。
+	UploadPresets map[string]*uploadPreset `json:"uploadPresets,omitempty"`
 	// UploadSignedIn 记录上次检查到的平台登录态，只用于设置页显示。
 	UploadSignedIn      map[string]bool `json:"uploadSignedIn,omitempty"`
 	StageVideoDirectory string          `json:"stageVideoDirectory,omitempty"`

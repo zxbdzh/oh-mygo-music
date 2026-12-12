@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -21,6 +23,10 @@ var ErrSignInRequired = errors.New("upload: douyin is not signed in")
 // Post 是一次投稿要填的东西。标题为空就保留页面的默认值。
 type Post struct {
 	Title string
+	// Description 是作品描述；标签按抖音的写法接在后面成为 #话题。
+	Description string
+	// Tags 是预设里拆好的标签，投稿时写成 #标签 拼进描述。
+	Tags []string
 }
 
 // PublishDouyin 在给定窗口里把视频发到抖音：塞文件、进编辑页、填标题、点发布。
@@ -69,6 +75,13 @@ func PublishDouyin(ctx context.Context, w *mygo.Window, video string, post Post)
 		}
 	}
 
+	if text := douyinDescriptionText(post); text != "" {
+		// 描述框是自绘富文本，认不出就记日志继续，不因此让整次投稿失败。
+		if err := setDouyinDescription(w, text); err != nil {
+			log.Printf("upload: douyin description: %v", err)
+		}
+	}
+
 	// 真实上传没完成时按钮是禁用的，等到能点再点。
 	if err := waitJS(ctx, w, `(() => {
 		const btn = [...document.querySelectorAll('button')].find(b => (b.innerText || '').trim() === '发布');
@@ -87,6 +100,46 @@ func PublishDouyin(ctx context.Context, w *mygo.Window, video string, post Post)
 	}
 	if err := waitJS(ctx, w, confirmed, 15*time.Minute); err != nil {
 		return fmt.Errorf("upload: douyin did not confirm the publish: %w (%s)", err, douyinSnapshot(w))
+	}
+	return nil
+}
+
+// douyinDescriptionText 把描述和标签拼成抖音的写法：描述在前，标签是 #话题。
+func douyinDescriptionText(post Post) string {
+	text := strings.TrimSpace(post.Description)
+	for _, tag := range post.Tags {
+		tag = strings.TrimSpace(tag)
+		if tag == "" || strings.Contains(text, "#"+tag) {
+			continue
+		}
+		text = strings.TrimSpace(text + " #" + tag)
+	}
+	return text
+}
+
+// setDouyinDescription 填作品描述。编辑器的初始文案是标题，先全选再输入替换。
+func setDouyinDescription(w *mygo.Window, text string) error {
+	v, err := w.Page().Eval(fmt.Sprintf(`(() => {
+		const el = document.querySelector('div.zone-container.editor-kit-container.editor') ||
+			[...document.querySelectorAll('div[contenteditable="true"]')].find(d => d.offsetHeight > 40);
+		if (!el) return false;
+		el.focus();
+		const sel = window.getSelection();
+		const range = document.createRange();
+		range.selectNodeContents(el);
+		sel.removeAllRanges();
+		sel.addRange(range);
+		if (!document.execCommand('insertText', false, %q)) {
+			el.textContent = %q;
+			el.dispatchEvent(new Event('input', { bubbles: true }));
+		}
+		return true;
+	})()`, text, text))
+	if err != nil {
+		return err
+	}
+	if v != true {
+		return errors.New("the description box was not found")
 	}
 	return nil
 }

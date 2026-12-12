@@ -47,6 +47,19 @@ func checkUploadSignedIn(platform string) (bool, error) {
 	return upload.BilibiliSignedIn(ctx, w)
 }
 
+// uploadPreset 取出一个平台的投稿预设，第一次用时建一份空的。
+func (a *app) uploadPreset(platform string) *uploadPreset {
+	if a.settings.UploadPresets == nil {
+		a.settings.UploadPresets = map[string]*uploadPreset{}
+	}
+	preset := a.settings.UploadPresets[platform]
+	if preset == nil {
+		preset = &uploadPreset{}
+		a.settings.UploadPresets[platform] = preset
+	}
+	return preset
+}
+
 func (a *app) uploadAccount(platform string) *uploadAccount {
 	if a.uploadAccounts == nil {
 		a.uploadAccounts = map[string]*uploadAccount{}
@@ -126,6 +139,7 @@ func (a *app) openUploadSignIn(p uploadPlatform) {
 // uploadSettings 是设置页的「账号与上传」：两个平台的登录状态、登录入口，
 // 以及公开投稿前是否还要确认一次。
 func (a *app) uploadSettings(c *ui.Context, p palette, row settingsRow, block settingsBlock) {
+	settingsHeading(c, block, T("Upload Accounts"), iconSettings)
 	block(T("Upload Accounts"), func() {
 		for _, platform := range uploadPlatforms {
 			platform := platform
@@ -142,6 +156,31 @@ func (a *app) uploadSettings(c *ui.Context, p palette, row settingsRow, block se
 			})
 		}
 	})
+	for _, platform := range uploadPlatforms {
+		platform := platform
+		preset := a.uploadPreset(platform.id)
+		settingsHeading(c, block, Tf("%s Post", T(platform.name)), iconSparkles)
+		block(Tf("%s Post", T(platform.name)), func() {
+			row(T("Title"), T("Empty means \"artist - song\". {song} and {artist} are filled in."), func() {
+				in := ui.TextInput(c.Key("upload-title-"+platform.id), &preset.Title).Label(T("Title")).FontSize(13)
+				if in.Changed() {
+					a.changed()
+				}
+			})
+			row(T("Description"), T("What the post says. {song} and {artist} are filled in."), func() {
+				in := ui.TextInput(c.Key("upload-desc-"+platform.id), &preset.Description).Label(T("Description")).FontSize(13)
+				if in.Changed() {
+					a.changed()
+				}
+			})
+			row(T("Tags"), T("Separate tags with commas. Douyin writes them as #topics."), func() {
+				in := ui.TextInput(c.Key("upload-tags-"+platform.id), &preset.Tags).Label(T("Tags")).FontSize(13)
+				if in.Changed() {
+					a.changed()
+				}
+			})
+		})
+	}
 	row(T("Ask Before Publishing Publicly"),
 		T("Uploads are public by default. With this on, ask once before the first public upload."),
 		func() {

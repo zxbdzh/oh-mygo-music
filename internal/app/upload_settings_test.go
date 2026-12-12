@@ -12,7 +12,7 @@ func TestUploadAccountCheckShowsState(t *testing.T) {
 	a.settingsPage = "upload"
 	uploadSignedInFunc = func(platform string) (bool, error) { return false, nil }
 	t.Cleanup(func() { uploadSignedInFunc = checkUploadSignedIn })
-	tt := ui.NewTester(a.settingsView, 780, 700)
+	tt := ui.NewTester(a.settingsView, 780, 1100)
 	settled(tt)
 	ch := posts(a)
 	clickSettingRole(t, tt, ui.RoleButton, T("Check"))
@@ -33,7 +33,7 @@ func TestUploadAccountCheckShowsState(t *testing.T) {
 func TestUploadAskPublicSwitchPersists(t *testing.T) {
 	a := newTestApp()
 	a.settingsPage = "upload"
-	tt := ui.NewTester(a.settingsView, 780, 700)
+	tt := ui.NewTester(a.settingsView, 780, 1100)
 	settled(tt)
 	clickSettingRole(t, tt, ui.RoleSwitch, T("Ask Before Publishing Publicly"))
 	settled(tt)
