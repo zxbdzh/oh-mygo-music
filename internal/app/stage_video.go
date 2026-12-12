@@ -766,6 +766,9 @@ func (a *app) finishStageVideoRecording(job *stageVideoJob, err error) {
 		job.recordDone = nil
 	}
 	a.updateStageVideoTask(job)
+	// 导出结束就把隐藏窗口和槽位放掉，否则之后再导出会一直说「已有一个律动
+	// 视频正在导出」，重试也一样被挡住。上传不碰窗口，停在这里不影响它。
+	a.stopStageVideo(job)
 }
 
 // saveStageVideoAs 可被测试替换，避免真的弹保存对话框。
