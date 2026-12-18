@@ -338,50 +338,54 @@ func (a *app) readingBackdropView(art *artwork, loading bool) {
 				k = 1 - (1-k)*(1-k)*(1-k)
 			}
 		}
-		// 纯色底：没有封面时播放页不透出后面的页面。
-		p.Fill(r, mygostyle.RGB(13, 14, 16), 0)
-		style := a.settings.CoverBackdropStyle
-		// 模糊好的小图放大到略超出窗口再缓慢位移，四周不会露底。
-		phase := bd.drift * 2 * math.Pi
-		zoom := 1.14 + 0.03*float32(math.Sin(phase/97))
-		fit := coverRect(r, 48, 48)
-		dst := ui.Rect{
-			// 以 fit 的中心放大：每边至少多出 0.055 倍的宽高，大过漂移幅度，四周不会露底。
-			X: fit.X - (zoom-1)*fit.W/2 + 0.035*r.W*float32(math.Sin(phase/70)),
-			Y: fit.Y - (zoom-1)*fit.H/2 + 0.03*r.H*float32(math.Sin(phase/53+1.3)),
-			W: fit.W * zoom, H: fit.H * zoom,
-		}
-		// 模糊滑杆调低时让清晰封面透出来，调高则完全平滑。
-		sharp := 0.3 * clamp01(float32(1-style.Blur/60))
-		paint := func(art *artwork, alpha float32) {
-			if art == nil || art.backdrop == nil {
-				return
+		// 图比框大出四周，必须裁到框内：播放页画在离屏表面上，表面四周留了 4px 余量，
+		// 不裁的话底栏上沿会露出一条没压暗的封面。
+		p.Clip(r, 0, func() {
+			// 纯色底：没有封面时播放页不透出后面的页面。
+			p.Fill(r, mygostyle.RGB(13, 14, 16), 0)
+			style := a.settings.CoverBackdropStyle
+			// 模糊好的小图放大到略超出窗口再缓慢位移，四周不会露底。
+			phase := bd.drift * 2 * math.Pi
+			zoom := 1.14 + 0.03*float32(math.Sin(phase/97))
+			fit := coverRect(r, 48, 48)
+			dst := ui.Rect{
+				// 以 fit 的中心放大：每边至少多出 0.055 倍的宽高，大过漂移幅度，四周不会露底。
+				X: fit.X - (zoom-1)*fit.W/2 + 0.035*r.W*float32(math.Sin(phase/70)),
+				Y: fit.Y - (zoom-1)*fit.H/2 + 0.03*r.H*float32(math.Sin(phase/53+1.3)),
+				W: fit.W * zoom, H: fit.H * zoom,
 			}
-			p.ImageRegion(art.backdrop, ui.Rect{}, dst, ui.ImageOptions{Tint: white.Alpha(alpha)})
-			if sharp > 0.004 && art.bmp != nil {
-				bw, bh := art.bmp.Size()
-				p.ImageRegion(art.bmp, ui.Rect{}, coverRect(dst, float32(bw), float32(bh)), ui.ImageOptions{Tint: white.Alpha(alpha * sharp)})
+			// 模糊滑杆调低时让清晰封面透出来，调高则完全平滑。
+			sharp := 0.3 * clamp01(float32(1-style.Blur/60))
+			paint := func(art *artwork, alpha float32) {
+				if art == nil || art.backdrop == nil {
+					return
+				}
+				p.ImageRegion(art.backdrop, ui.Rect{}, dst, ui.ImageOptions{Tint: white.Alpha(alpha)})
+				if sharp > 0.004 && art.bmp != nil {
+					bw, bh := art.bmp.Size()
+					p.ImageRegion(art.bmp, ui.Rect{}, coverRect(dst, float32(bw), float32(bh)), ui.ImageOptions{Tint: white.Alpha(alpha * sharp)})
+				}
 			}
-		}
-		alpha := float32(1)
-		if rb.fadeIn {
-			alpha = k
-		}
-		paint(rb.art, alpha)
-		paint(rb.before, 1-k)
-		// 蒙层自上而下加重；封面越亮越重，亮封面也不会冲掉歌词。没有封面时随旧背景一起淡出。
-		var luma float32
-		if rb.art != nil {
-			luma = rb.art.luma
-		}
-		veil := mygostyle.RGB(0, 0, 0)
-		top, foot := readingVeil(luma, style.shadeScale())
-		if rb.art == nil {
-			top, foot = top*(1-k), foot*(1-k)
-		} else if rb.fadeIn {
-			top, foot = top*k, foot*k
-		}
-		p.FillGradient(r, ui.LinearGradient{Angle: 180, From: veil.Alpha(top), To: veil.Alpha(foot)}, 0)
+			alpha := float32(1)
+			if rb.fadeIn {
+				alpha = k
+			}
+			paint(rb.art, alpha)
+			paint(rb.before, 1-k)
+			// 蒙层自上而下加重；封面越亮越重，亮封面也不会冲掉歌词。没有封面时随旧背景一起淡出。
+			var luma float32
+			if rb.art != nil {
+				luma = rb.art.luma
+			}
+			veil := mygostyle.RGB(0, 0, 0)
+			top, foot := readingVeil(luma, style.shadeScale())
+			if rb.art == nil {
+				top, foot = top*(1-k), foot*(1-k)
+			} else if rb.fadeIn {
+				top, foot = top*k, foot*k
+			}
+			p.FillGradient(r, ui.LinearGradient{Angle: 180, From: veil.Alpha(top), To: veil.Alpha(foot)}, 0)
+		})
 		switch {
 		case rb.before != nil || rb.fadeIn:
 			p.AnimationFrame()

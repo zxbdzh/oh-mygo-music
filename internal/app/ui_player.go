@@ -517,7 +517,10 @@ func (a *app) playerBar() {
 		stageControlFade(bar)
 	}
 	bar.Children(func() {
-		if glassy {
+		if glassy && onReading {
+			// 播放页下面没有滚动内容，整条用播放页的底色：浅色模式下不会半截渐变，白字才读得清。
+			ui.Box().Key("bar-edge").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Background(p.bg)).PassThrough(true)
+		} else if glassy {
 			// 软边缘：内容滚到底栏下面时渐隐成页面底色，胶囊浮在它上面。
 			ui.Box().Key("bar-edge").Style(style.Position(style.Absolute), style.Top(-10), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).
 				Material(glass.ScrollEdge{Bottom: true, Background: p.bg})

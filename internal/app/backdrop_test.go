@@ -143,3 +143,26 @@ func TestReadingInkFollowsBackdropBrightness(t *testing.T) {
 		t.Error("dark cover should keep white ink")
 	}
 }
+
+// 封面背景曾溢出播放页：它画在离屏表面的 4px 余量里，底栏改成玻璃后没有实底遮住，
+// 底栏上沿就露出一条没压暗的封面。底栏最上面几行必须是同一种底色。
+func TestBackdropStopsAtThePlayerBar(t *testing.T) {
+	for _, dark := range []bool{true, false} {
+		a := newTestApp()
+		a.pl.Cue([]music.Track{coveredSong(a)})
+		a.nowPlaying.Set(true)
+		a.npPane.Set(paneLyrics)
+		tt := ui.NewTester(a.view, 1180, 780)
+		tt.SetDark(dark)
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		img := tt.Image()
+		top := 780 - playerBarHeight
+		for _, x := range []int{2, 300, 590, 880, 1177} {
+			c, d := img.RGBAAt(x, top+1), img.RGBAAt(x, top+8)
+			if c != d {
+				t.Errorf("dark=%v, x=%d: the bar's top rows differ, %v over %v: the backdrop spills into the bar", dark, x, c, d)
+			}
+		}
+	}
+}
