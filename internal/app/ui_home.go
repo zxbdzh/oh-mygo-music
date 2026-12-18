@@ -59,9 +59,13 @@ func (a *app) homePage() {
 				sec.Title = ""
 			}
 		}
+		if albums == nil {
+			a.loadHomeAlbums(lib)
+		}
 		a.browseRows(&page, "", func() { a.homeOverview(layout, feature, albums, lists, recent) })
 		return
 	}
+	a.loadHomeAlbums(lib)
 	ui.ScrollView().Key(a.route).TrackScroll(a.pageScroll).Style(s.Grow(1), s.Padding(top+pageGap, pagePad, bottom+32, pagePad)).ScrollbarInsets(s.Pad(top, 0, bottom, 0)).Children(func() {
 		a.homeOverview(layout, nil, nil, lists, recent)
 		if lib.homeErr != "" {
@@ -106,7 +110,7 @@ func (a *app) homeLists(limit int) []music.Playlist {
 	return lists
 }
 
-// 首页自上而下：问候语、三张大卡、一排专辑、两列最近播放，然后是电台、歌单和音源自己的分区。
+// 首页自上而下：最近播放的大卡、一排专辑、两列最近播放，然后是电台、歌单和音源自己的分区。
 func (a *app) homeOverview(l homeLayout, feature, albums *music.Section, lists []music.Playlist, recent []music.Track) {
 	ui.DynamicOn(a.ps.track.Get, func(tr *music.Track) {
 		if tr != nil && tr.Source != "" && tr.Source != a.id {
@@ -116,10 +120,12 @@ func (a *app) homeOverview(l homeLayout, feature, albums *music.Section, lists [
 			a.welcome(l.scale)
 			return
 		}
-		a.homeGreeting(l, feature)
+		a.homeEntries(l, feature)
 		shown := a.homeCards(l, recent, tr)
 		if albums != nil {
 			a.homeAlbums(albums, l)
+		} else {
+			a.homeSavedAlbums(l)
 		}
 		var rest []int
 		for i := range recent {
@@ -134,7 +140,8 @@ func (a *app) homeOverview(l homeLayout, feature, albums *music.Section, lists [
 			a.homeStations(l)
 		}
 		if len(lists) > 0 {
-			a.homeHeading(T("Your Playlists"), l.scale, func() { a.open(route{page: pagePlaylists}) })
+			a.homeHeading(T("Your Playlists"), l.scale, func() { a.open(route{page: pagePlaylists}) }, 26)
+
 			a.playlistShelf(lists, l.cols, l.width)
 		}
 	})
@@ -147,7 +154,7 @@ func (a *app) homeAlbums(sec *music.Section, l homeLayout) {
 	if sec.MorePage != "" {
 		open = func() { a.open(route{page: pageBrowse, id: sec.MorePage}) }
 	}
-	a.homeHeading(sec.Title, l.scale, open)
+	a.homeHeading(sec.Title, l.scale, open, 26)
 	cols := a.columns(156)
 	ui.Box().Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.GapX(20)).Children(func() {
 		for i := range min(len(sec.Albums), cols) {
@@ -156,35 +163,75 @@ func (a *app) homeAlbums(sec *music.Section, l homeLayout) {
 	})
 }
 
+// 音源首页没有专辑分区时，用收藏的专辑补上这一排。
+func (a *app) homeSavedAlbums(l homeLayout) {
+	lib := a.library
+	if len(lib.homeAlbums) == 0 {
+		return
+	}
+	a.homeHeading(a.builtinTitle("savedAlbums"), l.scale, func() { a.open(route{page: pageSavedAlbums}) }, 26)
+	cols := a.columns(156)
+	ui.Box().Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.GapX(20)).Children(func() {
+		for i := range min(len(lib.homeAlbums), cols) {
+			a.albumCard(&lib.homeAlbums[i])
+		}
+	})
+}
+
+// loadHomeAlbums 取一页收藏的专辑，供首页那一排使用；失败就留空，不打扰。
+func (a *app) loadHomeAlbums(lib *library) {
+	if lib.homeAlbumsTried || !lib.can("savedAlbums") || lib.signedOut() {
+		return
+	}
+	lib.homeAlbumsTried = true
+	epoch := lib.pageEpoch
+	go func() {
+		page, err := answered(lib.src.SavedAlbums(0))
+		// 没有专辑就不回主线程：首页不因此重排，也不挤进别的请求之间。
+		if err != nil || len(page.Albums) == 0 {
+			return
+		}
+		a.post(func() {
+			if !a.libraryCurrent(lib, epoch) {
+				return
+			}
+			lib.homeAlbums = page.Albums
+			bump(a.pageRev)
+		})
+	}()
+}
+
 // 两列最近播放：卡上没排到的那些歌，点一首就顺着完整的历史往下听。
 func (a *app) homeRecent(recent []music.Track, rest []int, scale, width float32) {
-	a.homeHeading(T("More Recently Played"), scale, func() { a.open(route{page: pageRecent}) })
+	a.homeHeading(T("More Recently Played"), scale, nil, 26)
 	cols, rows := max(2, int(width/420)), 4
-	h, cover, font := 39+15*scale, 32+10*scale, float32(13.5)
-	if width >= 690 {
-		h, cover, font = h+12*scale, cover+8*scale, 15
-	}
+	const h, cover, font = float32(56), float32(42), float32(15)
 	cell := (width - 24*float32(cols-1)) / float32(cols)
 	n := min(cols*rows, len(rest))
 	ui.Box().Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.GapX(24), s.Height(float32((n+cols-1)/cols)*h)).Children(func() {
 		for j := range n {
 			i := rest[j]
 			tr := &recent[i]
-			row := ui.ButtonBase().Key(trackKey{tr.Source, tr.ID}).Label(tr.Name).Disabled(tr.Unavailable).Style(s.Height(h), s.Radius(6), s.Gap(9), s.Align(s.Center), s.Hover(s.Background(a.pal.hover)))
+			ink := a.pal.text
+			// 只在搭建时读一次：整块随正在播放的录音重建（homeOverview 的 DynamicOn）。
+			if cur := a.ps.track.Peek(); cur != nil && sameTrack(cur, tr) {
+				ink = a.pal.accent // 整屏只有正在播放的这一行用强调色
+			}
+			row := ui.ButtonBase().Key(trackKey{tr.Source, tr.ID}).Label(tr.Name).Disabled(tr.Unavailable).Style(s.Height(h), s.Radius(8), s.Gap(12), s.Align(s.Center), s.Hover(s.Background(a.pal.hover)))
 			row.OnClick(func() {
 				a.playSource = &playSource{title: T("Recently Played"), r: route{page: pageRecent, src: a.id}, row: i}
 				a.pl.PlayTrack(recent, i)
 			}).Children(func() {
-				a.cover(tr.Album.ImageURL, 96, cover, 5).Style(s.NoShrink(true))
+				a.cover(tr.Album.ImageURL, 96, cover, 6).Style(s.NoShrink(true))
 				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
-					playbackTitleRow(tr.Name, font, 1, a.pal.text, a.pal)
-					ui.Text(tr.ArtistNames()).Style(s.FontSize(font-2), s.TextColor(a.pal.muted), s.SingleLine(true))
+					playbackTitleRow(tr.Name, font, 1, ink, a.pal)
+					ui.Text(tr.ArtistNames()).Style(s.FontSize(13), s.TextColor(a.pal.muted), s.SingleLine(true))
 				})
 				if cell >= 480 && tr.Album.Name != "" {
 					ui.Text(tr.Album.Name).Style(s.Width(cell*.3), s.FontSize(13), s.TextColor(a.pal.muted), s.SingleLine(true))
 				}
 				if tr.Duration > 0 {
-					ui.Text(clock(tr.Length())).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.FontFeatures("tnum"))
+					ui.Text(clock(tr.Length())).Style(s.FontSize(13), s.TextColor(a.pal.muted), s.FontFeatures("tnum"))
 				}
 				a.songMoreButton(tr, "", 15, a.pal.muted, Tf("More: %s", tr.Name))
 			})
@@ -193,15 +240,16 @@ func (a *app) homeRecent(recent []music.Track, rest []int, scale, width float32)
 }
 
 // homeHeading 是一块的标题；open 非空时，右边给出查看全部的入口。
-func (a *app) homeHeading(title string, scale float32, open func()) {
-	h := 36 + 17*scale
-	ui.Row().Style(s.Height(h), s.Align(s.Center)).Children(func() {
-		ui.Text(title).Style(s.Grow(1), s.FontSize(18), s.FontWeight(600))
+// homeHeading 是一块的标题；open 非空时，右边给出查看全部的入口，top 是它上方的留白。
+func (a *app) homeHeading(title string, scale float32, open func(), top float32) {
+	h := 36 + 12*scale
+	ui.Row().Style(s.Height(h), s.Align(s.Center), s.Margin(top, 0, 12, 0)).Children(func() {
+		ui.Text(title).Style(s.Grow(1), s.Font(titleFont), s.FontSize(20+3*scale), s.FontWeight(600), s.SingleLine(true), s.LetterSpacing(-0.3))
 		if open == nil {
 			return
 		}
 		ui.ButtonBase().Label(title+" · "+T("See All")).Style(s.Height(30), s.Gap(4), s.Align(s.Center), s.TextColor(a.pal.faint), s.Hover(s.TextColor(a.pal.text))).OnClick(open).Children(func() {
-			ui.Text(T("All")).Style(s.FontSize(12))
+			ui.Text(T("All")).Style(s.FontSize(13))
 			ui.Icon(iconForward).Style(s.Width(12), s.Height(12))
 		})
 	})

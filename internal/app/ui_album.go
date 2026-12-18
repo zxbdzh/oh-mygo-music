@@ -156,6 +156,8 @@ func (a *app) toggleAlbumSaved(lib *library, d *albumData) {
 			a.sourceResult(lib, "Save Album", nil)
 			// Their page lists it, or doesn't, once it loads anew.
 			lib.savedAlbums, lib.savedAlbumsPaged = nil, paged{}
+
+			lib.homeAlbums, lib.homeAlbumsTried = nil, false
 			if a.route.page == pageSavedAlbums && a.route.src == lib.id {
 				a.loadSavedAlbums(lib)
 			}

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -8,71 +10,89 @@ import (
 	"mygo-music/internal/music"
 )
 
-// 问候语一行：音源名、电台入口（窗口矮时只留一枚胶囊）和登录、添加本地音乐的入口。
-func (a *app) homeGreeting(l homeLayout, feature *music.Section) {
+// 大卡的尺寸：封面是正方形，文字在右侧，整行同高。
+const (
+	heroCover  = float32(96)
+	heroHeight = heroCover + 32
+)
+
+// 顶部的入口一行：电台（窗口矮时）、以墙浏览、登录或添加本地音乐。没有入口就不占位置。
+func (a *app) homeEntries(l homeLayout, feature *music.Section) {
 	p, lib := a.pal, a.library
-	scale := l.scale
-	ui.Row().Style(s.Height(36+22*scale), s.Align(s.Center), s.Gap(8), s.Padding(0, 0, 6, 0)).Children(func() {
-		ui.Text(greeting(ui.Current().Now())).Style(s.FontSize(23+8*scale), s.FontWeight(700), s.SingleLine(true))
-		name := lib.name()
-		if lib.account != nil && lib.account.Name != "" {
-			name = lib.account.Name
-		}
-		ui.Text(name).Style(s.FontSize(15), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
-		if !l.stations && len(lib.stations) > 0 {
+	station := !l.stations && len(lib.stations) > 0
+	if !station && feature == nil && !lib.signedOut() && lib.id != local.ID {
+		return
+	}
+	ui.Row().Style(s.Height(36), s.Align(s.Center), s.Gap(8), s.Margin(0, 0, 12, 0)).Children(func() {
+		if station {
 			st := &lib.stations[0]
-			pillButton(iconWaveform, st.Name, p.subtle, p.text).Style(s.Height(29), s.MaxWidth(150)).OnClick(func() { a.playStation(lib, st) })
+			pillButton(iconWaveform, st.Name, p.subtle, p.text).Style(s.Height(32), s.MaxWidth(200)).OnClick(func() { a.playStation(lib, st) })
 		}
 		if feature != nil {
-			pillButton(iconWall, T("Browse as Wall"), p.subtle, p.text).Style(s.Height(29)).OnClick(func() { a.browseWall(feature.Title, feature.Tracks) })
+			pillButton(iconWall, T("Browse as Wall"), p.subtle, p.text).Style(s.Height(32)).OnClick(func() { a.browseWall(feature.Title, feature.Tracks) })
 		}
 		if lib.signedOut() {
-			pillButton(iconUser, T("Sign In"), p.text, p.bg).Style(s.Height(29)).OnClick(func() { a.promptSignIn(lib) })
+			pillButton(iconUser, T("Sign In"), p.text, p.bg).Style(s.Height(32)).OnClick(func() { a.promptSignIn(lib) })
 		} else if lib.id == local.ID {
-			pillButton(iconFolder, T("Add Local Music"), p.subtle, p.text).Label(T("Add a Music Folder")).Style(s.Height(29)).OnClick(a.addMusicFolder)
+			pillButton(iconFolder, T("Add Local Music"), p.subtle, p.text).Label(T("Add a Music Folder")).Style(s.Height(32)).OnClick(a.addMusicFolder)
 		}
 	})
 }
 
-// 大卡一行最多三张，窄窗少排几张；返回已经排在卡上的最近播放下标，列表不再重复它们。
+// 最近播放的大卡一行：续播卡在左，后面跟最近播放；窄窗少排几张。
+// 返回已经排在卡上的最近播放下标，列表不再重复它们。
 func (a *app) homeCards(l homeLayout, recent []music.Track, tr *music.Track) []int {
-	if tr == nil && len(recent) == 0 {
+	avail := 0
+	for i := range recent {
+		if !recent[i].Unavailable && !sameTrack(&recent[i], tr) {
+			avail++
+		}
+	}
+	if tr == nil && avail == 0 {
 		return nil
 	}
-	// 一行最多三张，续播卡占掉一格；只剩一张时不留空格，卡片放宽到半屏以内。
-	slots := 1
+	a.homeHeading(T("Recently Played"), l.scale, func() { a.open(route{page: pageRecent}) }, 0)
+	// 一行最多三张卡；续播卡占一份半，其余的最近播放卡各占一份。
+	total := 1
 	if l.width >= 900 {
-		slots = 3
+		total = 3
 	} else if l.width >= 560 {
-		slots = 2
+		total = 2
 	}
-	cols := slots
-	if tr != nil {
-		cols--
+	slots := total
+	if tr == nil {
+		slots = min(total, avail)
+	} else {
+		slots = total - 1
 	}
-	if tr != nil && len(recent) == 0 || tr == nil && len(recent) == 1 {
-		cols, slots = 1, 1
-	}
-	const gap = float32(12)
-	cw := min((l.width-gap*float32(slots-1))/float32(slots), 420)
-	if slots == 1 {
+	const gap = float32(16)
+	var cw, rw float32 // 续播卡和最近播放卡的宽度
+	switch {
+	case tr != nil && total > 1:
+		rw = min((l.width-gap*float32(total-1))/(float32(total)+0.5), 300)
+		cw = rw * 1.5
+	case tr != nil:
 		cw = min(l.width, 560)
+	default:
+		rw = min((l.width-gap*float32(slots-1))/float32(slots), 440)
+		if slots == 1 {
+			rw = min(l.width, 560) // 只剩一张时不留空格
+		}
 	}
-	ch := max(132, min(cw*.62, 220))
 	var shown []int
-	ui.Row().Style(s.Gap(gap), s.Margin(0, 0, 10, 0)).Children(func() {
+	ui.Row().Style(s.Gap(gap)).Children(func() {
 		if tr != nil {
-			a.homeResume(tr, cw, ch)
+			a.homeResume(tr, cw)
 		}
 		for i := range recent {
-			if len(shown) == cols {
+			if len(shown) == slots {
 				break
 			}
 			if recent[i].Unavailable || sameTrack(&recent[i], tr) {
 				continue
 			}
 			shown = append(shown, i)
-			a.homeRecentCard(&recent[i], cw, ch, func() {
+			a.homeRecentCard(&recent[i], rw, func() {
 				a.playSource = &playSource{title: T("Recently Played"), r: route{page: pageRecent, src: a.id}, row: i}
 				a.pl.PlayTrack(recent, i)
 			})
@@ -81,51 +101,69 @@ func (a *app) homeCards(l homeLayout, recent []music.Track, tr *music.Track) []i
 	return shown
 }
 
-// homeCard 是一张以封面为底的大卡：封面加载前先铺深色，白字压在底部渐变上；没有封面时退成普通卡片。
-// body 拿到的是卡上的文字色，以及压在文字色上的按钮底色。
-func (a *app) homeCard(cw, ch float32, url string, body func(ink, dim, fill s.Color)) ui.Element {
+// homeCard 是大卡的底：比页面深一档的底色，指针下抬起 2px 并带一层软阴影。
+func (a *app) homeCard(cw float32, hovered *ui.Signal[bool], body func()) ui.Element {
 	p := a.pal
-	ink, dim, fill, base := p.text, p.muted, p.bg, p.subtle
-	if url != "" {
-		ink, dim, fill, base = white, white.Alpha(0.78), s.RGB(28, 28, 32), s.RGB(28, 28, 32)
-	}
-	card := ui.ButtonBase().Style(s.Width(cw), s.Height(ch), s.Radius(12), s.Background(base)).FocusRing(false)
-	card.Children(func() {
-		if url != "" {
-			bmp := ui.NewMemo(func() *ui.Bitmap { return bitmap(a.art.watch(sized(url, 400), false)) })
-			ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Radius(12)).Children(func() {
-				artImage(bmp.Get, 12, artIn(bmp.Get))
-			})
-			ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0)).PassThrough(true).Draw(func(q *ui.Painter, r ui.Rect) {
-				q.FillGradient(r, ui.LinearGradient{From: s.Transparent, To: s.RGBA(0, 0, 0, 0.66), Angle: 180, Start: 0.3}, 12)
-			})
-		}
-		body(ink, dim, fill)
-	})
+	card := ui.ButtonBase().FocusRing(false).Style(s.Width(cw), s.Height(heroHeight), s.Padding(16), s.Gap(14), s.Align(s.Center), s.Radius(14), s.Background(p.subtle))
+	card.OnHover(hovered.Set)
+	card.Style(cardLift(hovered, p)...)
+	card.Children(body)
 	return card
 }
 
+// cardLift 让卡片在指针下抬起 2px 并带一层软阴影；系统要求减少动效时只换底色。
+func cardLift(hovered *ui.Signal[bool], p palette) []s.Attr {
+	if ui.Current().Preferences().ReduceMotion {
+		return []s.Attr{s.Hover(s.Background(p.hover))}
+	}
+	return []s.Attr{
+		s.Y(func() float32 { return -2 * b2f(hovered.Get()) }),
+		s.Shadow(func() s.BoxShadow {
+			if hovered.Get() {
+				return s.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: p.cardShade}
+			}
+			return s.BoxShadow{}
+		}),
+		ui.Animate(&ui.Transition{Pose: true, Shadow: true, Animation: ui.Animation{Duration: 180 * time.Millisecond}}),
+	}
+}
+
+// coverZoom 让封面在卡片悬停时放大 2%；圆角跟着图片走，不裁切邻居。
+func coverZoom(hovered *ui.Signal[bool]) []s.Attr {
+	if ui.Current().Preferences().ReduceMotion {
+		return nil
+	}
+	return []s.Attr{
+		s.Scale(func() float32 { return 1 + 0.02*b2f(hovered.Get()) }),
+		ui.Animate(&ui.Transition{Pose: true, Animation: ui.Animation{Duration: 400 * time.Millisecond}}),
+	}
+}
+
 // 最近播放的大卡：点一下从这首歌起顺着整段历史听，右键是单曲菜单。
-func (a *app) homeRecentCard(tr *music.Track, cw, ch float32, play func()) {
+func (a *app) homeRecentCard(tr *music.Track, cw float32, play func()) {
+	p := a.pal
 	hovered := ui.NewSignal(false)
-	card := a.homeCard(cw, ch, tr.Album.ImageURL, func(ink, dim, _ s.Color) {
-		ui.Column().Style(s.Position(s.Absolute), s.Left(14), s.Right(14), s.Bottom(12), s.Gap(2)).Children(func() {
-			ui.Text(T("Recently Played")).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(dim), s.LetterSpacing(0.4), s.SingleLine(true))
-			ui.Text(tr.Name).Style(s.FontSize(17), s.FontWeight(700), s.TextColor(ink), s.SingleLine(true))
-			ui.Text(tr.ArtistNames()).Style(s.FontSize(12.5), s.TextColor(dim), s.SingleLine(true))
+	card := a.homeCard(cw, hovered, func() {
+		ui.Box().Style(s.Width(heroCover), s.Height(heroCover), s.NoShrink(true)).Children(func() {
+			a.cover(tr.Album.ImageURL, 200, heroCover, 10).Style(coverZoom(hovered)...)
+			a.coverPlayButton(hovered, play)
 		})
-		a.coverPlayButton(hovered, play)
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4)).Children(func() {
+			ui.Text(tr.Name).Tooltip(tr.Name).Style(s.FontSize(17), s.FontWeight(600), s.SingleLine(true))
+			ui.Text(tr.ArtistNames()).Style(s.FontSize(13), s.TextColor(p.muted), s.SingleLine(true))
+		})
 	})
-	card.Key(trackKey{tr.Source, tr.ID}).Label(tr.Name).OnHover(hovered.Set).OnClick(play).ContextMenu(a.songItems(tr, ""))
+	card.Key(trackKey{tr.Source, tr.ID}).Label(tr.Name).OnClick(play).ContextMenu(a.songItems(tr, ""))
 }
 
 // 窗口够高时，三个电台入口排成一行。
 func (a *app) homeStations(l homeLayout) {
 	p, lib := a.pal, a.library
-	ui.Row().Style(s.Gap(12), s.Margin(14, 0, 0, 0)).Children(func() {
+	a.homeHeading(T("Stations"), l.scale, nil, 26)
+	ui.Row().Style(s.Gap(12)).Children(func() {
 		for i := range min(3, len(lib.stations)) {
 			st := &lib.stations[i]
-			ui.ButtonBase().Key(st.ID).Label(st.Name).Style(s.Height(52), s.Grow(1), s.Basis(0), s.MaxWidth(l.width/3), s.MinWidth(0), s.Padding(0, 12), s.Align(s.Center), s.Gap(10), s.Background(p.subtle), s.Radius(10), s.Hover(s.Background(p.hover))).OnClick(func() { a.playStation(lib, st) }).Children(func() {
+			ui.ButtonBase().Key(st.ID).Label(st.Name).Style(s.Height(56), s.Grow(1), s.Basis(0), s.MaxWidth(l.width/3), s.MinWidth(0), s.Padding(0, 12), s.Align(s.Center), s.Gap(10), s.Background(p.subtle), s.Radius(12), s.Hover(s.Background(p.hover))).OnClick(func() { a.playStation(lib, st) }).Children(func() {
 				if st.ImageURL != "" {
 					a.cover(st.ImageURL, 96, 36, 6)
 				} else {

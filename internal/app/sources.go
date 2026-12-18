@@ -132,6 +132,9 @@ type library struct {
 
 	savedAlbums      []music.Album
 	savedAlbumsPaged paged
+
+	homeAlbums      []music.Album // 首页那一排用的收藏专辑
+	homeAlbumsTried bool
 }
 
 func newLibrary(src music.Source) *library {
@@ -170,6 +173,8 @@ func (l *library) forgetPages() {
 	l.likedList, l.likedPaged, l.likedAt = nil, paged{}, time.Time{}
 	l.likedFresh = false
 	l.savedAlbums, l.savedAlbumsPaged = nil, paged{}
+
+	l.homeAlbums, l.homeAlbumsTried = nil, false
 	l.subscribed, l.subscribedOnce, l.subscribedBusy = nil, false, false
 	l.stations, l.stationsOnce, l.stationsBusy = nil, false, false
 }
