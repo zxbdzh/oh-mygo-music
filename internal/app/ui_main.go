@@ -24,6 +24,8 @@ func navWidth(w float32) float32 {
 
 func (a *app) view() {
 	c := ui.Current()
+	// 提示条的外观要在第一条出现之前登记。
+	a.toastViewport()
 	// 控件文字和主题色在创建时确定，其他设置变化不应打断正在进行的输入。
 	ui.DynamicOn(a.viewAccent, func(string) {
 		c.SetThemes(a.settings.appThemes())
