@@ -1287,6 +1287,14 @@ func wordNextWait(words []lyrics.Word, pos time.Duration) time.Duration {
 
 func (a *app) lyricsPane(tr *music.Track, h float32) {
 	reading, activity := a.lyricReading, a.lyricReadActivity
+	// 手动翻词后停下三秒，「回到当前句」的圆钮淡到半透明，指针移上去再变实。
+	rest, hot := ui.NewSignal(false), ui.NewSignal(false)
+	follow := ui.AnimateTo(func() float32 {
+		if rest.Get() && !hot.Get() {
+			return 0.45
+		}
+		return 1
+	}, ui.Animation{Duration: 200 * time.Millisecond, NonMotion: true})
 	type readingState struct {
 		reading, playing bool
 		activity         int
@@ -1294,8 +1302,12 @@ func (a *app) lyricsPane(tr *music.Track, h float32) {
 	ui.Watch(func() readingState {
 		return readingState{reading.Get(), a.ps.playing.Get(), activity.Get()}
 	}, func(state, _ readingState) {
+		rest.Set(false)
 		if state.reading && state.playing {
 			ui.OnCleanup(ui.Current().After(5*time.Second, func() { reading.Set(false) }))
+		}
+		if state.reading {
+			ui.OnCleanup(ui.Current().After(3*time.Second, func() { rest.Set(true) }))
 		}
 	})
 	// 歌词逐句推进，靠定时信号让这一块重建，替代旧版每帧重跑视图。
@@ -1308,7 +1320,7 @@ func (a *app) lyricsPane(tr *music.Track, h float32) {
 		if a.settings.HotComments {
 			a.comments.rev.Get()
 		}
-		a.lyricsPaneView(tr, h, tick)
+		a.lyricsPaneView(tr, h, tick, follow, hot)
 	})
 }
 
@@ -1339,7 +1351,7 @@ func (a *app) emptyLyricsView(tr *music.Track, ink mygostyle.Color) {
 }
 
 // lyricsPaneView 画出歌词栏；每次重建都会为下一句或下一条热评预约重建。
-func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int]) {
+func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int], follow *ui.Animated, hot *ui.Signal[bool]) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	lines = a.displayedLyrics(tr, lines)
@@ -1406,9 +1418,10 @@ func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int]) {
 	font := min(float32(36), max(24, ui.Current().Size().Get().Width*0.028))
 	a.timedLines(scroll, func() []lyrics.Line { return lines }, func() int { return cur }, linesStyle{height: h, size: font, weight: 700, lineHeight: 1.25, shadow: a.mvShown(), lyricTiming: true, interlude: interlude, reading: reading}, func() bool { return quiet }, nil)
 	ui.Show(reading.Get, func() {
-		ui.Row().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Bottom(16), mygostyle.Left(18)).Children(func() {
-			label := T("Back to Current Line")
-			pillButton(iconTarget, label, mygostyle.LightDark(mygostyle.Hex("#ffffff"), mygostyle.Hex("#2a2d32")), a.readingInk()).Key("follow-lyrics").Label(label).OnClick(func() { reading.Set(false) })
+		// 右下角的小圆钮，只留准星：不压歌词行的开头，停下滚动后淡下去。
+		label := T("Back to Current Line")
+		ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Bottom(16), mygostyle.Right(18), ui.LiveOpacity(follow)).Children(func() {
+			a.npGlassButton(iconButton(iconTarget, 16, a.readingInk(), label)).Key("follow-lyrics").Tooltip(label).OnHover(hot.Set).OnClick(func() { reading.Set(false) })
 		})
 	})
 }
