@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/glass"
 	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -222,7 +223,14 @@ func (a *app) settingsLayout(p palette, body func()) {
 	sections := a.settingsSections(p)
 	ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Align(mygostyle.Stretch)).Children(func() {
 		width := settingsNavWidth()
-		ui.Column().Style(mygostyle.Width(width), mygostyle.NoShrink(true), mygostyle.Padding(10, 12), mygostyle.Gap(8), mygostyle.Background(p.sidebar)).Children(func() {
+		nav := ui.Column().Style(mygostyle.Width(width), mygostyle.NoShrink(true), mygostyle.Padding(10, 12), mygostyle.Gap(8))
+		if a.glassOn(c) && !c.Vibrancy().Get() {
+			// 和主侧栏一样是一块悬浮玻璃面板：四周让出窗口底色，内边距收到 4，内容宽度不变。
+			nav.Style(mygostyle.Width(width-16), mygostyle.Margin(8, 8, 8, 8), mygostyle.Padding(10, 4), mygostyle.Radius(12)).Material(glass.Glass{Clarity: 0.4})
+		} else {
+			nav.Style(mygostyle.Background(p.sidebar))
+		}
+		nav.Children(func() {
 			ui.Box().Style(mygostyle.PaddingTop(func() float32 {
 				if c.TitleBar().Get().Left > 0 {
 					return topBar() - 10
@@ -264,9 +272,17 @@ func (a *app) settingsLayout(p palette, body func()) {
 		})
 		ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Background(p.bg)).Children(func() {
 			ui.Row().Style(mygostyle.Height(topBar()), mygostyle.NoShrink(true), mygostyle.PaddingLeft(20), mygostyle.PaddingRight(func() float32 { return max(20, c.TitleBar().Get().Right+8) }), mygostyle.Gap(10), mygostyle.Align(mygostyle.Center)).DragWindow().Children(func() {
-				iconButton(iconBack, 16, p.muted, T("Back")).Key("settings-back").Disabled(len(a.history) == 0).OnClick(a.back)
-				iconButton(iconForward, 16, p.muted, T("Forward")).Key("settings-forward").Disabled(len(a.forward) == 0).OnClick(a.goForward)
-				a.navItem(iconHome, T("Back to Home"), route{page: pageHome})
+				// 玻璃开启时导航按钮并成一块胶囊；关掉时保持原来的摆放。
+				navigation := func() {
+					iconButton(iconBack, 16, p.muted, T("Back")).Key("settings-back").Disabled(len(a.history) == 0).OnClick(a.back)
+					iconButton(iconForward, 16, p.muted, T("Forward")).Key("settings-forward").Disabled(len(a.forward) == 0).OnClick(a.goForward)
+					a.navItem(iconHome, T("Back to Home"), route{page: pageHome})
+				}
+				if a.glassOn(c) {
+					ui.Row().Style(mygostyle.Height(40), mygostyle.PaddingX(4), mygostyle.Radius(20), mygostyle.Align(mygostyle.Center)).Material(glass.Glass{Interactive: true}).Children(navigation)
+				} else {
+					navigation()
+				}
 				ui.Box().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MaxWidth(354)).Children(func() { a.settingsSearch(p) })
 			})
 			body()
@@ -338,6 +354,11 @@ func (a *app) settingsContent(p palette) {
 
 func (a *app) settingsSearch(p palette) {
 	field := ui.Row().Style(mygostyle.Height(32), mygostyle.Radius(8), mygostyle.Align(mygostyle.Stretch), mygostyle.Background(p.hover))
+	if a.glassOn(ui.Current()) {
+		// 玻璃开启时输入框本身是一块胶囊，不再画底色。
+		field.Style(mygostyle.Radius(16), mygostyle.Background(mygostyle.Transparent), mygostyle.BorderWidth(1), mygostyle.BorderColor(mygostyle.Transparent),
+			mygostyle.FocusWithin(mygostyle.BorderColor(p.accent), mygostyle.Shadow(mygostyle.BoxShadow{Spread: 3, Color: p.accent.Alpha(0.15)}))).Material(glass.Glass{})
+	}
 	field.Children(func() {
 		input := draftInputBase(&a.settingsQuery)
 		input.Key("settings-search").Ref(&a.settingsSearchBox)
