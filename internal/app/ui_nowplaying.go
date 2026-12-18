@@ -17,8 +17,13 @@ import (
 
 var white = mygostyle.RGB(255, 255, 255)
 
-// readingInk 是普通播放页正文的墨色：深色模式用白，浅色模式用深墨。舞台、MV 和封面墙始终用白。
-var readingInk = mygostyle.LightDark(mygostyle.RGB(20, 22, 26), white)
+// readingInk 返回普通播放页正文的墨色：背景压暗后用白，压暗后仍偏亮时用深墨。舞台、MV 和封面墙始终用白。
+func (a *app) readingInk() mygostyle.Color {
+	if a.readingLight() {
+		return mygostyle.RGB(20, 22, 26)
+	}
+	return white
+}
 
 // npSpring is how Now Playing comes and goes, sliding or growing out of the
 // player bar's cover and shrinking back into it, and how it springs back
@@ -516,8 +521,8 @@ func (a *app) nowPlayingView(pane int, video bool) {
 	}
 
 	if regularPlayingPane(pane) {
-		// 普通播放页的强调色跟着封面走。
-		accent = a.coverAccent(tint, c.Theme().Dark)
+		// 普通播放页的强调色跟着封面走，按背景明暗取深浅。
+		accent = a.coverAccent(tint, !a.readingLight())
 	}
 
 	// Near the bar, the card is only its cover, the rest gone clear.
@@ -529,8 +534,8 @@ func (a *app) nowPlayingView(pane int, video bool) {
 		h -= bottom
 	}
 	if regular {
-		// 普通播放页的底色跟随浅色或深色模式；舞台、MV 和封面墙始终是深色。
-		bg = mygostyle.LightDark(mygostyle.RGB(242, 243, 245), mygostyle.Hex("#141618"))
+		// 普通播放页的底色始终是深色：背景压暗，文字用白；舞台、MV 和封面墙也是。
+		bg = mygostyle.Hex("#141618")
 	}
 	readingStage := pane == paneStage && (a.stageStyleFor(tr) == "fume" || a.stageStyleFor(tr) == "cadenza") && !a.settings.Fog
 	if readingStage {
@@ -545,7 +550,7 @@ func (a *app) nowPlayingView(pane int, video bool) {
 		}
 		return bg
 	}
-	root := ui.Box().Key("now-playing").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(bottom), mygostyle.Background(background), mygostyle.TextColor(readingInk))
+	root := ui.Box().Key("now-playing").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(bottom), mygostyle.Background(background), mygostyle.TextColor(a.readingInk()))
 	// The pointer is over the view whenever it is in the window.
 	pointerIn := ui.NewSignal(false)
 	root.OnHover(pointerIn.Set)
@@ -619,7 +624,7 @@ func (a *app) nowPlayingView(pane int, video bool) {
 			// MV 已经是背景了，封面背景不再画，免得把视频盖住。
 			if !video {
 				if reading {
-					a.readingBackdropView(art, tr.Album.ImageURL != "", c.Theme().Dark)
+					a.readingBackdropView(art, tr.Album.ImageURL != "")
 				} else {
 					a.backdrop(shown, tint, useMaterial, regular)
 				}
@@ -824,7 +829,7 @@ func (a *app) nowPlayingTools(tr *music.Track, pane int, video bool) ui.Element 
 	size := ui.Current().Size()
 	fg := white
 	if regularPlayingPane(pane) {
-		fg = readingInk
+		fg = a.readingInk()
 	}
 	if pane == paneStage && a.stageChromeLight() {
 		fg = a.stagePalette.ink.primary
@@ -957,7 +962,7 @@ func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent my
 						a.playingCredits(tr, min(42, w*0.036), accent)
 						ui.DynamicOn(a.ps.lyricsRev.Get, func(int) {
 							if _, loaded := a.pl.Lyrics(); loaded {
-								ui.Text(a.emptyLyricsLabel(tr)).Style(mygostyle.FontSize(14), mygostyle.TextColor(readingInk.Alpha(0.65)), mygostyle.Margin(12, 0, 0, 0))
+								ui.Text(a.emptyLyricsLabel(tr)).Style(mygostyle.FontSize(14), mygostyle.TextColor(a.readingInk().Alpha(0.65)), mygostyle.Margin(12, 0, 0, 0))
 							}
 						})
 					})
@@ -979,9 +984,9 @@ func (a *app) playingCredits(tr *music.Track, titleSize float32, accent mygostyl
 			a.radioChip(r)
 		}
 	})
-	playbackTitleRow(tr.Name, titleSize, 2, readingInk, a.pal)
+	playbackTitleRow(tr.Name, titleSize, 2, a.readingInk(), a.readingPal())
 	ui.Row().Style(mygostyle.Align(mygostyle.Center), mygostyle.Gap(8)).Children(func() {
-		a.artistLinks(tr, readingInk.Alpha(0.8), readingInk, true).Style(mygostyle.FontSize(15), mygostyle.SingleLine(true), mygostyle.MinWidth(0), mygostyle.Grow(1), mygostyle.Shrink(1))
+		a.artistLinks(tr, a.readingInk().Alpha(0.8), a.readingInk(), true).Style(mygostyle.FontSize(15), mygostyle.SingleLine(true), mygostyle.MinWidth(0), mygostyle.Grow(1), mygostyle.Shrink(1))
 		a.likeButton(tr, 21, accent, accent).Style(mygostyle.NoShrink(true))
 	})
 }
@@ -1209,15 +1214,15 @@ func (a *app) radioChip(name string) {
 	chip.Style(
 		mygostyle.Background(ui.AnimateColorTo(func() mygostyle.Color {
 			if hot.Get() {
-				return readingInk.Alpha(0.12)
+				return a.readingInk().Alpha(0.12)
 			}
 			return mygostyle.Transparent
 		}, ui.Animation{Duration: 120 * time.Millisecond}).Get),
 		mygostyle.TextColor(func() mygostyle.Color {
 			if hot.Get() {
-				return readingInk.Alpha(0.85)
+				return a.readingInk().Alpha(0.85)
 			}
-			return readingInk.Alpha(0.6)
+			return a.readingInk().Alpha(0.6)
 		}),
 	)
 	chip.Children(func() {
@@ -1324,10 +1329,10 @@ func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int]) {
 		quietUnder(col, dim)
 		col.Children(func() {
 			if !loaded {
-				lyricsSkeleton(readingShimmer())
+				lyricsSkeleton(a.readingShimmer())
 				return
 			}
-			a.emptyLyricsView(tr, readingInk)
+			a.emptyLyricsView(tr, a.readingInk())
 		})
 		a.quietCard(dim, h*0.18)
 		return
@@ -1379,7 +1384,7 @@ func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int]) {
 	ui.Show(reading.Get, func() {
 		ui.Row().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Bottom(16), mygostyle.Left(18)).Children(func() {
 			label := T("Back to Current Line")
-			pillButton(iconTarget, label, mygostyle.LightDark(mygostyle.Hex("#ffffff"), mygostyle.Hex("#2a2d32")), readingInk).Key("follow-lyrics").Label(label).OnClick(func() { reading.Set(false) })
+			pillButton(iconTarget, label, mygostyle.LightDark(mygostyle.Hex("#ffffff"), mygostyle.Hex("#2a2d32")), a.readingInk()).Key("follow-lyrics").Label(label).OnClick(func() { reading.Set(false) })
 		})
 	})
 }
@@ -1516,7 +1521,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 				line := ui.ButtonBase().Key(i).Style(
 					mygostyle.Direction(mygostyle.Vertical), mygostyle.Align(mygostyle.Start),
 					mygostyle.Padding(10, 12), mygostyle.Radius(12), mygostyle.Gap(6),
-					mygostyle.Hover(mygostyle.Background(readingInk.Alpha(0.06))),
+					mygostyle.Hover(mygostyle.Background(a.readingInk().Alpha(0.06))),
 					mygostyle.Origin(0, 0.5),
 					ui.LivePose(ui.AnimatedPose{Scale: scale}),
 				).FocusRing(false).Label(l.Text).OnHover(func(in bool) { hovered.Set(in) })
@@ -1578,18 +1583,18 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 											return int(lit*20 + 0.5)
 										})
 										ui.Text(w.Text).Key(wi).Style(mygostyle.TextColor(func() mygostyle.Color {
-											return readingInk.Alpha(0.38 + 0.62*float32(step.Get())/20)
+											return a.readingInk().Alpha(0.38 + 0.62*float32(step.Get())/20)
 										}))
 									}
 								}).Key("words").Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4))
 							}, func() {
-								ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(readingInk))
+								ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk()))
 							})
 						} else {
-							ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(readingInk))
+							ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk()))
 						}
 						if l.Translation != "" {
-							ui.Text(l.Translation).Style(mygostyle.FontSize(17), mygostyle.FontWeight(600), mygostyle.TextColor(readingInk.Alpha(0.7)))
+							ui.Text(l.Translation).Style(mygostyle.FontSize(17), mygostyle.FontWeight(600), mygostyle.TextColor(a.readingInk().Alpha(0.7)))
 						}
 					})
 				})

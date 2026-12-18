@@ -101,7 +101,7 @@ func (a *app) captionsPane(tr *music.Track, h float32) {
 					}
 					return cs.work != nil
 				}, func() {
-					ui.Text(T("Recognizing…")).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(readingInk.Alpha(0.35)), style.Padding(16, 12))
+					ui.Text(T("Recognizing…")).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(a.readingInk().Alpha(0.35)), style.Padding(16, 12))
 				})
 			})
 		}
@@ -112,9 +112,9 @@ func (a *app) captionsPane(tr *music.Track, h float32) {
 // a button if there is something to do.
 func (a *app) captionsNote(text func() string, button string, act func()) {
 	ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(18)).Children(func() {
-		ui.Text(text).Style(style.FontSize(22), style.FontWeight(700), style.TextColor(readingInk.Alpha(0.4)))
+		ui.Text(text).Style(style.FontSize(22), style.FontWeight(700), style.TextColor(a.readingInk().Alpha(0.4)))
 		if button != "" {
-			pillButton(nil, button, readingInk.Alpha(0.14), readingInk).OnClick(act)
+			pillButton(nil, button, a.readingInk().Alpha(0.14), a.readingInk()).OnClick(act)
 		}
 	})
 }
@@ -133,9 +133,9 @@ func (a *app) modelCard() {
 	ui.Column().Style(style.Grow(1), style.Justify(style.Center), style.Gap(14), style.Padding(0, 12, 48, 12), style.MaxWidth(440)).Children(func() {
 		ui.Text(T("Captions for Podcasts")).Style(style.FontSize(24), style.FontWeight(800), style.LetterSpacing(-0.3))
 		ui.Text(Tf("Download the speech recognition model, about %s, and episodes are written down on this device as they play, scrolling like lyrics. Click a line to go there. The audio is never uploaded.", megabytes(speech.ModelSize()))).
-			Style(style.FontSize(14), style.LineHeight(1.6), style.TextColor(readingInk.Alpha(0.6)))
+			Style(style.FontSize(14), style.LineHeight(1.6), style.TextColor(a.readingInk().Alpha(0.6)))
 		ui.Show(downloading.Get, func() {
-			ui.Box().Style(style.Height(6), style.Radius(3), style.Background(readingInk.Alpha(0.14)), style.Margin(6, 0, 0, 0)).Children(func() {
+			ui.Box().Style(style.Height(6), style.Radius(3), style.Background(a.readingInk().Alpha(0.14)), style.Margin(6, 0, 0, 0)).Children(func() {
 				ui.Box().Style(style.Height(6), style.Radius(3), style.Width(func() style.Length {
 					if cs.rev != nil {
 						cs.rev.Get()
@@ -144,7 +144,7 @@ func (a *app) modelCard() {
 						return style.Percent(float32(m.done) / float32(m.total) * 100)
 					}
 					return 0
-				}), style.Background(readingInk.Alpha(0.85)))
+				}), style.Background(a.readingInk().Alpha(0.85)))
 			})
 			ui.Row().Style(style.Align(style.Center)).Children(func() {
 				ui.Text(func() string {
@@ -152,9 +152,9 @@ func (a *app) modelCard() {
 						cs.rev.Get()
 					}
 					return Tf("Downloading %s / %s", megabytes(m.done), megabytes(m.total))
-				}).Style(style.FontSize(12.5), style.FontFeatures("tnum"), style.TextColor(readingInk.Alpha(0.5)))
+				}).Style(style.FontSize(12.5), style.FontFeatures("tnum"), style.TextColor(a.readingInk().Alpha(0.5)))
 				ui.Spacer()
-				pillButton(nil, T("Cancel"), readingInk.Alpha(0.14), readingInk).OnClick(func() {
+				pillButton(nil, T("Cancel"), a.readingInk().Alpha(0.14), a.readingInk()).OnClick(func() {
 					a.cancelModelDownload()
 				})
 			})

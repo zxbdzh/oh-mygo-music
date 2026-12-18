@@ -468,7 +468,7 @@ func (a *app) playerBar() {
 	tr := pl.Current()
 	open := a.nowPlaying.Get()
 	if open {
-		p = a.settings.readingPalette(!a.readingLight())
+		p = a.readingPal()
 	}
 	pane := a.npPane.Get()
 	// 普通播放页的底栏强调色跟着封面走。

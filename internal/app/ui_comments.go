@@ -146,7 +146,7 @@ func (a *app) songCommentList(c *ui.Context, cs *commentState) {
 	if len(cs.list) == 0 {
 		if cs.loading || !cs.loaded && cs.err == "" {
 			ui.Column().Style(style.Grow(1), style.Padding(4, 8, 0, 0), style.Gap(2)).Children(func() {
-				s := readingShimmer()
+				s := a.readingShimmer()
 				s.text(13, 1.3).Style(style.Width(56), style.Margin(18, 12, 6, 12))
 				commentSkeleton(s, 6)
 			})
@@ -155,13 +155,13 @@ func (a *app) songCommentList(c *ui.Context, cs *commentState) {
 		ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(14)).Children(func() {
 			switch {
 			case cs.err != "":
-				ui.Text(cs.err).Style(style.FontSize(15), style.TextColor(readingInk.Alpha(0.5)))
-				pillButton(iconComment, T("Retry"), readingInk.Alpha(0.14), readingInk).Key("retry").OnClick(func() {
+				ui.Text(cs.err).Style(style.FontSize(15), style.TextColor(a.readingInk().Alpha(0.5)))
+				pillButton(iconComment, T("Retry"), a.readingInk().Alpha(0.14), a.readingInk()).Key("retry").OnClick(func() {
 					a.loadComments()
 				})
 			default:
-				ui.Icon(iconComment).Style(style.Width(40), style.Height(40), style.TextColor(readingInk.Alpha(0.3)))
-				ui.Text(T("No comments yet")).Style(style.FontSize(17), style.FontWeight(600), style.TextColor(readingInk.Alpha(0.45)))
+				ui.Icon(iconComment).Style(style.Width(40), style.Height(40), style.TextColor(a.readingInk().Alpha(0.3)))
+				ui.Text(T("No comments yet")).Style(style.FontSize(17), style.FontWeight(600), style.TextColor(a.readingInk().Alpha(0.45)))
 			}
 		})
 		return
@@ -177,22 +177,22 @@ func (a *app) songCommentList(c *ui.Context, cs *commentState) {
 				a.commentRow(cs, &cs.list[i], now)
 			}
 			if cs.loading {
-				commentSkeleton(readingShimmer(), 2)
+				commentSkeleton(a.readingShimmer(), 2)
 			}
 			foot := ui.Row().Key("foot").Style(style.Height(56), style.Align(style.Center), style.Justify(style.Center))
 			foot.Children(func() {
 				switch {
 				case cs.loading:
 				case cs.err != "":
-					retry := ui.ButtonBase().Key("retry").Style(style.Padding(6, 14), style.Radius(999), style.Background(readingInk.Alpha(0.1))).Label(T("Retry"))
+					retry := ui.ButtonBase().Key("retry").Style(style.Padding(6, 14), style.Radius(999), style.Background(a.readingInk().Alpha(0.1))).Label(T("Retry"))
 					retry.Children(func() {
-						ui.Text(T("Couldn't load. Click to try again.")).Style(style.FontSize(12.5), style.TextColor(readingInk.Alpha(0.7)))
+						ui.Text(T("Couldn't load. Click to try again.")).Style(style.FontSize(12.5), style.TextColor(a.readingInk().Alpha(0.7)))
 					})
 					retry.OnClick(func() {
 						a.loadComments()
 					})
 				case !cs.more:
-					ui.Text(T("That's all the comments")).Style(style.FontSize(12), style.TextColor(readingInk.Alpha(0.35)))
+					ui.Text(T("That's all the comments")).Style(style.FontSize(12), style.TextColor(a.readingInk().Alpha(0.35)))
 				}
 			})
 			// 刚挂载时尚无布局，等页脚进入预加载范围后再请求下一页。
@@ -214,7 +214,7 @@ func (a *app) commentBox(cs *commentState) {
 	if cs.kind != "" && !canPostCommentOf(cs.lib) {
 		return
 	}
-	bg, fg := readingInk.Alpha(0.14), readingInk
+	bg, fg := a.readingInk().Alpha(0.14), a.readingInk()
 	if cs.kind != "" {
 		bg, fg = a.pal.hover.Over(a.pal.bg), a.pal.text
 	}
@@ -225,7 +225,7 @@ func (a *app) commentBox(cs *commentState) {
 		in.Placeholder(T("Write a comment…")).Key("draft").Label(T("Write a comment…")).Style(style.FontSize(13.5), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 		// 歌曲评论始终在深色播放页，资源评论仍跟随曲库主题。
 		if cs.kind == "" {
-			p := a.settings.readingPalette(!a.readingLight())
+			p := a.readingPal()
 			in.Style(style.Background(p.subtle), style.TextColor(p.text), style.PlaceholderColor(p.muted), style.CaretColor(p.accent),
 				style.BorderColor(p.hairline), style.Hover(style.BorderColor(p.muted)), style.Focused(style.BorderColor(p.accent)))
 		}
@@ -282,13 +282,13 @@ func (a *app) postComment(cs *commentState) {
 // commentRow is a comment: who wrote it, what, when, and how many liked it,
 // with a thumb to like it too.
 func (a *app) commentRow(cs *commentState, cm *music.Comment, now time.Time) {
-	text, muted := readingInk.Alpha(0.92), readingInk.Alpha(0.6)
+	text, muted := a.readingInk().Alpha(0.92), a.readingInk().Alpha(0.6)
 	if cs.kind != "" {
 		text, muted = a.pal.text, a.pal.muted
 	}
 	ui.Row().Style(style.Padding(12), style.Gap(12), style.Radius(12), style.Align(style.Start)).Children(func() {
 		if cm.AvatarURL != "" {
-			a.avatar(cm.AvatarURL, 34, readingInk.Alpha(0.1))
+			a.avatar(cm.AvatarURL, 34, a.readingInk().Alpha(0.1))
 		}
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(6)).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -314,7 +314,7 @@ func (a *app) commentLike(cs *commentState, cm *music.Comment) {
 	if !can && cm.Likes == 0 {
 		return
 	}
-	label, fg := T("Like"), readingInk.Alpha(0.42)
+	label, fg := T("Like"), a.readingInk().Alpha(0.42)
 	if cs.kind != "" {
 		fg = a.pal.muted
 	}
@@ -324,7 +324,7 @@ func (a *app) commentLike(cs *commentState, cm *music.Comment) {
 	b := ui.ButtonBase().Style(style.Gap(4), style.Padding(3, 6), style.Margin(-3, -6), style.Radius(999), style.Align(style.Center)).FocusRing(false).Label(label).Disabled(!can)
 	b.Style(style.TextColor(fg), ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
 	if !cm.Liked && can {
-		hover := readingInk.Alpha(0.75)
+		hover := a.readingInk().Alpha(0.75)
 		if cs.kind != "" {
 			hover = a.pal.text
 		}

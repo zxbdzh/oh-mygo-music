@@ -309,7 +309,7 @@ type readingBackdropCache struct {
 // readingBackdropView 画普通播放页的背景：整屏铺开预先模糊好的封面，上面盖一层护住歌词的蒙层，
 // 播放时缓慢漂移，暂停时滑停。只移动缓存的小图，不逐帧重算模糊和明暗。
 // loading 表示这一首的封面还在加载，此时留着上一首的背景。
-func (a *app) readingBackdropView(art *artwork, loading, dark bool) {
+func (a *app) readingBackdropView(art *artwork, loading bool) {
 	c := ui.Current()
 	pl := a.pl
 	still := c.Preferences().ReduceMotion
@@ -339,11 +339,7 @@ func (a *app) readingBackdropView(art *artwork, loading, dark bool) {
 			}
 		}
 		// 纯色底：没有封面时播放页不透出后面的页面。
-		base := mygostyle.RGB(13, 14, 16)
-		if !dark {
-			base = mygostyle.RGB(242, 243, 245)
-		}
-		p.Fill(r, base, 0)
+		p.Fill(r, mygostyle.RGB(13, 14, 16), 0)
 		style := a.settings.CoverBackdropStyle
 		// 模糊好的小图放大到略超出窗口再缓慢位移，四周不会露底。
 		phase := bd.drift * 2 * math.Pi
@@ -374,25 +370,18 @@ func (a *app) readingBackdropView(art *artwork, loading, dark bool) {
 		paint(rb.art, alpha)
 		paint(rb.before, 1-k)
 		// 蒙层自上而下加重；封面越亮越重，亮封面也不会冲掉歌词。没有封面时随旧背景一起淡出。
-		shade := style.shadeScale()
 		var luma float32
 		if rb.art != nil {
 			luma = rb.art.luma
 		}
-		veil, top, foot := mygostyle.RGB(0, 0, 0), float32(0.44), float32(0.62)
-		if dark {
-			boost := 0.2 * clamp01((luma-0.45)/0.4)
-			top, foot = (top+boost)*shade, (foot+boost)*shade
-		} else {
-			boost := 0.3 * clamp01((0.55-luma)/0.4)
-			veil, top, foot = white, (0.40+boost)*shade, (0.56+boost)*shade
-		}
+		veil := mygostyle.RGB(0, 0, 0)
+		top, foot := readingVeil(luma, style.shadeScale())
 		if rb.art == nil {
 			top, foot = top*(1-k), foot*(1-k)
 		} else if rb.fadeIn {
 			top, foot = top*k, foot*k
 		}
-		p.FillGradient(r, ui.LinearGradient{Angle: 180, From: veil.Alpha(min(top, 0.94)), To: veil.Alpha(min(foot, 0.94))}, 0)
+		p.FillGradient(r, ui.LinearGradient{Angle: 180, From: veil.Alpha(top), To: veil.Alpha(foot)}, 0)
 		switch {
 		case rb.before != nil || rb.fadeIn:
 			p.AnimationFrame()
@@ -400,6 +389,21 @@ func (a *app) readingBackdropView(art *artwork, loading, dark bool) {
 			p.RepaintAfter(backdropFrame)
 		}
 	})
+}
+
+// readingVeil 返回普通播放页蒙层自上而下的不透明度：封面越亮压得越重，白字才读得清。
+func readingVeil(luma, shade float32) (top, foot float32) {
+	boost := 0.2 * clamp01((luma-0.45)/0.4)
+	return min((0.44+boost)*shade, 0.94), min((0.62+boost)*shade, 0.94)
+}
+
+// readingBackdropBright 报告模糊封面盖上蒙层后是否仍偏亮：该换深色字。
+func (a *app) readingBackdropBright(art *artwork) bool {
+	if art == nil || art.failed {
+		return false
+	}
+	top, foot := readingVeil(art.luma, a.settings.CoverBackdropStyle.shadeScale())
+	return art.luma*(1-(top+foot)/2) > 0.45
 }
 
 // lumaOf 返回 img 的平均亮度，0 到 1。

@@ -141,7 +141,7 @@ func (s *settings) playingPalette() palette {
 	return p
 }
 
-// readingPalette 返回普通播放页的色板，跟随系统的浅色或深色模式。
+// readingPalette 返回普通播放页的色板：背景压暗时用深色，压暗后仍偏亮时用浅色。
 func (s *settings) readingPalette(dark bool) palette {
 	if dark {
 		return s.playingPalette()
@@ -151,10 +151,16 @@ func (s *settings) readingPalette(dark bool) palette {
 	return p
 }
 
-// readingLight 报告普通播放页此刻是否用浅色：浅色模式下是；舞台、MV 和封面墙始终是深色。
+// readingLight 报告普通播放页的背景是否亮到该用深色字：模糊封面压暗后仍偏亮。舞台、MV 和封面墙始终是深色。
 func (a *app) readingLight() bool {
-	return !ui.Current().Theme().Dark && regularPlayingPane(a.npPane.Peek())
+	if !regularPlayingPane(a.npPane.Peek()) || !a.settings.CoverBackdrop || a.settings.Fog {
+		return false
+	}
+	return a.readingBackdropBright(a.npArt)
 }
+
+// readingPal 返回普通播放页此刻的色板。
+func (a *app) readingPal() palette { return a.settings.readingPalette(!a.readingLight()) }
 
 // coverAccent 返回封面 tint 的强调色：深色下提亮到能在深底上读清，浅色下压深到能托住白字。
 // 封面接近灰度时没有可取的颜色，用主题强调色。

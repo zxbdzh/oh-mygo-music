@@ -108,7 +108,7 @@ func (a *app) nowPlayingDrawer(tr *music.Track, pane int, w float32) {
 		}
 	}
 	drawer := ui.Column().Key("np-drawer").Style(s.NoShrink(true), s.MinHeight(0), s.Overflow(s.Clip),
-		s.Background(bg), s.Padding(10, 14), s.Gap(8), s.TextColor(readingInk))
+		s.Background(bg), s.Padding(10, 14), s.Gap(8), s.TextColor(a.readingInk()))
 	drawer.Style(s.Enter(s.X(8)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Smooth}))
 	drawer.Style(s.Width(queueDrawerWidth(w)))
 	if mode := a.npPane.Peek(); mode == paneStage || mode == paneMV {
@@ -126,9 +126,9 @@ func (a *app) nowPlayingDrawer(tr *music.Track, pane int, w float32) {
 			ui.Text(title).Style(s.PaddingLeft(6), s.FontSize(17), s.FontWeight(650), s.NoShrink(true), s.SingleLine(true))
 			ui.Spacer()
 			if pane == paneQueue {
-				a.queueSourceLink(readingInk.Alpha(0.72))
+				a.queueSourceLink(a.readingInk().Alpha(0.72))
 			}
-			iconButton(iconX, 16, readingInk.Alpha(0.74), label).Key("close-drawer").OnClick(func() {
+			iconButton(iconX, 16, a.readingInk().Alpha(0.74), label).Key("close-drawer").OnClick(func() {
 				a.closeNowPlayingDrawer()
 				a.queueButton.Focus()
 			})
@@ -141,7 +141,7 @@ func (a *app) nowPlayingDrawer(tr *music.Track, pane int, w float32) {
 			a.commentsPane(tr)
 			return
 		}
-		ui.DynamicOn(a.ps.queueRev.Get, func(int) { a.queueDrawerContents(&a.queuePaneView, readingInk, a.npPane.Peek() != paneWallGrid) })
+		ui.DynamicOn(a.ps.queueRev.Get, func(int) { a.queueDrawerContents(&a.queuePaneView, a.readingInk(), a.npPane.Peek() != paneWallGrid) })
 	})
 }
 
@@ -210,7 +210,7 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 	pl := a.pl
 	p := a.pal
 	if state == &a.queuePaneView {
-		p = a.settings.readingPalette(!a.readingLight())
+		p = a.readingPal()
 	}
 	order, at := pl.PlayOrder()
 	if len(order) == 0 {

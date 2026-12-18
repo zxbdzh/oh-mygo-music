@@ -150,10 +150,7 @@ func (a *app) hotCard(dim, size float32, place func(ui.Element)) {
 	place(card)
 	// Each comment rises in on its own as it takes the last one's place.
 	card.Style(s.Opacity(dim), s.Enter(s.Y(16), s.Opacity(0)), s.Exit(s.Opacity(0)), ui.Animate(&ui.Transition{Pose: true, Opacity: true, Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 700 * time.Millisecond, Bounce: 0.1}}}))
-	ink := white
-	if a.readingLight() {
-		ink = readingInk
-	}
+	ink := a.readingInk()
 	text, label, author, likes := ink.Alpha(0.92), ink.Alpha(0.5), ink.Alpha(0.6), ink.Alpha(0.45)
 	hover := ink.Alpha(0.06)
 	if a.stageChromeLight() {

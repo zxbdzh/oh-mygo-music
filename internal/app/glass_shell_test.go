@@ -98,7 +98,7 @@ func TestBrowseAndNowPlayingBackdropsStayIsolatedAndIdle(t *testing.T) {
 	}
 }
 
-// 关闭透明效果时，模糊层不能盖掉播放页自己的底色：舞台始终是深色，普通播放页跟随主题。
+// 关闭透明效果时，模糊层不能盖掉播放页自己的底色：舞台和普通播放页始终是深色。
 func TestNowPlayingBackgroundKeepsItsOwnColorWithoutTransparency(t *testing.T) {
 	a, tester, _ := playingApp()
 	a.nowPlaying.Set(true)
@@ -115,11 +115,7 @@ func TestNowPlayingBackgroundKeepsItsOwnColorWithoutTransparency(t *testing.T) {
 				settled(tester)
 				// 采样避开封面、歌词和控件，落在原先变白的背景区域。
 				background := tester.Image().RGBAAt(1100, 300)
-				if light := !dark && tab.pane == paneLyrics; light {
-					if background.R < 200 || background.G < 200 || background.B < 200 {
-						t.Fatalf("regular page did not follow the light theme: %v", background)
-					}
-				} else if background.R >= 160 || background.G >= 160 || background.B >= 160 {
+				if background.R >= 160 || background.G >= 160 || background.B >= 160 {
 					t.Fatalf("background is too light behind white text: %v", background)
 				}
 			})

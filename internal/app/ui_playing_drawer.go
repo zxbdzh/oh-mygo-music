@@ -74,31 +74,31 @@ func (a *app) similarPane(seed *music.Track) {
 	id := seed.ID
 	d := lib.similarFor(*seed)
 	a.loadSimilar(lib, id)
-	queueHeading(Tf("Songs like %s", seed.Name), readingInk.Alpha(0.8))
+	queueHeading(Tf("Songs like %s", seed.Name), a.readingInk().Alpha(0.8))
 	ui.DynamicOn(a.pageRev.Get, func(int) {
 		switch {
 		case d.loading:
-			queueHeading(T("Loading…"), readingInk.Alpha(0.65))
+			queueHeading(T("Loading…"), a.readingInk().Alpha(0.65))
 		case d.err != "":
-			queueHeading(d.err, readingInk.Alpha(0.75))
-			pillButton(nil, T("Retry"), readingInk.Alpha(0.1), readingInk).Label(T("Retry")).OnClick(func() {
+			queueHeading(d.err, a.readingInk().Alpha(0.75))
+			pillButton(nil, T("Retry"), a.readingInk().Alpha(0.1), a.readingInk()).Label(T("Retry")).OnClick(func() {
 				d.err = ""
 				a.loadSimilar(lib, id)
 				bump(a.pageRev)
 			})
 		case len(d.tracks) == 0:
-			queueHeading(T("No similar songs"), readingInk.Alpha(0.65))
+			queueHeading(T("No similar songs"), a.readingInk().Alpha(0.65))
 		default:
 			ui.List(d.tracks, func(tr music.Track) string { return tr.ID }, func(tr music.Track, _ ui.ListRow) {
 				if tr.Source == "" {
 					tr.Source = lib.id
 				}
 				b := ui.ButtonBase().Label(tr.Name).Tooltip(T("Play Next")).Disabled(tr.Unavailable).ContextMenu(a.songItems(&tr, ""))
-				b.Style(s.Height(58), s.Padding(0, 8), s.Gap(10), s.Align(s.Center), s.Radius(9), s.Hover(s.Background(readingInk.Alpha(0.08)))).Children(func() {
+				b.Style(s.Height(58), s.Padding(0, 8), s.Gap(10), s.Align(s.Center), s.Radius(9), s.Hover(s.Background(a.readingInk().Alpha(0.08)))).Children(func() {
 					a.cover(tr.Album.ImageURL, 96, 38, 6)
 					ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-						playbackTitleRow(tr.Name, 13, 1, readingInk, a.pal)
-						ui.Text(tr.ArtistNames()).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(readingInk.Alpha(0.65)))
+						playbackTitleRow(tr.Name, 13, 1, a.readingInk(), a.readingPal())
+						ui.Text(tr.ArtistNames()).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(a.readingInk().Alpha(0.65)))
 					})
 					ui.Text(T("Play Next")).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(s.LightDark(a.settings.accentPreset().light, a.settings.accentPreset().dark)))
 				})

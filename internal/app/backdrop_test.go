@@ -125,3 +125,21 @@ func TestBackdropCoversWindowWhileDrifting(t *testing.T) {
 		}
 	}
 }
+
+// 普通播放页的文字颜色跟着背景走：蒙层压得住就用白，压不住才用深墨。
+func TestReadingInkFollowsBackdropBrightness(t *testing.T) {
+	a := newTestApp()
+	a.npPane.Set(paneLyrics)
+	a.npArt = &artwork{luma: 0.9}
+	if a.readingLight() {
+		t.Error("bright cover under the default veil should keep white ink")
+	}
+	a.settings.CoverBackdropStyle.Shade = 0
+	if !a.readingLight() {
+		t.Error("bright cover with the shade turned down should take dark ink")
+	}
+	a.npArt = &artwork{luma: 0.1}
+	if a.readingLight() {
+		t.Error("dark cover should keep white ink")
+	}
+}
