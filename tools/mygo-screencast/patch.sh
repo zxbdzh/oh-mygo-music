@@ -20,7 +20,7 @@ cp -r "$moddir" "$dest"
 chmod -R u+w "$dest"
 # git apply 比 patch 更常见；它不需要目标目录是 Git 仓库。
 # Windows 检出会把补丁转成 CRLF，而模块源码是 LF：先归一化，否则 hunk 全部对不上。
-for name in screencast ui-row-height; do
+for name in screencast ui-row-height glass-force; do
 	patchfile="$(pwd)/tools/mygo-screencast/$name.patch"
 	lfpatch="$(pwd)/$dest/$name.lf.patch"
 	tr -d '\r' < "$patchfile" > "$lfpatch"

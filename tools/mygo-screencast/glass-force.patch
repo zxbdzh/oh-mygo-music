@@ -1,0 +1,66 @@
+--- a/plugins/glass/blur.go
++++ b/plugins/glass/blur.go
+@@ -98,7 +98,7 @@ func paintBlur(p *ui.Painter, box ui.Rect, radii [4]float32, b Blur) {
+ 	if box.W <= 0 || box.H <= 0 {
+ 		return
+ 	}
+-	if p.Preferences().ReduceTransparency {
++	if reduceTransparency(p) {
+ 		// What a blur is for, the content under a bar reading through it,
+ 		// is transparency: the desktop asks for an opaque bar instead.
+ 		p.FillRadii(box, radii, p.Theme().Background)
+--- a/plugins/glass/edge.go
++++ b/plugins/glass/edge.go
+@@ -43,7 +43,7 @@ func (e ScrollEdge) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32)
+ 	// As the theme has it: a LightDark pair or a color of the palette
+ 	// holds no RGB of its own, and the hard edge reads it, toned.
+ 	bg = p.Theme().Resolve(bg)
+-	if p.Preferences().ReduceTransparency {
++	if reduceTransparency(p) {
+ 		// An opaque bar, in place of what would show through the edge.
+ 		bg.A = 255
+ 		p.FillRadii(box, radii, bg)
+--- a/plugins/glass/glass.go
++++ b/plugins/glass/glass.go
+@@ -210,7 +210,7 @@ func paint(p *ui.Painter, box ui.Rect, radii [4]float32, g Glass) {
+ 	if box.W <= 0 || box.H <= 0 {
+ 		return
+ 	}
+-	if p.Preferences().ReduceTransparency {
++	if reduceTransparency(p) {
+ 		paintOpaque(p, box, radii, g)
+ 		return
+ 	}
+--- a/plugins/glass/group.go
++++ b/plugins/glass/group.go
+@@ -98,7 +98,7 @@ func (m *groupMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, _ [4]float32)
+ 	if len(rects) == 0 {
+ 		return
+ 	}
+-	if p.Preferences().ReduceTransparency {
++	if reduceTransparency(p) {
+ 		for _, r := range rects {
+ 			paintOpaque(p, ui.Rect{X: box.X + r.X, Y: box.Y + r.Y, W: r.W, H: r.H},
+ 				[4]float32{g.Radius, g.Radius, g.Radius, g.Radius}, Glass{Style: g.Style, Tint: g.Tint})
+new file mode 100644
+--- /dev/null
++++ b/plugins/glass/override.go
+@@ -0,0 +1,18 @@
++package glass
++
++import "github.com/egoist/mygo/ui"
++
++// OverrideReduceTransparency replaces the desktop's Reduce Transparency
++// preference while it is set, so that an app can offer a switch for glass
++// of its own: nil, the default, follows the desktop. Oh MyGo Music's
++// 「液态玻璃」 setting sets it.
++var OverrideReduceTransparency *bool
++
++// reduceTransparency tells whether the glass draws opaque surfaces in
++// place of translucent ones.
++func reduceTransparency(p *ui.Painter) bool {
++	if OverrideReduceTransparency != nil {
++		return *OverrideReduceTransparency
++	}
++	return p.Preferences().ReduceTransparency
++}
