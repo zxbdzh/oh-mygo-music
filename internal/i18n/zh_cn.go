@@ -1038,6 +1038,7 @@ var zhCN = map[string]string{
 	"Play a song to see it here.":            "听过的歌曲会出现在这里。",
 	"Search in %s":                           "在%s中搜索",
 	"Recently Played":                        "最近播放",
+	"More Recently Played":                  "更多最近播放",
 	"Redo":                                   "重做",
 	"Remove from Playlist":                   "从歌单中移除",
 	"Remove from Saved":                      "取消收藏",

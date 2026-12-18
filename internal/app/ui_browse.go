@@ -274,6 +274,9 @@ func browseLayout(page *music.Browse, pageID string, cols, artistCols int) []bro
 	return rows
 }
 
+// 首页足够宽时，相邻的纯文字入口并成一行。
+const wideHome = 1440
+
 // browseRows shows a page under a header, which scrolls with it.
 func (a *app) browseRows(page *music.Browse, pageID string, header func()) {
 	cols := a.columns(156)

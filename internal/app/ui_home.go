@@ -1,7 +1,6 @@
 package app
 
 import (
-	"math"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
@@ -12,33 +11,26 @@ import (
 	"mygo-music/internal/music"
 )
 
-// 内容区足够宽时，日推、推荐入口和播放控制可以并排，窄窗保留双主卡。
-const wideHome = 1440
-
 func (a *app) homePage() {
 	lib := a.library
 	top, bottom := a.insets()
 	w := a.pageWidth()
 	h := ui.Current().Size().Get().Height - top - bottom - pageGap
 	recent := a.listeningHistory()
-	layout := measureHome(w, h, len(lib.stations) > 0, len(recent) > 0 && len(a.mine)+len(a.saved) > 0)
-	limit := layout.cols
-	if layout.split {
-		limit *= 2
-	}
-	lists := a.homeLists(limit)
-	var feature *music.Section
-	var picks []music.Link
+	layout := measureHome(w, h, len(lib.stations) > 0)
+	lists := a.homeLists(layout.cols)
+	var feature, albums *music.Section
 	if lib.home != nil && len(lib.home.Sections) > 0 {
 		page := *lib.home
 		page.Sections = slices.Clone(page.Sections)
-		// 保留源分区下标供详情和翻页使用，主卡只从展示副本移走。
+		// 保留源分区下标供详情和翻页使用，上移的分区只从展示副本移走。
 		first := &page.Sections[0]
 		if len(first.Tracks) > 0 {
 			feature = &lib.home.Sections[0]
-			first.Tracks, first.Title, first.MorePage = nil, "", ""
-			if len(page.Sections) == 1 && len(browseLayout(&page, "", 1, 1)) == 0 {
-				page.Sections = append(page.Sections, music.Section{Tracks: feature.Tracks})
+			// 本地源的最近播放已由大卡和列表展示，不再重复成主卡。
+			if lib.id == local.ID && feature.MorePage == "" && len(recent) > 0 {
+				first.Tracks, first.Title, first.MorePage = nil, "", ""
+				feature = nil
 			}
 		}
 		seen := make(map[string]bool)
@@ -47,15 +39,14 @@ func (a *app) homePage() {
 		}
 		for i := range page.Sections {
 			sec := &page.Sections[i]
-			// 日推可能只提供跳转入口。宽窗连同本组快捷入口一起前移，原分区留给返回和缩放。
-			if feature == nil && picks == nil && len(sec.Links) > 0 && sec.Links[0].Page == "daily" &&
-				!sec.Circles && !sec.Pager && (!sec.OneRow || sec.Columns >= len(sec.Links)) {
-				n := 1
-				if w >= wideHome && len(sec.Links) <= 5 {
-					n = len(sec.Links)
-				}
-				picks, sec.Links = sec.Links[:n], sec.Links[n:]
-			} else if len(sec.Playlists) == 0 {
+			// 第一组只含专辑的分区整块上移成「一排专辑」。
+			if albums == nil && sec.Title != "" && !sec.Pager && len(sec.Albums) > 0 &&
+				len(sec.Tracks)+len(sec.Playlists)+len(sec.Artists)+len(sec.Shows)+len(sec.Stations)+len(sec.Links) == 0 {
+				albums = &lib.home.Sections[i]
+				sec.Albums, sec.Title, sec.MorePage, sec.Empty = nil, "", "", ""
+				continue
+			}
+			if len(sec.Playlists) == 0 {
 				continue
 			}
 			sec.Playlists = slices.DeleteFunc(slices.Clone(sec.Playlists), func(pl music.Playlist) bool {
@@ -68,7 +59,7 @@ func (a *app) homePage() {
 				sec.Title = ""
 			}
 		}
-		a.browseRows(&page, "", func() { a.homeOverview(layout, feature, picks, lists, recent) })
+		a.browseRows(&page, "", func() { a.homeOverview(layout, feature, albums, lists, recent) })
 		return
 	}
 	ui.ScrollView().Key(a.route).TrackScroll(a.pageScroll).Style(s.Grow(1), s.Padding(top+pageGap, pagePad, bottom+32, pagePad)).ScrollbarInsets(s.Pad(top, 0, bottom, 0)).Children(func() {
@@ -86,34 +77,20 @@ func (a *app) homePage() {
 }
 
 type homeLayout struct {
-	width, scale, shelfWidth, gap float32
-	cols                          int
-	split, stations               bool
+	width, scale float32
+	cols         int
+	stations     bool
 }
 
-// 先扣掉独立电台行，再让主卡、两排歌单和六行历史一起长高。分区去重和渲染共用列数。
-func measureHome(w, h float32, stations, both bool) homeLayout {
-	l := homeLayout{width: w, shelfWidth: w, cols: max(6, int((w+20)/176)), split: both && w >= 580}
-	l.stations = stations && h >= 690
+// 高度只决定字号档位，以及窗口够高时是否单独给电台一行。
+func measureHome(w, h float32, stations bool) homeLayout {
+	l := homeLayout{width: w, cols: max(6, int((w+20)/176)), stations: stations && h >= 690}
 	if l.stations {
 		h -= 64
 	}
 	l.scale = max(0, min(1, (h-420)/200))
-	if !l.split {
-		return l
-	}
-	l.gap = min(44, w*.045)
-	if w < 1100 {
-		l.shelfWidth, l.cols = min(w*.455, 267+134*l.scale), 3
-		return l
-	}
-	l.scale = max(0, min(1, (h-420)/335))
-	l.shelfWidth = (w - l.gap) / 2
-	// 每张封面从 84 到 178 像素，另留 16 像素列距。仅拉宽窗口时增加列数。
-	l.cols = max(4, int(math.Ceil(float64((l.shelfWidth+16)/(100+94*l.scale)))))
 	return l
 }
-
 func (a *app) homeLists(limit int) []music.Playlist {
 	lists := make([]music.Playlist, 0, limit)
 	for _, group := range [][]music.Playlist{a.mine, a.saved} {
@@ -129,7 +106,8 @@ func (a *app) homeLists(limit int) []music.Playlist {
 	return lists
 }
 
-func (a *app) homeOverview(l homeLayout, feature *music.Section, picks []music.Link, lists []music.Playlist, recent []music.Track) {
+// 首页自上而下：问候语、三张大卡、一排专辑、两列最近播放，然后是电台、歌单和音源自己的分区。
+func (a *app) homeOverview(l homeLayout, feature, albums *music.Section, lists []music.Playlist, recent []music.Track) {
 	ui.DynamicOn(a.ps.track.Get, func(tr *music.Track) {
 		if tr != nil && tr.Source != "" && tr.Source != a.id {
 			tr = nil
@@ -138,49 +116,59 @@ func (a *app) homeOverview(l homeLayout, feature *music.Section, picks []music.L
 			a.welcome(l.scale)
 			return
 		}
-		a.homeHeroes(l, feature, picks, lists, recent, tr)
-	})
-	historyWidth := l.width
-	if l.split {
-		historyWidth -= l.shelfWidth + l.gap
-	}
-	ui.Row().Style(s.Gap(l.gap), s.Align(s.Start)).Children(func() {
+		a.homeGreeting(l, feature)
+		shown := a.homeCards(l, recent, tr)
+		if albums != nil {
+			a.homeAlbums(albums, l)
+		}
+		var rest []int
+		for i := range recent {
+			if !slices.Contains(shown, i) && !sameTrack(&recent[i], tr) {
+				rest = append(rest, i)
+			}
+		}
+		if len(rest) > 0 {
+			a.homeRecent(recent, rest, l.scale, l.width)
+		}
+		if l.stations {
+			a.homeStations(l)
+		}
 		if len(lists) > 0 {
-			ui.Column().Style(s.Width(l.shelfWidth), s.NoShrink(true)).Children(func() {
-				a.homeHeading(T("Your Playlists"), pagePlaylists, l.scale)
-				a.playlistShelf(lists, l.cols, l.shelfWidth)
-			})
-		}
-		if l.split || len(lists) == 0 && len(recent) > 0 {
-			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-				a.homeRecent(recent, l.scale, historyWidth, l.split)
-			})
+			a.homeHeading(T("Your Playlists"), l.scale, func() { a.open(route{page: pagePlaylists}) })
+			a.playlistShelf(lists, l.cols, l.width)
 		}
 	})
-	if !l.split && len(lists) > 0 && len(recent) > 0 {
-		a.homeRecent(recent, l.scale, l.width, false)
-	}
 	ui.Box().Style(s.Height(16))
 }
 
-func (a *app) homeRecent(recent []music.Track, scale, width float32, split bool) {
-	a.homeHeading(T("Recently Played"), pageRecent, scale)
-	cols, rows := max(2, int(width/420)), 4
-	if split {
-		rows = 6
-		if width < 690 {
-			cols = 1
-		}
+// 一排专辑：第一组只含专辑的分区整块上移，只排一行，其余留给「全部」。
+func (a *app) homeAlbums(sec *music.Section, l homeLayout) {
+	var open func()
+	if sec.MorePage != "" {
+		open = func() { a.open(route{page: pageBrowse, id: sec.MorePage}) }
 	}
+	a.homeHeading(sec.Title, l.scale, open)
+	cols := a.columns(156)
+	ui.Box().Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.GapX(20)).Children(func() {
+		for i := range min(len(sec.Albums), cols) {
+			a.albumCard(&sec.Albums[i])
+		}
+	})
+}
+
+// 两列最近播放：卡上没排到的那些歌，点一首就顺着完整的历史往下听。
+func (a *app) homeRecent(recent []music.Track, rest []int, scale, width float32) {
+	a.homeHeading(T("More Recently Played"), scale, func() { a.open(route{page: pageRecent}) })
+	cols, rows := max(2, int(width/420)), 4
 	h, cover, font := 39+15*scale, 32+10*scale, float32(13.5)
 	if width >= 690 {
 		h, cover, font = h+12*scale, cover+8*scale, 15
 	}
 	cell := (width - 24*float32(cols-1)) / float32(cols)
-	// 只截短首页的展示，点歌后仍能顺着完整的最近播放列表听。
-	n := min(cols*rows, len(recent))
+	n := min(cols*rows, len(rest))
 	ui.Box().Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.GapX(24), s.Height(float32((n+cols-1)/cols)*h)).Children(func() {
-		for i := range n {
+		for j := range n {
+			i := rest[j]
 			tr := &recent[i]
 			row := ui.ButtonBase().Key(trackKey{tr.Source, tr.ID}).Label(tr.Name).Disabled(tr.Unavailable).Style(s.Height(h), s.Radius(6), s.Gap(9), s.Align(s.Center), s.Hover(s.Background(a.pal.hover)))
 			row.OnClick(func() {
@@ -204,13 +192,15 @@ func (a *app) homeRecent(recent []music.Track, scale, width float32, split bool)
 	})
 }
 
-func (a *app) homeHeading(title string, page pageKind, scale float32) {
+// homeHeading 是一块的标题；open 非空时，右边给出查看全部的入口。
+func (a *app) homeHeading(title string, scale float32, open func()) {
 	h := 36 + 17*scale
 	ui.Row().Style(s.Height(h), s.Align(s.Center)).Children(func() {
 		ui.Text(title).Style(s.Grow(1), s.FontSize(18), s.FontWeight(600))
-		ui.ButtonBase().Label(title+" · "+T("See All")).Style(s.Height(30), s.Gap(4), s.Align(s.Center), s.TextColor(a.pal.faint), s.Hover(s.TextColor(a.pal.text))).OnClick(func() {
-			a.open(route{page: page})
-		}).Children(func() {
+		if open == nil {
+			return
+		}
+		ui.ButtonBase().Label(title+" · "+T("See All")).Style(s.Height(30), s.Gap(4), s.Align(s.Center), s.TextColor(a.pal.faint), s.Hover(s.TextColor(a.pal.text))).OnClick(open).Children(func() {
 			ui.Text(T("All")).Style(s.FontSize(12))
 			ui.Icon(iconForward).Style(s.Width(12), s.Height(12))
 		})
@@ -254,13 +244,13 @@ func (a *app) allPlaylistsPage() {
 	})
 }
 
-func (a *app) homeNext() {
+func (a *app) homeNext(ink s.Color) {
 	ui.DynamicOn(a.nextTrackName, func(name string) {
 		if name == "" {
 			return
 		}
 		label := T("Next") + "  " + name
-		ui.ButtonBase().Key("home-next").Label(label).Tooltip(label).Style(s.Height(24), s.Align(s.Center), s.Gap(6), s.Radius(4), s.MinWidth(0), s.Shrink(1), s.TextColor(a.pal.muted), s.Hover(s.Background(a.pal.hover))).OnClick(func() {
+		ui.ButtonBase().Key("home-next").Label(label).Tooltip(label).Style(s.Height(24), s.Align(s.Center), s.Gap(6), s.Radius(4), s.MinWidth(0), s.Shrink(1), s.TextColor(ink), s.Hover(s.Background(a.pal.hover))).OnClick(func() {
 			a.queueDrawer.current = 0
 			a.queueOpen.Set(true)
 		}).Children(func() {

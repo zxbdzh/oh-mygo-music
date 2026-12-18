@@ -11,7 +11,7 @@ import (
 	"mygo-music/internal/music"
 )
 
-// 切源后的快捷播放只用新平台的可播放历史，切源本身保留原进度和队列。
+// 切源后的大卡只排新平台的可播放历史，切源本身保留原进度和队列。
 func TestHomeQuickRecentAfterSwitch(t *testing.T) {
 	a := newTestApp()
 	without(a, "isLiked")
@@ -28,7 +28,7 @@ func TestHomeQuickRecentAfterSwitch(t *testing.T) {
 	if a.pl.Current().Source != "fake" || len(a.pl.Queue()) != len(tracks) || a.ps.pos.Peek() != 18*time.Second {
 		t.Fatalf("switch changed playback: %+v at %v", a.pl.Current(), a.ps.pos.Peek())
 	}
-	clickShortcut(t, tt, T("Play")+" · "+T("Recently Played"))
+	clickShortcut(t, tt, "Available")
 	if a.pl.Current().ID != "2" || a.pl.Current().Source != other.id || a.playSource.r != (route{page: pageRecent, src: other.id}) {
 		t.Fatalf("wrong shortcut: %+v from %+v", a.pl.Current(), a.playSource)
 	}
@@ -37,18 +37,19 @@ func TestHomeQuickRecentAfterSwitch(t *testing.T) {
 	}
 }
 
-// 推荐首曲与当前封面重复时，右键插播应使用叠放在最前面的那张。
-func TestHomeCoverQueuesVisibleSong(t *testing.T) {
-	a := featureApp("")
+// 最近播放的大卡排在续播卡旁边，右键插播的是卡上那首。
+func TestHomeRecentCardQueuesSong(t *testing.T) {
+	a := newTestApp()
 	without(a, "isLiked", "signIn")
-	songs := a.home.Sections[0].Tracks
+	songs := sourced(song("1", "一", "甲"), song("2", "二", "乙"), song("3", "三", "丙"))
 	for i := range songs {
 		songs[i].Album.ImageURL = fmt.Sprintf("cover:%d", i)
 	}
+	a.recentTracks = songs
 	a.pl.Cue([]music.Track{songs[0], songs[2]})
 	tt := ui.NewTester(a.view, 880, 580)
 	settled(tt)
-	queueSongNext(t, tt, Tf("%s cover", songs[1].Name))
+	queueSongNext(t, tt, songs[1].Name)
 	assertUpcomingIDs(t, a, []string{"1", "2", "3"})
 }
 
@@ -71,7 +72,7 @@ func TestHomeQuickStation(t *testing.T) {
 	}
 }
 
-// 设置 MM_FRAMES 后核对双主位和两列末行在深浅主题下的可见范围。
+// 设置 MM_FRAMES 后核对大卡、专辑行和两列列表在深浅主题下的可见范围。
 func TestHomeHeroesFrames(t *testing.T) {
 	dir := framesDir(t)
 	lang := i18n.Language()
@@ -89,7 +90,11 @@ func TestHomeHeroesFrames(t *testing.T) {
 	for i, name := range []string{"夜航", "旅行途中", "钢琴曲", "吉他弹唱", "慢慢走", "雨天听歌"} {
 		a.mine = append(a.mine, music.Playlist{ID: fmt.Sprint(i), Name: name, ImageURL: tracks[i].Album.ImageURL, Mine: true})
 	}
-	a.home = &music.Browse{Sections: []music.Section{{Title: "每日推荐", Tracks: tracks[1:5]}, {Title: "推荐歌单", Playlists: []music.Playlist{{ID: "r", Name: "放松一下", ImageURL: "cover:2"}}}}}
+	var albums []music.Album
+	for i, name := range []string{"极光", "潮汐", "向北", "纸船", "夜港", "雪原"} {
+		albums = append(albums, music.Album{ID: fmt.Sprint(i), Name: name, ImageURL: fmt.Sprintf("cover:%d", i%3), Artists: []music.Artist{{Name: "The Polar Lights"}}})
+	}
+	a.home = &music.Browse{Sections: []music.Section{{Title: "每日推荐", Tracks: tracks[1:5]}, {Title: "最新专辑", Albums: albums, MorePage: "albums"}, {Title: "推荐歌单", Playlists: []music.Playlist{{ID: "r", Name: "放松一下", ImageURL: "cover:2"}}}}}
 	a.stations = []music.Station{{ID: "fm", Name: "私人电台", ImageURL: "cover:1"}, {ID: "drive", Name: "兜风", ImageURL: "cover:2"}, {ID: "quiet", Name: "安静时分", ImageURL: "cover:0"}}
 	tt := ui.NewTester(a.view, 880, 580)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -103,7 +108,7 @@ func TestHomeHeroesFrames(t *testing.T) {
 	}
 }
 
-// 网易云的推荐是第二组页面链接，缺封面的末项也应在宽屏直接打开，来回缩放不能改写原数据。
+// 网易云的推荐是第二组页面链接：每个入口都直接打开自己的页面，来回缩放不能改写原数据。
 func TestHomeWideRecommendationLinks(t *testing.T) {
 	a, ch, asked := browseApp()
 	a.mine = []music.Playlist{{ID: "a", Name: "Morning"}}
@@ -125,13 +130,13 @@ func TestHomeWideRecommendationLinks(t *testing.T) {
 		{Title: "Discover", Links: []music.Link{{Page: "newest", Title: "New Albums"}}},
 		{Title: "More", Links: []music.Link{{Page: "past", Title: "Previous picks"}}},
 	}}
-	tt := ui.NewTester(a.view, 2560, 1392)
+	tt := ui.NewTester(a.view, 2560, 1700)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled(tt)
-	entry, ok := tt.Find(links[4].Title)
-	play, found := tt.Find(T("Open Now Playing") + " · " + a.pl.Current().Name)
-	if !ok || !found || entry.Y > play.Y+play.H {
-		t.Fatalf("missing cover sent the last shortcut below playback: %v, cover %v", entry, play)
+	for _, link := range links {
+		if _, ok := tt.Find(link.Title); !ok {
+			t.Fatalf("link %q is not on home: %q", link.Title, tt.Texts())
+		}
 	}
 	for _, section := range a.home.Sections {
 		for _, link := range section.Links {
@@ -144,7 +149,7 @@ func TestHomeWideRecommendationLinks(t *testing.T) {
 			settled(tt)
 			tt.Resize(880, 580)
 			settled(tt)
-			tt.Resize(2560, 1392)
+			tt.Resize(2560, 1700)
 			settled(tt)
 		}
 	}

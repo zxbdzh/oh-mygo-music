@@ -81,7 +81,7 @@ func TestSeeAllOpensBrowsePage(t *testing.T) {
 	a.home = &music.Browse{Sections: []music.Section{{Title: "New Albums", Albums: []music.Album{{ID: "8", Name: "迷跡波"}}, MorePage: "albums"}}}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("See All"); err != nil {
+	if err := tt.Click("New Albums · See All"); err != nil {
 		t.Fatal(err)
 	}
 	browse := route{page: pageBrowse, src: "fake", id: "albums"}
@@ -120,7 +120,7 @@ func TestBrowsePageFreshensWhenOpenedLater(t *testing.T) {
 	a.home = &music.Browse{Sections: []music.Section{{Title: "New Albums", Albums: []music.Album{{ID: "8", Name: "迷跡波"}}, MorePage: "albums"}}}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("See All"); err != nil {
+	if err := tt.Click("New Albums · See All"); err != nil {
 		t.Fatal(err)
 	}
 	wait(t, asked, "the page")
@@ -481,7 +481,7 @@ func TestHomeQueuePreviewAndSource(t *testing.T) {
 	}
 }
 
-// 两列首页保留第六首后的队列，打开歌词和律动不改变正在听的录音。
+// 首页大卡保留第六首后的队列，打开歌词和律动不改变正在听的录音。
 func TestHomeRecentKeepsTailAndOpensPlayer(t *testing.T) {
 	a := newTestApp()
 	without(a, "isLiked")
@@ -491,7 +491,7 @@ func TestHomeRecentKeepsTailAndOpensPlayer(t *testing.T) {
 		tr.Source = a.id
 		a.recentTracks = append(a.recentTracks, tr)
 	}
-	tt := ui.NewTester(a.view, 880, 580)
+	tt := ui.NewTester(a.view, 1500, 900)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled(tt)
 	clickShortcut(t, tt, "F")
@@ -508,7 +508,7 @@ func TestHomeRecentKeepsTailAndOpensPlayer(t *testing.T) {
 	}
 }
 
-// 缩放带推荐流的首页时，底栏曾挡住最后一首最近播放和第二排末尾的歌单。
+// 缩放带推荐流的首页时，底栏曾挡住最后一首最近播放；缩小后滚到底，末尾的歌单也要露出来。
 func TestHomeOverviewResizeKeepsLastActions(t *testing.T) {
 	a := newTestApp()
 	without(a, "isLiked")
@@ -535,6 +535,8 @@ func TestHomeOverviewResizeKeepsLastActions(t *testing.T) {
 		t.Fatal("player bar intercepted last recent track")
 	}
 	tt.Resize(880, 580)
+	settled(tt)
+	tt.Scroll(ui.Point{X: 600, Y: 300}, 0, 5000)
 	settled(tt)
 	card, ok := tt.Find("末尾歌单")
 	if !ok || card.Y+card.H > 580-playerBarHeight {
