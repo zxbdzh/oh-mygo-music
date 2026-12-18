@@ -24,11 +24,6 @@ import (
 type coverState struct {
 	gen   *ui.Signal[int] // counts flings when the track stays the same
 	enter float32         // where the next cover comes in from, 0 for none
-	// A trackpad's swipe: how far it has gone, its rest timer, and
-	// whether it was decided, the momentum after it swallowed.
-	swipe       float32
-	swipeCancel func()
-	decided     bool
 	// The song the cover shows, where it is in the play order, and which
 	// way the last song change moved (+1 next, -1 prev, 0 initial).
 	track    string
@@ -185,10 +180,23 @@ func (a *app) npCover(artFn func() *artwork, sizeFn func() float32, tintFn func(
 			ui.Watch(shown.Get, func(at, _ ui.Point) {
 				finishFling(at)
 			})
-			ui.OnCleanup(func() {
-				if cs.swipeCancel != nil {
-					cs.swipeCancel()
-					cs.swipeCancel = nil
+
+			// A swipe belongs to this mounted cover, just like its drag offset.
+			var swipe float32
+			var cancelRest func()
+			var decided bool
+			stopRest := func() {
+				if cancelRest != nil {
+					cancelRest()
+					cancelRest = nil
+				}
+			}
+			ui.OnCleanup(stopRest)
+			ui.Watch(a.nowPlaying.Get, func(open, _ bool) {
+				if !open {
+					stopRest()
+					swipe, decided, flung = 0, false, 0
+					off.Set(ui.Point{})
 				}
 			})
 
@@ -261,31 +269,41 @@ func (a *app) npCover(artFn func() *artwork, sizeFn func() float32, tintFn func(
 			wrap.OnPointerMove(func(x, y float32) { ptr.Set(ui.Point{X: x, Y: y}) })
 
 			// Two fingers swiping across the trackpad move it as a drag does.
+			finishSwipe := func() {
+				if swipe == 0 {
+					return
+				}
+				distance := swipe
+				swipe, decided = 0, true
+				threshold := ui.Untrack(sizeFn) * 0.3
+				switch {
+				case distance < -threshold:
+					fling(1)
+				case distance > threshold:
+					fling(-1)
+				default:
+					off.Set(ui.Point{})
+				}
+			}
 			wrap.OnScroll(func(ev ui.ScrollEvent) bool {
 				if !ev.Precise || flung != 0 {
 					return false
 				}
-				sz := ui.Untrack(sizeFn)
 				if ev.Momentum {
-					if cs.swipe != 0 {
-						a.letSwipeGo(sz, off, fling)
-					}
-					return cs.decided
+					stopRest()
+					finishSwipe()
+					return decided
 				}
-				if cs.swipe == 0 && math.Abs(float64(ev.DX)) <= math.Abs(float64(ev.DY)) {
+				decided = false
+				if swipe == 0 && math.Abs(float64(ev.DX)) <= math.Abs(float64(ev.DY)) {
 					return false
 				}
-				cs.decided = false
-				cs.swipe -= ev.DX
-				off.Set(ui.Point{X: rubber(cs.swipe, sz)})
-				if cs.swipeCancel != nil {
-					cs.swipeCancel()
-				}
-				cs.swipeCancel = c.After(swipeRest, func() {
-					cs.swipeCancel = nil
-					if cs.swipe != 0 {
-						a.letSwipeGo(ui.Untrack(sizeFn), off, fling)
-					}
+				swipe -= ev.DX
+				off.Set(ui.Point{X: rubber(swipe, ui.Untrack(sizeFn))})
+				stopRest()
+				cancelRest = c.After(swipeRest, func() {
+					cancelRest = nil
+					finishSwipe()
 				})
 				return true
 			})
@@ -443,21 +461,6 @@ func (a *app) npCover(artFn func() *artwork, sizeFn func() float32, tintFn func(
 			})
 		})
 	})
-}
-
-// letSwipeGo ends a trackpad's swipe: flung if it went far enough,
-// springing back if not.
-func (a *app) letSwipeGo(size float32, off *ui.Signal[ui.Point], fling func(int)) {
-	cs := &a.npCoverState
-	switch {
-	case cs.swipe < -size*0.3:
-		fling(1)
-	case cs.swipe > size*0.3:
-		fling(-1)
-	default:
-		off.Set(ui.Point{})
-	}
-	cs.swipe, cs.decided = 0, true
 }
 
 // stepDir tells which way the play order went from from to to, of n

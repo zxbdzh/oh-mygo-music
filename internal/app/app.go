@@ -463,7 +463,6 @@ type app struct {
 	npPull                         float32             // how far the pointer has pulled it down
 	npHeld                         *ui.Signal[bool]    // whether the pointer presses on it, to pull it
 	npStill                        *ui.Signal[bool]    // whether it comes and goes in place, sliding or fading, rather than out of the bar's cover
-	npFrom                         ui.Rect             // the player bar's cover, which it grows out of
 	npPane                         *ui.Signal[int]     // paneLyrics, paneQueue, paneStage, paneMV, paneComments or paneShow
 	npDrawer                       *ui.Signal[int]
 	npWallReturn                   int

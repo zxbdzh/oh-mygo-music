@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -155,6 +156,75 @@ func TestPagerTurnsBySwiping(t *testing.T) {
 	settled(tt)
 	if _, ok := tt.Find("1 / 2"); !ok {
 		t.Fatalf("the swipe back shows %q, want 1 / 2", tt.Texts())
+	}
+}
+
+// Momentum after a swipe must not turn another page, but wheel notches still accumulate.
+func TestPagerMomentumAndWheel(t *testing.T) {
+	var ps pagerState
+	now := time.Unix(1, 0)
+	ps.scroll(ui.ScrollEvent{DX: 100, Precise: true}, now, 400, 4)
+	for _, dx := range []float32{200, -200} {
+		ps.scroll(ui.ScrollEvent{DX: dx, Precise: true, Momentum: true}, now, 400, 4)
+		if got := ps.page(400, 4); got != 1 {
+			t.Fatalf("momentum %v moved to page index %d", dx, got)
+		}
+	}
+	for range 6 {
+		ps.scroll(ui.ScrollEvent{DX: 40}, now, 400, 4)
+	}
+	if got := ps.page(400, 4); got != 3 {
+		t.Fatalf("wheel stopped at page index %d, want 3", got)
+	}
+}
+
+// A precise swipe turns one page and cannot borrow distance from an earlier gesture.
+func TestPagerSwipeGestures(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// Each number counts events; zero inserts a quiet interval.
+		steps []int
+		want  string
+	}{
+		{"separate short swipes", []int{3, 0, 3}, "1 / 3"},
+		{"one long swipe", []int{24}, "2 / 3"},
+		{"immediate reversal", []int{6, -4}, "1 / 3"},
+		{"next swipe after silence", []int{6, 0, 4}, "3 / 3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := newTestApp()
+			without(a, "isLiked")
+			a.home = &music.Browse{Sections: []music.Section{{
+				Title: "Explore", Pager: true,
+				Stations: pagerCards("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"),
+			}}}
+			tt := ui.NewTester(a.view, 1200, 800)
+			settled(tt)
+			card, ok := tt.Find("B")
+			if !ok {
+				t.Fatal("missing swipe target")
+			}
+			p := ui.Point{X: card.X + card.W/2, Y: card.Y + card.H/2}
+			step := a.library.homePagers[0].width / 16
+			for _, n := range tc.steps {
+				if n == 0 {
+					tt.Advance(300 * time.Millisecond)
+					continue
+				}
+				dx := step
+				if n < 0 {
+					n, dx = -n, -dx
+				}
+				for range n {
+					tt.Scroll(p, dx, 0)
+				}
+			}
+			settled(tt)
+			if _, ok := tt.Find(tc.want); !ok {
+				ps := a.library.homePagers[0]
+				t.Fatalf("want %s, landed on page %d", tc.want, ps.page(ps.width, ps.pages(ps.capacity))+1)
+			}
+		})
 	}
 }
 

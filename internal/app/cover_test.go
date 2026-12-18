@@ -94,6 +94,68 @@ func TestSwipeCover(t *testing.T) {
 	}
 }
 
+// Closing and immediately reopening cancels the pending swipe even if the cover stays mounted.
+func TestSwipeCoverInterruptedByClose(t *testing.T) {
+	a, tt, r := coverApp(t)
+	tt.Scroll(r.Center(), r.W*0.45, 0)
+	a.nowPlaying.Set(false)
+	tt.Frame()
+	a.nowPlaying.Set(true)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if id := a.pl.Current().ID; id != "2" {
+		t.Fatalf("unfinished swipe changed the track to %s after closing", id)
+	}
+}
+
+// A remounted cover used to add the last cover's unfinished swipe to a short one and skip a song.
+func TestSwipeCoverAfterRemount(t *testing.T) {
+	for _, change := range []string{"pane", "track", "drawer"} {
+		t.Run(change, func(t *testing.T) {
+			a, tt, r := coverApp(t)
+			tt.Scroll(r.Center(), r.W*0.22, 0)
+			tt.Advance(swipeRest / 4)
+			want, next := "2", "3"
+			switch change {
+			case "pane":
+				pane := a.npPane.Peek()
+				a.npPane.Set(paneStage)
+				tt.Frame()
+				tt.Advance(swipeRest / 4)
+				a.npPane.Set(pane)
+			case "track":
+				a.pl.Prev()
+				want, next = "1", "2"
+			case "drawer":
+				a.npDrawer.Set(paneQueue)
+				tt.Frame()
+				tt.Advance(swipeRest / 4)
+				a.npDrawer.Set(0)
+			}
+			tt.Frame()
+			tt.Advance(time.Second)
+			tt.Frame()
+			r, ok := tt.Find("Album Cover")
+			if !ok {
+				t.Fatal("no cover after remount")
+			}
+			tt.Scroll(r.Center(), r.W*0.18, 0)
+			tt.Advance(time.Second)
+			tt.Frame()
+			if id := a.pl.Current().ID; id != want {
+				t.Fatalf("short swipe: playing %s, want %s", id, want)
+			}
+			tt.Scroll(r.Center(), r.W*0.45, 0)
+			tt.Advance(time.Second)
+			tt.Frame()
+			if id := a.pl.Current().ID; id != next {
+				t.Fatalf("full swipe: playing %s, want %s", id, next)
+			}
+		})
+	}
+}
+
 // Played from the menu or the keys, the next song's cover slides in from
 // the right and the one before's from the left, each coming to rest in its
 // place.
