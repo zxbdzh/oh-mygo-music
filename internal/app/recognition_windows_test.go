@@ -139,8 +139,7 @@ func TestRecognitionCancelReleasesCapture(t *testing.T) {
 	}
 }
 
-// A round that answers shows its candidates; the panel offers a search, and
-// the fingerprint is all the service was asked about.
+// 已打开的环境声面板要显示采集进度和识曲结果，否则虽然后台完成，面板还会停在正在听。
 func TestRecognitionShowsCandidates(t *testing.T) {
 	a := newTestApp()
 	posts := posts(a)
@@ -150,11 +149,29 @@ func TestRecognitionShowsCandidates(t *testing.T) {
 	matcher := newFakeMatcher()
 	matcher.candidates = []recognition.Candidate{{Service: recognition.Service, ID: "1", Name: "Song", Artists: []string{"Artist"}}}
 	a.recognitionClient = matcher
-	a.startRecognition()
+	a.beginRecognition(recSourceAmbient)
+	defer a.stopRecognition()
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	runPost(t, posts)
+	tt.Frame()
+	progress, ok := tt.AccessByRole(ui.RoleProgress, "")
+	if !ok || progress.Now != 0.5 {
+		t.Errorf("capture progress = %v, want 0.5", progress.Now)
+	}
 	close(capture.release)
+	untilPhase(t, posts, a, recMatching)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleProgress, ""); ok {
+		t.Error("capture progress stayed visible during matching")
+	}
 	untilPhase(t, posts, a, recDone)
 	if len(a.recognition.candidates) != 1 || a.recognition.candidates[0].Name != "Song" {
 		t.Fatalf("candidates = %+v", a.recognition.candidates)
+	}
+	settled(tt)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Song"); !ok {
+		t.Fatalf("finished round did not show its candidate: %+v", a.recognition.candidates)
 	}
 	select {
 	case <-matcher.asked:
@@ -167,7 +184,6 @@ func TestRecognitionShowsCandidates(t *testing.T) {
 	if rawdata == "" || duration != recognition.Seconds {
 		t.Fatalf("asked with %d bytes and duration %d", len(rawdata), duration)
 	}
-	a.stopRecognition()
 }
 
 // A round that could not ask says so; trying again begins a new one.
@@ -181,6 +197,9 @@ func TestRecognitionFailureRetries(t *testing.T) {
 	matcher.err = errors.New("service down")
 	a.recognitionClient = matcher
 	a.startRecognition()
+	defer a.stopRecognition()
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
 	close(capture.release)
 	untilPhase(t, posts, a, recFailed)
 	if a.recognition.failure != recService {
@@ -188,11 +207,17 @@ func TestRecognitionFailureRetries(t *testing.T) {
 	}
 	// 重试换一个新采集器，旧的一轮不再改写面板。
 	a.recognitionCapture = func(recSource) (audioCapture, error) { return newFakeCapture(), nil }
-	a.restartRecognition()
+	settled(tt)
+	if err := tt.Click("Try Again"); err != nil {
+		t.Fatal(err)
+	}
 	if !ensureSignal(&a.recognition.open).Get() || a.recognition.phase != recListening {
 		t.Fatalf("retry did not begin a round: %+v", a.recognition)
 	}
-	a.stopRecognition()
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleProgress, ""); !ok {
+		t.Fatal("retry did not show capture progress")
+	}
 }
 
 // A no-match answer is a finished round with nothing found, not a failure.

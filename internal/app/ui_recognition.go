@@ -45,6 +45,7 @@ func (a *app) recognitionDialog() {
 	d := &a.recognition
 	p := a.pal
 	open := ensureSignal(&d.open)
+	rev := ensureSignal(&d.rev)
 	// 关闭弹窗时停止录音，避免录音任务在面板消失后继续运行。
 	ui.Watch(open.Get, func(open, wasOpen bool) {
 		if wasOpen && !open && a.recognition.phase != recIdle {
@@ -55,7 +56,9 @@ func (a *app) recognitionDialog() {
 		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
 		panel.Style(style.Width(440), style.Padding(20), style.Radius(18), style.Gap(12), style.Background(p.bg), style.BorderWidth(1), style.BorderColor(p.hairline), style.Shadow(style.BoxShadow{X: 0, Y: 24, Blur: 60, Spread: -12, Color: style.RGBA(0, 0, 0, 0.4)}), style.Enter(style.Scale(0.94)), style.Exit(style.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))
 		panel.Children(func() {
-			ui.Column().Style(style.Gap(10)).Children(func() { a.recognitionBody(d) })
+			ui.Column().Style(style.Gap(10)).Children(func() {
+				ui.DynamicOn(rev.Get, func(int) { a.recognitionBody(d) })
+			})
 		})
 	})
 
@@ -83,7 +86,7 @@ func (a *app) recognitionBody(d *recognitionState) {
 		a.recognitionSourcePicker(d)
 		ui.Text(a.recognitionListeningText(d)).
 			Style(style.FontSize(12.5), style.TextColor(p.muted))
-		ui.ProgressBar(float64(d.progress))
+		ui.ProgressBar(ensureSignal(&d.progress))
 		ui.Row().Style(style.Gap(10), style.Justify(style.End)).Children(func() {
 			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).Key("recognition-cancel").OnClick(func() {
 				a.stopRecognition()

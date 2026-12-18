@@ -114,6 +114,7 @@ const (
 // recognitionState is the panel and the round behind it. Main thread only.
 type recognitionState struct {
 	open       *ui.Signal[bool]
+	rev        *ui.Signal[int]
 	phase      recPhase
 	internal   bool      // 识别的是应用内正在播放的音频，而不是周围的声音
 	source     recSource // 用户显式选的来源；recSourceAuto 表示跟随隐式默认
@@ -121,8 +122,8 @@ type recognitionState struct {
 	noMatch    bool
 	failure    recFailure
 	candidates []recognition.Candidate
-	progress   float32 // the part of the clip heard, 0 to 1
-	gen        uint64  // the round this state is of; older ones can't change it
+	progress   *ui.Signal[float64] // the part of the clip heard, 0 to 1
+	gen        uint64              // the round this state is of; older ones can't change it
 	cancel     context.CancelFunc
 }
 
@@ -279,21 +280,24 @@ func (a *app) startRecognition() {
 // microphone; an explicit source is kept, even when it fails.
 func (a *app) beginRecognition(source recSource) {
 	a.stopRecognition()
-	a.recognition.source = source
-	a.recognition.gen++
-	gen := a.recognition.gen
+	d := &a.recognition
+	d.source = source
+	d.gen++
+	gen := d.gen
 	ctx, cancel := context.WithTimeout(context.Background(), recognitionRoundTimeout)
 	// 采集器在主线程上建好：它要读播放器的状态，而之后只在它自己的 goroutine 里用。
 	capture, active, err := a.newRecognitionCapture(source)
-	open := ensureSignal(&a.recognition.open)
+	d.active = active
 	if err != nil {
-		a.recognition = recognitionState{open: open, phase: recFailed, failure: recognitionFailureOf(err), gen: gen, source: source, active: active}
-		open.Set(true)
+		d.phase, d.failure = recFailed, recognitionFailureOf(err)
+		bump(d.rev)
+		d.open.Set(true)
 		cancel()
 		return
 	}
-	a.recognition = recognitionState{open: open, phase: recListening, gen: gen, cancel: cancel, internal: active == recSourceApp, source: source, active: active}
-	open.Set(true)
+	d.phase, d.cancel, d.internal = recListening, cancel, active == recSourceApp
+	bump(d.rev)
+	d.open.Set(true)
 	// 只有隐式默认从应用内退回环境声时才要停声；用户显式选的一路不替
 	// 用户停歌，结束后也不自动续播。
 	if source == recSourceAuto && active == recSourceAmbient && a.pl != nil && a.pl.Playing() {
@@ -313,7 +317,7 @@ func (a *app) runRecognition(ctx context.Context, gen uint64, capture audioCaptu
 			if a.recognition.gen != gen || !ensureSignal(&a.recognition.open).Get() {
 				return
 			}
-			a.recognition.progress = done
+			a.recognition.progress.Set(float64(done))
 		})
 	})
 	cancel()
@@ -337,7 +341,8 @@ func (a *app) runRecognition(ctx context.Context, gen uint64, capture audioCaptu
 			return
 		}
 		a.recognition.phase = recMatching
-		a.recognition.progress = 1
+		a.recognition.progress.Set(1)
+		bump(a.recognition.rev)
 	})
 	rawdata, duration, err := recognition.Fingerprint(ctx, clip)
 	if err != nil {
@@ -359,9 +364,11 @@ func (a *app) finishRecognition(gen uint64, candidates []recognition.Candidate, 
 		a.recognition.phase, a.recognition.noMatch = recDone, true
 	case err != nil:
 		a.failRecognition(gen, recognitionFailureOf(err))
+		return
 	default:
 		a.recognition.phase, a.recognition.candidates = recDone, candidates
 	}
+	bump(a.recognition.rev)
 }
 
 // failRecognition ends a round in a failure the panel can explain.
@@ -370,6 +377,7 @@ func (a *app) failRecognition(gen uint64, failure recFailure) {
 		return
 	}
 	a.recognition.phase, a.recognition.failure = recFailed, failure
+	bump(a.recognition.rev)
 }
 
 // recognitionFailureOf sorts an error into what the panel says about it.
@@ -407,8 +415,10 @@ func (a *app) stopRecognition() {
 	// gen 单调递增，不随面板清空归零：否则下一轮会重用旧轮的编号，切换
 	// 或重试之后迟到的一轮就能改写新面板。
 	open := ensureSignal(&a.recognition.open)
-	a.recognition = recognitionState{open: open, gen: gen}
+	progress := ensureSignal(&a.recognition.progress)
+	a.recognition = recognitionState{open: open, progress: progress, rev: a.recognition.rev, gen: gen}
 	open.Set(false)
+	progress.Set(0)
 }
 
 // recognitionPlaybackChanged stops a round listening when the listener starts
