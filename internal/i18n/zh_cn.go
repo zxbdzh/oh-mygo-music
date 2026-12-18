@@ -1989,4 +1989,6 @@ var zhCN = map[string]string{
 
 	"Follow Cover Accent":                          "强调色跟随封面",
 	"Use the playing cover's color across the app": "整个应用使用正在播放的封面的颜色",
+	"Liquid Glass":                                 "液态玻璃",
+	"Frosted, see-through bars and controls":       "栏和控件用磨砂玻璃，内容从下面透出来",
 }

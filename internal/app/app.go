@@ -825,6 +825,7 @@ func Run() error {
 	a.useUpdater(i18n.Resolve(loadSettings().Language, systemLanguages()))
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
+		a.settings.applyGlass()
 		a.settings.applyAppearance()
 		i18n.SetLanguage(i18n.Resolve(a.settings.Language, systemLanguages()))
 		a.releaseNotes = parseReleaseNotes(releaseNotesRead())

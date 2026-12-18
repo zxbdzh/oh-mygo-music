@@ -112,6 +112,9 @@ func (a *app) voiceButton(kind string, color s.Color, dark, centerAnchor bool) {
 			a.voiceAnchor = kind
 		}
 	})
+	if kind == "np" {
+		button = a.npGlassButton(button)
+	}
 	ui.PopoverBase(button, a.voiceOpen, func(panel ui.Element) {
 		a.voicePopover(panel, setting, current, key, dark)
 		panel.Key("voice-popover")

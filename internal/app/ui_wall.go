@@ -874,7 +874,7 @@ func (a *app) wallPane(tr *music.Track, w, h float32, pointerIn *ui.Signal[bool]
 		style.PaddingRight(func() float32 { return max(20, bar.Get().Right+12) }),
 		style.Align(style.Center), style.Gap(5), style.Background(style.RGBA(8, 10, 14, 0.68))).DragWindow()
 	a.npRise(reveal(head, pointerIn), 0).Children(func() {
-		npGlassControlDark(iconButton(iconDown, 18, white, T("Close")).Key("close")).OnClick(func() { a.nowPlaying.Set(false) })
+		a.npGlassControlDark(iconButton(iconDown, 18, white, T("Close")).Key("close")).OnClick(func() { a.nowPlaying.Set(false) })
 		ui.Spacer()
 		if tr != nil {
 			ui.DynamicOn(func() bool { return w-bar.Get().Left-bar.Get().Right < 980 }, func(compact bool) {

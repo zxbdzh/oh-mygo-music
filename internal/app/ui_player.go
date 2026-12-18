@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -465,6 +466,9 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 }
 
 // 共用底栏让播放模式切换和右栏开合都保留相同的点击位置。
+// barCapsuleRadius 是底栏玻璃胶囊的圆角：胶囊高 60（底栏 84，上下各留 10），取满圆。
+const barCapsuleRadius = 30
+
 func (a *app) playerBar() {
 	c := ui.Current()
 	p := a.pal
@@ -496,13 +500,31 @@ func (a *app) playerBar() {
 	} else if !p.dark {
 		fill = white
 	}
-	bar := ui.Row().Key("player-bar").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(playerBarHeight), style.Padding(0, pad), style.Gap(gap), style.Align(style.Center), style.Background(fill))
+	glassy := a.glassOn(c)
+	// 玻璃胶囊：底栏上的三组控件各占一块；玻璃关掉时只是同样的内边距，没有材质。
+	capsule := func(top, right, bottom, left float32, children func()) {
+		e := ui.Row().Style(style.Padding(top, right, bottom, left), style.Radius(barCapsuleRadius), style.Align(style.Center), style.Gap(4), style.Shrink(1), style.MinWidth(0))
+		if glassy {
+			e.Material(glass.Glass{Interactive: true})
+		}
+		e.Children(children)
+	}
+	bar := ui.Row().Key("player-bar").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(playerBarHeight), style.Padding(0, pad), style.Gap(gap), style.Align(style.Center))
+	if !glassy {
+		bar.Style(style.Background(fill))
+	}
 	if open && pane == paneStage {
 		stageControlFade(bar)
 	}
 	bar.Children(func() {
-		ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(1), style.Background(p.hairline)).PassThrough(true)
-		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(infoWidth), style.Align(style.Center)).Children(func() {
+		if glassy {
+			// 软边缘：内容滚到底栏下面时渐隐成页面底色，胶囊浮在它上面。
+			ui.Box().Key("bar-edge").Style(style.Position(style.Absolute), style.Top(-10), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).
+				Material(glass.ScrollEdge{Bottom: true, Background: p.bg})
+		} else {
+			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(1), style.Background(p.hairline)).PassThrough(true)
+		}
+		leftCluster := func() {
 			if tr == nil {
 				if a.local != nil && w >= 600 {
 					label := T("Add a music folder")
@@ -583,9 +605,12 @@ func (a *app) playerBar() {
 				}
 				barButton(a.likeButton(tr, 16, heart, heart)).Style(style.Margin(0, 0, 0, 4), style.NoShrink(true))
 			}
+		}
+		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(infoWidth), style.Align(style.Center)).Children(func() {
+			capsule(6, 10, 6, 6, leftCluster)
 		})
 
-		ui.Column().Style(style.Width(controlsWidth), style.NoShrink(true), style.Gap(3), style.Align(style.Stretch)).Children(func() {
+		centerCluster := func() {
 			playBG, playInk := p.text, p.bg
 			if onReading {
 				playBG, playInk = p.accent, p.onAccent
@@ -600,9 +625,12 @@ func (a *app) playerBar() {
 				a.scrubber(&a.barScrub, p.press, fill, 15, p.accent).Style(style.Grow(1))
 				ui.Text(func() string { return clock(a.ps.dur.Get()) }).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(p.muted), style.Width(36))
 			})
+		}
+		capsule(5, 12, 5, 12, func() {
+			ui.Column().Style(style.Width(controlsWidth), style.NoShrink(true), style.Gap(3), style.Align(style.Stretch)).Children(centerCluster)
 		})
 
-		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Justify(style.End), style.Align(style.Center), style.Gap(2)).Children(func() {
+		rightCluster := func() {
 			ink := p.muted
 			if open && regularPlayingPane(pane) {
 				ink = p.accent
@@ -642,6 +670,9 @@ func (a *app) playerBar() {
 				a.volumeButton(p.text)
 			}
 			a.playerOptions(tr, p)
+		}
+		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Justify(style.End), style.Align(style.Center)).Children(func() {
+			capsule(15, 8, 15, 8, rightCluster)
 		})
 	})
 }

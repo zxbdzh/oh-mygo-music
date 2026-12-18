@@ -126,5 +126,6 @@ func (a *app) lyricDisplayButton(track *music.Track) {
 		menu.Separator()
 		menu.Item(T("Lyric Timing")).OnClick(func() { timing.Set(true) })
 	})
+	button = a.npGlassButton(button)
 	a.lyricTimingPopover(track, button, timing)
 }

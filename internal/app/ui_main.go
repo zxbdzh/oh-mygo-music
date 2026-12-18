@@ -615,6 +615,18 @@ func shellGlass(dark bool, lightAlpha, darkAlpha float32) (res struct{ tint, bor
 	return res
 }
 
+// glassOn 报告玻璃材质此刻会不会透出下面的内容：设置选了「开」，
+// 或选了「跟随系统」而系统开着透明效果。
+func (a *app) glassOn(c *ui.Context) bool {
+	switch a.settings.glassMode() {
+	case "on":
+		return true
+	case "off":
+		return false
+	}
+	return !c.Preferences().ReduceTransparency
+}
+
 // 顶栏在滚动区之上独占一行，窗口按钮保留自己的可点击区域。
 func (a *app) pageTop() {
 	p, c := a.pal, ui.Current()

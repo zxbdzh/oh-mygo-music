@@ -39,6 +39,7 @@ func (a *app) openPlugins() {
 // changed applies the settings everywhere and keeps them.
 func (a *app) changed() {
 	bump(a.settingsRev)
+	a.settings.applyGlass()
 	a.settings.save()
 	// 原生主题切换同步等待窗口线程，无窗口渲染由 Tester 的主题控制。
 	if a.win != nil {
@@ -592,6 +593,20 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			})
 		})
 		appearance(row)
+		row(T("Liquid Glass"), T("Frosted, see-through bars and controls"), func() {
+			modes := []string{"on", "system", "off"}
+			i := 0
+			for k, m := range modes {
+				if m == s.glassMode() {
+					i = k
+				}
+			}
+			segmented(&i, func(v int) {
+				i = v
+				s.Glass = modes[i]
+				a.changed()
+			}, T("On"), T("Follow System"), T("Off")).Key("liquid-glass")
+		})
 		row(T("Accent Color"), T(s.accentPreset().label), func() {
 			ui.Row().Style(mygostyle.Gap(10)).Children(func() {
 				for _, option := range accentPresets {

@@ -847,7 +847,7 @@ func (a *app) nowPlayingTools(tr *music.Track, pane int, video bool) ui.Element 
 	}
 	row.Children(func() {
 		if !full {
-			iconButton(iconDown, 19, fg.Alpha(0.86), T("Close")).Key("close").OnClick(func() { a.nowPlaying.Set(false) })
+			a.npGlassButton(iconButton(iconDown, 19, fg.Alpha(0.86), T("Close")).Key("close").OnClick(func() { a.nowPlaying.Set(false) }))
 		}
 		ui.DynamicOn(compact, func(narrow bool) {
 			a.sourceLink(fg.Alpha(0.7), true, narrow)
@@ -1147,8 +1147,19 @@ func (a *app) npTabs() []npTab {
 	return append(tabs, a.drawerTabs(tr)...)
 }
 
+// npGlassButton 给播放页顶部的单个按钮套一块玻璃；玻璃关掉时按钮保持原样。
+func (a *app) npGlassButton(e ui.Element) ui.Element {
+	if !a.glassOn(ui.Current()) {
+		return e
+	}
+	return e.Style(mygostyle.Radius(999)).Material(glass.Glass{Interactive: true})
+}
+
 // npGlassControlDark 是浮在深色封面上的顶部按钮用的暗底胶囊，避免浅底发白。
-func npGlassControlDark(e ui.Element) ui.Element {
+func (a *app) npGlassControlDark(e ui.Element) ui.Element {
+	if a.glassOn(ui.Current()) {
+		return a.npGlassButton(e)
+	}
 	return e.Style(mygostyle.Radius(999)).
 		Material(forcedGlass{interactive: true, dark: true}).
 		Style(mygostyle.BorderWidth(1), mygostyle.BorderColor(white.Alpha(0.14)))
@@ -1164,6 +1175,9 @@ func (a *app) npStageGlassControl(e ui.Element) ui.Element {
 	edge := white.Alpha(0.14)
 	if light {
 		edge = a.stagePalette.ink.primary.Alpha(0.16)
+	}
+	if a.glassOn(ui.Current()) {
+		return e.Style(mygostyle.Height(32), mygostyle.Radius(8)).Material(glass.Glass{Interactive: true})
 	}
 	return e.Style(mygostyle.Height(32), mygostyle.Radius(8)).
 		Material(forcedGlass{interactive: true, dark: !light}).

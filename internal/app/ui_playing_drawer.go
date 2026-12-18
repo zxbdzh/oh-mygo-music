@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -44,25 +45,33 @@ func (a *app) playingTabs(pane int, fg s.Color, narrow bool) {
 	if narrow {
 		size, pad = 12, 4
 	}
-	for _, tab := range a.npTabs() {
-		if tab.pane == paneQueue {
-			ui.Box().Style(s.Width(1), s.Height(16), s.Background(fg.Alpha(0.24)))
-		}
-		button := ui.ButtonBase().Key(tab.pane).Label(tab.label).Style(s.Height(32), s.Padding(0, pad), s.Radius(16), s.Gap(3), s.Align(s.Center), s.NoShrink(true),
-			s.Background(func() s.Color {
-				if tab.pane == pane || drawerPane(tab.pane) && tab.pane == a.npDrawer.Get() {
-					return fg.Alpha(0.19)
-				}
-				return fg.Alpha(0.04)
-			}), s.Hover(s.Background(fg.Alpha(0.14))))
-		button.Children(func() {
-			ui.Text(tab.label).Style(s.FontSize(size), s.FontWeight(600), s.TextColor(fg), s.SingleLine(true))
-			if tab.pane == paneComments {
-				a.commentBadge(fg)
+	tabs := func() {
+		for _, tab := range a.npTabs() {
+			if tab.pane == paneQueue {
+				ui.Box().Style(s.Width(1), s.Height(16), s.Background(fg.Alpha(0.24)))
 			}
-		})
-		button.OnClick(func() { a.choosePane(tab.pane) })
+			button := ui.ButtonBase().Key(tab.pane).Label(tab.label).Style(s.Height(32), s.Padding(0, pad), s.Radius(16), s.Gap(3), s.Align(s.Center), s.NoShrink(true),
+				s.Background(func() s.Color {
+					if tab.pane == pane || drawerPane(tab.pane) && tab.pane == a.npDrawer.Get() {
+						return fg.Alpha(0.19)
+					}
+					return fg.Alpha(0.04)
+				}), s.Hover(s.Background(fg.Alpha(0.14))))
+			button.Children(func() {
+				ui.Text(tab.label).Style(s.FontSize(size), s.FontWeight(600), s.TextColor(fg), s.SingleLine(true))
+				if tab.pane == paneComments {
+					a.commentBadge(fg)
+				}
+			})
+			button.OnClick(func() { a.choosePane(tab.pane) })
+		}
 	}
+	if a.glassOn(ui.Current()) {
+		// 玻璃开着时所有页签合并成一块，选中的那个在玻璃里再压一层底。
+		ui.Row().Key("np-tabs").Style(s.Padding(3), s.Radius(19), s.Align(s.Center)).Material(glass.Glass{Interactive: true}).Children(tabs)
+		return
+	}
+	tabs()
 }
 
 func queueHeading(label string, ink s.Color) {

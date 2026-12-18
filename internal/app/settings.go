@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/glass"
 
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/listening"
@@ -110,6 +111,8 @@ type settings struct {
 	Accent     string `json:"accent,omitempty"`
 	// AccentFollowsCover 让全局强调色跟随在播封面；关闭后始终用所选主题色。
 	AccentFollowsCover bool `json:"accentFollowsCover"`
+	// Glass 是液态玻璃的模式：on 不看系统的透明开关，system 跟随系统，off 画实底。
+	Glass string `json:"glass,omitempty"`
 	// 保存显式关闭的值，旧配置缺少此项时仍采用默认开启。
 	CoverBackdrop      bool               `json:"coverBackdrop"`
 	CoverBackdropStyle coverBackdropStyle `json:"coverBackdropStyle"`
@@ -290,7 +293,29 @@ func (p *roamPicks) UnmarshalJSON(b []byte) error {
 
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", PlaybackSpeed: 1, PromptDownload: true, Appearance: "dark", AccentFollowsCover: true, CoverBackdrop: true, CoverBackdropStyle: defaultCoverBackdropStyle(), Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, StageIntensity: "standard", CrossfadeEnabled: true, CrossfadeDurationMs: 5000, AutoMixEnabled: true, PlaybackFadeEnabled: true, PauseFadeOutMs: 180, PlayFadeInMs: 260, MVBackground: true, MVScale: 115, MVBrightness: 100, AIManualSamples: 100, MVQuality: 1080, MV60FPS: true, MVAutoMatch: true, MVSource: string(mv.SourceNetease), Agents: true}
+	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", PlaybackSpeed: 1, PromptDownload: true, Appearance: "dark", AccentFollowsCover: true, Glass: "on", CoverBackdrop: true, CoverBackdropStyle: defaultCoverBackdropStyle(), Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, StageIntensity: "standard", CrossfadeEnabled: true, CrossfadeDurationMs: 5000, AutoMixEnabled: true, PlaybackFadeEnabled: true, PauseFadeOutMs: 180, PlayFadeInMs: 260, MVBackground: true, MVScale: 115, MVBrightness: 100, AIManualSamples: 100, MVQuality: 1080, MV60FPS: true, MVAutoMatch: true, MVSource: string(mv.SourceNetease), Agents: true}
+}
+
+// glassMode 是液态玻璃的模式；旧配置里的空值按默认的「开」算。
+func (s settings) glassMode() string {
+	switch s.Glass {
+	case "system", "off":
+		return s.Glass
+	}
+	return "on"
+}
+
+// applyGlass 把模式写进玻璃插件：nil 跟随系统的透明开关，on 和 off 覆盖它。
+func (s settings) applyGlass() {
+	on, off := false, true
+	switch s.glassMode() {
+	case "on":
+		glass.OverrideReduceTransparency = &on
+	case "off":
+		glass.OverrideReduceTransparency = &off
+	default:
+		glass.OverrideReduceTransparency = nil
+	}
 }
 
 type coverBackdropStyle struct {
