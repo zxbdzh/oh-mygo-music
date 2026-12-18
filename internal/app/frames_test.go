@@ -202,11 +202,16 @@ func TestNowPlayingFrame(t *testing.T) {
 	a.pl.Hold(10 * time.Second)
 	a.nowPlaying.Set(true)
 	a.npPane.Set(paneLyrics)
-	tt := ui.NewTester(a.view, 1180, 780)
-	tt.SetDark(true)
-	tt.Advance(2 * time.Second)
-	tt.Frame()
-	saveFrame(t, dir, "now-playing.png", tt.Image())
+	for _, theme := range []struct {
+		dark bool
+		name string
+	}{{true, "now-playing.png"}, {false, "now-playing-light.png"}} {
+		tt := ui.NewTester(a.view, 1180, 780)
+		tt.SetDark(theme.dark)
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		saveFrame(t, dir, theme.name, tt.Image())
+	}
 }
 
 // With MM_FRAMES set, saves Mixed Radio before and while roaming.

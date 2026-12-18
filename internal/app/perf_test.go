@@ -234,8 +234,9 @@ func TestHomeFrameBudget(t *testing.T) {
 	}
 }
 
-// Another song's backdrop fades in over the last one's, which is then let
-// go, so that the backdrop stops asking for frames.
+// Another song's backdrop fades in over the last one's, or over the plain
+// base when the last song had no cover, which is then let go, so that the
+// backdrop stops asking for frames.
 func TestBackdropFadeEnds(t *testing.T) {
 	a, tt, _ := coverApp(t)
 	a.art.art[sized("a", 600)+"#backdrop"] = &artwork{tint: mygostyle.RGB(200, 40, 40)}
@@ -245,12 +246,12 @@ func TestBackdropFadeEnds(t *testing.T) {
 	tt.Frame()
 	a.pl.Next()
 	tt.Frame()
-	if a.backdropCache.before == nil {
+	if a.readingBackdrop.before == nil && !a.readingBackdrop.fadeIn {
 		t.Fatal("the backdrop changed songs without fading")
 	}
 	tt.Advance(backdropFade + 100*time.Millisecond)
 	tt.Frame()
-	if a.backdropCache.before != nil {
+	if a.readingBackdrop.before != nil || a.readingBackdrop.fadeIn {
 		t.Error("the last song's backdrop still fades after the fade")
 	}
 }

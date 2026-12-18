@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"math"
 	"sync"
 	"time"
@@ -298,9 +299,131 @@ func (a *app) backdrop(art *artwork, tint mygostyle.Color, materialBlur, reading
 	})
 }
 
+// readingBackdropCache 记着普通播放页背景正在显示的模糊封面，以及淡出中的上一张。
+type readingBackdropCache struct {
+	art, before *artwork
+	fadeIn      bool // 没有旧背景可淡出时，新背景从纯色底上淡入
+	fadeAt      time.Time
+}
+
+// readingBackdropView 画普通播放页的背景：整屏铺开预先模糊好的封面，上面盖一层护住歌词的蒙层，
+// 播放时缓慢漂移，暂停时滑停。只移动缓存的小图，不逐帧重算模糊和明暗。
+// loading 表示这一首的封面还在加载，此时留着上一首的背景。
+func (a *app) readingBackdropView(art *artwork, loading, dark bool) {
+	c := ui.Current()
+	pl := a.pl
+	still := c.Preferences().ReduceMotion
+	rb := &a.readingBackdrop
+	next := art
+	switch {
+	case next != nil && next.failed:
+		next = nil
+	case next == nil && loading:
+		next = rb.art
+	}
+	if next != rb.art {
+		rb.before, rb.art, rb.fadeAt = rb.art, next, c.Now()
+		rb.fadeIn = rb.before == nil && next != nil
+	}
+	ui.Box().Key("np-reading-backdrop").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0)).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
+		bd := &a.backdropCache
+		now := p.Now()
+		moved := bd.driftStep(now, pl.Playing() && !still)
+		k := float32(1)
+		if rb.before != nil || rb.fadeIn {
+			if k = float32(now.Sub(rb.fadeAt)) / float32(backdropFade); k >= 1 {
+				rb.before, rb.fadeIn = nil, false
+			} else {
+				// 淡出缓出，和旧背景一致。
+				k = 1 - (1-k)*(1-k)*(1-k)
+			}
+		}
+		// 纯色底：没有封面时播放页不透出后面的页面。
+		base := mygostyle.RGB(13, 14, 16)
+		if !dark {
+			base = mygostyle.RGB(242, 243, 245)
+		}
+		p.Fill(r, base, 0)
+		style := a.settings.CoverBackdropStyle
+		// 模糊好的小图放大到略超出窗口再缓慢位移，四周不会露底。
+		phase := bd.drift * 2 * math.Pi
+		zoom := 1.14 + 0.03*float32(math.Sin(phase/97))
+		fit := coverRect(r, 48, 48)
+		dst := ui.Rect{
+			// 以 fit 的中心放大：每边至少多出 0.055 倍的宽高，大过漂移幅度，四周不会露底。
+			X: fit.X - (zoom-1)*fit.W/2 + 0.035*r.W*float32(math.Sin(phase/70)),
+			Y: fit.Y - (zoom-1)*fit.H/2 + 0.03*r.H*float32(math.Sin(phase/53+1.3)),
+			W: fit.W * zoom, H: fit.H * zoom,
+		}
+		// 模糊滑杆调低时让清晰封面透出来，调高则完全平滑。
+		sharp := 0.3 * clamp01(float32(1-style.Blur/60))
+		paint := func(art *artwork, alpha float32) {
+			if art == nil || art.backdrop == nil {
+				return
+			}
+			p.ImageRegion(art.backdrop, ui.Rect{}, dst, ui.ImageOptions{Tint: white.Alpha(alpha)})
+			if sharp > 0.004 && art.bmp != nil {
+				bw, bh := art.bmp.Size()
+				p.ImageRegion(art.bmp, ui.Rect{}, coverRect(dst, float32(bw), float32(bh)), ui.ImageOptions{Tint: white.Alpha(alpha * sharp)})
+			}
+		}
+		alpha := float32(1)
+		if rb.fadeIn {
+			alpha = k
+		}
+		paint(rb.art, alpha)
+		paint(rb.before, 1-k)
+		// 蒙层自上而下加重；封面越亮越重，亮封面也不会冲掉歌词。没有封面时随旧背景一起淡出。
+		shade := style.shadeScale()
+		var luma float32
+		if rb.art != nil {
+			luma = rb.art.luma
+		}
+		veil, top, foot := mygostyle.RGB(0, 0, 0), float32(0.44), float32(0.62)
+		if dark {
+			boost := 0.2 * clamp01((luma-0.45)/0.4)
+			top, foot = (top+boost)*shade, (foot+boost)*shade
+		} else {
+			boost := 0.3 * clamp01((0.55-luma)/0.4)
+			veil, top, foot = white, (0.40+boost)*shade, (0.56+boost)*shade
+		}
+		if rb.art == nil {
+			top, foot = top*(1-k), foot*(1-k)
+		} else if rb.fadeIn {
+			top, foot = top*k, foot*k
+		}
+		p.FillGradient(r, ui.LinearGradient{Angle: 180, From: veil.Alpha(min(top, 0.94)), To: veil.Alpha(min(foot, 0.94))}, 0)
+		switch {
+		case rb.before != nil || rb.fadeIn:
+			p.AnimationFrame()
+		case moved && rb.art != nil:
+			p.RepaintAfter(backdropFrame)
+		}
+	})
+}
+
+// lumaOf 返回 img 的平均亮度，0 到 1。
+func lumaOf(img *image.RGBA) float32 {
+	if len(img.Pix) == 0 {
+		return 0
+	}
+	var sum float64
+	for i := 0; i < len(img.Pix); i += 4 {
+		sum += 0.299*float64(img.Pix[i]) + 0.587*float64(img.Pix[i+1]) + 0.114*float64(img.Pix[i+2])
+	}
+	return float32(sum / 255 / float64(len(img.Pix)/4))
+}
+
 // step moves the drift and the pulse on to now, and reports whether
 // either still moves.
 func (bd *backdropCache) step(now time.Time, playing bool, lv [player.Bands]float32, live bool) bool {
+	moved := bd.driftStep(now, playing)
+	bd.level.step(now, lv, live)
+	return moved || bd.level.group(0, 6) > 0.004
+}
+
+// driftStep 把漂移推进到 now，报告它是否还在动。
+func (bd *backdropCache) driftStep(now time.Time, playing bool) bool {
 	dt := now.Sub(bd.last).Seconds()
 	if bd.last.IsZero() || dt > 0.2 {
 		dt = 1.0 / 30
@@ -316,8 +439,7 @@ func (bd *backdropCache) step(now time.Time, playing bool, lv [player.Bands]floa
 		bd.speed = to
 	}
 	bd.drift += bd.speed * dt
-	bd.level.step(now, lv, live)
-	return bd.speed > 0 || bd.level.group(0, 6) > 0.004
+	return bd.speed > 0
 }
 
 // drawBackdrop paints the still backdrop in r.

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/music"
 	"mygo-music/internal/player"
 )
 
@@ -78,4 +79,49 @@ func TestBackdropDriftFrames(t *testing.T) {
 		draw.Draw(out, image.Rect(0, i*h, r.Bounds().Dx(), (i+1)*h), r, image.Point{}, draw.Src)
 	}
 	saveFrame(t, dir, "drift.png", out)
+}
+
+// 回归：漂移时模糊封面仍铺满窗口。早先放大以左上角为基准，漂到某些相位时左缘会露出纯色底。
+func TestBackdropCoversWindowWhileDrifting(t *testing.T) {
+	for _, size := range []struct{ w, h int }{{1180, 780}, {600, 900}} {
+		// 有封面和没封面各渲染一次；两者的边缘若相同，说明封面没有铺到边。
+		open := func(cover bool) (*app, *ui.Tester) {
+			a := newTestApp()
+			tr := song("7", "Northern Lights", "Solveig")
+			if cover {
+				tr = coveredSong(a)
+			}
+			a.pl.Cue([]music.Track{tr})
+			a.nowPlaying.Set(true)
+			a.npPane.Set(paneLyrics)
+			tt := ui.NewTester(a.view, float32(size.w), float32(size.h))
+			tt.SetDark(true)
+			tt.Advance(2 * time.Second)
+			tt.Frame() // 先让封面淡入完成
+			tt.Advance(2 * time.Second)
+			return a, tt
+		}
+		coveredApp, coveredTT := open(true)
+		bareApp, bareTT := open(false)
+		// 横向位移的一个完整周期是 70，17.5 和 52.5 是两个极值。
+		for _, drift := range []float64{0, 8.75, 17.5, 26.25, 35, 43.75, 52.5, 61.25} {
+			for _, page := range []struct {
+				a  *app
+				tt *ui.Tester
+			}{{coveredApp, coveredTT}, {bareApp, bareTT}} {
+				page.a.backdropCache.drift = drift
+				bump(page.a.settingsRev) // 没有状态变化就不会重画背景
+				page.tt.Frame()
+			}
+			with, without := coveredTT.Image(), bareTT.Image()
+			w, h := size.w, size.h-playerBarHeight
+			for _, at := range []image.Point{{1, h / 2}, {w - 2, h / 2}, {w / 2, 1}, {w / 2, h - 2}} {
+				c, d := with.RGBAAt(at.X, at.Y), without.RGBAAt(at.X, at.Y)
+				gap := abs(int(c.R)-int(d.R)) + abs(int(c.G)-int(d.G)) + abs(int(c.B)-int(d.B))
+				if gap < 60 {
+					t.Errorf("drift %v, %dx%d, at %v: the wash does not reach the edge: %v over the base %v", drift, size.w, size.h, at, c, d)
+				}
+			}
+		}
+	}
 }

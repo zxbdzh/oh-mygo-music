@@ -35,6 +35,7 @@ type artwork struct {
 	stageJPEG []byte
 	backdrop  *ui.Bitmap
 	tint      style.Color // the cover's most vivid color
+	luma      float32     // how bright the cover is, 0 to 1
 	failed    bool
 	used      time.Time // when it was last asked for
 	size      int       // the bytes it keeps: its data, and the backdrop's pixels
@@ -188,6 +189,7 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 			a := &artwork{bmp: l.bmp, stageJPEG: stageJPEG, tint: l.tint, used: c.now(), size: l.size + len(stageJPEG)}
 			if blurred != nil {
 				a.backdrop = ui.NewBitmap(blurred)
+				a.luma = lumaOf(blurred)
 				a.size += len(blurred.Pix)
 			}
 			c.add(key, a)

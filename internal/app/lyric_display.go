@@ -95,7 +95,11 @@ func (a *app) lyricScriptItems(menu *ui.Menu, track *music.Track, changed func()
 }
 
 func (a *app) lyricDisplayButton(track *music.Track) {
-	button := iconButton(iconSettings, 17, white.Alpha(0.84), T("Lyrics Display")).Key("lyrics-display").
+	ink := white
+	if a.readingLight() {
+		ink = readingInk
+	}
+	button := iconButton(iconSettings, 17, ink.Alpha(0.84), T("Lyrics Display")).Key("lyrics-display").
 		Tooltip(T("Lyrics Display") + " · " + T("Lyric Timing"))
 	timing := ui.NewSignal(false)
 	// 原生菜单在按下时就清除按钮的 Pressed 状态，指针松开前仍应显示反馈。

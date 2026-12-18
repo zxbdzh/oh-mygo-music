@@ -93,13 +93,22 @@ func (a *app) nowPlayingDrawer(tr *music.Track, pane int, w float32) {
 	if !a.drawerAvailable(tr, pane) {
 		pane = paneQueue
 	}
+	// 普通播放页的右栏跟随浅色或深色模式；舞台和 MV 上仍是深色。
+	light := a.readingLight()
 	bg := darkPalette.subtle
+	if light {
+		bg = lightPalette.subtle
+	}
 	if a.settings.CoverBackdrop && a.npArt != nil && a.npArt.tint.A != 0 {
-		tone, _ := backdropColors(a.npArt.tint)
-		bg = bg.Mix(tone, 0.48)
+		if light {
+			bg = bg.Mix(a.npArt.tint, 0.16)
+		} else {
+			tone, _ := backdropColors(a.npArt.tint)
+			bg = bg.Mix(tone, 0.48)
+		}
 	}
 	drawer := ui.Column().Key("np-drawer").Style(s.NoShrink(true), s.MinHeight(0), s.Overflow(s.Clip),
-		s.Background(bg), s.Padding(10, 14), s.Gap(8), s.TextColor(white))
+		s.Background(bg), s.Padding(10, 14), s.Gap(8), s.TextColor(readingInk))
 	drawer.Style(s.Enter(s.X(8)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Smooth}))
 	drawer.Style(s.Width(queueDrawerWidth(w)))
 	if mode := a.npPane.Peek(); mode == paneStage || mode == paneMV {
@@ -117,9 +126,9 @@ func (a *app) nowPlayingDrawer(tr *music.Track, pane int, w float32) {
 			ui.Text(title).Style(s.PaddingLeft(6), s.FontSize(17), s.FontWeight(650), s.NoShrink(true), s.SingleLine(true))
 			ui.Spacer()
 			if pane == paneQueue {
-				a.queueSourceLink(white.Alpha(0.72))
+				a.queueSourceLink(readingInk.Alpha(0.72))
 			}
-			iconButton(iconX, 16, white.Alpha(0.74), label).Key("close-drawer").OnClick(func() {
+			iconButton(iconX, 16, readingInk.Alpha(0.74), label).Key("close-drawer").OnClick(func() {
 				a.closeNowPlayingDrawer()
 				a.queueButton.Focus()
 			})
@@ -132,7 +141,7 @@ func (a *app) nowPlayingDrawer(tr *music.Track, pane int, w float32) {
 			a.commentsPane(tr)
 			return
 		}
-		ui.DynamicOn(a.ps.queueRev.Get, func(int) { a.queueDrawerContents(&a.queuePaneView, white, a.npPane.Peek() != paneWallGrid) })
+		ui.DynamicOn(a.ps.queueRev.Get, func(int) { a.queueDrawerContents(&a.queuePaneView, readingInk, a.npPane.Peek() != paneWallGrid) })
 	})
 }
 
@@ -201,7 +210,7 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 	pl := a.pl
 	p := a.pal
 	if state == &a.queuePaneView {
-		p = a.settings.playingPalette()
+		p = a.settings.readingPalette(!a.readingLight())
 	}
 	order, at := pl.PlayOrder()
 	if len(order) == 0 {

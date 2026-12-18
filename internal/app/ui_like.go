@@ -257,7 +257,7 @@ func (a *app) likeCurrent() {
 // likeButton is a heart that likes tr: filled in red once liked. Liking
 // pops it in on a spring while a ring swells around it and confetti flies
 // out; unliking lets it give a little. A source that has no likes shows none.
-func (a *app) likeButton(tr *music.Track, size float32, color s.Color) ui.Element {
+func (a *app) likeButton(tr *music.Track, size float32, color s.Color, likedInk ...s.Color) ui.Element {
 	c := ui.Current()
 	lib := a.trackLib(tr)
 	if !lib.canLike(tr) {
@@ -273,6 +273,9 @@ func (a *app) likeButton(tr *music.Track, size float32, color s.Color) ui.Elemen
 	}
 	ink := func() s.Color {
 		if liked.Get() {
+			if len(likedInk) > 0 {
+				return likedInk[0]
+			}
 			return a.pal.accent
 		}
 		return color

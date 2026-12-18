@@ -38,6 +38,11 @@ func npShimmer() shimmer {
 	return shimmer{base: white.Alpha(0.1), sheen: white.Alpha(0.2)}.in()
 }
 
+// readingShimmer 是普通播放页的骨架屏，颜色跟随浅色或深色模式。
+func readingShimmer() shimmer {
+	return shimmer{base: readingInk.Alpha(0.1), sheen: readingInk.Alpha(0.2)}.in()
+}
+
 func (s shimmer) in() shimmer {
 	c := ui.Current()
 	s.size = c.Size()

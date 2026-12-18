@@ -569,6 +569,7 @@ type app struct {
 	barScrub              scrubState
 	npScrub               scrubState
 	backdropCache         backdropCache       // 正在播放页独立背景缓存
+	readingBackdrop       readingBackdropCache // 普通播放页的模糊封面背景，与舞台和浏览页的背景互不踩踏
 	browseBackdrop        browseBackdropCache // 浏览页轻封面氛围独立缓存，与播放页互不踩踏
 	browseInput           browseInputState    // 浏览页输入行正在填的文本，按页面与分区区分
 	npArt                 *artwork            // the cover whose colors Now Playing shows

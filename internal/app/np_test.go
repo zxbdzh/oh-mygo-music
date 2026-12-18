@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/lyrics"
@@ -20,31 +21,51 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1", "宝船", "DOUDOU")})
 	a.pl.SetLyrics(nil)
-	tt := ui.NewTester(a.view, 1200, 800)
-	tt.SetDark(false)
-	a.nowPlaying.Set(true)
-	tt.Frame()
-	tt.Advance(time.Second)
-	tt.Frame()
-	if _, ok := tt.Find("Close"); !ok {
-		t.Fatal("now playing did not open")
-	}
-	// Mid-way out, it still covers the page and the sidebar alike.
-	a.nowPlaying.Set(false)
-	tt.Advance(44 * time.Millisecond)
-	img := tt.Image()
-	sx, sy := img.Bounds().Dx(), img.Bounds().Dy()
-	dark := func(x, y float32) bool {
-		r, g, b, _ := img.At(int(x*float32(sx)/1200), int(y*float32(sy)/800)).RGBA()
-		return (r+g+b)/3 < 0x9000
-	}
-	if !dark(900, 400) || !dark(100, 400) {
-		t.Errorf("page %v, sidebar %v: the closing layer should cover both", dark(900, 400), dark(100, 400))
-	}
-	tt.Advance(2 * time.Second)
-	tt.Frame()
-	if _, ok := tt.Find("Close"); ok {
-		t.Error("now playing still shows after closing")
+	// 一张颜色明确的封面：播放页的整屏氛围和底下页面、侧栏的纯色一眼能分开。
+	track := a.pl.Current()
+	track.Album.ImageURL = "cover:np-close"
+	giveCover(a, track.Album.ImageURL, coverImage(s.RGB(42, 118, 134), s.RGB(210, 178, 120)))
+	a.pl.Cue([]music.Track{*track})
+	a.pl.SetLyrics(nil)
+	for _, dark := range []bool{false, true} {
+		tt := ui.NewTester(a.view, 1200, 800)
+		tt.SetDark(dark)
+		a.nowPlaying.Set(true)
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+		if _, ok := tt.Find("Close"); !ok {
+			t.Fatal("now playing did not open")
+		}
+		at := func(x, y float32) [3]uint32 {
+			img := tt.Image()
+			sx, sy := img.Bounds().Dx(), img.Bounds().Dy()
+			r, g, b, _ := img.At(int(x*float32(sx)/1200), int(y*float32(sy)/800)).RGBA()
+			return [3]uint32{r, g, b}
+		}
+		// 关闭途中它仍是一整层，盖住页面和侧栏：两处都是封面的氛围色，撤掉后才露出底下的页面和侧栏。
+		a.nowPlaying.Set(false)
+		tt.Advance(44 * time.Millisecond)
+		page, sidebar := at(900, 400), at(200, 400)
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		if _, ok := tt.Find("Close"); ok {
+			t.Error("now playing still shows after closing")
+		}
+		far := func(a, b [3]uint32) bool {
+			d := 0
+			for i := range a {
+				if n := int(a[i]) - int(b[i]); n < 0 {
+					d -= n
+				} else {
+					d += n
+				}
+			}
+			return d > 30*0x101
+		}
+		if !far(page, at(900, 400)) || !far(sidebar, at(200, 400)) {
+			t.Errorf("dark=%v: the closing layer did not cover the page %v or the sidebar %v", dark, page, sidebar)
+		}
 	}
 }
 
@@ -267,10 +288,10 @@ func TestClosingCoverLandsWithoutABlink(t *testing.T) {
 // rather than fading in, unless it grows out of the bar's cover, which
 // leaves the top of the window alone at first.
 func TestNowPlayingSlidesUpUnlessItGrows(t *testing.T) {
-	// opening is the window's top right and bottom right corners, before and
-	// a little way into opening, and how far below its place the queue's
-	// title is then.
-	opening := func(grow bool) (before, during [2][3]uint32, below float32) {
+	// opening is the window's top right and bottom right corners, before, a
+	// little way into opening and once it has settled, and how far below its
+	// place the queue's title is during the slide.
+	opening := func(grow bool) (before, during, after [2][3]uint32, below float32) {
 		a := newTestApp()
 		a.settings.GrowFromCover = grow
 		a.pl.Cue([]music.Track{song("1", "宝船", "DOUDOU")})
@@ -299,21 +320,28 @@ func TestNowPlayingSlidesUpUnlessItGrows(t *testing.T) {
 		mid, _ := tt.Find("Up Next")
 		tt.Advance(time.Second)
 		tt.Frame()
+		after = at()
 		rest, ok := tt.Find("Up Next")
 		if !ok {
 			t.Fatal("now playing did not open")
 		}
-		return before, during, mid.Y - rest.Y
+		return before, during, after, mid.Y - rest.Y
 	}
-	if before, during, _ := opening(true); before[0] != during[0] {
+	if before, during, _, _ := opening(true); before[0] != during[0] {
 		t.Fatalf("growing, the top right changed at once: %v to %v", before[0], during[0])
 	}
-	before, during, below := opening(false)
-	// Its backdrop is dark, where the bar under it is light: half faded
-	// in, it would be between the two.
-	light := func(px [3]uint32) uint32 { return (px[0] + px[1] + px[2]) / 3 }
-	if light(during[1]) > light(before[1])/2 {
-		t.Errorf("sliding, the bottom right went from %v to only %v: not covered, or not yet all there", before[1], during[1])
+	before, during, after, below := opening(false)
+	// 滑上来时底栏位置先被整层盖住，颜色就是层停稳后的颜色；淡入的话会停在页面底色和它之间。
+	near := func(a, b [3]uint32) bool {
+		for i := range a {
+			if d := int(a[i]) - int(b[i]); d > 514 || d < -514 {
+				return false
+			}
+		}
+		return true
+	}
+	if !near(during[1], after[1]) || near(during[1], before[1]) {
+		t.Errorf("sliding, the bottom right went from %v to %v, resting at %v: not covered, or not yet all there", before[1], during[1], after[1])
 	}
 	if below < 100 {
 		t.Errorf("sliding, the queue was only %v below its place", below)

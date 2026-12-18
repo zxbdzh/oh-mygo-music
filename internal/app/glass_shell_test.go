@@ -55,25 +55,25 @@ func TestBrowseAndNowPlayingBackdropsStayIsolatedAndIdle(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 1180, 780)
 	settled(tt)
-	if a.browseBackdrop.art == nil || a.backdropCache.canvas != nil {
-		t.Fatalf("unexpected initial backdrop caches: browse=%v nowPlaying=%v", a.browseBackdrop.art != nil, a.backdropCache.canvas != nil)
+	if a.browseBackdrop.art == nil || a.readingBackdrop.art != nil {
+		t.Fatalf("unexpected initial backdrop caches: browse=%v nowPlaying=%v", a.browseBackdrop.art != nil, a.readingBackdrop.art != nil)
 	}
 	browseFirst := a.browseBackdrop.art
 
 	// 打开正在播放页并切换到下一首：播放页应建立独立画布。
 	a.nowPlaying.Set(true)
 	settled(tt)
-	if a.backdropCache.canvas == nil {
-		t.Fatal("now playing backdrop canvas was not initialized")
+	if a.readingBackdrop.art == nil {
+		t.Fatal("now playing backdrop was not initialized")
 	}
 	a.pl.Next()
 	tt.Frame()
-	if a.backdropCache.before == nil {
+	if a.readingBackdrop.before == nil {
 		t.Fatal("now playing did not fade between covers")
 	}
 	tt.Advance(backdropFade + 100*time.Millisecond)
 	tt.Frame()
-	if a.backdropCache.before != nil {
+	if a.readingBackdrop.before != nil {
 		t.Fatal("now playing fade did not settle")
 	}
 
@@ -98,26 +98,32 @@ func TestBrowseAndNowPlayingBackdropsStayIsolatedAndIdle(t *testing.T) {
 	}
 }
 
-// 浅色主题关闭透明效果时，模糊层不能用白底覆盖歌词和律动舞台的深色背景。
-func TestNowPlayingBackgroundStaysDarkWithoutTransparency(t *testing.T) {
+// 关闭透明效果时，模糊层不能盖掉播放页自己的底色：舞台始终是深色，普通播放页跟随主题。
+func TestNowPlayingBackgroundKeepsItsOwnColorWithoutTransparency(t *testing.T) {
 	a, tester, _ := playingApp()
 	a.nowPlaying.Set(true)
 	a.pl.PauseForSleep(nil)
-	tester.SetDark(false)
 	tester.SetPreferences(ui.Preferences{ReduceTransparency: true})
 	for _, tab := range []struct {
 		name string
 		pane int
 	}{{"Lyrics", paneLyrics}, {"Stage", paneStage}} {
-		t.Run(tab.name, func(t *testing.T) {
-			a.npPane.Set(tab.pane)
-			settled(tester)
-			// 采样避开封面、歌词和控件，落在原先变白的背景区域。
-			background := tester.Image().RGBAAt(1100, 300)
-			if background.R >= 160 || background.G >= 160 || background.B >= 160 {
-				t.Fatalf("background is too light behind white text: %v", background)
-			}
-		})
+		for _, dark := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/dark=%v", tab.name, dark), func(t *testing.T) {
+				tester.SetDark(dark)
+				a.npPane.Set(tab.pane)
+				settled(tester)
+				// 采样避开封面、歌词和控件，落在原先变白的背景区域。
+				background := tester.Image().RGBAAt(1100, 300)
+				if light := !dark && tab.pane == paneLyrics; light {
+					if background.R < 200 || background.G < 200 || background.B < 200 {
+						t.Fatalf("regular page did not follow the light theme: %v", background)
+					}
+				} else if background.R >= 160 || background.G >= 160 || background.B >= 160 {
+					t.Fatalf("background is too light behind white text: %v", background)
+				}
+			})
+		}
 	}
 }
 
@@ -185,7 +191,7 @@ func TestCoverBackdropSwitchUpdatesViewsAndSurvivesRestart(t *testing.T) {
 		t.Fatal("an older settings file lost the browsing cover glow")
 	}
 	toggleNowPlaying(true)
-	if !a.backdropCache.hasBmp {
+	if a.readingBackdrop.art == nil {
 		t.Fatal("an older settings file lost the full cover background")
 	}
 
@@ -195,7 +201,7 @@ func TestCoverBackdropSwitchUpdatesViewsAndSurvivesRestart(t *testing.T) {
 	clickSettingRole(t, prefs, ui.RoleSwitch, T("Cover Backdrop"))
 	prefs.Frame()
 	toggleNowPlaying(true)
-	if a.backdropCache.hasBmp {
+	if a.readingBackdrop.art != nil || a.readingBackdrop.before != nil {
 		t.Fatal("Now Playing kept the full cover after switching it off")
 	}
 	toggleNowPlaying(false)
@@ -221,7 +227,7 @@ func TestCoverBackdropSwitchUpdatesViewsAndSurvivesRestart(t *testing.T) {
 		t.Fatal("browsing did not restore the cover glow")
 	}
 	toggleNowPlaying(true)
-	if !a.backdropCache.hasBmp {
+	if a.readingBackdrop.art == nil {
 		t.Fatal("Now Playing did not restore the full cover")
 	}
 }
@@ -237,13 +243,16 @@ func TestCoverBackdropStylePreviewsAndSaves(t *testing.T) {
 	a.nowPlaying.Set(true)
 
 	main := ui.NewTester(a.view, 900, 620)
+	// 「Dark」预设是加重暗纱，只在深色页面上才表现为压暗封面。
+	main.SetDark(true)
 	main.SetPreferences(ui.Preferences{ReduceMotion: true, ReduceTransparency: true})
 	a.settingsPage = "general"
 	prefs := ui.NewTester(a.settingsView, 780, 800)
 	settled(prefs)
 	sample := func() color.RGBA {
 		settled(main)
-		return main.Image().RGBAAt(840, 210)
+		// 采样点落在封面白色高光块的左边缘：这里模糊与清晰的差别最大。
+		return main.Image().RGBAAt(556, 400)
 	}
 	initial := sample()
 	clickSettingRole(t, prefs, ui.RoleButton, T("Dark"))

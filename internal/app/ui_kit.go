@@ -141,13 +141,53 @@ func (s *settings) playingPalette() palette {
 	return p
 }
 
+// readingPalette 返回普通播放页的色板，跟随系统的浅色或深色模式。
+func (s *settings) readingPalette(dark bool) palette {
+	if dark {
+		return s.playingPalette()
+	}
+	p := lightPalette
+	p.accent = s.accentPreset().light
+	return p
+}
+
+// readingLight 报告普通播放页此刻是否用浅色：浅色模式下是；舞台、MV 和封面墙始终是深色。
+func (a *app) readingLight() bool {
+	return !ui.Current().Theme().Dark && regularPlayingPane(a.npPane.Peek())
+}
+
+// coverAccent 返回封面 tint 的强调色：深色下提亮到能在深底上读清，浅色下压深到能托住白字。
+// 封面接近灰度时没有可取的颜色，用主题强调色。
+func (a *app) coverAccent(tint style.Color, dark bool) style.Color {
+	preset := a.settings.accentPreset()
+	h, s, v := hsv(float64(tint.R)/255, float64(tint.G)/255, float64(tint.B)/255)
+	if s < 0.14 || v < 0.2 {
+		if dark {
+			return preset.dark
+		}
+		return preset.light
+	}
+	if dark {
+		return hsvColor(h, min(max(s*0.75, 0.35), 0.85), 1)
+	}
+	return hsvColor(h, min(max(s, 0.55), 0.9), min(max(v, 0.6), 0.78))
+}
+
+// inkOn 返回压在 c 上的图标颜色：浅底用深墨，深底用白。
+func inkOn(c style.Color) style.Color {
+	if (0.299*float64(c.R)+0.587*float64(c.G)+0.114*float64(c.B))/255 > 0.6 {
+		return darkPalette.onAccent
+	}
+	return white
+}
+
 func (a *app) viewAccent() string {
 	a.settingsRev.Get()
 	return a.settings.Accent
 }
 
 func (s *settings) appThemes() (light, dark *ui.Theme) {
-	l, d := lightPalette, s.playingPalette()
+	l, d := s.readingPalette(false), s.readingPalette(true)
 	l.accent = s.accentPreset().light
 	light = ui.LightTheme()
 	applyPalette(light, l)

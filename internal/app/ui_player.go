@@ -412,8 +412,11 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 	skip, modeSize := size*0.85, size*0.62
 	if len(neutral) > 0 {
 		bg, face = color, neutral[0]
-		// 底栏的底色跟着当前页面走（播放页是深色），悬停色也按这两个颜色算，
-		// 不走主题色，否则播放页上白色播放键一悬停就变成深灰。
+		if len(neutral) > 1 {
+			// 播放页的播放键用强调色作底。
+			bg = neutral[1]
+		}
+		// 悬停色按播放键的底色和图标色算，不走主题色，否则播放页上的播放键一悬停就变色。
 		playHover = bg.Mix(face, 0.12)
 		skip, modeSize = size+2, 16
 	}
@@ -465,9 +468,16 @@ func (a *app) playerBar() {
 	tr := pl.Current()
 	open := a.nowPlaying.Get()
 	if open {
-		p = a.settings.playingPalette()
+		p = a.settings.readingPalette(!a.readingLight())
 	}
 	pane := a.npPane.Get()
+	// 普通播放页的底栏强调色跟着封面走。
+	onReading := open && regularPlayingPane(pane) && tr != nil
+	if onReading {
+		if art := a.art.watch(sized(tr.Album.ImageURL, 600), true); art != nil && !art.failed {
+			p.accent = a.coverAccent(art.tint, p.dark)
+		}
+	}
 	w := c.Size().Get().Width
 	pad, gap := float32(18), float32(10)
 	if w < 700 {
@@ -570,15 +580,27 @@ func (a *app) playerBar() {
 					a.alternativeButton(tr, fb, p.accent, p.hover)
 				})
 			} else if w >= 720 {
-				barButton(a.likeButton(tr, 16, p.muted)).Style(style.Margin(0, 0, 0, 4), style.NoShrink(true))
+				heart := p.muted
+				if onReading {
+					heart = p.accent
+				}
+				barButton(a.likeButton(tr, 16, heart, heart)).Style(style.Margin(0, 0, 0, 4), style.NoShrink(true))
 			}
 		})
 
 		ui.Column().Style(style.Width(controlsWidth), style.NoShrink(true), style.Gap(3), style.Align(style.Stretch)).Children(func() {
-			a.transport(p.text, p.muted, p.accent, 18, p.bg)
+			playBG, playInk := p.text, p.bg
+			if onReading {
+				playBG, playInk = p.accent, inkOn(p.accent)
+			}
+			a.transport(p.text, p.muted, p.accent, 18, playInk, playBG)
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				ui.Text(func() string { return clock(a.ps.pos.Get()) }).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(p.muted), style.Width(36), style.TextAlign(style.End))
-				a.scrubber(&a.barScrub, p.press, p.text, 15, p.accent).Style(style.Grow(1))
+				fill := p.text
+				if onReading {
+					fill = p.accent
+				}
+				a.scrubber(&a.barScrub, p.press, fill, 15, p.accent).Style(style.Grow(1))
 				ui.Text(func() string { return clock(a.ps.dur.Get()) }).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(p.muted), style.Width(36))
 			})
 		})
@@ -615,7 +637,11 @@ func (a *app) playerBar() {
 			})
 			a.queueDrawerButton(p)
 			if w >= 820 {
-				a.volumeSlider(p.text, p.press, min(78, w*0.072))
+				vol := p.text
+				if onReading {
+					vol = p.accent
+				}
+				a.volumeSlider(vol, p.press, min(78, w*0.072))
 			} else {
 				a.volumeButton(p.text)
 			}
