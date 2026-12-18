@@ -494,6 +494,16 @@ func (a *app) playerBar() {
 		infoWidth = min(300, w*0.42)
 		controlsWidth = min(controlsWidth, max(210, w-2*(pad+gap)-infoWidth-210))
 	}
+	// 两侧胶囊等宽，中间那块才留在窗口正中、左右空隙才相等。
+	// 宽度按右侧胶囊的四个控件算：歌词 30、队列 32、音量、更多 32，加间距 12 和内边距 16。
+	sideW := float32(0)
+	if tr != nil && !recovery {
+		volume := float32(32)
+		if w >= 820 {
+			volume = 36 + min(78, w*0.072)
+		}
+		sideW = 122 + volume
+	}
 	fill := p.subtle
 	if open {
 		fill = p.bg
@@ -502,8 +512,11 @@ func (a *app) playerBar() {
 	}
 	glassy := a.glassOn(c)
 	// 玻璃胶囊：底栏上的三组控件各占一块；玻璃关掉时只是同样的内边距，没有材质。
-	capsule := func(top, right, bottom, left float32, children func()) {
+	capsule := func(top, right, bottom, left, width float32, children func()) {
 		e := ui.Row().Style(style.Padding(top, right, bottom, left), style.Radius(barCapsuleRadius), style.Align(style.Center), style.Gap(4), style.Shrink(1), style.MinWidth(0))
+		if width > 0 {
+			e.Style(style.Width(width))
+		}
 		if glassy {
 			e.Material(glass.Glass{Interactive: true})
 		}
@@ -612,7 +625,7 @@ func (a *app) playerBar() {
 			}
 		}
 		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(infoWidth), style.Align(style.Center)).Children(func() {
-			capsule(6, 10, 6, 6, leftCluster)
+			capsule(6, 10, 6, 6, sideW, leftCluster)
 		})
 
 		centerCluster := func() {
@@ -631,7 +644,7 @@ func (a *app) playerBar() {
 				ui.Text(func() string { return clock(a.ps.dur.Get()) }).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(p.muted), style.Width(36))
 			})
 		}
-		capsule(5, 12, 5, 12, func() {
+		capsule(5, 12, 5, 12, 0, func() {
 			ui.Column().Style(style.Width(controlsWidth), style.NoShrink(true), style.Gap(3), style.Align(style.Stretch)).Children(centerCluster)
 		})
 
@@ -677,7 +690,7 @@ func (a *app) playerBar() {
 			a.playerOptions(tr, p)
 		}
 		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Justify(style.End), style.Align(style.Center)).Children(func() {
-			capsule(15, 8, 15, 8, rightCluster)
+			capsule(15, 8, 15, 8, 0, rightCluster)
 		})
 	})
 }
