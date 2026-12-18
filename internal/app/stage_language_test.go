@@ -96,10 +96,10 @@ func checkGlassPill(t *testing.T, a *app, tester *ui.Tester, label string, check
 		}
 		tester.Key(0, ui.KeyEscape)
 	default:
-		if len(tester.Menu()) == 0 {
+		if len(menuItems(tester)) == 0 {
 			t.Fatalf("pressing %s opened no menu", label)
 		}
-		tester.CloseMenu()
+		closeMenu(tester)
 	}
 	settled(tester)
 	if tester.FrameRequested() {
@@ -216,7 +216,7 @@ func TestStageLanguageUsesTranslationAndSurvivesRestart(t *testing.T) {
 	if err := shown.Click("Lyrics Display"); err != nil {
 		t.Fatal("normal lyrics lost their own display settings")
 	}
-	shown.CloseMenu()
+	closeMenu(shown)
 	if shown.HasText("让风慢慢经过") {
 		t.Fatal("stage choice changed the normal lyrics translation preference")
 	}

@@ -217,7 +217,7 @@ func (a *app) downloadPromptDialog() {
 			a.toast = ""
 		}
 	}
-	ui.DialogBase(ensureSignal(&d.open), func(backdrop, panel ui.Element) {
+	a.dialog(ensureSignal(&d.open), func(backdrop, panel ui.Element) {
 		panelWidth := func() float32 {
 			return max(280, min(440, c.Size().Get().Width-32))
 		}

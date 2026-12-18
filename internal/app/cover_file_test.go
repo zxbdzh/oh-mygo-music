@@ -150,7 +150,7 @@ func TestSongMenuOffersSavingTheCover(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if menu := tt.Menu(); !hasMenuItem(menu, T("Save Cover…")) {
+	if menu := menuItems(tt); !hasMenuItem(menu, T("Save Cover…")) {
 		t.Fatalf("the song menu has no saving the cover: %q", menu)
 	}
 }

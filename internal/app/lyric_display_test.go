@@ -45,7 +45,7 @@ func TestLyricDisplayPreferencesSurviveRestart(t *testing.T) {
 		if err := tester.Click("Lyrics Display"); err != nil {
 			t.Fatal(err)
 		}
-		if err := tester.ChooseMenuItem(option); err != nil {
+		if err := chooseMenuItem(tester, option); err != nil {
 			t.Fatal(err)
 		}
 		tester.Frame()

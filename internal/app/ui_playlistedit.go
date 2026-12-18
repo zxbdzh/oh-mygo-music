@@ -533,7 +533,7 @@ func playlistTrackMoves(pl *music.Playlist, id string) (up, down bool) {
 func (a *app) playlistNameDialog() {
 	p := a.pal
 	d := &a.naming
-	ui.DialogBase(ensureSignal(&d.open), func(backdrop, panel ui.Element) {
+	a.dialog(ensureSignal(&d.open), func(backdrop, panel ui.Element) {
 		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
 		panel.Style(style.Width(360), style.Padding(24), style.Radius(18), style.Gap(16),
 			style.Background(p.bg), style.BorderWidth(1), style.BorderColor(p.hairline), style.Shadow(style.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: style.RGBA(0, 0, 0, 0.4)})).Style(style.Enter(style.Scale(0.94)), style.Exit(style.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))
@@ -574,7 +574,7 @@ func (a *app) playlistNameDialog() {
 func (a *app) deletePlaylistDialog() {
 	p := a.pal
 	d := &a.deleting
-	ui.DialogBase(ensureSignal(&d.open), func(backdrop, panel ui.Element) {
+	a.dialog(ensureSignal(&d.open), func(backdrop, panel ui.Element) {
 		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
 		panel.Style(style.Width(360), style.Padding(24), style.Radius(18), style.Gap(8),
 			style.Background(p.bg), style.BorderWidth(1), style.BorderColor(p.hairline), style.Shadow(style.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: style.RGBA(0, 0, 0, 0.4)})).Style(style.Enter(style.Scale(0.94)), style.Exit(style.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))

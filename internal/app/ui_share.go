@@ -31,7 +31,7 @@ func (a *app) shareDialog() {
 				a.stopSharePreview(draft)
 			}
 		})
-		ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		a.dialog(open, func(backdrop, panel ui.Element) {
 			ui.Dynamic(func() {
 				a.shareRev.Get()
 				sz := c.Size().Get()

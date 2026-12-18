@@ -445,7 +445,7 @@ func clickTaskMenu(t *testing.T, tester *ui.Tester, title, action string) {
 	if err := tester.Click("More actions: " + title); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.ChooseMenuItem(action); err != nil {
+	if err := chooseMenuItem(tester, action); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -655,7 +655,7 @@ func TestShareOnlineCardLinkFrame(t *testing.T) {
 		}
 		settled(tester)
 		saveFrame(t, directory, "menu-"+size.name, tester.Image())
-		tester.CloseMenu()
+		closeMenu(tester)
 		a.sharing.onlinePublishing = true
 		a.sharing.status = T("Checking existing shares…")
 		tester.Frame()

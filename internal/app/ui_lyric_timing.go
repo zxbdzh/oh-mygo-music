@@ -68,7 +68,7 @@ func (a *app) lyricTimingButton(track *music.Track, narrow bool) {
 func (a *app) lyricTimingPopover(track *music.Track, button ui.Element, open *ui.Signal[bool]) {
 	key := a.lyricTimingKey(track)
 	pop := popoverColors(true)
-	ui.PopoverBase(button, open, func(panel ui.Element) {
+	a.popover(button, open, func(panel ui.Element) {
 		panel.Key("lyric-timing-popover").Style(s.Margin(8, 0, 0, 0), s.Width(360), s.Padding(14), s.Gap(10), s.Radius(12),
 			s.Background(pop.fill), s.BorderWidth(.5), s.BorderColor(pop.edge), s.TextColor(white))
 		ui.Text(track.Name).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))

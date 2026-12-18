@@ -61,7 +61,7 @@ func (a *app) speedButton(kind string, color s.Color, dark, centerAnchor bool) {
 			a.speedAnchor = kind
 		}
 	})
-	ui.PopoverBase(button, a.speedOpen, func(panel ui.Element) {
+	a.popover(button, a.speedOpen, func(panel ui.Element) {
 		a.speedPopover(panel, dark)
 		panel.Key("speed-popover")
 	}, popoverPlace(ui.SideTop, popoverAlign(centerAnchor)))

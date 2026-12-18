@@ -252,7 +252,7 @@ func (a *app) volumeButton(color style.Color) {
 	})
 	b.OnScroll(a.scrollVolume)
 	pop := popoverColors(a.pal.dark)
-	ui.PopoverBase(b, a.volumeOpen, func(panel ui.Element) {
+	a.popover(b, a.volumeOpen, func(panel ui.Element) {
 		const arrow = 7
 		panel.Style(style.Margin(0, 0, arrow+3, 0), style.Width(52), style.Padding(11, 0, 12, 0),
 			style.Radius(12), style.Background(pop.fill), style.BorderWidth(0.5), style.BorderColor(pop.edge),
@@ -687,7 +687,7 @@ func (a *app) playerOptions(tr *music.Track, p palette) {
 	open := ui.NewSignal(ensureSignal(&a.sleep.open).Peek() && a.sleep.anchor == "bar" || a.playbackDetailsOpen && a.playbackDetailsAnchor == "bar-options")
 	a.holdStageControls(open)
 	button := barButton(iconButton(iconMore, 16, p.muted, label)).Key("playback-options").Tooltip(label).OnClick(func() { open.Set(!open.Peek()) })
-	ui.PopoverBase(button, open, func(panel ui.Element) {
+	a.popover(button, open, func(panel ui.Element) {
 		panel.Key("player-options").Style(style.Padding(10), style.Gap(4), style.Background(p.subtle), style.Radius(12), style.BorderWidth(1), style.BorderColor(p.hairline))
 		ui.OnCleanup(func() {
 			if !open.Peek() {

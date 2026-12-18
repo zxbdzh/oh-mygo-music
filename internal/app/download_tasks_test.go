@@ -55,7 +55,7 @@ func chooseDownload(t *testing.T, tt *ui.Tester, title string) {
 	if err := tt.RightClick(title); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Download…"); err != nil {
+	if err := chooseMenuItem(tt, "Download…"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -705,7 +705,7 @@ func TestDownloadTaskEligibilityBySourceAndTrack(t *testing.T) {
 		if err := tt.RightClick(hidden); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.ChooseMenuItem("Download…"); err == nil {
+		if err := chooseMenuItem(tt, "Download…"); err == nil {
 			t.Fatalf("%s unexpectedly offered Download…", hidden)
 		}
 		tt.Key(0, ui.KeyEscape)
@@ -714,7 +714,7 @@ func TestDownloadTaskEligibilityBySourceAndTrack(t *testing.T) {
 	if err := tt.RightClick("Streamable Song"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Download…"); err != nil {
+	if err := chooseMenuItem(tt, "Download…"); err != nil {
 		t.Fatalf("streamable track did not offer Download…: %v", err)
 	}
 }

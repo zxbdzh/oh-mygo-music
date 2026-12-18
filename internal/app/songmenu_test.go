@@ -92,8 +92,8 @@ func TestSongMenuCopies(t *testing.T) {
 		if err := tt.Click("More"); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.ChooseMenuItem(c.item); err != nil {
-			t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+		if err := chooseMenuItem(tt, c.item); err != nil {
+			t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 		}
 		tt.Frame()
 		if copied != c.want {
@@ -116,8 +116,8 @@ func TestSongMoreFromPlaylist(t *testing.T) {
 		clickDownloadUI(t, tt, "More: 宝船")
 	}
 	open()
-	if err := tt.ChooseMenuItem("Add to Playlist…"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Add to Playlist…"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Frame()
 	if !ensureSignal(&a.playlistPick.open).Peek() {
@@ -132,8 +132,8 @@ func TestSongMoreFromPlaylist(t *testing.T) {
 		t.Fatal("Escape did not close the add dialog")
 	}
 	open()
-	if err := tt.ChooseMenuItem("Remove from Playlist"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Remove from Playlist"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	if got := wait(t, removed, "the menu removal"); got != "10:2" {
 		t.Fatalf("removal %q, want song 2 from playlist 10", got)
@@ -159,16 +159,16 @@ func TestSongMenuOnRightClick(t *testing.T) {
 	if err := tt.RightClick("一张相片"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Copy Link"); err == nil {
+	if err := chooseMenuItem(tt, "Copy Link"); err == nil {
 		t.Error("offered the link of a song with none")
 	}
-	tt.CloseMenu()
+	closeMenu(tt)
 
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Copy Link"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Copy Link"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Frame()
 	if copied != linked.URL {
@@ -201,7 +201,7 @@ func TestSongMenuQueuesNextWithoutInterruptingPlayback(t *testing.T) {
 			if err := tester.RightClick("Picked song"); err != nil {
 				t.Fatal(err)
 			}
-			if err := tester.ChooseMenuItem("Play Next"); err != nil {
+			if err := chooseMenuItem(tester, "Play Next"); err != nil {
 				t.Fatal(err)
 			}
 			tester.Frame()
@@ -233,10 +233,10 @@ func TestSongMenuCannotQueueUnavailableTrack(t *testing.T) {
 	if err := tester.RightClick("Unavailable song"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.ChooseMenuItem("Play Next"); err == nil {
+	if err := chooseMenuItem(tester, "Play Next"); err == nil {
 		t.Fatal("unavailable song could be queued")
 	}
-	tester.CloseMenu()
+	closeMenu(tester)
 	if len(a.pl.Queue()) != 1 || a.pl.Current().ID != "current" {
 		t.Fatal("disabled action changed the queue")
 	}
@@ -255,8 +255,8 @@ func TestSongMenuGoesToPages(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Go to Artist: DOUDOU"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Go to Artist: DOUDOU"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	if a.route != (route{page: pageArtist, src: "fake", id: "12"}) {
 		t.Fatalf("went to %+v", a.route)
@@ -269,10 +269,10 @@ func TestSongMenuGoesToPages(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Go to Album: 迷跡波"); err == nil {
+	if err := chooseMenuItem(tt, "Go to Album: 迷跡波"); err == nil {
 		t.Error("offered the page of an album its source has no pages of")
 	}
-	tt.CloseMenu()
+	closeMenu(tt)
 }
 
 // Downloading a song from its menu saves what its source streams where the
@@ -301,8 +301,8 @@ func TestSongMenuDownloads(t *testing.T) {
 	if err := tt.RightClick("Back in Black"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Download…"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Download…"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Frame()
 	if !ensureSignal(&a.downloadPrompt.open).Get() || a.downloadPrompt.fileName != "AC_DC - Back in Black" {
@@ -330,10 +330,10 @@ func TestSongMenuDownloadsOnlyWhatStreams(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Download…"); err == nil {
+	if err := chooseMenuItem(tt, "Download…"); err == nil {
 		t.Error("offered to download a song that plays elsewhere")
 	}
-	tt.CloseMenu()
+	closeMenu(tt)
 }
 
 // A song's menu puts it after the song playing, or at the end of the queue.
@@ -349,8 +349,8 @@ func TestSongMenuQueues(t *testing.T) {
 		if err := tt.RightClick(c.song); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.ChooseMenuItem(c.item); err != nil {
-			t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+		if err := chooseMenuItem(tt, c.item); err != nil {
+			t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 		}
 		tt.Frame()
 	}

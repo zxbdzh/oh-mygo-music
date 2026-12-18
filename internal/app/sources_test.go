@@ -447,8 +447,8 @@ func TestPlaylistMenuGoesWithoutCapability(t *testing.T) {
 		if err := tt.RightClick("睡前"); err != nil {
 			t.Fatal(err)
 		}
-		items := tt.Menu()
-		tt.CloseMenu()
+		items := menuItems(tt)
+		closeMenu(tt)
 		return items
 	}
 	a := editTestApp()
@@ -463,10 +463,10 @@ func TestPlaylistMenuGoesWithoutCapability(t *testing.T) {
 	if err := tt.RightClick("睡前"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Rename…"); err == nil {
+	if err := chooseMenuItem(tt, "Rename…"); err == nil {
 		t.Error("offered to rename without being able to")
 	}
-	if err := tt.ChooseMenuItem("Delete Playlist…"); err != nil {
+	if err := chooseMenuItem(tt, "Delete Playlist…"); err != nil {
 		t.Errorf("no deleting without renaming: %v", err)
 	}
 	a.deleting.open.Set(false)
@@ -495,13 +495,13 @@ func TestSongMenuGoesWithoutCapability(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, item := range []string{"Add to Playlist…", "Remove from Playlist", "Move Up", "Move Down"} {
-		for _, label := range tt.Menu() {
+		for _, label := range menuItems(tt) {
 			if label == item {
 				t.Errorf("offered %q without being able to", item)
 			}
 		}
 	}
-	tt.CloseMenu()
+	closeMenu(tt)
 }
 
 // A source answering an error as a page loads shows the page's error, with Retry,
@@ -1402,8 +1402,8 @@ func TestInstallPluginFromGitHub(t *testing.T) {
 	if err := tt.Click("Install a Plugin"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("From GitHub…"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "From GitHub…"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Frame()
 
@@ -1498,8 +1498,8 @@ func TestInstallPluginFromDisk(t *testing.T) {
 		if err := tt.Click("Install a Plugin"); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.ChooseMenuItem(item); err != nil {
-			t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+		if err := chooseMenuItem(tt, item); err != nil {
+			t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 		}
 	}
 	choose("From a Folder…")
@@ -1558,8 +1558,8 @@ func TestRemovePlugin(t *testing.T) {
 		if err := tt.Click("More for Disk"); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.ChooseMenuItem("Remove…"); err != nil {
-			t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+		if err := chooseMenuItem(tt, "Remove…"); err != nil {
+			t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 		}
 		tt.Frame()
 	}
@@ -1634,8 +1634,8 @@ func TestCheckPluginUpdateNow(t *testing.T) {
 		if err := tt.Click("More for GH"); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.ChooseMenuItem("Check for Updates"); err != nil {
-			t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+		if err := chooseMenuItem(tt, "Check for Updates"); err != nil {
+			t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 		}
 		// 更新结果可能在填写另一个插件的设置时返回，不应重建输入框。
 		a.openPluginDetails(a.library)
@@ -1692,8 +1692,8 @@ func TestUpdatePluginReusesCheck(t *testing.T) {
 	if err := tt.Click("More for GH"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Check for Updates"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Check for Updates"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	runPost(t, ch)
 	tt.Frame()

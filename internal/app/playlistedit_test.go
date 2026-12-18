@@ -119,8 +119,8 @@ func TestAddSongToPlaylist(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Add to Playlist…"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Add to Playlist…"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Frame()
 	if entry, ok := tt.AccessByRole(ui.RoleButton, "通勤"); !ok || !entry.Disabled {
@@ -175,8 +175,8 @@ func TestAddToPlaylistMarksLoadedPlaylists(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Add to Playlist…"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Add to Playlist…"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Frame()
 	if entry, ok := tt.AccessByRole(ui.RoleButton, "睡前"); !ok || !entry.Disabled {
@@ -198,8 +198,8 @@ func TestRemoveSongFromPlaylist(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Remove from Playlist"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Remove from Playlist"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Frame()
 	if got := wait(t, calls, "the removing"); got != (del{"10", "2"}) {
@@ -223,7 +223,7 @@ func TestNoRemovingFromSavedPlaylist(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Remove from Playlist"); err == nil {
+	if err := chooseMenuItem(tt, "Remove from Playlist"); err == nil {
 		t.Error("offered to remove a song from a saved playlist")
 	}
 }
@@ -266,8 +266,8 @@ func TestCreatePlaylistForSong(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Add to Playlist…"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Add to Playlist…"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Frame()
 	if err := tt.Click("New Playlist…"); err != nil {
@@ -303,8 +303,8 @@ func TestRenamePlaylist(t *testing.T) {
 	if err := tt.RightClick("睡前"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Rename…"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Rename…"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
@@ -339,8 +339,8 @@ func TestDeletePlaylist(t *testing.T) {
 	if err := tt.Click("More"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Delete Playlist…"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Delete Playlist…"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
@@ -375,8 +375,8 @@ func TestCancelDeletingPlaylist(t *testing.T) {
 	if err := tt.RightClick("睡前"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Delete Playlist…"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Delete Playlist…"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
@@ -407,11 +407,11 @@ func TestMoveSongInPlaylist(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Move Down"); err == nil {
+	if err := chooseMenuItem(tt, "Move Down"); err == nil {
 		t.Error("offered to move the last song down")
 	}
-	if err := tt.ChooseMenuItem("Move Up"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Move Up"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	if first() != "2" {
 		t.Fatalf("moved up, the first is %s", first())
@@ -424,11 +424,11 @@ func TestMoveSongInPlaylist(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Move Up"); err == nil {
+	if err := chooseMenuItem(tt, "Move Up"); err == nil {
 		t.Error("offered to move the first song up")
 	}
-	if err := tt.ChooseMenuItem("Move Down"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Move Down"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	if first() != "1" {
 		t.Fatalf("moved down, the first is %s", first())
@@ -449,8 +449,8 @@ func TestMoveSongGoesBack(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Move Up"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Move Up"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	if a.playlists["10"].Tracks[0].ID != "2" {
 		t.Fatal("not moved at once")
@@ -559,8 +559,8 @@ func TestFixedPlaylist(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Add to Playlist…"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Add to Playlist…"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Frame()
 	for _, pl := range playlistPickChoices(a.playlistPick.lib, "") {
@@ -574,7 +574,7 @@ func TestFixedPlaylist(t *testing.T) {
 	if err := tt.RightClick("我喜欢的音乐"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Delete Playlist…"); err == nil {
+	if err := chooseMenuItem(tt, "Delete Playlist…"); err == nil {
 		t.Error("the sidebar offered to delete the fixed playlist")
 	}
 	tt.Frame()
@@ -586,7 +586,7 @@ func TestFixedPlaylist(t *testing.T) {
 	if err := tt.RightClick("晴天"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Remove from Playlist"); err == nil {
+	if err := chooseMenuItem(tt, "Remove from Playlist"); err == nil {
 		t.Error("offered to take a song out of the fixed playlist")
 	}
 }

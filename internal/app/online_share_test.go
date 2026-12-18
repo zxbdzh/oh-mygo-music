@@ -368,7 +368,7 @@ func TestShareCardPublishesListeningLinkFromTheSelectedDownload(t *testing.T) {
 	if err := tester.Click("More"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.ChooseMenuItem("Share Card…"); err != nil {
+	if err := chooseMenuItem(tester, "Share Card…"); err != nil {
 		t.Fatal(err)
 	}
 	until(t, posts, func() bool { tester.Frame(); _, ok := tester.Find("Card Preview"); return ok })

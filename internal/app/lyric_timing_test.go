@@ -177,7 +177,7 @@ func openLyricTiming(t *testing.T, tester *ui.Tester, pane int) {
 	if err := tester.Click(T("Lyrics Display")); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.ChooseMenuItem(T("Lyric Timing")); err != nil {
+	if err := chooseMenuItem(tester, T("Lyric Timing")); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -950,11 +950,11 @@ func TestWallMoreOpensSongMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	items := tt.Menu()
+	items := menuItems(tt)
 	if len(items) == 0 {
 		t.Fatal("the wall more button opened no menu")
 	}
-	tt.CloseMenu()
+	closeMenu(tt)
 }
 
 // 「下一首播放」插入一份副本后，展开的大卡跟着原来那一项走，不会突然
@@ -1118,7 +1118,7 @@ func TestWallBigCardMoreOpensTheMenu(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if menu := tt.Menu(); len(menu) == 0 {
+			if menu := menuItems(tt); len(menu) == 0 {
 				t.Fatalf("the %s card's More opened no menu", c.name)
 			} else if !hasMenuItem(menu, T("Remove from Queue")) {
 				t.Fatalf("the %s card's More has no removing from the queue: %q", c.name, menu)
@@ -1137,21 +1137,21 @@ func TestWallRightClickMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	inList := tt.Menu()
+	inList := menuItems(tt)
 	if len(inList) == 0 {
 		t.Fatal("the list opened no menu")
 	}
 	if hasMenuItem(inList, T("Remove from Queue")) {
 		t.Error("the list's menu offers removing from the queue")
 	}
-	tt.CloseMenu()
+	closeMenu(tt)
 	a.npPane.Set(paneWall)
 	tt.Frame()
 	if err := tt.RightClick("歌003"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	onWall := tt.Menu()
+	onWall := menuItems(tt)
 	if !hasMenuItem(onWall, T("Remove from Queue")) {
 		t.Errorf("the wall menu %q has no removing from the queue", onWall)
 	}

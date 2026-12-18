@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -14,9 +15,15 @@ func (a *app) toastViewport() {
 		v.Style(s.MarginTop(s.AutoMargin), s.MarginBottom(16), s.MarginX(s.AutoMargin), s.Align(s.Center), s.Gap(8))
 	}, func(t ui.ToastParts) {
 		p := a.pal
-		t.Root.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(8, 14), s.Radius(8), s.MaxWidth(480),
+		// 玻璃开启时底色交给玻璃，文字改用主题正文色，在磨砂底上才读得清。
+		ink := p.bg
+		root := t.Root.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(8, 14), s.Radius(8), s.MaxWidth(480),
 			s.Background(p.text), s.TextColor(p.bg), s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: p.cardShade}))
-		t.Root.Children(func() {
+		if a.glassOn(ui.Current()) {
+			root.Material(glass.Glass{}).Style(s.TextColor(p.text))
+			ink = p.text
+		}
+		root.Children(func() {
 			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
 				ui.Text(t.Title).Style(s.FontWeight(s.Medium))
 				if t.Description != "" {
@@ -24,11 +31,11 @@ func (a *app) toastViewport() {
 				}
 			})
 			if t.Action != "" {
-				t.ActionButton().Style(s.Padding(4, 10), s.Radius(6), s.Background(p.bg.Alpha(0.15)), s.TextColor(p.bg),
-					s.Hover(s.Background(p.bg.Alpha(0.25))), s.Pressed(s.Background(p.bg.Alpha(0.3)))).Children(func() { ui.Text(t.Action) })
+				t.ActionButton().Style(s.Padding(4, 10), s.Radius(6), s.Background(ink.Alpha(0.15)), s.TextColor(ink),
+					s.Hover(s.Background(ink.Alpha(0.25))), s.Pressed(s.Background(ink.Alpha(0.3)))).Children(func() { ui.Text(t.Action) })
 			}
-			t.CloseButton().Label(T("Close")).Style(s.Width(24), s.Height(24), s.Radius(12), s.TextColor(p.bg),
-				s.Hover(s.Background(p.bg.Alpha(0.25))), s.Pressed(s.Background(p.bg.Alpha(0.3)))).Children(func() {
+			t.CloseButton().Label(T("Close")).Style(s.Width(24), s.Height(24), s.Radius(12), s.TextColor(ink),
+				s.Hover(s.Background(ink.Alpha(0.25))), s.Pressed(s.Background(ink.Alpha(0.3)))).Children(func() {
 				ui.Icon(iconX).Style(s.Width(14), s.Height(14))
 			})
 		})

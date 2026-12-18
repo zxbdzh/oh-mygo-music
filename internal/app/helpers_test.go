@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -580,4 +581,57 @@ func giveCover(a *app, url string, img *image.RGBA) {
 	bd.backdrop = ui.NewBitmap(blurred)
 	bd.luma = lumaOf(blurred)
 	a.art.art[sized(url, 600)+"#backdrop"] = &bd
+}
+
+// 玻璃开启时完整视图的菜单画在窗口里，测试器的 tt.Menu、tt.ChooseMenuItem、tt.CloseMenu 只认系统菜单；
+// 这三个函数对画出来的菜单做同样的事（按无障碍树里的菜单项找），只搭了局部视图的测试仍是系统菜单。
+
+// menuItems returns the labels of the items of the menu showing.
+func menuItems(tt *ui.Tester) []string {
+	var labels []string
+	for _, n := range menuNodes(tt) {
+		labels = append(labels, n.Name)
+	}
+	if len(labels) == 0 {
+		return tt.Menu()
+	}
+	return labels
+}
+
+// chooseMenuItem chooses the item labeled label of the menu showing.
+func chooseMenuItem(tt *ui.Tester, label string) error {
+	for _, n := range menuNodes(tt) {
+		if n.Name != label {
+			continue
+		}
+		if n.Disabled {
+			return fmt.Errorf("ui: menu item %q is unavailable", label)
+		}
+		tt.ClickAt(n.Bounds.Center())
+		return nil
+	}
+	if tt.SystemMenu() != nil {
+		return tt.ChooseMenuItem(label)
+	}
+	return fmt.Errorf("ui: no menu item %q; the menu shows %q", label, menuItems(tt))
+}
+
+// closeMenu closes the menu showing without a choice.
+func closeMenu(tt *ui.Tester) {
+	if tt.SystemMenu() != nil {
+		tt.CloseMenu()
+		return
+	}
+	tt.Key(0, ui.KeyEscape)
+}
+
+func menuNodes(tt *ui.Tester) []ui.AccessInfo {
+	var nodes []ui.AccessInfo
+	for _, n := range tt.AccessAll() {
+		switch n.Role {
+		case ui.RoleMenuItem, ui.RoleMenuItemCheckBox, ui.RoleMenuItemRadio:
+			nodes = append(nodes, n)
+		}
+	}
+	return nodes
 }

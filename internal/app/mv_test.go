@@ -565,7 +565,7 @@ func TestMVCopyDiagnosticsMenuOmitsPrivateData(t *testing.T) {
 	if err := tester.Click(T("Manage MV")); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.ChooseMenuItem(T("Copy MV diagnostics")); err != nil {
+	if err := chooseMenuItem(tester, T("Copy MV diagnostics")); err != nil {
 		t.Fatal(err)
 	}
 	if copied == "" || strings.Contains(copied, "private-cookie") || strings.Contains(copied, "private-track-id") ||
@@ -690,7 +690,7 @@ func TestMVManageMenuChangesOffset(t *testing.T) {
 	tester.MoveTo(ui.Point{X: 160, Y: 60})
 	settled(tester)
 	tester.Click(T("Manage MV"))
-	if err := tester.ChooseMenuItem(T("Advance video by 100 ms")); err != nil {
+	if err := chooseMenuItem(tester, T("Advance video by 100 ms")); err != nil {
 		t.Fatal(err)
 	}
 	binding, ok := a.mvStore.CurrentBinding(tr.Source, tr.ID)
@@ -771,7 +771,7 @@ func TestMVWatchModeHidesChromeAndToggles(t *testing.T) {
 	tester.MoveTo(ui.Point{X: 160, Y: 60})
 	settled(tester)
 	tester.Click(T("Manage MV"))
-	if err := tester.ChooseMenuItem(T("Watch mode")); err != nil {
+	if err := chooseMenuItem(tester, T("Watch mode")); err != nil {
 		t.Fatal(err)
 	}
 	settled(tester)

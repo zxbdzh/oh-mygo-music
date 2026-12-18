@@ -37,8 +37,8 @@ func TestSongMenuOffersAIPlaylistSuggestion(t *testing.T) {
 	if err := tt.RightClick("夜曲"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(tt.Menu(), "\n"), T("AI Add to Playlist…")) {
-		t.Fatalf("menu = %q", tt.Menu())
+	if !strings.Contains(strings.Join(menuItems(tt), "\n"), T("AI Add to Playlist…")) {
+		t.Fatalf("menu = %q", menuItems(tt))
 	}
 }
 
@@ -78,8 +78,8 @@ func TestAISuggestionConfirmsBeforeWriting(t *testing.T) {
 	if err := tt.RightClick("夜曲"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem(T("AI Add to Playlist…")); err != nil {
-		t.Fatalf("%v; menu = %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, T("AI Add to Playlist…")); err != nil {
+		t.Fatalf("%v; menu = %q", err, menuItems(tt))
 	}
 	until(t, ch, func() bool { return !a.aiSuggestion.busy })
 	tt.Frame()
@@ -443,7 +443,7 @@ func TestAIFrames(t *testing.T) {
 	if err := view.RightClick("夜曲"); err != nil {
 		t.Fatal(err)
 	}
-	if err := view.ChooseMenuItem(T("AI Add to Playlist…")); err != nil {
+	if err := chooseMenuItem(view, T("AI Add to Playlist…")); err != nil {
 		t.Fatal(err)
 	}
 	until(t, ch, func() bool { return !b.aiSuggestion.busy })

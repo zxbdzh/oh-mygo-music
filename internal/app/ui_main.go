@@ -27,6 +27,18 @@ func (a *app) view() {
 	c := ui.Current()
 	// 提示条的外观要在第一条出现之前登记。
 	a.toastViewport()
+	// 玻璃开启时菜单改在窗口里画（系统菜单做不了玻璃），面板填玻璃材质；关掉回到系统菜单。
+	presentMenus := func() {
+		if a.glassOn(c) {
+			ui.MenuMaterial = func() ui.Material { return glass.Glass{} }
+			c.SetMenuPresentation(ui.PopoverMenus)
+		} else {
+			ui.MenuMaterial = nil
+			c.SetMenuPresentation(ui.SystemMenus)
+		}
+	}
+	presentMenus()
+	ui.Watch(func() bool { a.settingsRev.Get(); return a.glassOn(c) }, func(_, _ bool) { presentMenus() })
 	// 控件文字和主题色在创建时确定，其他设置变化不应打断正在进行的输入。
 	// 主题跟着在播封面走；改了强调色预设就重新推一次。
 	pushThemes := a.followAccent(c)
@@ -628,6 +640,23 @@ func (a *app) glassOn(c *ui.Context) bool {
 	return !c.Preferences().ReduceTransparency
 }
 
+// glassPanel 在玻璃开启时把弹层面板的实底换成玻璃材质；关掉时原样返回。
+func (a *app) glassPanel(panel ui.Element) ui.Element {
+	if a.glassOn(ui.Current()) {
+		panel.Material(glass.Glass{})
+	}
+	return panel
+}
+
+// popover、dialog 是 ui.PopoverBase、ui.DialogBase 的玻璃版：面板交给回调前先过 glassPanel。
+func (a *app) popover(anchor ui.Element, open *ui.Signal[bool], fn func(panel ui.Element), place ...ui.Placement) {
+	ui.PopoverBase(anchor, open, func(panel ui.Element) { fn(a.glassPanel(panel)) }, place...)
+}
+
+func (a *app) dialog(open *ui.Signal[bool], fn func(backdrop, panel ui.Element)) {
+	ui.DialogBase(open, func(backdrop, panel ui.Element) { fn(backdrop, a.glassPanel(panel)) })
+}
+
 // 顶栏在滚动区之上独占一行，窗口按钮保留自己的可点击区域。
 func (a *app) pageTop() {
 	p, c := a.pal, ui.Current()
@@ -1053,7 +1082,7 @@ func (a *app) sourceSwitcher() {
 	})
 	pop := popoverColors(p.dark)
 	sel.Popup(func(panel ui.Element) {
-		panel.Style(s.Padding(5), s.Gap(1), s.MinWidth(186), s.MaxWidth(260), s.MaxHeight(340), s.Overflow(s.Scroll), s.Radius(10), s.Background(pop.fill),
+		a.glassPanel(panel).Style(s.Padding(5), s.Gap(1), s.MinWidth(186), s.MaxWidth(260), s.MaxHeight(340), s.Overflow(s.Scroll), s.Radius(10), s.Background(pop.fill),
 			s.BorderWidth(0.5), s.BorderColor(pop.edge), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Spread: -4, Color: s.RGBA(0, 0, 0, 0.2)}))
 		for _, lib := range a.libs {
 			item := sel.Item(lib.id).Label(lib.name()).Style(s.Height(32), s.PaddingX(8), s.Gap(8), s.Radius(6), s.Align(s.Center),

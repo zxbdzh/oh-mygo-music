@@ -284,7 +284,7 @@ func (a *app) sleepTimerControl(kind string, color style.Color, dark, centerAnch
 		}
 		open.Set(a.sleep.open.Peek())
 	})
-	ui.PopoverBase(button, open, func(panel ui.Element) {
+	a.popover(button, open, func(panel ui.Element) {
 		panel.Key("sleep-timer-popover")
 		ui.DynamicOn(a.ps.ready.Get, func(bool) { a.sleepTimerPopover(panel, tick, dark) })
 	}, popoverPlace(ui.SideTop, popoverAlign(centerAnchor)))

@@ -104,7 +104,7 @@ func TestSongEntrypointQueueEdges(t *testing.T) {
 					if err := tt.RightClick(label); err != nil {
 						t.Fatal(err)
 					}
-					if err := tt.ChooseMenuItem("Play Next"); err == nil {
+					if err := chooseMenuItem(tt, "Play Next"); err == nil {
 						t.Fatal("unavailable song could be inserted")
 					}
 					assertUpcomingIDs(t, a, []string{"current", "picked", "later"})
@@ -132,8 +132,8 @@ func queueSongNext(t *testing.T, tt *ui.Tester, label string) {
 	if err := tt.RightClick(label); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Play Next"); err != nil {
-		t.Fatalf("%v; menu %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Play Next"); err != nil {
+		t.Fatalf("%v; menu %q", err, menuItems(tt))
 	}
 }
 

@@ -388,7 +388,7 @@ func (a *app) playbackDetailsTrigger(kind string, tr *music.Track, fb player.Pla
 		}
 		open.Set(a.playbackDetailsOpen && a.playbackDetailsAnchor == kind)
 	})
-	ui.PopoverBase(btn, open, func(panel ui.Element) {
+	a.popover(btn, open, func(panel ui.Element) {
 		panel.Key("playback-details-popover")
 		a.playbackDetailsPopover(panel, tr, fb, dark, open)
 	}, popoverPlace(ui.SideTop, popoverAlign(centerAnchor)))

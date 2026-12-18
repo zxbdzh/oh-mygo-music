@@ -994,7 +994,7 @@ func (a *app) aiSuggestionDialog() {
 			a.foldAISuggestion()
 		}
 	})
-	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+	a.dialog(open, func(backdrop, panel ui.Element) {
 		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
 		panel.Style(style.Width(420), style.MinHeight(240), style.MaxHeight(560), style.Padding(24), style.Radius(18), style.Gap(14),
 			style.Background(p.bg), style.BorderWidth(1), style.BorderColor(p.hairline), style.Shadow(style.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: style.RGBA(0, 0, 0, 0.4)})).Style(style.Enter(style.Scale(0.94)), style.Exit(style.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))
@@ -1264,7 +1264,7 @@ func suggestionJSON(s ai.Suggestion) string {
 func (a *app) aiRefineDialog() {
 	p := a.pal
 	d := &a.aiRefine
-	ui.DialogBase(ensureSignal(&d.open), func(backdrop, panel ui.Element) {
+	a.dialog(ensureSignal(&d.open), func(backdrop, panel ui.Element) {
 		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
 		panel.Style(style.Width(460), style.Padding(24), style.Radius(18), style.Gap(14),
 			style.Background(p.bg), style.BorderWidth(1), style.BorderColor(p.hairline), style.Shadow(style.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: style.RGBA(0, 0, 0, 0.4)})).Style(style.Enter(style.Scale(0.94)), style.Exit(style.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))

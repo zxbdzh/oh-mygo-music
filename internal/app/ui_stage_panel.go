@@ -207,7 +207,7 @@ func (a *app) stagePanel() {
 				})
 			})
 		})
-		ui.DialogBase(saving, func(backdrop, panel ui.Element) {
+		a.dialog(saving, func(backdrop, panel ui.Element) {
 			look := a.stageLookSnapshot()
 			name := ui.NewSignal(look.Name)
 			backdrop.Style(s.Background(s.RGBA(0, 0, 0, .4)))

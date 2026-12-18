@@ -233,7 +233,7 @@ func (a *app) signOut(lib *library) {
 func (a *app) signInDialog(p palette) {
 	c := ui.Current()
 	d := &a.signIn
-	ui.DialogBase(ensureSignal(&d.open), func(backdrop, panel ui.Element) {
+	a.dialog(ensureSignal(&d.open), func(backdrop, panel ui.Element) {
 		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
 		// What it holds changes its height, and it follows at once: a spring
 		// moved it, and its text with it, by fractions of a pixel for as long
@@ -348,7 +348,7 @@ func (a *app) accountRow() {
 // 菜单从头像下方展开，固定宽度以容纳账号名和快捷键。
 func (a *app) accountMenu(row ui.Element) {
 	pop := popoverColors(a.pal.dark)
-	ui.PopoverBase(row, a.accountOpen, func(panel ui.Element) {
+	a.popover(row, a.accountOpen, func(panel ui.Element) {
 		panel.Style(style.Margin(0, 0, 6, 0), style.Padding(5), style.Gap(1),
 			style.Radius(12), style.Background(pop.fill), style.BorderWidth(0.5), style.BorderColor(pop.edge),
 			style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: style.RGBA(0, 0, 0, 0.2)}),

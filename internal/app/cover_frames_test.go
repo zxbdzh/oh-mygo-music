@@ -62,7 +62,7 @@ func TestSaveCoverFrames(t *testing.T) {
 			t.Fatalf("opening the song menu: %v", err)
 		}
 		tt.Frame()
-		if menu := tt.Menu(); !hasMenuItem(menu, T("Save Cover…")) {
+		if menu := menuItems(tt); !hasMenuItem(menu, T("Save Cover…")) {
 			t.Fatalf("the menu has no saving the cover: %q", menu)
 		}
 		saveFrame(t, dir, "save-cover-menu-"+suffix+".png", tt.Image())

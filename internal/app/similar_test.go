@@ -24,8 +24,8 @@ func TestSimilarSongsPage(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Similar Songs"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Similar Songs"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Frame()
 	if id := wait(t, asked, "the similar songs"); id != "2" {
@@ -120,7 +120,7 @@ func TestSimilarSongsOnlyWhenSourceCan(t *testing.T) {
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Similar Songs"); err == nil {
+	if err := chooseMenuItem(tt, "Similar Songs"); err == nil {
 		t.Error("the menu offers similar songs")
 	}
 }

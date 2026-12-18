@@ -188,7 +188,7 @@ func TestShareMenuKeepsPlaybackAndCopiesSelection(t *testing.T) {
 	if err := tester.RightClick("Shared"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.ChooseMenuItem("Share Card…"); err != nil {
+	if err := chooseMenuItem(tester, "Share Card…"); err != nil {
 		t.Fatal(err)
 	}
 	until(t, posted, func() bool { tester.Frame(); return tester.HasText("Third") })
@@ -277,7 +277,7 @@ func TestShareSaveRemembersOnlySuccessfulDirectory(t *testing.T) {
 	if err := tester.Click("More"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.ChooseMenuItem("Share Card…"); err != nil {
+	if err := chooseMenuItem(tester, "Share Card…"); err != nil {
 		t.Fatal(err)
 	}
 	until(t, posted, func() bool { tester.Frame(); _, ok := tester.Find("Card Preview"); return ok })
@@ -339,7 +339,7 @@ func TestShareImageExportRetriesWithChosenSize(t *testing.T) {
 	if err := tester.Click("More"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.ChooseMenuItem("Share Card…"); err != nil {
+	if err := chooseMenuItem(tester, "Share Card…"); err != nil {
 		t.Fatal(err)
 	}
 	until(t, posted, func() bool { tester.Frame(); _, ok := tester.Find("Card Preview"); return ok })

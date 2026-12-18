@@ -53,7 +53,7 @@ func TestSearchBrowseWallEntry(t *testing.T) {
 	if err := tt.Click(T("More search actions")); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem(T("Browse as Wall")); err != nil {
+	if err := chooseMenuItem(tt, T("Browse as Wall")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

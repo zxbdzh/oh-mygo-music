@@ -49,7 +49,7 @@ func TestShareQRCodeFrames(t *testing.T) {
 	if err := tester.Click(T("More")); err != nil {
 		t.Fatal(err)
 	}
-	if err := tester.ChooseMenuItem(T("Share Card…")); err != nil {
+	if err := chooseMenuItem(tester, T("Share Card…")); err != nil {
 		t.Fatal(err)
 	}
 	frameSharePreview(t, posted, tester)
@@ -77,7 +77,7 @@ func TestShareQRCodeFrames(t *testing.T) {
 
 	// 换模板后位置按比例保留，再换比例也保留。
 	tester.Click(T("Card Template"))
-	if err := tester.ChooseMenuItem(T("Cinematic")); err != nil {
+	if err := chooseMenuItem(tester, T("Cinematic")); err != nil {
 		t.Fatal(err)
 	}
 	frameSharePreview(t, posted, tester)
@@ -90,7 +90,7 @@ func TestShareQRCodeFrames(t *testing.T) {
 		t.Fatal("changing the template dropped the QR position")
 	}
 	tester.Click(T("Card Size"))
-	if err := tester.ChooseMenuItem(T("Square (1:1)")); err != nil {
+	if err := chooseMenuItem(tester, T("Square (1:1)")); err != nil {
 		t.Fatal(err)
 	}
 	frameSharePreview(t, posted, tester)

@@ -145,7 +145,7 @@ func (a *app) resolveUpload(u *videoUpload, id string, found bool) {
 func (a *app) uploadReviewDialog(ask *uploadAsk, open *ui.Signal[bool]) {
 	p, platform := a.pal, *ask.review
 	size := ui.Current().Size()
-	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+	a.dialog(open, func(backdrop, panel ui.Element) {
 		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.45)))
 		panel.Style(s.Width(func() float32 { return min(size.Get().Width-32, 460) }), s.Padding(20), s.Gap(12), s.Radius(16), s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline), s.TextColor(p.text))
 		ui.Text(Tf("Review %s submission", T(platform.name))).Style(s.FontSize(17), s.FontWeight(700))

@@ -62,7 +62,7 @@ func (a *app) queueDrawerButton(p palette) {
 	if openPlaying {
 		return
 	}
-	ui.PopoverBase(button, a.queueOpen, func(panel ui.Element) {
+	a.popover(button, a.queueOpen, func(panel ui.Element) {
 		size := c.Size()
 		panel.Key("queue-drawer").Style(
 			s.Margin(10, 0, 10, 0), s.Width(func() float32 { return min(size.Get().Width-32, max(380, queueDrawerWidth(size.Get().Width))) }),

@@ -80,8 +80,8 @@ func TestUnsavePlaylistFromSidebar(t *testing.T) {
 	if err := tt.RightClick("飙升榜"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Remove from Saved"); err != nil {
-		t.Fatalf("%v; the menu shows %q", err, tt.Menu())
+	if err := chooseMenuItem(tt, "Remove from Saved"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 	}
 	tt.Frame()
 	if got := wait(t, calls, "the unsaving"); got != (saveCall{"20", false}) {

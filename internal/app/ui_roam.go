@@ -406,7 +406,7 @@ func (a *app) roamPlatforms() {
 func (a *app) roamConfigView() {
 	c := ui.Current()
 	p := a.pal
-	ui.DialogBase(ensureSignal(&a.roam.config), func(backdrop, panel ui.Element) {
+	a.dialog(ensureSignal(&a.roam.config), func(backdrop, panel ui.Element) {
 		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
 		// 深色下内容底与遮罩几乎同色，用侧栏底色把面板托起来。
 		surface := p.bg

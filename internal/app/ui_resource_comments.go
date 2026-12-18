@@ -196,7 +196,7 @@ func (a *app) resourceCommentsView() {
 		}
 	})
 	p := a.pal
-	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+	a.dialog(open, func(backdrop, panel ui.Element) {
 		d := a.resourceComments
 		if d == nil || !a.resourceCommentsCurrent(&d.comments) {
 			return

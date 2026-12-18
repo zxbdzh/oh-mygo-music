@@ -45,7 +45,7 @@ func TestAlternativesUnavailableMenu(t *testing.T) {
 			if err := tt.RightClick(track.Name); err != nil {
 				t.Fatal(err)
 			}
-			err := tt.ChooseMenuItem(T("Other versions"))
+			err := chooseMenuItem(tt, T("Other versions"))
 			if !tc.unavailable || !tc.supports {
 				if err == nil || a.alternatives != nil {
 					t.Fatal("这首歌不应显示其他版本操作")

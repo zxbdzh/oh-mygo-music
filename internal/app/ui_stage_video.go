@@ -369,7 +369,7 @@ func (a *app) stageVideoDownloadDialog() {
 	}
 	p := a.pal
 	open := ui.NewSignal(true)
-	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+	a.dialog(open, func(backdrop, panel ui.Element) {
 		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
 		panel.Style(s.Width(400), s.Padding(24), s.Radius(18), s.Gap(12), s.Background(p.bg),
 			s.BorderWidth(1), s.BorderColor(p.hairline), s.Shadow(s.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, 0.4)}),

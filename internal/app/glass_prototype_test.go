@@ -16,6 +16,33 @@ import (
 	"mygo-music/internal/music"
 )
 
+// 玻璃关掉时菜单回到系统菜单：测试器里的系统菜单照常列出和选择，窗口里不再画菜单。
+func TestMenusStaySystemWithoutGlass(t *testing.T) {
+	a := editTestApp()
+	a.settings.Glass = "off"
+	var copied string
+	real := copyText
+	copyText = func(s string) error { copied = s; return nil }
+	defer func() { copyText = real }()
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	if err := tt.RightClick("宝船"); err != nil {
+		t.Fatal(err)
+	}
+	if menu := tt.Menu(); !hasMenuItem(menu, T("Copy Title")) {
+		t.Fatalf("系统菜单没有出现：%q", menu)
+	}
+	if _, drawn := tt.AccessByRole(ui.RoleMenu, ""); drawn {
+		t.Fatal("窗口里画出了菜单")
+	}
+	if err := tt.ChooseMenuItem(T("Copy Title")); err != nil {
+		t.Fatal(err)
+	}
+	if copied != "宝船" {
+		t.Fatalf("copied %q", copied)
+	}
+}
+
 // 浅色主题下律动控制栏保留深色背景，避免白色面板遮住白色控件。
 func TestStageLightThemeBackdropCoversControls(t *testing.T) {
 	a, tester, _ := playingApp()

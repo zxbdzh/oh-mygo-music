@@ -645,7 +645,7 @@ func (a *app) installDialog(p palette) {
 			in.err = ""
 		}
 	})
-	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+	a.dialog(open, func(backdrop, panel ui.Element) {
 		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
 		panel.Style(s.Width(380), s.Padding(24), s.Radius(18), s.Gap(10),
 			s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline), s.Shadow(s.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, 0.4)})).Style(s.Enter(s.Scale(0.94)), s.Exit(s.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))

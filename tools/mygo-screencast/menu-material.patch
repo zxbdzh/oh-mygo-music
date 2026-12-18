@@ -1,0 +1,26 @@
+--- a/ui/menu.go
++++ b/ui/menu.go
+@@ -765,6 +765,11 @@ func (t *menuTrigger) close() {
+ 	}
+ }
+ 
++// MenuMaterial, when set, fills the panel of each menu drawn in the window
++// with the material it returns, in place of its background; a nil material
++// leaves the theme's look.
++var MenuMaterial func() Material
++
+ // menuStyle is the look of a menu drawn in the window, menuRowStyle of
+ // its items, and menuHiStyle of the item highlighted.
+ func menuStyle() style.Attr {
+@@ -878,6 +883,11 @@ func (dm *drawnMenu) build() {
+ 		width = style.MaxWidth(w)
+ 	}
+ 	panel.baseStyle(menuStyle(), width, dm.m.style).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
++	if fill := MenuMaterial; fill != nil {
++		if m := fill(); m != nil {
++			panel.Material(m)
++		}
++	}
+ 	panel.Role(RoleMenu).Focusable()
+ 	if name := dm.name; name != "" {
+ 		// A submenu is named by its item.

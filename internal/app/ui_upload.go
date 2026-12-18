@@ -34,7 +34,7 @@ func (a *app) uploadAskDialog() {
 	agree := ui.NewSignal(false)
 	scroll := ui.NewScrollState()
 	c := ui.Current()
-	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+	a.dialog(open, func(backdrop, panel ui.Element) {
 		ui.Dynamic(func() {
 			changed.Get()
 			agreed := agree.Get()

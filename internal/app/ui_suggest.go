@@ -154,7 +154,7 @@ func (a *app) searchField() {
 		})
 		pop := popoverColors(p.dark)
 		cb.Popup(func(panel ui.Element) {
-			panel.Style(style.Margin(6, 0, 0, 0), style.Padding(5), style.Gap(1), style.MinWidth(field.Bounds().W), style.MaxWidth(420),
+			a.glassPanel(panel).Style(style.Margin(6, 0, 0, 0), style.Padding(5), style.Gap(1), style.MinWidth(field.Bounds().W), style.MaxWidth(420),
 				style.Radius(12), style.Background(pop.fill), style.BorderWidth(0.5), style.BorderColor(pop.edge),
 				style.Shadow(style.BoxShadow{Y: 8, Blur: 24, Spread: -4, Color: style.RGBA(0, 0, 0, 0.2)}))
 			header := func(label string) {
