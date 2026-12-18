@@ -1356,6 +1356,89 @@ func amllGlowKey(emphas []amllEmphasis, pos time.Duration) int {
 	return key
 }
 
+// 间奏三个点的时间轴，照 AMLL 的 interlude-dots.ts（AGPL-3.0），只借鉴参数。
+const (
+	amllDotsExit1   = 750 * time.Millisecond // 退场先放大蓄力
+	amllDotsExit2   = 250 * time.Millisecond // 再快速缩小，同时渐隐
+	amllDotsEnter   = 180 * time.Millisecond // 整组淡入
+	amllDotsFade    = 750 * time.Millisecond // 每颗点淡入
+	amllDotsStagger = 80 * time.Millisecond  // 三颗点错峰
+	amllDotsPeriod  = 4 * time.Second        // 一次呼吸的基准时长
+	amllDotsMax     = 1.25                   // 呼吸和蓄力时放大到多少
+	amllDotsMin     = 0.4                    // 缩到多小
+)
+
+var (
+	amllDotsLight = ui.CubicBezier(0.56, 0.01, 0.45, 1)
+	amllDotsIn    = ui.CubicBezier(0.59, 0.02, 0.07, 1)
+	amllDotsOut1  = ui.CubicBezier(0.14, 0.06, 0.25, 1)
+	amllDotsOut2  = ui.CubicBezier(0.29, 0.03, 1, 0.38)
+	amllDotsOut   = ui.CubicBezier(0.43, 0.08, 0.83, 0.31)
+)
+
+// amllFrac 是 a 占 b 的比例：时长直接相除会取整，要先换成浮点。
+func amllFrac(a, b time.Duration) float32 { return float32(a) / float32(b) }
+
+// amllInterludeDots 是间奏三个点在 pos 时刻的样子：三个点各自的不透明度、整组的缩放和不透明度。
+// start 到 end 是三个点的演出时间：先错峰淡入、依次点亮、呼吸缩放，退场时先放大再缩小并渐隐，
+// 到 end 正好收完；放不下进退场的间奏不显示。主体不足 3 秒时三颗点常亮，不呼吸。
+func amllInterludeDots(pos, start, end time.Duration) (dots [3]float32, scale, opacity float32) {
+	body := end - start - amllDotsExit1 - amllDotsExit2
+	elapsed := pos - start
+	if body < 2*amllDotsStagger+amllDotsFade || elapsed < 0 || elapsed >= end-start {
+		return
+	}
+	opacity = amllDotsIn(clamp01(amllFrac(elapsed, amllDotsEnter)))
+	// 第三颗点只点亮一部分，剩下的在退场时补齐；主体太短就三颗都常亮。
+	target := float32(1)
+	segment, third, period := body, body, body
+	if body >= 3*time.Second {
+		cycles := max(1, int(body/amllDotsPeriod))
+		period = body / time.Duration(cycles)
+		segment = (body + amllDotsExit1) / 3
+		third = body - 2*segment
+		target = float32(third) / float32(segment)
+	}
+	var lit [3]float32
+	switch {
+	case elapsed >= body:
+		out := elapsed - body
+		opacity *= 1 - amllDotsOut(clamp01(amllFrac(out-amllDotsExit1, amllDotsExit2)))
+		if out < amllDotsExit1 {
+			scale = 1 + amllDotsOut1(amllFrac(out, amllDotsExit1))*(amllDotsMax-1)
+		} else {
+			scale = amllDotsMax - amllDotsOut2(clamp01(amllFrac(out-amllDotsExit1, amllDotsExit2)))*(amllDotsMax-amllDotsMin)
+		}
+		lit = [3]float32{1, 1, target + (1-target)*clamp01(amllFrac(out, amllDotsExit1))}
+	case body < 3*time.Second:
+		scale = 1
+		lit = [3]float32{1, 1, 1}
+	default:
+		// 一次呼吸：前半段放大，后半段缩小。
+		t := amllFrac(elapsed%period, period)
+		angle := 4 * math.Pi * float64(t)
+		s, c := math.Sin(angle), math.Cos(angle)
+		progress := float32(float64(t) - 0.084*s + 0.008*(1-c) + 0.0046*s*(c-s))
+		if progress <= 0.5 {
+			scale = 1 + progress/0.5*(amllDotsMax-1)
+		} else {
+			scale = amllDotsMax - (progress-0.5)/0.5*(amllDotsMax-amllDotsMin)
+		}
+		light := func(delay, du time.Duration) float32 {
+			if elapsed <= delay {
+				return 0
+			}
+			return amllDotsLight(clamp01(amllFrac(elapsed-delay, du)))
+		}
+		lit = [3]float32{light(0, segment), light(segment, segment), light(2*segment, third) * target}
+	}
+	for i := range dots {
+		t := clamp01(amllFrac(elapsed-time.Duration(i)*amllDotsStagger, amllDotsFade))
+		dots[i] = (0.2 + 0.7*clamp01(lit[i])) * t * t
+	}
+	return
+}
+
 func wordNextWait(words []lyrics.Word, pos time.Duration) time.Duration {
 	next := time.Duration(-1)
 	for _, w := range words {
@@ -1769,6 +1852,38 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 						pl.Seek(l.At)
 					}
 				})
+				if st.interlude && curFn() == i {
+					// 间奏三个点：画在下一句上方的空隙里，不占布局。前奏从 0 开始；句间从上一句结束后 1.5 秒开始
+					// （切到下一句后再等 0.5 秒让歌词滚到位），到这一句开始时正好收完。
+					from := time.Duration(0)
+					if i > 0 {
+						from = lines[i-1].End + 1500*time.Millisecond
+					}
+					ink, dim := a.readingInk(), float32(1)
+					if quietFn != nil && quietFn() {
+						dim = quietFaded
+					}
+					line.Draw(func(p *ui.Painter, r ui.Rect) {
+						dots, scale, opacity := amllInterludeDots(a.lyricPosition(), from, l.At)
+						if opacity <= 0 {
+							return
+						}
+						if p.ReduceMotion() {
+							scale = 1
+							p.RepaintAfter(100 * time.Millisecond)
+						} else if pl.Playing() {
+							p.AnimationFrameRate(30)
+						}
+						// 圆点直径 0.3em、间距 0.18em，整组以自己的中心缩放。
+						d, gap := 0.3*st.size, 0.18*st.size
+						cx, cy := r.X+12+(3*d+2*gap)/2, r.Y-3
+						for k, o := range dots {
+							half := d * scale / 2
+							x := cx + (float32(k)-1)*(d+gap)*scale
+							p.Fill(ui.Rect{X: x - half, Y: cy - half, W: 2 * half, H: 2 * half}, ink.Alpha(o*opacity*dim), half)
+						}
+					})
+				}
 			})
 		})
 		if foot != nil {
