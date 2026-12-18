@@ -509,7 +509,12 @@ func (a *app) playerBar() {
 		}
 		e.Children(children)
 	}
-	bar := ui.Row().Key("player-bar").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(playerBarHeight), style.Padding(0, pad), style.Gap(gap), style.Align(style.Center))
+	var bar ui.Element = ui.Row()
+	if glassy && onReading {
+		// 播放页是深色的：底栏跟着用深色主题的玻璃，浅色模式下白字才读得清。
+		bar = ui.Themed(func() *ui.Theme { ensureSignal(&a.themesRev).Get(); return a.themes[1] }).Style(style.Background(style.Transparent), style.Direction(style.Horizontal), style.Align(style.Center))
+	}
+	bar = bar.Key("player-bar").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(playerBarHeight), style.Padding(0, pad), style.Gap(gap), style.Align(style.Center))
 	if !glassy {
 		bar.Style(style.Background(fill))
 	}
@@ -517,14 +522,11 @@ func (a *app) playerBar() {
 		stageControlFade(bar)
 	}
 	bar.Children(func() {
-		if glassy && onReading {
-			// 播放页下面没有滚动内容，整条用播放页的底色：浅色模式下不会半截渐变，白字才读得清。
-			ui.Box().Key("bar-edge").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Background(p.bg)).PassThrough(true)
-		} else if glassy {
+		if glassy && !onReading {
 			// 软边缘：内容滚到底栏下面时渐隐成页面底色，胶囊浮在它上面。
 			ui.Box().Key("bar-edge").Style(style.Position(style.Absolute), style.Top(-10), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).
 				Material(glass.ScrollEdge{Bottom: true, Background: p.bg})
-		} else {
+		} else if !glassy {
 			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(1), style.Background(p.hairline)).PassThrough(true)
 		}
 		leftCluster := func() {

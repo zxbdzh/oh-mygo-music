@@ -350,7 +350,8 @@ type app struct {
 	// accentTint 是上一张已加载封面的颜色，新封面加载期间强调色沿用它。
 	accentTint style.Color
 	// themes 是窗口当前的主题，测试据此核对强调色。
-	themes [2]*ui.Theme
+	themes    [2]*ui.Theme
+	themesRev *ui.Signal[int] // 主题对象换新时推进
 	// windowAccent 是窗口主题此刻的强调色，供窗口外的地方取字面颜色。
 	windowAccent style.Color
 	// failure 是构建视图时捕获到的 panic；下一帧改画兜底页，而不是退出进程。

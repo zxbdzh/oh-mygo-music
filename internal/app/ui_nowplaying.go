@@ -532,6 +532,11 @@ func (a *app) nowPlayingView(pane int, video bool) {
 		bottom = playerBarHeight
 		h -= bottom
 	}
+	// 玻璃底栏是透明的：普通播放页的背景一路铺到窗口底部，底栏胶囊浮在它上面。
+	underBar := regular && a.glassOn(c)
+	if underBar {
+		bottom = 0
+	}
 	if regular {
 		// 普通播放页的底色始终是深色：背景压暗，文字用白；舞台、MV 和封面墙也是。
 		bg = mygostyle.Hex("#141618")
@@ -579,8 +584,8 @@ func (a *app) nowPlayingView(pane int, video bool) {
 				if t >= 1 || a.npStill.Get() {
 					return mygostyle.Transform{}
 				}
-				// h 已减去底栏，底栏封面在窗口坐标里总在 h 之下，校验要按窗口高度来。
-				from := a.npFromRect(w, h+bottom)
+				// 底栏封面在窗口坐标里，校验要按窗口高度来。
+				from := a.npFromRect(w, sz.Height)
 				return mygostyle.Transform{OriginX: mygostyle.Frac((from.X + from.W/2) / max(1, w)), OriginY: mygostyle.Frac((from.Y + from.H/2) / max(1, h)), Scale: 1 + 0.3*(1-clamp01(t))}
 			}))
 		bloom.Children(func() {
@@ -651,7 +656,12 @@ func (a *app) nowPlayingView(pane int, video bool) {
 		})
 		// Over the backdrop, which is positioned too: positioned elements
 		// paint over those in the flow.
-		body := ui.Column().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0))
+		bodyBottom := float32(0)
+		if underBar {
+			// 正文仍按原来的高度排版，底栏下面的那截只留给背景。
+			bodyBottom = playerBarHeight
+		}
+		body := ui.Column().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(bodyBottom))
 		if video {
 			// 正文的空白区要把指针事件交给画面，歌词和按钮仍可操作。
 			body.PassThrough(true)

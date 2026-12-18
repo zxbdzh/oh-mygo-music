@@ -256,6 +256,7 @@ func (a *app) followAccent(c *ui.Context) func() {
 	push := func() {
 		l, d := a.settings.themesWith(light.colors(), dark.colors(), a.nowPlaying.Peek())
 		a.themes = [2]*ui.Theme{l, d}
+		bump(a.themesRev) // 用主题指针的地方要跟着换新
 		c.SetThemes(l, d)
 		a.windowAccent = ui.Untrack(func() style.Color { return c.Theme().Accent })
 	}
