@@ -1072,8 +1072,13 @@ func (a *app) sourceSwitcher() {
 	}
 	chosen := ui.NewSignal(a.id)
 	sel := ui.SelectBase(chosen)
+	// 玻璃侧栏比实底亮，来源按钮改用半透明叠层，否则近黑的底色像在面板上挖了个洞。
+	fill, hot := p.subtle, p.hover
+	if a.glassOn(ui.Current()) && !ui.Current().Vibrancy().Get() {
+		fill, hot = p.hover, p.press
+	}
 	b := sel.Trigger.Key("source").Label(T("Switch Music Source")).Disabled(len(a.libs) < 2).
-		Style(s.Height(34), s.NoShrink(true), s.PaddingX(10), s.Gap(8), s.Radius(7), s.Align(s.Center), s.Background(p.subtle), s.Hover(s.Background(p.hover)))
+		Style(s.Height(34), s.NoShrink(true), s.PaddingX(10), s.Gap(8), s.Radius(7), s.Align(s.Center), s.Background(fill), s.Hover(s.Background(hot)))
 	b.Children(func() {
 		label(a.library)
 		if len(a.libs) > 1 {
