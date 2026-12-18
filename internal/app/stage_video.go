@@ -353,7 +353,7 @@ func (a *app) videoScene(job *stageVideoJob) ([]lyrics.Line, *stageAudioFile) {
 		"theme": a.webStageTheme(key, look.Entry), "light": key.light,
 		"subtitle": key.language == "", "fontScale": key.fontScale, "loading": !loaded,
 		"controls": false, "awaitingFirstFrame": true, "settings": false,
-		"settingsAccent": stageCSSColor(a.pal.accent),
+		"settingsAccent": stageCSSColor(a.themeAccent()),
 		"beatMode":       "", "modelsReady": false, "analysisKey": song.key,
 		"lines": webLines(lines),
 	}

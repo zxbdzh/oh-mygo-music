@@ -418,6 +418,10 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 		}
 		// 悬停色按播放键的底色和图标色算，不走主题色，否则播放页上的播放键一悬停就变色。
 		playHover = bg.Mix(face, 0.12)
+		if bg.Themed() {
+			// 底色来自主题时悬停色取主题自己的，主题色不能直接混。
+			playHover = pillHoverColor(bg)
+		}
 		skip, modeSize = size+2, 16
 	}
 	if empty {
@@ -471,13 +475,7 @@ func (a *app) playerBar() {
 		p = a.readingPal()
 	}
 	pane := a.npPane.Get()
-	// 普通播放页的底栏强调色跟着封面走。
 	onReading := open && regularPlayingPane(pane) && tr != nil
-	if onReading {
-		if art := a.art.watch(sized(tr.Album.ImageURL, 600), true); art != nil && !art.failed {
-			p.accent = a.coverAccent(art.tint, p.dark)
-		}
-	}
 	w := c.Size().Get().Width
 	pad, gap := float32(18), float32(10)
 	if w < 700 {
@@ -590,7 +588,7 @@ func (a *app) playerBar() {
 		ui.Column().Style(style.Width(controlsWidth), style.NoShrink(true), style.Gap(3), style.Align(style.Stretch)).Children(func() {
 			playBG, playInk := p.text, p.bg
 			if onReading {
-				playBG, playInk = p.accent, inkOn(p.accent)
+				playBG, playInk = p.accent, p.onAccent
 			}
 			a.transport(p.text, p.muted, p.accent, 18, playInk, playBG)
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {

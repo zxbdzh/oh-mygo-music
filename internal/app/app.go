@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/betterlyrics"
@@ -346,6 +347,12 @@ type app struct {
 	releaseNotesOpen map[string]bool
 	whatsNew         whatsNewDialog
 	pal                     palette
+	// accentTint 是上一张已加载封面的颜色，新封面加载期间强调色沿用它。
+	accentTint style.Color
+	// themes 是窗口当前的主题，测试据此核对强调色。
+	themes [2]*ui.Theme
+	// windowAccent 是窗口主题此刻的强调色，供窗口外的地方取字面颜色。
+	windowAccent style.Color
 	// failure 是构建视图时捕获到的 panic；下一帧改画兜底页，而不是退出进程。
 	failure *appFailure
 	logPath string // 本次运行的日志文件，兜底页可以把目录交给系统打开

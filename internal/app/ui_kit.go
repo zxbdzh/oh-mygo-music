@@ -137,7 +137,8 @@ func (s *settings) accentPreset() accentPreset {
 
 func (s *settings) playingPalette() palette {
 	p := darkPalette
-	p.accent = s.accentPreset().dark
+	// 强调色取窗口主题：播放页打开时主题已换成封面那一档颜色。
+	p.accent, p.onAccent = style.Palette.Accent, style.Palette.AccentText
 	return p
 }
 
@@ -147,7 +148,7 @@ func (s *settings) readingPalette(dark bool) palette {
 		return s.playingPalette()
 	}
 	p := lightPalette
-	p.accent = s.accentPreset().light
+	p.accent, p.onAccent = style.Palette.Accent, style.Palette.AccentText
 	return p
 }
 
@@ -192,17 +193,81 @@ func (a *app) viewAccent() string {
 	return a.settings.Accent
 }
 
-func (s *settings) appThemes() (light, dark *ui.Theme) {
-	l, d := s.readingPalette(false), s.readingPalette(true)
-	l.accent = s.accentPreset().light
-	light = ui.LightTheme()
-	applyPalette(light, l)
-	light.Selection = l.accent.Alpha(0.3)
-	dark = ui.DarkTheme()
-	applyPalette(dark, d)
-	dark.Selection = d.accent.Alpha(0.3)
-	return light, dark
+// themesWith returns the window's themes, each with the accent given.
+func (s *settings) themesWith(light, dark accentColors, onReading bool) (l, d *ui.Theme) {
+	lp, dp := s.readingPalette(false), s.readingPalette(true)
+	lp.accent, lp.onAccent = light.accent, light.ink
+	dp.accent, dp.onAccent = dark.accent, dark.ink
+	// 播放页开着时两档都按深色规则算悬停和按下色，和强调色自身的深浅一致。
+	lp.dark = lp.dark || onReading
+	l, d = ui.LightTheme(), ui.DarkTheme()
+	applyPalette(l, lp)
+	l.Selection = lp.accent.Alpha(0.3)
+	applyPalette(d, dp)
+	d.Selection = dp.accent.Alpha(0.3)
+	return l, d
 }
+
+// accentColors is an accent and the ink that reads on it.
+type accentColors struct{ accent, ink style.Color }
+
+// accentFor 返回一种外观此刻的强调色：有封面在播就用封面的颜色，否则用所选主题色。
+// 新封面加载期间沿用上一张封面的颜色，避免两首歌之间闪回主题色。
+func (a *app) accentFor(dark bool) accentColors {
+	a.settingsRev.Get()
+	tint := style.Color{}
+	if a.settings.AccentFollowsCover {
+		if tr := a.ps.track.Get(); tr != nil && tr.Album.ImageURL != "" {
+			switch art := a.art.watch(sized(tr.Album.ImageURL, 600), true); {
+			case art == nil:
+				tint = a.accentTint
+			case art.failed:
+			default:
+				a.accentTint = art.tint
+				tint = art.tint
+			}
+		}
+	}
+	// 播放页开着时整个窗口都给它那一档颜色，底栏和页面同色。
+	if a.nowPlaying.Get() {
+		dark = !a.readingLight()
+	}
+	accent := a.coverAccent(tint, dark)
+	return accentColors{accent, inkOn(accent)}
+}
+
+// accentPair 是一种外观的强调色和其上的字色，两者一起滑向 accentFor 给出的颜色。
+type accentPair struct{ accent, ink *ui.AnimatedColor }
+
+func (p *accentPair) colors() accentColors { return accentColors{p.accent.Peek(), p.ink.Peek()} }
+
+func newAccentPair(a *app, dark bool) *accentPair {
+	anim := ui.Animation{Duration: 600 * time.Millisecond, Oklab: true}
+	return &accentPair{
+		accent: ui.AnimateColorTo(func() style.Color { return a.accentFor(dark).accent }, anim),
+		ink:    ui.AnimateColorTo(func() style.Color { return a.accentFor(dark).ink }, anim),
+	}
+}
+
+// followAccent 让窗口主题跟着在播封面走：强调色和字色平滑滑到新颜色，
+// 整个窗口随每一帧重画，没有任何一处突然变色。返回把当前颜色写进主题的函数。
+func (a *app) followAccent(c *ui.Context) func() {
+	light, dark := newAccentPair(a, false), newAccentPair(a, true)
+	push := func() {
+		l, d := a.settings.themesWith(light.colors(), dark.colors(), a.nowPlaying.Peek())
+		a.themes = [2]*ui.Theme{l, d}
+		c.SetThemes(l, d)
+		a.windowAccent = ui.Untrack(func() style.Color { return c.Theme().Accent })
+	}
+	ui.Watch(func() [4]style.Color {
+		return [4]style.Color{light.accent.Get(), light.ink.Get(), dark.accent.Get(), dark.ink.Get()}
+	}, func([4]style.Color, [4]style.Color) { push() })
+	push()
+	return push
+}
+
+// themeAccent 返回窗口主题此刻的强调色，供需要字面颜色的地方混色。
+func (a *app) themeAccent() style.Color { return a.windowAccent }
 
 func paletteFor(t *ui.Theme) palette {
 	if t.Dark {
@@ -327,6 +392,10 @@ func pillHoverColor(bg style.Color) style.Color {
 	case lightPalette.subtle, darkPalette.subtle, appPalette.subtle:
 		return pillSubtleHover
 	default:
+		// 主题的强调色悬停取主题自己的悬停色，主题色不能直接混。
+		if bg == style.Palette.Accent {
+			return style.Palette.AccentHover
+		}
 		return bg.Mix(style.RGB(255, 255, 255), 0.12)
 	}
 }

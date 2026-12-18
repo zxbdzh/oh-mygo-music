@@ -610,7 +610,6 @@ func (a *app) statsOverview(hero, trend func()) {
 
 func (a *app) statsHeroCard(key, title string, total, average *int64, meta string, metrics []statsHeroMetric) {
 	p := a.pal
-	paper := p.bg.Mix(p.accent, 0.075)
 	// 有些平台只提供日均或计数；把第一个实际有值的指标放在主位，不补零。
 	var headline string
 	switch {
@@ -624,8 +623,10 @@ func (a *app) statsHeroCard(key, title string, total, average *int64, meta strin
 	case len(metrics) > 0:
 		title, headline, metrics = metrics[0].label, metrics[0].value, metrics[1:]
 	}
-	ui.Column().Key(key).Style(style.Padding(22, 24), style.Radius(18), style.Overflow(style.Clip), style.Gap(6), style.Background(paper)).
+	ui.Column().Key(key).Style(style.Padding(22, 24), style.Radius(18), style.Overflow(style.Clip), style.Gap(6), style.Background(p.bg)).
 		Draw(func(painter *ui.Painter, r ui.Rect) {
+			// 淡强调色的纸面交给画笔取主题色，换歌时跟着变，不用重建。
+			painter.Fill(r, p.accent.Alpha(0.075), 18)
 			// 唱片只占右侧，窄窗让出文字空间；刻纹不是数据，不随播放动画刷新。
 			if r.W < 320 {
 				return
@@ -636,12 +637,12 @@ func (a *app) statsHeroCard(key, title string, total, average *int64, meta strin
 				circle := func(radius float32) ui.Rect {
 					return ui.Rect{X: cx - radius, Y: cy - radius, W: 2 * radius, H: 2 * radius}
 				}
-				painter.Fill(circle(rad), paper.Mix(p.accent, 0.15), rad)
+				painter.Fill(circle(rad), p.accent.Alpha(0.15), rad)
 				for groove := rad - 4; groove > rad*0.4; groove -= 5 {
 					painter.Border(circle(groove), p.accent.Alpha(0.22), 1, groove)
 				}
-				painter.Fill(circle(rad*0.38), paper.Mix(p.accent, 0.33), rad*0.38)
-				painter.Fill(circle(5), paper, 5)
+				painter.Fill(circle(rad*0.38), p.accent.Alpha(0.33), rad*0.38)
+				painter.Fill(circle(5), p.bg, 5)
 			})
 		}).Children(func() {
 		ui.Text(title).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(p.text))
@@ -1115,7 +1116,7 @@ func statsBarDuration(ms int64) string {
 func (a *app) statsBars(title, note string, values []int64, labels []string, height float32, at int) {
 	p := a.pal
 	header := ui.Column()
-	hot := statsPlot(values, labels, height, at, p.accent, p.accent.Mix(p.bg, 0.42), p.hairline, p.muted)
+	hot := statsPlot(values, labels, height, at, p.accent, p.accent.Alpha(0.58), p.hairline, p.muted)
 	header.Children(func() {
 		ui.Dynamic(func() {
 			label := hot()

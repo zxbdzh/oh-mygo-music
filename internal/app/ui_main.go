@@ -27,8 +27,10 @@ func (a *app) view() {
 	// 提示条的外观要在第一条出现之前登记。
 	a.toastViewport()
 	// 控件文字和主题色在创建时确定，其他设置变化不应打断正在进行的输入。
+	// 主题跟着在播封面走；改了强调色预设就重新推一次。
+	pushThemes := a.followAccent(c)
 	ui.DynamicOn(a.viewAccent, func(string) {
-		c.SetThemes(a.settings.appThemes())
+		pushThemes()
 		ui.DynamicOn(a.viewLanguage, func(string) {
 			ui.DynamicOn(func() bool { return c.Theme().Dark }, func(bool) { a.mainView() })
 		})
@@ -45,7 +47,8 @@ func (a *app) mainView() {
 		}
 	})
 	a.pal = paletteFor(c.Theme())
-	a.pal.accent = c.Theme().Accent
+	// 强调色取主题，换歌时随主题平滑变化，不用重建。
+	a.pal.accent, a.pal.onAccent = s.Palette.Accent, s.Palette.AccentText
 	p := a.pal
 
 	a.watchPlaybackClock()

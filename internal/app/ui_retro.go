@@ -281,7 +281,7 @@ func (a *app) cassette(tr *music.Track, artFn func() *artwork, sizeFn func() flo
 				_, y0 := at(0, 0.398)
 				_, y1 := at(0, 0.418)
 				p.Fill(ui.Rect{X: label.X, Y: y0, W: label.W, H: y1 - y0}, tint.Alpha(0.88), 0)
-				p.Fill(ui.Rect{X: label.X, Y: y1, W: label.W, H: 0.012 * s}, tint.Mix(white, 0.4).Alpha(0.88), 0)
+				p.Fill(ui.Rect{X: label.X, Y: y1, W: label.W, H: 0.012 * s}, white.Alpha(0.4), 0)
 			})
 			cx, cy := at(0.088, 0.262)
 			cover := ui.Rect{X: cx, Y: cy, W: 0.095 * s, H: 0.095 * s}

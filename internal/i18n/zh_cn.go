@@ -1986,4 +1986,7 @@ var zhCN = map[string]string{
 	"WebDAV request failed (HTTP %d)":                                                  "WebDAV 请求失败 (HTTP %d)",
 	"Could not read the voice":                                                         "无法识别音色",
 	"Could not read the audiobook progress: check the Tomato plugin version and login": "未能读取听书进度，请确认番茄插件版本和登录身份",
+
+	"Follow Cover Accent":                          "强调色跟随封面",
+	"Use the playing cover's color across the app": "整个应用使用正在播放的封面的颜色",
 }

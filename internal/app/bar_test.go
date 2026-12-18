@@ -78,9 +78,8 @@ func TestPlayButtonKeepsAccentWhenHoveredOnNowPlaying(t *testing.T) {
 			t.Fatal("no play button")
 		}
 		cr, cg, cb, _ := tt.Image().At(int(r.X+r.W/2), int(r.Y+5)).RGBA()
-		// 播放页始终是深色，没有封面时强调色取主题的深色蓝，悬停只向图标色混 12%，不会变成主题灰。
-		accent := a.settings.accentPreset().dark
-		want := accent.Mix(inkOn(accent), 0.12)
+		// 播放页的播放键底色取主题强调色，没有封面时是所选主题的深色；悬停取主题自己的悬停色，不会变成主题灰。
+		want := a.settings.accentPreset().dark.MixOklab(white, 0.15)
 		if dr, dg, db := int(cr>>8)-int(want.R), int(cg>>8)-int(want.G), int(cb>>8)-int(want.B); dr > 2 || dr < -2 || dg > 2 || dg < -2 || db > 2 || db < -2 {
 			t.Errorf("dark=%v: the play button lost its accent under the pointer: #%02x%02x%02x, want #%02x%02x%02x", dark, cr>>8, cg>>8, cb>>8, want.R, want.G, want.B)
 		}

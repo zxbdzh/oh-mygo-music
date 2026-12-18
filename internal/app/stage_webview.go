@@ -582,7 +582,7 @@ func (a *app) updateWebStage(tr *music.Track, art *artwork) time.Duration {
 		update.scene = map[string]any{"epoch": s.epoch, "seed": s.songSeed, "mode": style, "bg": bg, "url": key.url, "lang": key.locale, "cover": coverURL,
 			"title": key.title, "artist": key.artist, "album": key.album, "duration": key.duration.Seconds(), "reduced": key.reduced, "theme": theme, "light": key.light,
 			"subtitle": key.language == "", "fontScale": key.fontScale, "loading": !loaded, "controls": key.controls, "awaitingFirstFrame": !s.presented,
-			"settingsAccent": stageCSSColor(a.pal.accent)}
+			"settingsAccent": stageCSSColor(a.themeAccent())}
 		if key.lyricsMessage != "" {
 			update.scene["lyricsMessage"] = key.lyricsMessage
 			if key.retryLyrics {

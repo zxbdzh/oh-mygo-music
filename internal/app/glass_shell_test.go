@@ -134,16 +134,16 @@ func TestAccentSwitchKeepsPlayback(t *testing.T) {
 	tt := ui.NewTester(a.view, 880, 580)
 	tt.SetDark(false)
 	settled(tt)
-	before := a.pal.accent
+	before := a.themes[0].Accent
 	clickShortcut(t, tt, T("Jade"))
 	settled(tt)
-	if a.pal.accent == before || a.pal.accent != a.settings.accentPreset().light {
+	if a.themes[0].Accent == before || a.themes[0].Accent != a.settings.accentPreset().light {
 		t.Fatal("light accent did not update")
 	}
 	tt.SetDark(true)
 	settled(tt)
-	if a.pal.accent != a.settings.accentPreset().dark || a.pal.accent == darkPalette.accent || a.pal.accent != a.settings.playingPalette().accent {
-		t.Fatal("dark mode lost the selected accent")
+	if a.themes[1].Accent != a.settings.accentPreset().dark || a.themes[1].Accent == darkPalette.accent {
+		t.Fatal("dark mode lost the chosen accent")
 	}
 	if a.route.page != pageSettings || a.pl.Position() != 37*time.Second || a.pl.Current().ID != "1" || len(a.pl.Queue()) != 2 {
 		t.Fatal("switching accent interrupted playback or left settings")
@@ -159,8 +159,8 @@ func TestAccentSwitchKeepsPlayback(t *testing.T) {
 	next := ui.NewTester(restored.view, 880, 580)
 	next.SetDark(true)
 	settled(next)
-	if restored.pal.accent != a.pal.accent {
-		t.Fatal("restart lost the selected color")
+	if restored.themes[1].Accent != a.themes[1].Accent {
+		t.Fatal("restart lost the chosen color")
 	}
 }
 

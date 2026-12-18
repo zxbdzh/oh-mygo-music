@@ -611,6 +611,11 @@ func (a *app) settingsSections(p palette) []settingsSection {
 				}
 			})
 		})
+		row(T("Follow Cover Accent"), T("Use the playing cover's color across the app"), func() {
+			switchSetting(&s.AccentFollowsCover, "", func() {
+				a.changed()
+			}).Label(T("Follow Cover Accent")).Key("follow-cover-accent")
+		})
 		row(T("Cover Backdrop"), T("Use cover colors in the header and behind Now Playing"), func() {
 			switchSetting(&s.CoverBackdrop, "", func() {
 				a.changed()

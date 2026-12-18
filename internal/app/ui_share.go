@@ -351,9 +351,9 @@ func (a *app) shareAction(label string, icon *ui.SVG, disabled, primary bool) ui
 		Disabled(disabled).FocusRingColor(palette.accent)
 	base, hover, pressed, text := style.Transparent, palette.hover, palette.press, palette.text
 	if primary {
-		// 稍压暗主题强调色，让两种主题下的主操作白字都清晰可读。
-		base, text = palette.accent.MixOklab(style.RGB(0, 0, 0), 0.14), palette.onAccent
-		hover, pressed = base.MixOklab(palette.bg, 0.08), base.MixOklab(style.RGB(0, 0, 0), 0.15)
+		// 主操作用主题的强调色及其悬停、按下色，字色取主题的强调色上文字色。
+		base, text = style.Palette.Accent, style.Palette.AccentText
+		hover, pressed = style.Palette.AccentHover, style.Palette.AccentPressed
 	}
 	shareButtonFace(button, base, hover, pressed)
 	button.Style(style.TextColor(text)).Children(func() {

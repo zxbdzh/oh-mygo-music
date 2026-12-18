@@ -108,6 +108,8 @@ type settings struct {
 	// Appearance is light, dark, or system to follow the system.
 	Appearance string `json:"appearance"`
 	Accent     string `json:"accent,omitempty"`
+	// AccentFollowsCover 让全局强调色跟随在播封面；关闭后始终用所选主题色。
+	AccentFollowsCover bool `json:"accentFollowsCover"`
 	// 保存显式关闭的值，旧配置缺少此项时仍采用默认开启。
 	CoverBackdrop      bool               `json:"coverBackdrop"`
 	CoverBackdropStyle coverBackdropStyle `json:"coverBackdropStyle"`
@@ -288,7 +290,7 @@ func (p *roamPicks) UnmarshalJSON(b []byte) error {
 
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", PlaybackSpeed: 1, PromptDownload: true, Appearance: "dark", CoverBackdrop: true, CoverBackdropStyle: defaultCoverBackdropStyle(), Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, StageIntensity: "standard", CrossfadeEnabled: true, CrossfadeDurationMs: 5000, AutoMixEnabled: true, PlaybackFadeEnabled: true, PauseFadeOutMs: 180, PlayFadeInMs: 260, MVBackground: true, MVScale: 115, MVBrightness: 100, AIManualSamples: 100, MVQuality: 1080, MV60FPS: true, MVAutoMatch: true, MVSource: string(mv.SourceNetease), Agents: true}
+	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", PlaybackSpeed: 1, PromptDownload: true, Appearance: "dark", AccentFollowsCover: true, CoverBackdrop: true, CoverBackdropStyle: defaultCoverBackdropStyle(), Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, StageIntensity: "standard", CrossfadeEnabled: true, CrossfadeDurationMs: 5000, AutoMixEnabled: true, PlaybackFadeEnabled: true, PauseFadeOutMs: 180, PlayFadeInMs: 260, MVBackground: true, MVScale: 115, MVBrightness: 100, AIManualSamples: 100, MVQuality: 1080, MV60FPS: true, MVAutoMatch: true, MVSource: string(mv.SourceNetease), Agents: true}
 }
 
 type coverBackdropStyle struct {

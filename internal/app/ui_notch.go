@@ -367,7 +367,7 @@ func (n *notch) view() {
 	c := ui.Current()
 	n.init()
 	a := n.a
-	ui.Watch(a.viewAccent, func(string, string) { c.SetThemes(a.settings.appThemes()) })
+	a.followAccent(c)
 	c.Root().Style(style.Background(style.Transparent))
 	a.watchPlaybackClock()
 

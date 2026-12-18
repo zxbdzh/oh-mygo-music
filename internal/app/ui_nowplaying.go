@@ -520,8 +520,8 @@ func (a *app) nowPlayingView(pane int, video bool) {
 	}
 
 	if regularPlayingPane(pane) {
-		// 普通播放页的强调色跟着封面走，按背景明暗取深浅。
-		accent = a.coverAccent(tint, !a.readingLight())
+		// 普通播放页的强调色取主题：播放页打开时主题已换成封面那一档颜色。
+		accent = a.readingPal().accent
 	}
 
 	// Near the bar, the card is only its cover, the rest gone clear.
