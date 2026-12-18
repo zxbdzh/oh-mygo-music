@@ -126,10 +126,20 @@ func (a *app) mainView() {
 							a.pageRev.Get()
 							return !a.inSettings() && a.route.page != pageVideoEditor && a.route.page != pageVideoPublish
 						}, func() {
-							side := ui.Column().Key("sidebar").Style(s.Margin(0, 0, playerBarHeight, 0), s.NoShrink(true), s.Overflow(s.Clip))
 							// 玻璃开启时侧栏是一块悬浮面板：四周让出窗口底色，描边交给玻璃自己。
 							// 留白算在侧栏自己的宽度里，页面拿到的宽度和不开玻璃时一样。
 							sideGlassy := a.glassOn(c) && !mode.vibrancy
+							if sideGlassy {
+								// 顶栏的滚动软边缘只盖主区，侧栏留白里露出没压暗的封面氛围色，接缝正好落在面板右上角旁。
+								// 留白里铺上同一层软边缘，左右才连成一片；上面那条用 8px 的裁切框截住，不压到面板。
+								top, _ := a.insets()
+								edge := glass.ScrollEdge{Background: p.bg}
+								ui.Box().Key("side-top-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(func() float32 { return navWidth(c.Size().Get().Width) - 8 }), s.Height(8), s.Overflow(s.Clip)).PassThrough(true).Children(func() {
+									ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(top+10)).PassThrough(true).Material(edge)
+								})
+								ui.Box().Key("side-gap-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(func() float32 { return navWidth(c.Size().Get().Width) - 8 }), s.Width(8), s.Height(top+10)).PassThrough(true).Material(edge)
+							}
+							side := ui.Column().Key("sidebar").Style(s.Margin(0, 0, playerBarHeight, 0), s.NoShrink(true), s.Overflow(s.Clip))
 							if sideGlassy {
 								side.Style(s.Width(func() float32 { return navWidth(c.Size().Get().Width) - 16 }), s.Margin(8, 8, playerBarHeight-8, 8), s.Radius(12)).Material(glass.Glass{Clarity: 0.4})
 							} else {
