@@ -81,7 +81,7 @@ func TestSeeAllOpensBrowsePage(t *testing.T) {
 	a.home = &music.Browse{Sections: []music.Section{{Title: "New Albums", Albums: []music.Album{{ID: "8", Name: "迷跡波"}}, MorePage: "albums"}}}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("New Albums · See All"); err != nil {
+	if err := tt.Click("New Albums · " + T("More")); err != nil {
 		t.Fatal(err)
 	}
 	browse := route{page: pageBrowse, src: "fake", id: "albums"}
@@ -120,7 +120,7 @@ func TestBrowsePageFreshensWhenOpenedLater(t *testing.T) {
 	a.home = &music.Browse{Sections: []music.Section{{Title: "New Albums", Albums: []music.Album{{ID: "8", Name: "迷跡波"}}, MorePage: "albums"}}}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("New Albums · See All"); err != nil {
+	if err := tt.Click("New Albums · " + T("More")); err != nil {
 		t.Fatal(err)
 	}
 	wait(t, asked, "the page")
@@ -241,7 +241,8 @@ func TestHomeFallsBackToRecentAndPlaylists(t *testing.T) {
 	a.loadMine(a.library)
 	until(t, ch, func() bool { return len(a.recent) > 0 && len(a.mine) > 0 })
 	a.mineCollapsed = true // for the card to be the one thing showing it
-	tt := ui.NewTester(a.view, 1200, 800)
+	// 开播后首屏多出继续听大卡，窗口给高一些，让歌单仍在窗口内。
+	tt := ui.NewTester(a.view, 1200, 1100)
 	tt.Frame()
 	if err := tt.Click("一"); err != nil {
 		t.Fatal(err)
@@ -289,7 +290,7 @@ func TestRecentPlaybackUsesOriginalSource(t *testing.T) {
 	if _, ok := tt.Find("First list"); ok {
 		t.Fatal("the first source's playlist stayed on Home")
 	}
-	clickShortcut(t, tt, T("Your Playlists")+" · "+T("See All"))
+	clickShortcut(t, tt, T("Your Playlists")+" · "+T("More"))
 	settled(tt)
 	if a.route.page != pagePlaylists || a.route.src != other.id {
 		t.Fatalf("opened a different shelf: %+v", a.route)
@@ -456,8 +457,8 @@ func TestLibraryChangedReloadsWhatShows(t *testing.T) {
 	until(t, ch, func() bool { return a.browses["top"].page.Title == "Page top" })
 }
 
-// 首页预告只打开待播，不跳歌；换歌后预告和返回来源也要跟着更新。
-func TestHomeQueuePreviewAndSource(t *testing.T) {
+// 首页大卡的来源入口回到队列开始的那个歌单，换歌后也一样，不打断正在听的歌。
+func TestHomeSourceLinkOpensSource(t *testing.T) {
 	a, pl := sourceApp(t)
 	without(a, "isLiked")
 	a.playSource = &playSource{r: a.route, title: pl.Name}
@@ -466,23 +467,16 @@ func TestHomeQueuePreviewAndSource(t *testing.T) {
 	tt := ui.NewTester(a.view, 880, 580)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled(tt)
-	clickShortcut(t, tt, T("Next")+"  乙")
-	if !a.queueOpen.Peek() || a.nowPlaying.Peek() || a.pl.Current().ID != "1" {
-		t.Fatal("opening the queue changed playback or left Home")
-	}
-	clickShortcut(t, tt, T("Close Queue"))
 	a.pl.Next()
 	settled(tt)
-	clickShortcut(t, tt, T("Next")+"  丙")
-	clickShortcut(t, tt, T("Close Queue"))
 	clickShortcut(t, tt, Tf("Playing from %s", pl.Name))
 	if a.route.page != pagePlaylist || a.route.id != pl.ID || a.pl.Current().ID != "2" {
 		t.Fatalf("returned to %+v with track %+v", a.route, a.pl.Current())
 	}
 }
 
-// 首页大卡保留第六首后的队列，打开歌词和律动不改变正在听的录音。
-func TestHomeRecentKeepsTailAndOpensPlayer(t *testing.T) {
+// 首页最近播放一排里点第六首，队列保留它后面的歌。
+func TestHomeRecentKeepsTail(t *testing.T) {
 	a := newTestApp()
 	without(a, "isLiked")
 	a.mine = []music.Playlist{{ID: "1", Name: "List"}}
@@ -498,14 +492,6 @@ func TestHomeRecentKeepsTailAndOpensPlayer(t *testing.T) {
 	if next, ok := a.pl.UpNext(); !ok || next.ID != "G" || a.playSource.r.page != pageRecent {
 		t.Fatalf("lost the end of recent history: %+v", a.pl.Queue())
 	}
-	for _, tab := range []npTab{{paneLyrics, T("Lyrics")}, {paneStage, T("Stage")}} {
-		settled(tt)
-		clickShortcut(t, tt, tab.label)
-		if !a.nowPlaying.Peek() || a.npPane.Peek() != tab.pane || a.pl.Current().ID != "F" {
-			t.Fatalf("didn't open %s on F", tab.label)
-		}
-		a.nowPlaying.Set(false)
-	}
 }
 
 // 缩放带推荐流的首页时，底栏曾挡住最后一首最近播放；缩小后滚到底，末尾的歌单也要露出来。
@@ -514,30 +500,35 @@ func TestHomeOverviewResizeKeepsLastActions(t *testing.T) {
 	without(a, "isLiked")
 	a.mineCollapsed, a.savedCollapsed = true, true
 	a.mine = []music.Playlist{{ID: "a", Name: "甲"}, {ID: "b", Name: "乙"}, {ID: "c", Name: "丙"}}
-	a.saved = []music.Playlist{{ID: "x", Name: "丁"}, {ID: "y", Name: "戊"}, {ID: "z", Name: "末尾歌单"}}
-	a.playlists["z"] = &a.saved[2]
-	for _, id := range []string{"A", "B", "C", "D", "E", "F"} {
+	a.saved = []music.Playlist{{ID: "x", Name: "丁"}, {ID: "y", Name: "戊"}}
+	// 末尾歌单放在音源自己的分区里：首页的「我的歌单」一排只放得下前三张。
+	last := music.Playlist{ID: "z", Name: "末尾歌单"}
+	a.playlists["z"] = &last
+	for _, id := range []string{"A", "B", "C", "D"} {
 		tr := song(id, id)
 		tr.Source = a.id
 		a.recentTracks = append(a.recentTracks, tr)
 	}
-	a.home = &music.Browse{Sections: []music.Section{{Title: "推荐", Playlists: a.mine}}}
+	a.home = &music.Browse{Sections: []music.Section{{Title: "推荐", Playlists: []music.Playlist{last}}}}
 	a.pl.Cue(a.recentTracks)
 	tt := ui.NewTester(a.view, 1180, 780)
 	settled(tt)
 	tt.Resize(1040, 690)
 	settled(tt)
-	if r, ok := tt.Find("F"); !ok || r.Y+r.H > 690-playerBarHeight {
+	if r, ok := tt.Find("D"); !ok || r.Y+r.H > 690-playerBarHeight {
 		t.Fatalf("last recent track behind player bar: %+v", r)
 	}
-	clickShortcut(t, tt, "F")
-	if tr := a.pl.Current(); tr == nil || tr.ID != "F" {
+	clickShortcut(t, tt, "D")
+	if tr := a.pl.Current(); tr == nil || tr.ID != "D" {
 		t.Fatal("player bar intercepted last recent track")
 	}
 	tt.Resize(880, 580)
 	settled(tt)
-	tt.Scroll(ui.Point{X: 600, Y: 300}, 0, 5000)
-	settled(tt)
+	// 虚拟列表量出下面新的一行后内容会变高，滚到量完为止。
+	for range 3 {
+		tt.Scroll(ui.Point{X: 600, Y: 300}, 0, 5000)
+		settled(tt)
+	}
 	card, ok := tt.Find("末尾歌单")
 	if !ok || card.Y+card.H > 580-playerBarHeight {
 		t.Fatalf("last playlist behind player bar: %+v", card)

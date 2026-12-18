@@ -233,15 +233,8 @@ func (a *app) albumCard(al *music.Album) {
 	hovered := ui.NewSignal(false)
 	card.OnHover(hovered.Set)
 	card.Children(func() {
-		art := ui.Box().Style(style.AspectRatio(1), style.Radius(10))
-		art.Style(style.Y(func() float32 { return -3 * b2f(hovered.Get()) }), style.Shadow(func() style.BoxShadow {
-			if hovered.Get() {
-				return style.BoxShadow{Y: 12, Blur: 28, Spread: -6, Color: p.cardShade}
-			}
-			return style.BoxShadow{Y: 2, Blur: 8, Spread: -2, Color: p.cardShade}
-		}), ui.Animate(&ui.Transition{Pose: true, Shadow: true, Animation: ui.Snappy}))
-		art.Children(func() { a.coverFill(al.ImageURL, 400, 10) })
-		ui.Text(al.Name).Style(style.FontSize(13), style.FontWeight(500), style.MaxLines(2), style.LineHeight(1.35))
+		a.coverArt(hovered).Children(func() { a.coverFill(al.ImageURL, 400, 8) })
+		ui.Text(al.Name).Style(style.FontSize(14), style.FontWeight(600), style.MaxLines(2), style.LineHeight(1.35))
 		var meta []string
 		if a.route.page != pageArtist && len(al.Artists) > 0 {
 			meta = append(meta, artistNames(al.Artists))

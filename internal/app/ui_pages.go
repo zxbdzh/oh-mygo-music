@@ -193,7 +193,7 @@ func (a *app) coverCard(name, cover, sub string, play func()) ui.Element {
 func (a *app) coverCardWith(name, cover string, icon *ui.SVG, sub string, play func()) ui.Element {
 	card := a.coverTile(cover, icon, play).Label(name)
 	card.Children(func() {
-		ui.Text(name).Style(style.FontSize(13.5), style.FontWeight(500), style.SingleLine(true), style.LineHeight(1.35))
+		ui.Text(name).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.LineHeight(1.35))
 		if sub != "" {
 			ui.Text(sub).Style(style.FontSize(12), style.TextColor(a.pal.muted), style.SingleLine(true), style.Margin(-6, 0, 0, 0))
 		}
@@ -209,20 +209,8 @@ func (a *app) coverTile(cover string, icon *ui.SVG, play func()) ui.Element {
 	hovered := ui.NewSignal(false)
 	card.OnHover(hovered.Set)
 	card.Children(func() {
-		art := ui.Box().Style(style.AspectRatio(1), style.Radius(10))
-		art.Style(style.Y(func() float32 {
-			if hovered.Get() {
-				return -3
-			}
-			return 0
-		}), style.Shadow(func() style.BoxShadow {
-			if hovered.Get() {
-				return style.BoxShadow{Y: 12, Blur: 28, Spread: -6, Color: p.cardShade}
-			}
-			return style.BoxShadow{Y: 2, Blur: 8, Spread: -2, Color: p.cardShade}
-		}), ui.Animate(&ui.Transition{Pose: true, Shadow: true, Animation: ui.Snappy}))
-		art.Children(func() {
-			a.coverFill(cover, 400, 10)
+		a.coverArt(hovered).Children(func() {
+			a.coverFill(cover, 400, 8)
 			if cover == "" {
 				ui.Row().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
 					ui.Icon(icon).Style(style.Width(40), style.Height(40), style.TextColor(p.faint))
@@ -234,6 +222,24 @@ func (a *app) coverTile(cover string, icon *ui.SVG, play func()) ui.Element {
 		})
 	})
 	return card
+}
+
+// coverArt 是卡片的封面：静止时不带底色、边框和阴影，指针下抬起 2px、放大 2% 并带一层软阴影。
+// 圆角跟着图片走，不裁切邻居。
+func (a *app) coverArt(hovered *ui.Signal[bool]) ui.Element {
+	art := ui.Box().Style(style.AspectRatio(1), style.Radius(8))
+	art.Style(
+		style.Y(func() float32 { return -2 * b2f(hovered.Get()) }),
+		style.Scale(func() float32 { return 1 + 0.02*b2f(hovered.Get()) }),
+		style.Shadow(func() style.BoxShadow {
+			if hovered.Get() {
+				return style.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: a.pal.cardShade}
+			}
+			return style.BoxShadow{}
+		}),
+		ui.Animate(&ui.Transition{Pose: true, Shadow: true, Animation: ui.Snappy}),
+	)
+	return art
 }
 
 // coverFill fills its parent with a cover, its corners rounded by radius.
@@ -255,10 +261,10 @@ func (a *app) coverFill(url string, px int, radius float32) {
 // coverPlayButton plays a playlist or a show from its card, without
 // opening it.
 func (a *app) coverPlayButton(shown *ui.Signal[bool], play func()) {
-	b := ui.ButtonBase().Key("play").Style(style.Position(style.Absolute), style.Bottom(10), style.Right(10), style.Width(38), style.Height(38), style.Radius(999), style.Align(style.Center), style.Justify(style.Center), style.Background(a.pal.text), style.TextColor(a.pal.bg), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.RGBA(0, 0, 0, 0.3)})).Label(T("Play")).FocusRing(false)
+	b := ui.ButtonBase().Key("play").Style(style.Position(style.Absolute), style.Bottom(8), style.Right(8), style.Width(48), style.Height(48), style.Radius(999), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(white), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.RGBA(0, 0, 0, 0.3)})).Label(T("Play")).FocusRing(false)
 
 	coverPlayLook(b, shown.Get)
-	b.Children(func() { ui.Icon(iconPlay).Style(style.Width(15), style.Height(15), style.Margin(0, 0, 0, 2)) })
+	b.Children(func() { ui.Icon(iconPlay).Style(style.Width(18), style.Height(18), style.Margin(0, 0, 0, 2)) })
 	b.OnClick(func() {
 		play()
 	})

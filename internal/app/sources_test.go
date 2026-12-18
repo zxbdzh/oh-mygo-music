@@ -475,8 +475,10 @@ func TestPlaylistMenuGoesWithoutCapability(t *testing.T) {
 		t.Errorf("a menu of %q with nothing to do", items)
 	}
 
-	a.route = route{page: pagePlaylist, src: "fake", id: "10"}
-	tt.Frame()
+	// 歌单页本身：清空曲目后，页面上的「更多」只可能来自页头，没有可做的事就不该有。
+	a.playlists["10"].Tracks = nil
+	a.open(route{page: pagePlaylist, src: "fake", id: "10"})
+	settled(tt)
 	if _, ok := tt.Find("More"); ok {
 		t.Error("the playlist's page has a menu with nothing in it")
 	}

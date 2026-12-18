@@ -543,14 +543,24 @@ func (a *app) browseTitle(pageID string, section, capacity int, sec *music.Secti
 }
 
 func (a *app) browseHeading(sec *music.Section, margin float32, controls func()) {
-	ui.Row().Style(style.Margin(margin, 12, 14, 12), style.Align(style.Baseline)).Children(func() {
-		ui.Text(sec.Title).Style(style.FontSize(19), style.FontWeight(700), style.LetterSpacing(-0.3), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+	// 首页的分区标题沿用上面封面排的字号、间距和「更多」入口，其余页面不变。
+	size, weight, bottom, moreText := float32(19), 16, float32(14), T("See All")
+	if a.route.page == pageHome {
+		size, weight, bottom, moreText = 24, 600, 16, T("More")
+		if margin > 0 {
+			margin = 32
+		} else {
+			margin = 16
+		}
+	}
+	ui.Row().Style(style.Margin(margin, 12, bottom, 12), style.Align(style.Baseline)).Children(func() {
+		ui.Text(sec.Title).Style(style.FontSize(size), style.FontWeight(weight), style.LetterSpacing(-0.3), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 		controls()
 		if sec.MorePage != "" {
-			more := ui.ButtonBase().Key("more").Style(style.Padding(2, 8), style.Radius(6)).FocusRing(false).Label(T("See All"))
+			more := ui.ButtonBase().Key("more").Style(style.Padding(2, 8), style.Radius(6)).FocusRing(false).Label(moreText)
 			more.Style(style.Hover(style.Background(a.pal.hover)))
 			more.Children(func() {
-				ui.Text(T("See All")).Style(style.FontSize(13), style.TextColor(a.pal.muted))
+				ui.Text(moreText).Style(style.FontSize(13), style.TextColor(a.pal.muted))
 			})
 			more.OnClick(func() {
 				a.open(route{page: pageBrowse, id: sec.MorePage})

@@ -37,7 +37,7 @@ func TestHomeQuickRecentAfterSwitch(t *testing.T) {
 	}
 }
 
-// 最近播放的大卡排在续播卡旁边，右键插播的是卡上那首。
+// 最近播放一排里右键插播的是卡上那首；窗口高度要够让这一排落在大卡下面。
 func TestHomeRecentCardQueuesSong(t *testing.T) {
 	a := newTestApp()
 	without(a, "isLiked", "signIn")
@@ -47,7 +47,7 @@ func TestHomeRecentCardQueuesSong(t *testing.T) {
 	}
 	a.recentTracks = songs
 	a.pl.Cue([]music.Track{songs[0], songs[2]})
-	tt := ui.NewTester(a.view, 880, 580)
+	tt := ui.NewTester(a.view, 880, 700)
 	settled(tt)
 	queueSongNext(t, tt, songs[1].Name)
 	assertUpcomingIDs(t, a, []string{"1", "2", "3"})
@@ -130,7 +130,8 @@ func TestHomeWideRecommendationLinks(t *testing.T) {
 		{Title: "Discover", Links: []music.Link{{Page: "newest", Title: "New Albums"}}},
 		{Title: "More", Links: []music.Link{{Page: "past", Title: "Previous picks"}}},
 	}}
-	tt := ui.NewTester(a.view, 2560, 1700)
+	// 首屏有大卡和两排封面，高度要够让全部入口落在窗口内。
+	tt := ui.NewTester(a.view, 2560, 2400)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled(tt)
 	for _, link := range links {
@@ -149,7 +150,7 @@ func TestHomeWideRecommendationLinks(t *testing.T) {
 			settled(tt)
 			tt.Resize(880, 580)
 			settled(tt)
-			tt.Resize(2560, 1700)
+			tt.Resize(2560, 2400)
 			settled(tt)
 		}
 	}
@@ -159,7 +160,7 @@ func TestHomeWideRecommendationLinks(t *testing.T) {
 	}
 }
 
-// 缩窗再展开后，点末排歌单和右列歌曲都应命中展示项，最近播放还要保留下一首。
+// 缩窗再展开后，点末排歌单和窄窗口里最后一列的歌都应命中展示项，最近播放还要保留下一首。
 func TestHomeWideShelfAndHistory(t *testing.T) {
 	a := newTestApp()
 	without(a, "isLiked")
@@ -185,7 +186,7 @@ func TestHomeWideShelfAndHistory(t *testing.T) {
 	settled(tt)
 	tt.Resize(880, 580)
 	settled(tt)
-	clickShortcut(t, tt, "Track 6")
+	clickShortcut(t, tt, "Track 3")
 	// 仅拉宽窗口时，过去按足高窗口排版，末行落到了底栏后面。
 	tt.Resize(2560, 780)
 	settled(tt)
