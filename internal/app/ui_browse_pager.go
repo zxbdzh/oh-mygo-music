@@ -30,7 +30,8 @@ type pagerState struct {
 	loading  bool     // the next batch is being asked for
 	err      string   // why the next batch didn't come
 	off      ui.Point // where the cards rest, dragged sideways
-	by       float32  // how far a swipe across them has gone
+	wheel    float32  // accumulated wheel distance
+	gesture  pagerGesture
 	// offSig is the row's place as the view sees it: the arrows and swipes
 	// move it too, or nothing redraws and the page label stays behind.
 	offSig *ui.Signal[ui.Point]
@@ -80,7 +81,7 @@ func (ps *pagerState) turn(dir int, width float32, pages int) {
 // rest puts the cards down at p, which the view hears of: a place written
 // behind its back leaves the page label and the arrows as they were.
 func (ps *pagerState) rest(p ui.Point) {
-	ps.off, ps.by = p, 0
+	ps.off, ps.wheel, ps.gesture = p, 0, pagerGesture{}
 	if ps.offSig != nil {
 		ps.offSig.Set(p)
 	}
@@ -93,26 +94,62 @@ func (ps *pagerState) reflow(width float32, capacity int) {
 	}
 	if ps.capacity > 0 {
 		first := ps.page(ps.width, ps.pages(ps.capacity)) * ps.capacity
-		ps.off, ps.by = ui.Point{X: -float32(first/capacity) * width}, 0
+		ps.off = ui.Point{X: -float32(first/capacity) * width}
+		ps.wheel, ps.gesture = 0, pagerGesture{}
 	}
 	ps.width, ps.capacity = width, capacity
 	// 尺寸变化时页码和卡片一起重建，避免把旧拖动动画带进新布局。
 	ps.offSig = ui.NewSignal(ps.off)
 }
 
-// swipe turns a page once a swipe across the cards has gone far enough: to the
-// left for the one after, to the right for the one before.
-func (ps *pagerState) swipe(dx, width float32, pages int) {
-	if width <= 0 {
-		return
+// ScrollEvent has no phase. A pause or reversal starts a new gesture.
+const pagerSwipeGap = 150 * time.Millisecond
+
+type pagerGesture struct {
+	last   time.Time
+	dir    int
+	by     float32
+	turned bool
+}
+
+func (ps *pagerState) scroll(ev ui.ScrollEvent, now time.Time, width float32, pages int) bool {
+	if ev.Momentum {
+		ps.gesture = pagerGesture{}
+		return false
 	}
-	ps.by -= dx
-	switch {
-	case ps.by <= -width/4:
-		ps.turn(1, width, pages)
-	case ps.by >= width/4:
-		ps.turn(-1, width, pages)
+	if width <= 0 || ev.DX*ev.DX <= ev.DY*ev.DY {
+		return false
 	}
+	if !ev.Precise {
+		ps.gesture = pagerGesture{}
+		ps.wheel += ev.DX
+		switch {
+		case ps.wheel >= width/4:
+			ps.turn(1, width, pages)
+		case ps.wheel <= -width/4:
+			ps.turn(-1, width, pages)
+		}
+		return true
+	}
+	ps.wheel = 0
+	dir := 1
+	if ev.DX < 0 {
+		dir = -1
+	}
+	g := &ps.gesture
+	if g.dir != dir || now.Sub(g.last) >= pagerSwipeGap {
+		*g = pagerGesture{dir: dir}
+	}
+	g.last = now // Even the tail of a long swipe extends the quiet deadline.
+	if !g.turned {
+		g.by += float32(dir) * ev.DX
+		if g.by >= width/4 {
+			ps.turn(dir, width, pages)
+			// turn resets input state; keep this direction locked until release.
+			*g = pagerGesture{last: now, dir: dir, turned: true}
+		}
+	}
+	return true
 }
 
 // pagerSnap comes to rest a page at a time.
@@ -262,12 +299,9 @@ func (a *app) cardPager(pageID string, section, cols, capacity int, rowHeight fl
 			Animation: pagerGlide,
 		})
 		// A swipe across the cards, two fingers on the trackpad, turns them too.
+		c := ui.Current()
 		row.OnScroll(func(ev ui.ScrollEvent) bool {
-			if ev.Momentum || ev.DX*ev.DX <= ev.DY*ev.DY {
-				return false
-			}
-			ps.swipe(ev.DX, width, pages)
-			return true
+			return ps.scroll(ev, c.Now(), width, pages)
 		})
 		row.Children(func() {
 			var tracks []s.Track

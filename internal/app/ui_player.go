@@ -551,7 +551,6 @@ func (a *app) playerBar() {
 				})
 			})
 			info.OnClick(func() {
-				a.npFrom = a.barCover.LayoutBounds()
 				if !a.nowPlaying.Peek() && a.npPane.Peek() == paneWallGrid {
 					a.npPane.Set(a.songReadingPane(tr))
 				}
@@ -604,7 +603,6 @@ func (a *app) playerBar() {
 				}
 			})
 			button.OnClick(func() {
-				a.npFrom = a.barCover.LayoutBounds()
 				if a.nowPlaying.Peek() && regularPlayingPane(a.npPane.Peek()) {
 					a.nowPlaying.Set(false)
 					return

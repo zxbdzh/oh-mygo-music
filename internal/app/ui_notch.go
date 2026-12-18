@@ -327,8 +327,11 @@ func (n *notch) pollAgain(inside bool) {
 	switch {
 	case inside || n.open:
 		d = 33 * time.Millisecond
-	case n.active || !n.watched:
+	case !n.watched:
 		d = 100 * time.Millisecond
+	case n.active:
+		// watchPointer already observes local moves; only a gentle fallback is needed for the menu bar strip.
+		d = 250 * time.Millisecond
 	}
 	if d == 0 || n.polling {
 		return

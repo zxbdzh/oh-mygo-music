@@ -14,6 +14,85 @@ import (
 	"mygo-music/internal/music"
 )
 
+// A closing layer must release its controls without preventing a quick reversal from the bar.
+func TestNowPlayingExitInput(t *testing.T) {
+	a, pl := sourceApp(t)
+	a.pl.Cue([]music.Track{song("1", "甲")})
+	a.playSource = &playSource{title: pl.Name, r: a.route}
+	for i := range pl.Tracks {
+		pl.Tracks[i].Album.ImageURL = ""
+	}
+	a.route = newTestApp().route
+	under := a.route
+	a.nowPlaying.Set(true)
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	a.nowPlaying.Set(false)
+	tt.Frame()
+	// 底页也有同名来源按钮，点击播放页关闭按钮右侧的来源。
+	link, ok := tt.Find("Close")
+	if !ok {
+		t.Fatal("missing closing toolbar")
+	}
+	tt.ClickAt(ui.Point{X: link.X + link.W + 48, Y: link.Y + link.H/2})
+	if a.route != under {
+		t.Fatalf("closing source button at %v navigated from %+v to %+v", link, under, a.route)
+	}
+	bar := a.barCover.LayoutBounds()
+	tt.ClickAt(ui.Point{X: bar.X + 12, Y: bar.Y + 12})
+	if !a.nowPlaying.Peek() || a.npAtRest(true) {
+		t.Fatal("bar did not reverse the transition")
+	}
+	if err := tt.Click("Close"); err != nil || a.nowPlaying.Peek() {
+		t.Fatalf("reopened layer did not accept Close: %v", err)
+	}
+	settled(tt)
+	if !a.npAtRest(false) {
+		t.Fatal("transition stuck")
+	}
+	a.nowPlaying.Set(true)
+	settled(tt)
+	a.nowPlaying.Set(false)
+	tt.Frame()
+	if err := tt.Click(Tf("Playing from %s", pl.Name)); err != nil || a.route != a.playSource.r {
+		t.Fatalf("underlying source link did not navigate during exit: %v", err)
+	}
+}
+
+// The closing cover must land on the resized player bar, not the opening click position.
+func TestClosingCoverAfterResize(t *testing.T) {
+	a := newTestApp()
+	a.settings.GrowFromCover = true
+	a.pl.Cue(framesTracks(a))
+	a.pl.SetLyrics(nil)
+	tt := ui.NewTester(a.view, 1180, 780)
+	settled(tt)
+	old := a.barCover.LayoutBounds()
+	tt.ClickAt(ui.Point{X: old.X + 12, Y: old.Y + 12})
+	settled(tt)
+	tt.Resize(1280, 980)
+	settled(tt)
+	bar := a.barCover.LayoutBounds()
+	if bar.Y == old.Y || !a.npAtRest(true) {
+		t.Fatalf("expected resized bar while open: %v -> %v", old, bar)
+	}
+	if err := tt.Click("Close"); err != nil {
+		t.Fatal(err)
+	}
+	var last ui.Rect
+	for range 100 {
+		tt.Frame()
+		cover, ok := tt.Find("Album Cover")
+		if !ok {
+			break
+		}
+		last = cover
+	}
+	if last.X < bar.X-4 || last.X > bar.X+4 || last.Y < bar.Y-4 || last.Y > bar.Y+4 || last.W < bar.W-4 || last.W > bar.W+4 {
+		t.Fatalf("last animated cover %v, want resized bar %v (old %v)", last, bar, old)
+	}
+}
+
 // Now Playing closes as one layer, covering the page and the sidebar alike on
 // its way out, and is gone once it has.
 func TestNowPlayingClosesAsOneLayer(t *testing.T) {
@@ -246,7 +325,7 @@ func TestClosingCoverLandsWithoutABlink(t *testing.T) {
 			tt.Frame()
 			img := tt.Image()
 			sc := float32(img.Bounds().Dx()) / 1180
-			at := a.npFromRect(1180, 780)
+			at := a.barCover.LayoutBounds()
 			// The cover is colored, where the bar is gray, light or dark.
 			r, g, b, _ := img.At(int((at.X+at.W/2)*sc), int((at.Y+at.H/2)*sc)).RGBA()
 			if max(r, g, b)-min(r, g, b) < 0x2000 {

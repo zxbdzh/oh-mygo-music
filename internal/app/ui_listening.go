@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"sort"
 	"time"
 
@@ -92,7 +93,11 @@ func (a *app) listeningDialog() {
 			ui.Text(name+"  ·  "+v.summary()).Style(s.FontSize(13), s.TextColor(p.muted))
 			ui.ScrollView().Style(s.MaxHeight(370), s.Gap(10)).Children(func() {
 				if v.session == nil {
-					ui.Text(T("Reuses myMusic's address and folder. The password goes to the Windows Credential Manager.")).Style(s.FontSize(12), s.TextColor(p.muted), s.LineHeight(1.4))
+					credHint := T("Reuses myMusic's address and folder. The password goes to the Windows Credential Manager.")
+					if runtime.GOOS == "darwin" {
+						credHint = T("Reuses myMusic's address and folder. The password goes to the macOS Keychain.")
+					}
+					ui.Text(credHint).Style(s.FontSize(12), s.TextColor(p.muted), s.LineHeight(1.4))
 					field := func(label, hint string, value *string, secret bool) {
 						ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 							ui.Text(label).Style(s.Width(64), s.FontSize(13))

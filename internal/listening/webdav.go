@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -116,6 +117,9 @@ func (c Config) Store(password string) error {
 		return nil
 	}
 	if credential.Set(c.target(), password) != nil {
+		if runtime.GOOS == "darwin" {
+			return errors.New(i18n.T("Could not save to the macOS Keychain"))
+		}
 		return errors.New(i18n.T("Could not save to the Windows Credential Manager"))
 	}
 	return nil
