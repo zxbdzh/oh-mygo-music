@@ -1268,6 +1268,94 @@ func lyricWordProgress(pos, start, end time.Duration) float32 {
 	return clamp01(float32((pos - start).Seconds() / max(0.05, (end-start).Seconds())))
 }
 
+const amllGlowSteps = 12 // 辉光量化成几档：文字阴影只能在重建时给一个值。
+
+// amllEmphasis 是一个长音的强调参数。取值照 AMLL（amll-dev/applemusic-like-lyrics，AGPL-3.0）的算法，
+// 只借鉴参数，代码按 mygo 重写：没有强调的词是零值。
+type amllEmphasis struct {
+	start  time.Duration
+	du     time.Duration // 强调动画的时长，句尾的词按 1.2 倍算
+	scale  float32       // 峰值放大
+	lift   float32       // 峰值上浮，单位 em
+	glow   float32       // 峰值辉光不透明度
+	radius float32       // 辉光半径，单位 em
+}
+
+// amllLineEmphasis 算出整行每个词的长音强调参数：唱满 1 秒才强调，拉丁词还要 2–7 个字符，句尾的词更重。
+func amllLineEmphasis(words []lyrics.Word) []amllEmphasis {
+	out := make([]amllEmphasis, len(words))
+	for i, w := range words {
+		if w.End-w.Start < time.Second {
+			continue
+		}
+		runes := []rune(strings.TrimSpace(w.Text))
+		cjk := false
+		for _, r := range runes {
+			if lyrics.IsCJK(r) {
+				cjk = true
+				break
+			}
+		}
+		if !cjk && (len(runes) < 2 || len(runes) > 7) {
+			continue
+		}
+		du := max(time.Second, w.End-w.Start)
+		amount, blur := float64(du)/float64(2*time.Second), float64(du)/float64(3*time.Second)
+		if amount > 1 {
+			amount = math.Sqrt(amount)
+		} else {
+			amount = amount * amount * amount
+		}
+		if blur > 1 {
+			blur = math.Sqrt(blur)
+		} else {
+			blur = blur * blur * blur
+		}
+		amount, blur = amount*0.6, blur*0.5
+		if i == len(words)-1 {
+			amount, blur, du = amount*1.6, blur*1.5, du*6/5
+		}
+		amount, blur = min(amount, 1.2), min(blur, 0.8)
+		out[i] = amllEmphasis{start: w.Start, du: du, scale: float32(0.1 * amount), lift: float32(0.025 * amount), glow: float32(blur), radius: float32(min(0.3, blur*0.3))}
+	}
+	return out
+}
+
+// at 是唱到 pos 时强调的强度：前半段升上去，后半段落回来。
+func (e amllEmphasis) at(pos time.Duration) float32 {
+	if e.du <= 0 {
+		return 0
+	}
+	x := clamp01(float32((pos - e.start).Seconds() / e.du.Seconds()))
+	t := 2 * x
+	if x >= 0.5 {
+		t = 2*x - 1
+		return 1 - t*t*(3-2*t)
+	}
+	return t * t * (3 - 2*t)
+}
+
+// step 是唱到 pos 时的辉光档位。
+func (e amllEmphasis) step(pos time.Duration) int {
+	return int(e.glow*e.at(pos)*amllGlowSteps + 0.5)
+}
+
+// pose 是唱到 pos 时这个词的位置和大小：唱到的词上浮 0.05em，长音再放大上浮。
+func (e amllEmphasis) pose(w lyrics.Word, pos time.Duration, size float32) mygostyle.Transform {
+	x := clamp01(float32((pos - w.Start).Seconds() / max(time.Second, w.End-w.Start).Seconds()))
+	k := e.at(pos)
+	return mygostyle.Transform{Y: -0.05*size*(1-(1-x)*(1-x)) - e.lift*size*k, Scale: 1 + e.scale*k}
+}
+
+// amllGlowKey 是唱到 pos 时整行各词辉光档位的组合键：任何一个词的档位变了它都会变，用来触发重建。
+func amllGlowKey(emphas []amllEmphasis, pos time.Duration) int {
+	key := 0
+	for _, e := range emphas {
+		key = key*16 + e.step(pos)
+	}
+	return key
+}
+
 func wordNextWait(words []lyrics.Word, pos time.Duration) time.Duration {
 	next := time.Duration(-1)
 	for _, w := range words {
@@ -1521,9 +1609,16 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 				hovered := ui.NewSignal(false)
 				on := ui.NewMemo(func() bool { return curFn() == i })
 
-				// 歌曲歌词不缩放，只靠明暗区分；播客字幕保留放大。
+				// 按 AMLL 的做法：歌曲歌词的非当前句缩到 97%，暂停时全部回到 100%；播客字幕保留原来的 94%。
 				var scale *ui.Animated
-				if !st.lyricTiming {
+				if st.lyricTiming {
+					scale = ui.AnimateTo(func() float32 {
+						if on.Get() || !a.ps.playing.Get() {
+							return 1
+						}
+						return 0.97
+					}, ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.1}})
+				} else {
 					scale = ui.AnimateTo(func() float32 {
 						if on.Get() {
 							return 1
@@ -1572,6 +1667,21 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 						mygostyle.Align(mygostyle.Start), mygostyle.Gap(6),
 						ui.LiveOpacity(alpha),
 					)
+					if st.lyricTiming {
+						// 非当前句按距离模糊（AMLL）：上方第 n 句 (n+2)px，下方第 n 句 (n+1)px，封顶 5px；手动翻词时不模糊。
+						soft := ui.AnimateTo(func() float32 {
+							if on.Get() || (st.reading != nil && st.reading.Get()) {
+								return 0
+							}
+							cur := curFn()
+							level := float32(i-cur) + 1
+							if i < cur {
+								level = float32(cur-i) + 2
+							}
+							return min(level, 5)
+						}, ui.Animation{Duration: 400 * time.Millisecond, NonMotion: true})
+						text.Style(mygostyle.Blur(func() float32 { return soft.Get() }))
+					}
 					if st.shadow {
 						text.Style(ui.TextShadow(0, 1, 4, mygostyle.RGBA(0, 0, 0, 0.65)))
 					}
@@ -1581,6 +1691,8 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 								// The line sung lights up word by word as it is sung.
 								wpos := ui.NewSignal(pl.Position()).OwnedWrite()
 								wtick := ui.NewSignal(0).OwnedWrite()
+								glowKey := ui.NewSignal(0).OwnedWrite()
+								emphas := amllLineEmphasis(l.Words)
 								type wordWatch struct {
 									playing bool
 									quiet   bool
@@ -1600,6 +1712,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 										pos = a.lyricPosition()
 									}
 									wpos.Set(pos)
+									glowKey.Set(amllGlowKey(emphas, pos))
 									if !ws.playing || ws.quiet {
 										return
 									}
@@ -1612,18 +1725,30 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 									})
 									ui.OnCleanup(cancel)
 								})
-								ui.RichText(func() {
-									for wi, wd := range l.Words {
-										w := wd
-										step := ui.NewMemo(func() int {
-											lit := clamp01(float32((wpos.Get() - w.Start).Seconds() / max(0.05, (w.End-w.Start).Seconds())))
-											return int(lit*20 + 0.5)
-										})
-										ui.Text(w.Text).Key(wi).Style(mygostyle.TextColor(func() mygostyle.Color {
-											return a.readingInk().Alpha(0.38 + 0.62*float32(step.Get())/20)
-										}))
-									}
-								}).Key("words").Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4))
+								// 文字阴影不能跟着时间变，长音强调时按辉光档位重建整行词。
+								ui.Dynamic(func() {
+									glowKey.Get()
+									ui.RichText(func() {
+										for wi, wd := range l.Words {
+											w, e := wd, emphas[wi]
+											step := ui.NewMemo(func() int {
+												lit := clamp01(float32((wpos.Get() - w.Start).Seconds() / max(0.05, (w.End-w.Start).Seconds())))
+												return int(lit*20 + 0.5)
+											})
+											attrs := []mygostyle.Attr{
+												mygostyle.TextColor(func() mygostyle.Color {
+													return a.readingInk().Alpha(0.38 + 0.62*float32(step.Get())/20)
+												}),
+												// 唱到的词上浮，长音再放大。
+												ui.LivePose(func() mygostyle.Transform { return e.pose(w, wpos.Get(), st.size) }),
+											}
+											if g := e.step(wpos.Peek()); g > 0 {
+												attrs = append(attrs, ui.TextShadow(0, 0, e.radius*st.size, a.readingInk().Alpha(e.glow*float32(g)/amllGlowSteps)))
+											}
+											ui.Text(w.Text).Key(wi).Style(attrs...)
+										}
+									}).Key("words").Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4))
+								})
 							}, func() {
 								ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk()))
 							})

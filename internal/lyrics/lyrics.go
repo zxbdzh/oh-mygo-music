@@ -208,6 +208,9 @@ func isCJK(r rune) bool {
 	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
 }
 
+// IsCJK reports whether r is a Chinese, Japanese or Korean character.
+func IsCJK(r rune) bool { return isCJK(r) }
+
 // Lang answers "ja" for lyrics in Japanese, any of whose lines has kana,
 // and "" for any others, which take the app's language. Their kanji are
 // then drawn in a Japanese font along with their kana: in a Chinese app
