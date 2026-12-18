@@ -100,10 +100,10 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1", "宝船", "DOUDOU")})
 	a.pl.SetLyrics(nil)
-	// 一张颜色明确的封面：播放页的整屏氛围和底下页面、侧栏的纯色一眼能分开。
+	// 一张颜色明确的封面：播放页的整屏氛围和底下页面、侧栏一眼能分开；深色下侧栏的玻璃偏亮，氛围得带色才分得开。
 	track := a.pl.Current()
 	track.Album.ImageURL = "cover:np-close"
-	giveCover(a, track.Album.ImageURL, coverImage(s.RGB(42, 118, 134), s.RGB(210, 178, 120)))
+	giveCover(a, track.Album.ImageURL, coverImage(s.RGB(52, 60, 230), s.RGB(214, 70, 230)))
 	a.pl.Cue([]music.Track{*track})
 	a.pl.SetLyrics(nil)
 	for _, dark := range []bool{false, true} {

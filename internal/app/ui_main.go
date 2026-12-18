@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -113,13 +114,23 @@ func (a *app) mainView() {
 							a.pageRev.Get()
 							return !a.inSettings() && a.route.page != pageVideoEditor && a.route.page != pageVideoPublish
 						}, func() {
-							side := ui.Column().Key("sidebar").Style(s.Width(func() float32 { return navWidth(c.Size().Get().Width) }), s.Margin(0, 0, playerBarHeight, 0), s.NoShrink(true), s.Overflow(s.Clip))
-							if !mode.vibrancy {
-								side.Style(s.Background(p.sidebar))
+							side := ui.Column().Key("sidebar").Style(s.Margin(0, 0, playerBarHeight, 0), s.NoShrink(true), s.Overflow(s.Clip))
+							// 玻璃开启时侧栏是一块悬浮面板：四周让出窗口底色，描边交给玻璃自己。
+							// 留白算在侧栏自己的宽度里，页面拿到的宽度和不开玻璃时一样。
+							sideGlassy := a.glassOn(c) && !mode.vibrancy
+							if sideGlassy {
+								side.Style(s.Width(func() float32 { return navWidth(c.Size().Get().Width) - 16 }), s.Margin(8, 8, playerBarHeight-8, 8), s.Radius(12)).Material(glass.Glass{Clarity: 0.4})
+							} else {
+								side.Style(s.Width(func() float32 { return navWidth(c.Size().Get().Width) }))
+								if !mode.vibrancy {
+									side.Style(s.Background(p.sidebar))
+								}
 							}
 							side.Children(func() {
 								ui.Dynamic(func() { a.pageRev.Get(); a.sidebar() })
-								ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Right(0), s.Width(1), s.Background(p.hairline)).PassThrough(true)
+								if !sideGlassy {
+									ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Right(0), s.Width(1), s.Background(p.hairline)).PassThrough(true)
+								}
 							})
 						})
 						// Keyed, so that a popover of the sidebar opening or closing
@@ -460,7 +471,12 @@ func (a *app) sidebar() {
 	if ui.Current().TitleBar().Get().Left > 0 {
 		top = topBar()
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(top, 10, 8, 10), s.Gap(5)).DragWindow().Children(func() {
+	pad := float32(10)
+	if a.glassOn(ui.Current()) && !ui.Current().Vibrancy().Get() {
+		// 悬浮面板四周已有 8px 留白，内边距收到 2，内容宽度和不开玻璃时一样。
+		pad = 2
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(top, pad, 8, pad), s.Gap(5)).DragWindow().Children(func() {
 		a.sidebarBrand()
 		a.sourceSwitcher()
 		// 导航和歌单一起滚动，小窗也能留出一整段空间浏览封面。
@@ -636,41 +652,63 @@ func (a *app) pageTop() {
 		return height
 	}
 	right := func() float32 { return max(20, c.TitleBar().Get().Right+8) }
-	ui.Row().Key("top-edge").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(top), s.Padding(0, 0, 0, 18), s.PaddingEnd(right), s.Gap(4), s.Align(s.Center), s.Background(p.bg)).DragWindow().Children(func() {
-		ui.DynamicOn(a.pageRev.Get, func(int) {
-			for _, action := range []struct {
-				icon     *ui.SVG
-				label    string
-				disabled bool
-				click    func()
-			}{
-				{iconBack, T("Back"), len(a.history) == 0, a.back},
-				{iconForward, T("Forward"), len(a.forward) == 0, a.goForward},
-			} {
-				b := iconButton(action.icon, 16, p.text, action.label).Disabled(action.disabled).OnClick(action.click)
-				if action.disabled {
-					b.Style(s.Opacity(0.3))
+	glassy := a.glassOn(c)
+	// 玻璃开启时相邻控件各并成一块胶囊；关掉时保持原来的摆放。
+	group := func(children func()) {
+		if !glassy {
+			children()
+			return
+		}
+		ui.Row().Style(s.Height(40), s.PaddingX(4), s.Radius(20), s.Align(s.Center)).Material(glass.Glass{Interactive: true}).Children(children)
+	}
+	bar := ui.Row().Key("top-edge").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(top), s.Padding(0, 0, 0, 18), s.PaddingEnd(right), s.Gap(4), s.Align(s.Center))
+	if !glassy {
+		bar.Style(s.Background(p.bg))
+	}
+	bar.DragWindow().Children(func() {
+		if glassy {
+			// 软边缘：内容滚到顶栏下面时渐隐成页面底色，胶囊浮在它上面。
+			ui.Box().Key("top-edge-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(-10)).PassThrough(true).
+				Material(glass.ScrollEdge{Background: p.bg})
+		}
+		group(func() {
+			ui.DynamicOn(a.pageRev.Get, func(int) {
+				for _, action := range []struct {
+					icon     *ui.SVG
+					label    string
+					disabled bool
+					click    func()
+				}{
+					{iconBack, T("Back"), len(a.history) == 0, a.back},
+					{iconForward, T("Forward"), len(a.forward) == 0, a.goForward},
+				} {
+					b := iconButton(action.icon, 16, p.text, action.label).Disabled(action.disabled).OnClick(action.click)
+					if action.disabled {
+						b.Style(s.Opacity(0.3))
+					}
 				}
-			}
+			})
 		})
 		// 加载歌单、账号和推荐时不销毁输入框，避免中文输入被后台结果打断。
 		ui.DynamicOn(func() route { a.pageRev.Get(); return a.route }, func(route) {
 			ui.Show(func() bool { a.pageRev.Get(); return a.can("search") }, a.searchField)
 		})
 		ui.Spacer()
-		a.recognitionEntry()
-		iconButton(iconCharts, 16, p.muted, T("Listening Stats")).Tooltip(T("Listening Stats")).OnClick(func() {
-			a.open(route{page: pagePlayStats})
+		group(func() {
+			a.recognitionEntry()
+			iconButton(iconCharts, 16, p.muted, T("Listening Stats")).Tooltip(T("Listening Stats")).OnClick(func() {
+				a.open(route{page: pagePlayStats})
+			})
+			mode, icon := "light", iconSun
+			if !p.dark {
+				mode, icon = "dark", iconSleep
+			}
+			iconButton(icon, 16, p.muted, T("Switch Theme")).Tooltip(T("Switch Theme")).OnClick(func() {
+				a.settings.Appearance = mode
+				a.changed()
+			})
+			ui.DynamicOn(a.pageRev.Get, func(int) { a.accountRow() })
 		})
-		mode, icon := "light", iconSun
-		if !p.dark {
-			mode, icon = "dark", iconSleep
-		}
-		iconButton(icon, 16, p.muted, T("Switch Theme")).Tooltip(T("Switch Theme")).OnClick(func() {
-			a.settings.Appearance = mode
-			a.changed()
-		})
-		ui.DynamicOn(a.pageRev.Get, func(int) { a.accountRow() })
 	})
 }
 

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -101,9 +102,15 @@ func (a *app) searchField() {
 	rev := ensureSignal(&a.suggestRev)
 	query := ui.NewSignal(a.query)
 	focus := ui.NewSignal(false)
-	field := ui.Row().Style(style.Height(34), style.Width(366), style.MinWidth(135), style.Shrink(1), style.Radius(7), style.Align(style.Stretch), style.Margin(0, 6, 0, 12),
-		style.Background(p.subtle), style.BorderWidth(1), style.BorderColor(p.hairline),
-		style.FocusWithin(style.Background(p.bg), style.BorderColor(p.accent), style.Shadow(style.BoxShadow{Spread: 3, Color: p.accent.Alpha(0.15)})))
+	field := ui.Row().Style(style.Height(34), style.Width(366), style.MinWidth(135), style.Shrink(1), style.Align(style.Stretch), style.Margin(0, 6, 0, 12))
+	if a.glassOn(ui.Current()) {
+		// 玻璃开启时输入框本身是一块胶囊，不再画底色和描边。
+		field.Style(style.Radius(17), style.BorderWidth(1), style.BorderColor(style.Transparent)).Material(glass.Glass{}).
+			Style(style.FocusWithin(style.BorderColor(p.accent), style.Shadow(style.BoxShadow{Spread: 3, Color: p.accent.Alpha(0.15)})))
+	} else {
+		field.Style(style.Radius(7), style.Background(p.subtle), style.BorderWidth(1), style.BorderColor(p.hairline),
+			style.FocusWithin(style.Background(p.bg), style.BorderColor(p.accent), style.Shadow(style.BoxShadow{Spread: 3, Color: p.accent.Alpha(0.15)})))
+	}
 	field.Children(func() {
 		cb := ui.ComboboxBase(query)
 		cb.Input.Placeholder(T("Songs, artists, albums")).OnChange(func() { a.query = query.Peek() }).OnSubmit(func() {
