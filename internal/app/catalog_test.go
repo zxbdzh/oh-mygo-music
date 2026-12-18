@@ -157,13 +157,9 @@ func TestSearchHistoryChoice(t *testing.T) {
 		a.settings.SearchHistory = []string{"迷星叫", "壱雫空"}
 		tt := ui.NewTester(a.view, 1200, 800)
 		tt.Frame()
-		// 侧栏只聚焦输入框，顶部则直接点击；两条路径都要能展开历史。
-		if keys {
-			r := a.searchBox.Bounds()
-			tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-		} else if err := tt.Click(T("Songs, artists, albums")); err != nil {
-			t.Fatal(err)
-		}
+		// 点顶部输入框展开历史；点击选中和方向键选中两条路径都要能搜。
+		r := a.searchBox.Bounds()
+		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 		tt.Frame()
 		if keys {
 			tt.Key(0, ui.KeyDown)
@@ -197,7 +193,7 @@ func TestSearchFieldClickFocuses(t *testing.T) {
 		a := newTestApp()
 		tt := ui.NewTester(a.view, 1200, 800)
 		tt.Frame()
-		// 侧栏也有同名文字，直接取顶栏输入框，确保测到图标和边缘。
+		// 按输入框自己的坐标点，确保测到图标和边缘。
 		r := a.searchBox.Bounds()
 		tt.ClickAt(ui.Point{X: r.X + r.W/2 + at.dx*(r.W/2-6), Y: r.Y + r.H/2 + at.dy})
 		tt.Frame()
@@ -209,8 +205,8 @@ func TestSearchFieldClickFocuses(t *testing.T) {
 	}
 }
 
-// The × in the search field empties it and takes Search Results out of the
-// sidebar, leaving the results' page for Home, but not another page.
+// The × in the search field empties it, leaving the results' page for Home,
+// but not another page.
 func TestClearSearch(t *testing.T) {
 	for _, onPage := range []bool{true, false} {
 		a := newTestApp()
@@ -230,8 +226,8 @@ func TestClearSearch(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if tt.HasText("Search Results") || a.query != "" {
-			t.Errorf("on page %v: the results stay in the sidebar, field %q", onPage, a.query)
+		if a.query != "" {
+			t.Errorf("on page %v: the field still holds %q", onPage, a.query)
 		}
 		want := before
 		if onPage {

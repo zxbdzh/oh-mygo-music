@@ -483,21 +483,6 @@ func (a *app) sidebar() {
 		ui.ScrollView().Key(a.id).TrackScroll(a.navScroll).Style(s.Grow(1), s.MinHeight(0), s.Gap(gap), s.Margin(0, -6), s.Padding(0, 6)).Children(func() {
 			a.navItem(iconHome, a.builtinTitle("home"), route{page: pageHome})
 			a.navItem(iconHistory, T("Recently Played"), route{page: pageRecent})
-			if a.can("search") {
-				search := a.navButton(iconSearch, T("Search"), a.route.page == pageSearch)
-				if a.searched.query != "" {
-					search.Label(T("Search Results")).Tooltip(a.searched.query)
-				} else {
-					search.Label(T("Songs, artists, albums"))
-				}
-				search.OnClick(func() {
-					if a.searched.query != "" && a.route.page != pageSearch {
-						a.open(a.searched)
-					} else {
-						a.searchBox.Focus()
-					}
-				})
-			}
 			if len(a.roamSources()) > 0 {
 				a.navItem(iconGlobe, T("Mixed Radio"), route{page: pageRoam})
 			}
