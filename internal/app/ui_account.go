@@ -61,6 +61,7 @@ func (a *app) loadAccount(lib *library) {
 		acc, err := lib.src.Account()
 		a.post(func() {
 			lib.accountBusy = false
+			a.endRefresh("account")
 			// 设置变更会换代个人缓存；旧查询只结束等待，再为当前平台重新确认身份。
 			if epoch != lib.pageEpoch {
 				a.loadAccount(lib)
@@ -330,7 +331,11 @@ func (a *app) accountRow() {
 			a.pageShimmer().bone(14).Style(style.Width(28), style.Height(28))
 		case lib.accountUnknown():
 			label := T("Recheck account")
-			iconButton(iconRefresh, 16, p.accent, label).Tooltip(label).OnClick(func() { a.loadAccount(lib) })
+			iconButtonWith(func() { refreshIcon(16, a.refreshing("account")) }, 16, p.accent, label).Tooltip(label).Disabled(a.refreshing("account")).OnClick(func() {
+				if a.beginRefresh("account") {
+					a.loadAccount(lib)
+				}
+			})
 		case lib.can("signIn"):
 			label := Tf("Sign in to %s", lib.name())
 			iconButton(iconUser, 16, p.muted, label).Tooltip(label).OnClick(func() { a.promptSignIn(lib) })

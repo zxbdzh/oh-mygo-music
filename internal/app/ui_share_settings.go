@@ -56,8 +56,13 @@ func (a *app) onlineShareSettings(p palette, row settingsRow, block settingsBloc
 			ui.Row().Style(s.MinHeight(36), s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Text(T("Shares on the configured service")).Style(s.FontSize(12.5), s.TextColor(p.muted))
 				ui.Spacer()
-				ui.Button(T("Refresh")).Key("refresh-shares").Disabled(a.shareListLoading).OnClick(func() {
-					a.loadShareList()
+				ui.Button("").Key("refresh-shares").Label(T("Refresh")).Disabled(a.refreshing("shares")).OnClick(func() {
+					if a.beginRefresh("shares") {
+						a.loadShareList()
+					}
+				}).Children(func() {
+					refreshIcon(14, a.refreshing("shares"))
+					ui.Text(T("Refresh")).Style(s.NoWrap(true), s.MaxLines(1))
 				})
 			})
 			if a.shareListLoading {
@@ -175,6 +180,7 @@ func (a *app) loadShareList() {
 		a.post(func() {
 			defer bump(a.settingsRev)
 			a.shareListLoading = false
+			a.endRefresh("shares")
 			if a.settings.ShareServerURL != serverURL {
 				return
 			}

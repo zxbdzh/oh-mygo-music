@@ -295,6 +295,14 @@ func TestRoamFrame(t *testing.T) {
 		}
 		saveFrame(t, dir, name+".png", tt.Image())
 	}
+	// 刷新进行中：图标转到四分之一圈，按钮变灰。
+	a.beginRefresh("roam")
+	tt = ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
+	saveFrame(t, dir, "roam-refreshing.png", tt.Image())
+	a.endRefresh("roam")
 }
 
 // With MM_FRAMES set, saves each rhythm style and its music-led interlude.

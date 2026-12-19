@@ -353,8 +353,13 @@ var (
 // iconButton is a borderless button showing an icon, which a soft circle
 // marks under the pointer and which gives a little as it is pressed.
 func iconButton(icon *ui.SVG, size float32, color style.Color, label string) ui.Element {
+	return iconButtonWith(func() { ui.Icon(icon).Style(style.Width(size), style.Height(size)) }, size, color, label)
+}
+
+// iconButtonWith is an iconButton showing what icon draws.
+func iconButtonWith(icon func(), size float32, color style.Color, label string) ui.Element {
 	b := roundButton(size, color, label)
-	b.Children(func() { ui.Icon(icon).Style(style.Width(size), style.Height(size)) })
+	b.Children(icon)
 	return b
 }
 
@@ -469,6 +474,15 @@ func pillHoverColor(bg style.Color) style.Color {
 
 // pillButton is a rounded button with an icon and a label.
 func pillButton(icon *ui.SVG, label string, bg, fg style.Color) ui.Element {
+	var draw func()
+	if icon != nil {
+		draw = func() { ui.Icon(icon).Style(style.Width(14), style.Height(14)) }
+	}
+	return pillButtonWith(draw, label, bg, fg)
+}
+
+// pillButtonWith is a pillButton showing what icon draws before its label.
+func pillButtonWith(icon func(), label string, bg, fg style.Color) ui.Element {
 	b := ui.ButtonBase().Style(
 		style.Height(36), style.Padding(0, 15), style.Gap(8),
 		style.Radius(7), style.Align(style.Center),
@@ -479,7 +493,7 @@ func pillButton(icon *ui.SVG, label string, bg, fg style.Color) ui.Element {
 	)
 	b.Children(func() {
 		if icon != nil {
-			ui.Icon(icon).Style(style.Width(14), style.Height(14))
+			icon()
 		}
 		ui.Text(label).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
 	})

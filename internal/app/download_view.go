@@ -222,6 +222,7 @@ func (a *app) enterDownloads() {
 func (a *app) refreshDownloadedFiles() {
 	dc, src := &a.downloads, a.local
 	if src == nil || a.quitting {
+		a.endRefresh("downloads")
 		return
 	}
 	if dc.localLoading {
@@ -239,6 +240,7 @@ func (a *app) refreshDownloadedFiles() {
 		files, err := src.RegisterDownloads(paths)
 		a.post(func() {
 			dc.localLoading = false
+			a.endRefresh("downloads")
 			if a.quitting || a.local != src {
 				return
 			}
@@ -267,7 +269,11 @@ func (a *app) downloadedPage() {
 			bump(a.tasksRev)
 		}, T("Songs"), T("By playlist"), T("Record shelf"), T("Coverflow")).Key("downloaded-group")
 		ui.Spacer()
-		iconButton(iconRefresh, 16, p.muted, T("Refresh")).OnClick(a.refreshDownloadedFiles)
+		iconButtonWith(func() { refreshIcon(16, a.refreshing("downloads")) }, 16, p.muted, T("Refresh")).Disabled(a.refreshing("downloads")).OnClick(func() {
+			if a.beginRefresh("downloads") {
+				a.refreshDownloadedFiles()
+			}
+		})
 	})
 	if a.downloads.groupBy == 1 {
 		a.offlinePlaylists(all)

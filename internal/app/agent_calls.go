@@ -2438,7 +2438,10 @@ func (c *agentCall) roam(args json.RawMessage) (any, error) {
 				err = errors.New("Mixed Radio isn't on: start it to have something to refresh")
 				return
 			}
-			a.refreshRoam()
+			if !a.refreshRoam() {
+				err = errors.New("Mixed Radio is already being refreshed, or has nothing to refresh")
+				return
+			}
 			c.did(T("Refreshed Mixed Radio"))
 		case "stop":
 			a.exitRadio()

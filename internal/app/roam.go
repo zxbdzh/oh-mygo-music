@@ -308,14 +308,15 @@ func (a *app) roamPrefetch() {
 
 // refreshRoam 重新取一批推荐，回来时只替换尚未播放的漫游推荐：
 // 当前歌、播放历史和手动插队都保留；一首都没取到就维持原队。
-func (a *app) refreshRoam() {
+// 已经在刷新时不做第二次，返回 false。
+func (a *app) refreshRoam() bool {
 	if !a.roamLive() {
-		return
+		return false
 	}
 	a.ensureRoam()
 	picks := a.roamPicks()
-	if len(picks) == 0 {
-		return
+	if len(picks) == 0 || !a.beginRefresh("roam") {
+		return false
 	}
 	// 新一轮先作废旧的回包，避免上一批迟到的结果又接进队列。
 	a.roam.epoch++
@@ -330,6 +331,7 @@ func (a *app) refreshRoam() {
 		keep = append(keep, queue[order[k]])
 	}
 	a.roamCollect(picks, func(results []roamFetch) {
+		defer a.endRefresh("roam")
 		if epoch != a.roam.epoch || !a.roamLive() {
 			return
 		}
@@ -344,6 +346,7 @@ func (a *app) refreshRoam() {
 		a.pl.ReplaceRadioPending(tracks)
 		a.toast = Tf("%d songs refreshed", len(tracks))
 	})
+	return true
 }
 
 // retryRoam 先清错误；没在漫游就重新开始，在漫游就补一批。

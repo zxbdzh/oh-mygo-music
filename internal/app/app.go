@@ -383,6 +383,8 @@ type app struct {
 	pageRev, likesRev                 *ui.Signal[int]
 	shareRev, candidatesRev, tasksRev *ui.Signal[int]
 	taskScroll                        *ui.ScrollState
+	// refreshes 是各手动刷新入口的进行中状态，按入口 key 记。
+	refreshes map[string]*refreshState
 
 	revealPlaylist bool // 只在打开歌单时定位一次，刷新不能覆盖手动滚动。
 

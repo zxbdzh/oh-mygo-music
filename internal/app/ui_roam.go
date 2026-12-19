@@ -295,7 +295,7 @@ func (a *app) roamStage() {
 						ensureSignal(&a.roam.config).Set(true)
 					})
 					if a.roamLive() {
-						pillButton(nil, T("Refresh"), white.Alpha(0.16), white).Key("roam-refresh").Style(s.Radius(999)).OnClick(func() {
+						pillButtonWith(func() { refreshIcon(14, a.refreshing("roam")) }, T("Refresh"), white.Alpha(0.16), white).Key("roam-refresh").Style(s.Radius(999)).Disabled(a.refreshing("roam")).OnClick(func() {
 							a.refreshRoam()
 						})
 					}
