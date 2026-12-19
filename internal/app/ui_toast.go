@@ -7,12 +7,12 @@ import (
 )
 
 // toastViewport 给窗口的提示条换成应用自己的样子：每条都带 ✕，点它只关掉这一条，
-// 不触发撤销之类的回调。位置沿用框架默认的窗口底部居中。
+// 不触发撤销之类的回调。位置在顶栏下方居中，不挡搜索框，也不压住底部播放控制。
 func (a *app) toastViewport() {
 	ui.ToastViewportBase(func(v ui.Element) {
-		// 自动外边距把这一列压到窗口底部居中，盒子仍只包住提示条本身：
-		// 旁边的播放控制照常可点，指针也只有停在提示条上才暂停计时。
-		v.Style(s.MarginTop(s.AutoMargin), s.MarginBottom(16), s.MarginX(s.AutoMargin), s.Align(s.Center), s.Gap(8))
+		// 上边距留出顶栏，下边距自动把这一列顶到窗口上方居中，盒子仍只包住提示条本身：
+		// 旁边的控件照常可点，指针也只有停在提示条上才暂停计时。
+		v.Style(s.MarginTop(func() float32 { top, _ := a.insets(); return top + 12 }), s.MarginBottom(s.AutoMargin), s.MarginX(s.AutoMargin), s.Align(s.Center), s.Gap(8))
 	}, func(t ui.ToastParts) {
 		p := a.pal
 		// 玻璃开启时底色交给玻璃，文字改用主题正文色，在磨砂底上才读得清。
