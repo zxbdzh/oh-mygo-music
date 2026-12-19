@@ -113,7 +113,7 @@ func (a *app) mainView() {
 			ui.Show(func() bool { return !npCovered.Get() }, func() {
 				page := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
 				if !mode.vibrancy && !mode.backdrop {
-					page.Style(s.Background(p.bg))
+					page.Style(s.Background(s.Palette.Background))
 					a.browseBackdrop = browseBackdropCache{}
 				}
 				page.Children(func() {
@@ -133,12 +133,14 @@ func (a *app) mainView() {
 								// 顶栏的滚动软边缘只盖主区，侧栏留白里露出没压暗的封面氛围色，接缝正好落在面板右上角旁。
 								// 留白里铺上同一层软边缘，左右才连成一片；上面那条用 8px 的裁切框截住，不压到面板。
 								top, _ := a.insets()
-								edge := glass.ScrollEdge{Background: p.bg}
+								edge := glass.ScrollEdge{Background: s.Palette.Background}
 								ui.Box().Key("side-gap-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(func() float32 { return navWidth(c.Size().Get().Width) - 8 }), s.Width(8), s.Height(top+10)).PassThrough(true).Material(edge)
 							}
 							side := ui.Column().Key("sidebar").Style(s.Margin(0, 0, playerBarHeight, 0), s.NoShrink(true), s.Overflow(s.Clip))
 							if sideGlassy {
-								side.Style(s.Width(func() float32 { return navWidth(c.Size().Get().Width) - 16 }), s.Margin(0, 8, 0, 8), s.Radius(12), s.Padding(0, 0, playerBarHeight-12, 0)).Material(glass.Glass{Clarity: 0.4})
+								// 玻璃再压向页面底色：侧栏和页面是同一种色调，只差玻璃自己的一层亮边。
+								side.Style(s.Width(func() float32 { return navWidth(c.Size().Get().Width) - 16 }), s.Margin(0, 8, 0, 8), s.Radius(12), s.Padding(0, 0, playerBarHeight-12, 0)).
+									Material(glass.Glass{Clarity: 0.4, Tint: s.Palette.Background.Alpha(0.55)})
 							} else {
 								side.Style(s.Width(func() float32 { return navWidth(c.Size().Get().Width) }))
 								if !mode.vibrancy {
@@ -684,13 +686,13 @@ func (a *app) pageTop() {
 	}
 	bar := ui.Row().Key("top-edge").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(top), s.Padding(0, 0, 0, 18), s.PaddingEnd(right), s.Gap(4), s.Align(s.Center))
 	if !glassy {
-		bar.Style(s.Background(p.bg))
+		bar.Style(s.Background(s.Palette.Background))
 	}
 	bar.DragWindow().Children(func() {
 		if glassy {
 			// 软边缘：内容滚到顶栏下面时渐隐成页面底色，胶囊浮在它上面。
 			ui.Box().Key("top-edge-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(-10)).PassThrough(true).
-				Material(glass.ScrollEdge{Background: p.bg})
+				Material(glass.ScrollEdge{Background: s.Palette.Background})
 		}
 		group(func() {
 			ui.DynamicOn(a.pageRev.Get, func(int) {

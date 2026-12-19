@@ -169,7 +169,8 @@ func (a *app) browseBackdropView() {
 		}
 	}
 
-	bg := a.pal.bg
+	// 底色取主题：强调色跟着封面走时，这一层也跟着染上封面的色调。
+	bg := mygostyle.Palette.Background
 	reduce := c.Preferences().ReduceMotion
 	ui.Box().Key("browse-backdrop").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0)).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Fill(r, bg, 0)

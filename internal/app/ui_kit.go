@@ -167,17 +167,23 @@ func (a *app) readingPal() palette { return a.settings.readingPalette(!a.reading
 // 封面接近灰度时没有可取的颜色，用主题强调色。
 func (a *app) coverAccent(tint style.Color, dark bool) style.Color {
 	preset := a.settings.accentPreset()
-	h, s, v := hsv(float64(tint.R)/255, float64(tint.G)/255, float64(tint.B)/255)
-	if s < 0.14 || v < 0.2 {
+	if !tintIsColor(tint) {
 		if dark {
 			return preset.dark
 		}
 		return preset.light
 	}
+	h, s, v := hsv(float64(tint.R)/255, float64(tint.G)/255, float64(tint.B)/255)
 	if dark {
 		return hsvColor(h, min(max(s*0.75, 0.35), 0.85), 1)
 	}
 	return hsvColor(h, min(max(s, 0.55), 0.9), min(max(v, 0.6), 0.78))
+}
+
+// tintIsColor 报告封面色里有没有可用的颜色：接近灰度或太暗的封面取不出强调色。
+func tintIsColor(tint style.Color) bool {
+	_, s, v := hsv(float64(tint.R)/255, float64(tint.G)/255, float64(tint.B)/255)
+	return s >= 0.14 && v >= 0.2
 }
 
 // inkOn 返回压在 c 上的图标颜色：浅底用深墨，深底用白。
@@ -193,13 +199,38 @@ func (a *app) viewAccent() string {
 	return a.settings.Accent
 }
 
-// themesWith returns the window's themes, each with the accent given.
-func (s *settings) themesWith(light, dark accentColors, onReading bool) (l, d *ui.Theme) {
+// 底色和控件面兑进封面色调的比例：浅色兑同一色相的粉彩才干净，深色直接兑强调色。
+const (
+	tintBgLight      = 0.46
+	tintSurfaceLight = 0.30
+	tintBgDark       = 0.14
+	tintSurfaceDark  = 0.14
+)
+
+// coverWash 返回把底色染向封面色调用的颜色：浅色下强调色本身太深，兑进白底只剩灰，
+// 改用同一色相的粉彩；深色下强调色已经提亮，直接兑。
+func coverWash(accent style.Color, dark bool) style.Color {
+	if dark {
+		return accent
+	}
+	h, _, _ := hsv(float64(accent.R)/255, float64(accent.G)/255, float64(accent.B)/255)
+	return hsvColor(h, 0.30, 1)
+}
+
+// themesWith returns the window's themes, each with the accent given; tint is how much of
+// the accent goes into the background and the surface, from 0 to 1.
+func (s *settings) themesWith(light, dark accentColors, onReading bool, tint float32) (l, d *ui.Theme) {
 	lp, dp := s.readingPalette(false), s.readingPalette(true)
 	lp.accent, lp.onAccent = light.accent, light.ink
 	dp.accent, dp.onAccent = dark.accent, dark.ink
 	// 播放页开着时两档都按深色规则算悬停和按下色，和强调色自身的深浅一致。
 	lp.dark = lp.dark || onReading
+	if tint > 0 && !onReading {
+		// 底色和控件面兑进封面色调：强调色取自封面时整个窗口是同一种色调，玻璃和软边缘也跟着染上。
+		lw, dw := coverWash(lp.accent, false), coverWash(dp.accent, true)
+		lp.bg, lp.subtle = lp.bg.Mix(lw, tintBgLight*tint), lp.subtle.Mix(lw, tintSurfaceLight*tint)
+		dp.bg, dp.subtle = dp.bg.Mix(dw, tintBgDark*tint), dp.subtle.Mix(dw, tintSurfaceDark*tint)
+	}
 	l, d = ui.LightTheme(), ui.DarkTheme()
 	applyPalette(l, lp)
 	l.Selection = lp.accent.Alpha(0.3)
@@ -219,22 +250,36 @@ func (p palette) selectedTint() style.Color {
 // accentColors is an accent and the ink that reads on it.
 type accentColors struct{ accent, ink style.Color }
 
+// playingTint 返回在播封面的颜色：新封面加载期间沿用上一张，没有封面或加载失败时为空。
+func (a *app) playingTint() style.Color {
+	tr := a.ps.track.Get()
+	if tr == nil || tr.Album.ImageURL == "" {
+		return style.Color{}
+	}
+	switch art := a.art.watch(sized(tr.Album.ImageURL, 600), true); {
+	case art == nil:
+		return a.accentTint
+	case art.failed:
+		return style.Color{}
+	default:
+		a.accentTint = art.tint
+		return art.tint
+	}
+}
+
+// coverTinted 报告此刻的强调色是否取自在播封面：底色只在这种情况下跟着染。
+func (a *app) coverTinted() bool {
+	a.settingsRev.Get()
+	return a.settings.AccentFollowsCover && tintIsColor(a.playingTint())
+}
+
 // accentFor 返回一种外观此刻的强调色：有封面在播就用封面的颜色，否则用所选主题色。
 // 新封面加载期间沿用上一张封面的颜色，避免两首歌之间闪回主题色。
 func (a *app) accentFor(dark bool) accentColors {
 	a.settingsRev.Get()
 	tint := style.Color{}
 	if a.settings.AccentFollowsCover {
-		if tr := a.ps.track.Get(); tr != nil && tr.Album.ImageURL != "" {
-			switch art := a.art.watch(sized(tr.Album.ImageURL, 600), true); {
-			case art == nil:
-				tint = a.accentTint
-			case art.failed:
-			default:
-				a.accentTint = art.tint
-				tint = art.tint
-			}
-		}
+		tint = a.playingTint()
 	}
 	// 播放页开着时整个窗口都给它那一档颜色，底栏和页面同色。
 	if a.nowPlaying.Get() {
@@ -261,18 +306,31 @@ func newAccentPair(a *app, dark bool) *accentPair {
 // 整个窗口随每一帧重画，没有任何一处突然变色。返回把当前颜色写进主题的函数。
 func (a *app) followAccent(c *ui.Context) func() {
 	light, dark := newAccentPair(a, false), newAccentPair(a, true)
+	// 底色跟着强调色染的程度：有封面在播时升到 1，停播或封面取不出颜色时落回 0。
+	tint := ui.AnimateTo(func() float32 {
+		if a.coverTinted() {
+			return 1
+		}
+		return 0
+	}, ui.Animation{Duration: 600 * time.Millisecond})
 	push := func() {
-		l, d := a.settings.themesWith(light.colors(), dark.colors(), a.nowPlaying.Peek())
+		l, d := a.settings.themesWith(light.colors(), dark.colors(), a.nowPlaying.Peek(), tint.Peek())
 		a.themes = [2]*ui.Theme{l, d}
 		bump(a.themesRev) // 用主题指针的地方要跟着换新
 		c.SetThemes(l, d)
 		a.windowAccent = ui.Untrack(func() style.Color { return c.Theme().Accent })
 	}
-	ui.Watch(func() [4]style.Color {
-		return [4]style.Color{light.accent.Get(), light.ink.Get(), dark.accent.Get(), dark.ink.Get()}
-	}, func([4]style.Color, [4]style.Color) { push() })
+	ui.Watch(func() accentFrame {
+		return accentFrame{light.accent.Get(), light.ink.Get(), dark.accent.Get(), dark.ink.Get(), tint.Get()}
+	}, func(accentFrame, accentFrame) { push() })
 	push()
 	return push
+}
+
+// accentFrame 是主题此刻的强调色和底色的染色程度，任一变化都要重推主题。
+type accentFrame struct {
+	light, lightInk, dark, darkInk style.Color
+	tint                           float32
 }
 
 // themeAccent 返回窗口主题此刻的强调色，供需要字面颜色的地方混色。

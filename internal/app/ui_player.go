@@ -545,7 +545,7 @@ func (a *app) playerBar() {
 				}
 				return navWidth(c.Size().Get().Width)
 			}), style.Right(0), style.Bottom(0)).PassThrough(true).
-				Material(glass.ScrollEdge{Bottom: true, Background: p.bg})
+				Material(glass.ScrollEdge{Bottom: true, Background: style.Palette.Background})
 		} else if !glassy {
 			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(1), style.Background(p.hairline)).PassThrough(true)
 		}

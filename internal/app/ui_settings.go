@@ -270,7 +270,7 @@ func (a *app) settingsLayout(p palette, body func()) {
 				})
 			})
 		})
-		ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Background(p.bg)).Children(func() {
+		ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
 			ui.Row().Style(mygostyle.Height(topBar()), mygostyle.NoShrink(true), mygostyle.PaddingLeft(20), mygostyle.PaddingRight(func() float32 { return max(20, c.TitleBar().Get().Right+8) }), mygostyle.Gap(10), mygostyle.Align(mygostyle.Center)).DragWindow().Children(func() {
 				// 玻璃开启时导航按钮并成一块胶囊；关掉时保持原来的摆放。
 				navigation := func() {

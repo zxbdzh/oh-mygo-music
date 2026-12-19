@@ -56,3 +56,42 @@ func TestAccentFollowsCoverAcrossWindow(t *testing.T) {
 		t.Error("the accent kept following the cover with the setting off")
 	}
 }
+
+// 有封面在播时窗口底色跟着强调色染；没在播、封面接近灰度或关掉「强调色跟随封面」时底色回到中性。
+func TestBackgroundTakesTheCoverTint(t *testing.T) {
+	a := newTestApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	red, gray := song("1", "甲", "乙"), song("2", "丙", "丁")
+	red.Album = music.Album{ImageURL: "cover:red"}
+	gray.Album = music.Album{ImageURL: "cover:gray"}
+	giveCover(a, red.Album.ImageURL, coverImage(style.RGB(200, 30, 40), style.RGB(220, 60, 80)))
+	giveCover(a, gray.Album.ImageURL, coverImage(style.RGB(120, 120, 120), style.RGB(130, 130, 130)))
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.SetDark(true)
+
+	if a.themes[1].Background != darkPalette.bg {
+		t.Fatalf("the idle background is tinted: #%02x%02x%02x", a.themes[1].Background.R, a.themes[1].Background.G, a.themes[1].Background.B)
+	}
+	a.pl.Cue([]music.Track{red, gray})
+	settled(tt)
+	tint := a.art.get(sized(red.Album.ImageURL, 600), true).tint
+	if want := darkPalette.bg.Mix(coverWash(a.coverAccent(tint, true), true), tintBgDark); a.themes[1].Background != want {
+		t.Errorf("the dark background did not take the cover's tint: #%02x%02x%02x, want #%02x%02x%02x", a.themes[1].Background.R, a.themes[1].Background.G, a.themes[1].Background.B, want.R, want.G, want.B)
+	}
+	if want := lightPalette.bg.Mix(coverWash(a.coverAccent(tint, false), false), tintBgLight); a.themes[0].Background != want {
+		t.Errorf("the light background did not take the cover's tint: #%02x%02x%02x, want #%02x%02x%02x", a.themes[0].Background.R, a.themes[0].Background.G, a.themes[0].Background.B, want.R, want.G, want.B)
+	}
+
+	a.pl.Next()
+	settled(tt)
+	if a.themes[1].Background != darkPalette.bg {
+		t.Errorf("a gray cover tinted the background: #%02x%02x%02x", a.themes[1].Background.R, a.themes[1].Background.G, a.themes[1].Background.B)
+	}
+
+	a.settings.AccentFollowsCover = false
+	a.changed()
+	settled(tt)
+	if a.themes[1].Background != darkPalette.bg {
+		t.Errorf("the background kept the tint with the setting off: #%02x%02x%02x", a.themes[1].Background.R, a.themes[1].Background.G, a.themes[1].Background.B)
+	}
+}
