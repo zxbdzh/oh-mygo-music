@@ -89,6 +89,7 @@ func (a *app) stagePanel() {
 	})
 	ui.Show(a.stagePanelOpen, func() {
 		tab := ui.NewSignal(0)
+		motion := newContentMotion()
 		group, query := ui.NewSignal("all"), ui.NewSignal("")
 		keyboard, saving := ui.NewSignal(false), ui.NewSignal(false)
 		catalog := ui.NewSignal(0)
@@ -109,9 +110,21 @@ func (a *app) stagePanel() {
 			})
 			panel.Children(func() {
 				ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-					for i, label := range []string{T("Styles"), T("Background"), T("Adjust")} {
-						a.stageOption(label, func() bool { return tab.Get() == i }).OnClick(func() { tab.Set(i) })
+					preview := ui.NewSignal(-1)
+					choose := func(i int) {
+						motion.switchTab(tab.Peek(), i)
+						tab.Set(i)
 					}
+					row := ui.Row().Style(s.Gap(6))
+					var buttons []ui.Element
+					row.Children(func() {
+						for i, label := range []string{T("Styles"), T("Background"), T("Adjust")} {
+							active := func() bool { return preview.Get() == i || preview.Get() < 0 && tab.Get() == i }
+							b := a.stageOption(label, active).Style(s.Pressed(s.Scale(0.97)), roundBtnTransition).OnClick(func() { choose(i) })
+							buttons = append(buttons, b)
+						}
+					})
+					tabGestures(row, buttons, preview, tab.Peek, choose, &a.pageSwipe)
 					ui.Spacer()
 					iconButton(iconVideo, 16, p.text, T("Create Video")).Tooltip(T("Create Video")).OnClick(func() {
 						if tr := a.pl.Current(); tr != nil && tr.ShowID == "" {
@@ -139,45 +152,48 @@ func (a *app) stagePanel() {
 						bump(a.stageTrialRev)
 					})
 				})
-				ui.DynamicOn(tab.Get, func(current int) {
-					switch current {
-					case 0:
-						ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-							ui.TextInput(query).Placeholder(T("Search stage styles")).Key("stage-search").Label(T("Search stage styles")).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.Height(32))
-							groups := []struct{ id, label string }{{"all", N("All")}, {"favorites", N("Favorites")}}
-							groups = append(groups, stageStyleGroups...)
-							groups = append(groups, struct{ id, label string }{"looks", N("My looks")})
-							filter := pillButtonDyn(func() *ui.SVG { return iconDown }, func() string {
-								for _, option := range groups {
-									if group.Get() == option.id {
-										return T(option.label)
+				body := ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(10))
+				motion.apply(body).Children(func() {
+					ui.DynamicOn(tab.Get, func(current int) {
+						switch current {
+						case 0:
+							ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+								ui.TextInput(query).Placeholder(T("Search stage styles")).Key("stage-search").Label(T("Search stage styles")).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.Height(32))
+								groups := []struct{ id, label string }{{"all", N("All")}, {"favorites", N("Favorites")}}
+								groups = append(groups, stageStyleGroups...)
+								groups = append(groups, struct{ id, label string }{"looks", N("My looks")})
+								filter := pillButtonDyn(func() *ui.SVG { return iconDown }, func() string {
+									for _, option := range groups {
+										if group.Get() == option.id {
+											return T(option.label)
+										}
 									}
-								}
-								return T("All")
-							}, p.sidebar, p.text).Label(T("Filter")).Style(s.Height(32), s.PaddingX(8))
-							a.stageControlMenu(filter, func(menu *ui.Menu) {
-								for _, option := range groups {
-									menu.Item(T(option.label)).Radio(group.Peek() == option.id).OnClick(func() { group.Set(option.id) })
-								}
+									return T("All")
+								}, p.sidebar, p.text).Label(T("Filter")).Style(s.Height(32), s.PaddingX(8))
+								a.stageControlMenu(filter, func(menu *ui.Menu) {
+									for _, option := range groups {
+										menu.Item(T(option.label)).Radio(group.Peek() == option.id).OnClick(func() { group.Set(option.id) })
+									}
+								})
 							})
-						})
-						ui.Dynamic(func() {
-							catalog.Get()
-							q := strings.ToLower(strings.TrimSpace(query.Get()))
-							if group.Get() == "looks" {
-								a.stageSavedLooks(q, catalog)
-								return
-							}
-							a.stageStyleGrid("stage-trial-grid", true, "", keyboard, scroll, func(id string) {
-								a.stageTrial.look.Style, a.stageTrial.look.Name = id, ""
-								a.changeStageTrial()
-							}, &stageStyleFilter{group.Get(), q, catalog})
-						})
-					case 1:
-						a.stageBackgroundOptions()
-					case 2:
-						a.stageTrialAdjustments()
-					}
+							ui.Dynamic(func() {
+								catalog.Get()
+								q := strings.ToLower(strings.TrimSpace(query.Get()))
+								if group.Get() == "looks" {
+									a.stageSavedLooks(q, catalog)
+									return
+								}
+								a.stageStyleGrid("stage-trial-grid", true, "", keyboard, scroll, func(id string) {
+									a.stageTrial.look.Style, a.stageTrial.look.Name = id, ""
+									a.changeStageTrial()
+								}, &stageStyleFilter{group.Get(), q, catalog})
+							})
+						case 1:
+							a.stageBackgroundOptions()
+						case 2:
+							a.stageTrialAdjustments()
+						}
+					})
 				})
 				ui.DynamicOn(previous.Get, func(old *stageTrialState) {
 					if old != nil {
@@ -235,7 +251,7 @@ func (a *app) stagePanel() {
 func (a *app) stageOption(label string, selected func() bool) ui.Element {
 	p := a.pal
 	button := ui.ButtonBase().Label(label).Checked(selected).Style(s.Padding(7, 8), s.Radius(7), s.TextColor(p.text), s.Background(p.sidebar),
-		s.Hover(s.Background(p.hover)), s.Checked(s.Background(p.accent.Alpha(.14)), s.TextColor(p.accent)))
+		s.Hover(s.Background(p.hover)), s.Checked(s.Background(p.selectedTint())))
 	button.Children(func() {
 		ui.Text(label).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
 	})

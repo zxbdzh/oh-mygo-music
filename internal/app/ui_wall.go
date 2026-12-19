@@ -717,7 +717,7 @@ func (a *app) queueWall(w, h float32) {
 			})
 			ui.DynamicOn(a.npDrawer.Get, func(drawer int) {
 				if drawer != 0 && a.pl.Current() != nil {
-					a.nowPlayingDrawer(a.pl.Current(), drawer, w)
+					a.nowPlayingDrawer(a.pl.Current(), w)
 				}
 			})
 		})

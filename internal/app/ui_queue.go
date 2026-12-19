@@ -89,9 +89,14 @@ func queueDrawerWidth(w float32) float32 {
 	return min(w*0.46, max(350, min(492, w*0.255)))
 }
 
-func (a *app) nowPlayingDrawer(tr *music.Track, pane int, w float32) {
-	if !a.drawerAvailable(tr, pane) {
-		pane = paneQueue
+func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
+	// 从待播切到评论只换内容，保留页签和关闭键，不重播整栏的入场动画。
+	pane := func() int {
+		p := a.npDrawer.Get()
+		if !a.drawerAvailable(tr, p) {
+			return paneQueue
+		}
+		return p
 	}
 	// 普通播放页的右栏跟随浅色或深色模式；舞台和 MV 上仍是深色。
 	light := a.readingLight()
@@ -116,52 +121,38 @@ func (a *app) nowPlayingDrawer(tr *music.Track, pane int, w float32) {
 	}
 	drawer.Children(func() {
 		ink := a.readingInk()
-		label := T("Close Queue")
-		switch pane {
-		case paneComments:
-			label = T("Close Comments")
-		case paneSimilar:
-			label = T("Close Similar Songs")
+		label := func() string {
+			switch pane() {
+			case paneComments:
+				return T("Close Comments")
+			case paneSimilar:
+				return T("Close Similar Songs")
+			}
+			return T("Close Queue")
 		}
 		// 右栏自带页签：文字加下划线，不占顶栏。
 		ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Padding(2, 6, 0, 6)).Children(func() {
-			for _, tab := range a.drawerTabs(tr) {
-				ui.Column().Key(tab.pane).Style(s.Align(s.Stretch), s.Gap(4), s.NoShrink(true)).Children(func() {
-					ui.ButtonBase().Label(tab.label).Style(s.Gap(4), s.Align(s.Center), s.TextColor(ink)).Children(func() {
-						ui.Text(tab.label).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true), s.TextColor(func() s.Color {
-							if tab.pane == a.npDrawer.Get() {
-								return ink
-							}
-							return ink.Alpha(0.55)
-						}))
-						if tab.pane == paneComments {
-							a.commentBadge(ink)
-						}
-					}).OnClick(func() { a.choosePane(tab.pane) })
-					ui.Box().Style(s.Height(2), s.Radius(1), s.Background(func() s.Color {
-						if tab.pane == a.npDrawer.Get() {
-							return ink
-						}
-						return s.Transparent
-					}))
-				})
-			}
+			a.playingTabs(ink, a.drawerTabs(tr), a.npDrawer)
 			ui.Spacer()
-			iconButton(iconX, 16, ink.Alpha(0.74), label).Key("close-drawer").OnClick(func() {
+			iconButton(iconX, 16, ink.Alpha(0.74), "").Label(label).Key("close-drawer").OnClick(func() {
 				a.closeNowPlayingDrawer()
 				a.queueButton.Focus()
 			})
 		})
 		ui.Box().Style(s.Height(1), s.Background(ink.Alpha(0.10)))
-		if pane == paneSimilar {
-			a.similarPane(tr)
-			return
-		}
-		if pane == paneComments {
-			a.commentsPane(tr)
-			return
-		}
-		ui.DynamicOn(a.ps.queueRev.Get, func(int) { a.queueDrawerContents(&a.queuePaneView, a.readingInk(), a.npPane.Peek() != paneWallGrid) })
+		content := ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(8))
+		a.paneMotion(a.npDrawer).apply(content).Children(func() {
+			ui.DynamicOn(pane, func(p int) {
+				switch p {
+				case paneSimilar:
+					a.similarPane(tr)
+				case paneComments:
+					a.commentsPane(tr)
+				case paneQueue:
+					ui.DynamicOn(a.ps.queueRev.Get, func(int) { a.queueDrawerContents(&a.queuePaneView, a.readingInk(), a.npPane.Peek() != paneWallGrid) })
+				}
+			})
+		})
 	})
 }
 

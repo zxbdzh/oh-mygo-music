@@ -5,7 +5,50 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"mygo-music/internal/i18n"
 )
+
+// 切播放视图只在松开时生效，随后拖选和滚动右栏都不重置歌词及播放位置。
+func TestPlayingTabGestures(t *testing.T) {
+	a, tt, _ := playingApp()
+	a.pl.Hold(31 * time.Second)
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneStage)
+	tt.MoveTo(ui.Point{X: 560, Y: 300})
+	settled(tt)
+	stage, lyrics := tabPoint(t, tt, "Stage"), tabPoint(t, tt, "Lyrics")
+	tt.PressButton(stage, 0, 1)
+	tt.MoveTo(lyrics)
+	if a.npPane.Peek() != paneStage {
+		t.Fatal("drag switched view before release")
+	}
+	tt.ReleaseButton(lyrics, 0)
+	if a.npPane.Peek() != paneLyrics {
+		t.Fatal("did not switch to lyrics")
+	}
+	settled(tt)
+	if err := tt.Click("Queue"); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	scroll, pos := a.lyricScroll, a.pl.Position()
+	queue, comments := tabPoint(t, tt, "Up Next"), tabPoint(t, tt, "Comments")
+	tt.Drag(queue, comments)
+	if a.npDrawer.Peek() != paneComments {
+		t.Fatalf("drag: drawer=%d", a.npDrawer.Peek())
+	}
+	// 原来换页签会把整个右栏重新滑入，导致刚松手的按钮和关闭键一起偏移。
+	if got := tabPoint(t, tt, "Comments"); got != comments {
+		t.Fatalf("switching drawer moved its tabs from %v to %v", comments, got)
+	}
+	settled(tt)
+	tt.Wheel(tabPoint(t, tt, "Comments"), 0, -40, false, 0)
+	settled(tt)
+	if a.npDrawer.Peek() != paneQueue || a.npPane.Peek() != paneLyrics || scroll == nil || a.lyricScroll != scroll || a.pl.Position() != pos {
+		t.Fatalf("wheel: drawer=%d pane=%d position=%v", a.npDrawer.Peek(), a.npPane.Peek(), a.pl.Position())
+	}
+}
 
 // 点底栏打开待播时，检查右栏自身的位移，避免把歌词跟随请求的帧误当成入场动画。
 func TestPaneEntranceSettles(t *testing.T) {
@@ -74,4 +117,28 @@ func TestSelectionFeedbackSettles(t *testing.T) {
 	if tester.FrameRequested() {
 		t.Fatal("the row kept asking for frames after the pointer left")
 	}
+}
+
+// 右栏先移动下划线，松开才换内容，窄窗仍能操作。
+func TestPlayingTabFrames(t *testing.T) {
+	dir := framesDir(t)
+	previous := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	t.Cleanup(func() { i18n.SetLanguage(previous) })
+	player, pt, _ := playingApp()
+	player.pl.Hold(31 * time.Second)
+	player.nowPlaying.Set(true)
+	player.npDrawer.Set(paneQueue)
+	pt.SetDark(true)
+	settled(pt)
+	pt.PressButton(tabPoint(t, pt, T("Up Next")), 0, 1)
+	pt.MoveTo(tabPoint(t, pt, T("Comments")))
+	pt.Advance(100 * time.Millisecond)
+	saveFrame(t, dir, "drawer-preview.png", pt.Image())
+	pt.ReleaseButton(tabPoint(t, pt, T("Comments")), 0)
+	pt.Advance(32 * time.Millisecond)
+	saveFrame(t, dir, "drawer-release.png", pt.Image())
+	pt.Resize(880, 580)
+	settled(pt)
+	saveFrame(t, dir, "drawer-compact.png", pt.Image())
 }

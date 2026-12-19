@@ -1,7 +1,6 @@
 package app
 
 import (
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -40,40 +39,6 @@ func (a *app) drawerTabs(tr *music.Track) []npTab {
 	return tabs
 }
 
-func (a *app) playingTabs(pane int, fg s.Color, narrow bool) {
-	size, pad := float32(14), float32(9)
-	if narrow {
-		size, pad = 12, 4
-	}
-	tabs := func() {
-		for _, tab := range a.npTabs() {
-			if tab.pane == paneQueue {
-				ui.Box().Style(s.Width(1), s.Height(16), s.Background(fg.Alpha(0.24)))
-			}
-			button := ui.ButtonBase().Key(tab.pane).Label(tab.label).Style(s.Height(32), s.Padding(0, pad), s.Radius(16), s.Gap(3), s.Align(s.Center), s.NoShrink(true),
-				s.Background(func() s.Color {
-					if tab.pane == pane || drawerPane(tab.pane) && tab.pane == a.npDrawer.Get() {
-						return fg.Alpha(0.19)
-					}
-					return fg.Alpha(0.04)
-				}), s.Hover(s.Background(fg.Alpha(0.14))))
-			button.Children(func() {
-				ui.Text(tab.label).Style(s.FontSize(size), s.FontWeight(600), s.TextColor(fg), s.SingleLine(true))
-				if tab.pane == paneComments {
-					a.commentBadge(fg)
-				}
-			})
-			button.OnClick(func() { a.choosePane(tab.pane) })
-		}
-	}
-	if a.glassOn(ui.Current()) {
-		// 玻璃开着时所有页签合并成一块，选中的那个在玻璃里再压一层底。
-		ui.Row().Key("np-tabs").Style(s.Padding(3), s.Radius(19), s.Align(s.Center)).Material(glass.Glass{Interactive: true}).Children(tabs)
-		return
-	}
-	tabs()
-}
-
 // paneIcon 是播放页视图切换用的图标。
 func paneIcon(pane int) *ui.SVG {
 	switch pane {
@@ -101,28 +66,91 @@ func drawerIcon(pane int) *ui.SVG {
 	return iconQueue
 }
 
-// playingViewTabs 是播放页顶部的视图切换：只留图标，当前视图下面一条细线。
-// 右栏的三个视图不在这里，它们用右栏自己的页签。
-func (a *app) playingViewTabs(fg s.Color) {
-	for _, tab := range a.npTabs() {
-		if drawerPane(tab.pane) {
-			continue
+func tabIndex(tabs []npTab, pane int) int {
+	for i, tab := range tabs {
+		if tab.pane == pane {
+			return i
 		}
-		ui.Column().Key(tab.pane).Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
-			iconButtonDyn(func() *ui.SVG { return paneIcon(tab.pane) }, 19, func() s.Color {
-				if tab.pane == a.npPane.Get() {
+	}
+	return -1
+}
+
+// 右栏和主视图各自跟随页签；只移动内容，不重建解码器或让右栏再次入场。
+func (a *app) paneMotion(pane *ui.Signal[int]) contentMotion {
+	motion := newContentMotion()
+	last := pane.Peek()
+	ui.Watch(pane.Get, func(next, _ int) {
+		prev := last
+		last = next
+		if prev == next || a.npT.Peek() < 1 || pane == a.npDrawer && (prev == 0 || next == 0) {
+			return
+		}
+		tabs := a.npTabs()
+		from, to := tabIndex(tabs, prev), tabIndex(tabs, next)
+		if from >= 0 && to >= 0 {
+			motion.switchTab(from, to)
+		}
+	})
+	return motion
+}
+
+type playingUnderline bool
+
+func (a *app) playingViewTabs(fg s.Color) {
+	a.playingTabs(fg, a.viewTabs(), a.npPane)
+}
+
+// 保留顶栏图标和右栏文字两种外形，按当前可用的真实顺序拖选。
+func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int]) {
+	drawer := pane == a.npDrawer
+	gap, lineGap := float32(6), float32(2)
+	if drawer {
+		gap, lineGap = 12, 4
+	}
+	preview := ui.NewSignal(-1)
+	current := func() int { return tabIndex(tabs, pane.Peek()) }
+	choose := func(i int) { a.choosePane(tabs[i].pane) }
+	buttons := make([]ui.Element, len(tabs))
+	row := ui.Row().Style(s.Gap(gap), s.Align(s.Center), s.NoShrink(true))
+	row.Children(func() {
+		for i, tab := range tabs {
+			active := func() bool {
+				if over := preview.Get(); over >= 0 {
+					return over == i
+				}
+				return pane.Get() == tab.pane
+			}
+			ink := func() s.Color {
+				if active() {
 					return fg
 				}
 				return fg.Alpha(0.58)
-			}, func() string { return tab.label }).Tooltip(tab.label).OnClick(func() { a.choosePane(tab.pane) })
-			ui.Box().Style(s.Width(16), s.Height(2), s.Radius(1), s.Background(func() s.Color {
-				if tab.pane == a.npPane.Get() {
-					return fg
+			}
+			ui.Column().Key(tab.pane).Style(s.Align(s.Center), s.Gap(lineGap), s.NoShrink(true)).Children(func() {
+				width := s.Width(16)
+				if drawer {
+					width = s.Width(s.Fill)
+					buttons[i] = ui.ButtonBase().Label(tab.label).Style(s.Gap(4), s.Align(s.Center), s.TextColor(ink),
+						s.Hover(s.TextColor(fg)), s.Pressed(s.Scale(0.97)), roundBtnTransition).Children(func() {
+						ui.Text(tab.label).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
+						if tab.pane == paneComments {
+							a.commentBadge(fg)
+						}
+					})
+				} else {
+					buttons[i] = iconButtonDyn(func() *ui.SVG { return paneIcon(tab.pane) }, 19, ink, func() string { return tab.label }).Tooltip(tab.label)
 				}
-				return s.Transparent
-			}))
-		})
-	}
+				buttons[i].OnClick(func() { choose(i) })
+				ui.Box().Style(width, s.Height(2)).PassThrough(true).Children(func() {
+					ui.Show(active, func() {
+						ui.Box().Style(s.Width(s.Fill), s.Height(2), s.Radius(1), s.Background(fg),
+							ui.Animate(&ui.Transition{Match: playingUnderline(drawer), Animation: contentEase})).PassThrough(true)
+					})
+				})
+			})
+		}
+	})
+	tabGestures(row, buttons, preview, current, choose, &a.pageSwipe)
 }
 
 func queueHeading(label string, ink s.Color) {

@@ -324,6 +324,7 @@ func (a *app) nowPlayingLayer(npOpen *ui.Memo[bool]) {
 					a.npPane.Set(p.available)
 				}
 			})
+			a.npMotion = a.paneMotion(a.npPane)
 			// 解码器的开关属于页签生命周期，绘制和尺寸变化不应重新发起加载。
 			type movie struct {
 				track *music.Track
@@ -811,8 +812,8 @@ func (a *app) nowPlayingBody(pane int, video bool, tr *music.Track, art *artwork
 		a.mvBody(tr, w, h, pointerIn, video)
 	case paneStage:
 		if !a.mountWebStage(tr, w) {
-			ui.Column().Key("native-stage").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0)).
-				Children(func() { a.stage(tr, accent) })
+			stage := ui.Column().Key("native-stage").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0))
+			a.npMotion.apply(stage).Children(func() { a.stage(tr, accent) })
 		}
 		if a.stageControlsReady() {
 			a.stageControlLayers(tr)
@@ -823,11 +824,7 @@ func (a *app) nowPlayingBody(pane int, video bool, tr *music.Track, art *artwork
 		a.songPlayingView(pane, tr, art, accent, w, h)
 	}
 	if pane == paneMV || pane == paneStage && a.stageControlsReady() {
-		ui.DynamicOn(a.npDrawer.Get, func(drawer int) {
-			if drawer != 0 {
-				a.nowPlayingDrawer(tr, drawer, w)
-			}
-		})
+		ui.Show(func() bool { return a.npDrawer.Get() != 0 }, func() { a.nowPlayingDrawer(tr, w) })
 	}
 }
 
@@ -946,7 +943,8 @@ func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent my
 	if drawerPane(pane) {
 		bodyPane = a.songReadingPane(tr)
 	}
-	ui.Row().Key("np-reading").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(top), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0), mygostyle.Align(mygostyle.Stretch)).Children(func() {
+	reading := ui.Row().Key("np-reading").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(top), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0), mygostyle.Align(mygostyle.Stretch))
+	a.npMotion.apply(reading).Children(func() {
 		// 只有确认无词后才把曲目信息移到右侧。请求失败和间奏热评仍需要原来的歌词区。
 		recordOnly := ui.NewMemo(func() bool {
 			a.ps.lyricsRev.Get()
@@ -1018,11 +1016,7 @@ func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent my
 				})
 			}
 		})
-		ui.DynamicOn(a.npDrawer.Get, func(drawer int) {
-			if drawer != 0 {
-				a.nowPlayingDrawer(tr, drawer, w)
-			}
-		})
+		ui.Show(func() bool { return a.npDrawer.Get() != 0 }, func() { a.nowPlayingDrawer(tr, w) })
 	})
 	a.nowPlayingTools(tr, bodyPane, false)
 }
@@ -1084,47 +1078,9 @@ func (a *app) mvBody(tr *music.Track, w, h float32, pointerIn *ui.Signal[bool], 
 		available := func() float32 { return w - a.mvDrawerInset(w) }
 		left := func() float32 { return max((available()-620)/2, 24) }
 		width := func() float32 { return min(available()-48, 620) }
-		ui.Column().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(top), mygostyle.Left(left), mygostyle.Width(width), mygostyle.Bottom(playerBarHeight)).Children(func() {
-			a.npZoomFusion(paneMV, func() {
-				a.lyricsPane(tr, h-top-playerBarHeight)
-			})
-		})
+		lyrics := ui.Column().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(top), mygostyle.Left(left), mygostyle.Width(width), mygostyle.Bottom(playerBarHeight))
+		a.npMotion.apply(lyrics).Children(func() { a.lyricsPane(tr, h-top-playerBarHeight) })
 	}
-}
-
-// npZoomFusion 让窗格切换有个过渡：画面型窗格缩放加模糊，列表型窗格短位移淡入。
-// 只在切换期间请求帧。减少动效时直接到位。
-func (a *app) npZoomFusion(pane int, fn func()) {
-	c := ui.Current()
-	prev := a.npPrevPane
-	a.npPrevPane = pane
-
-	wrap := ui.Column().Style(mygostyle.Grow(1))
-	if pane == prev || a.npT.Peek() < 1 || c.Preferences().ReduceMotion {
-		wrap.Children(func() { ui.Column().Key(pane).Style(mygostyle.Grow(1)).Children(fn) })
-		return
-	}
-
-	// 父视图随页签重建，首帧不会自动播放 Enter。位移只绑定到当前窗格。
-	visual := func(p int) bool { return p == paneLyrics || p == paneStage || p == paneWall || p == paneMV }
-	zoom := visual(pane) && visual(prev)
-	anim := ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.EaseOut}
-	if zoom {
-		anim = ui.Animation{Spring: ui.SpringOptions{Duration: 450 * time.Millisecond, Bounce: 0.1}}
-	}
-	entrance := ui.NewAnimated(0, anim)
-	ui.Watch(a.npPane.Get, func(current, _ int) {
-		if current == pane {
-			entrance.Set(1)
-		}
-	})
-	wrap.Style(ui.LiveOpacity(func() float32 { return clamp01(entrance.Get()) }))
-	if zoom {
-		wrap.Style(mygostyle.Scale(func() float32 { return 0.95 + 0.05*entrance.Get() }), mygostyle.Blur(func() float32 { return 4 * (1 - clamp01(entrance.Get())) }))
-	} else {
-		wrap.Style(mygostyle.Y(func() float32 { return 4 * (1 - entrance.Get()) }))
-	}
-	wrap.Children(func() { ui.Column().Key(pane).Style(mygostyle.Grow(1)).Children(fn) })
 }
 
 // npMaxWidth is how wide the cover and the pane beside it go, at most.
@@ -1175,6 +1131,10 @@ type npTab struct {
 // npTabs returns the tabs of Now Playing, in order, for what plays: ⌘1
 // chooses the first, ⌘2 the second, and on.
 func (a *app) npTabs() []npTab {
+	return append(a.viewTabs(), a.drawerTabs(a.pl.Current())...)
+}
+
+func (a *app) viewTabs() []npTab {
 	tr := a.pl.Current()
 	var tabs []npTab
 	if tr != nil && tr.ShowID != "" {
@@ -1193,7 +1153,7 @@ func (a *app) npTabs() []npTab {
 			tabs = append(tabs, npTab{paneMV, T("MV")})
 		}
 	}
-	return append(tabs, a.drawerTabs(tr)...)
+	return tabs
 }
 
 // npGlassButton 给播放页顶部的单个按钮套一块玻璃；玻璃关掉时按钮保持原样。

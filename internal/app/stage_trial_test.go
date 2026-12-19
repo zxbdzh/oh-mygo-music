@@ -285,7 +285,7 @@ func TestStageTrialPanelFrame(t *testing.T) {
 		tt.MoveTo(ui.Point{X: size.w / 2, Y: 180})
 		settled(tt)
 		for _, step := range []struct{ button, name string }{{"Stage Style", "styles"}, {"Background", "background"}, {"Adjust", "adjust"}, {"Queue", "queue"}, {"Comments", "comments"}, {"Close Comments", "resumed"}, {"Expand preview", "expanded"}} {
-			if err := tt.Click(T(step.button)); err != nil {
+			if err := clickNPMore(tt, T(step.button)); err != nil {
 				t.Fatal(err)
 			}
 			settled(tt)

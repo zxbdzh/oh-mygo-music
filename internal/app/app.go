@@ -483,7 +483,7 @@ type app struct {
 	npDrawer                       *ui.Signal[int]
 	npWallReturn                   int
 	npWallFromPlaying              bool
-	npPrevPane                     int // 上一帧的窗格，用于歌词与律动舞台之间的切换动画
+	npMotion                       contentMotion
 	lyricScroll                    *ui.ScrollState
 	lyricReading                   *ui.Signal[bool]
 	lyricReadActivity              *ui.Signal[int]
