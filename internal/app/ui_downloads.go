@@ -318,7 +318,7 @@ func (a *app) downloadPromptDialog() {
 				ui.Box().Style(s.Grow(1), s.MinWidth(0), s.Padding(8, 10), s.Radius(8), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline)).Children(func() {
 					ui.Dynamic(func() {
 						d.rev.Get()
-						ui.Text(d.folder).Style(s.FontSize(12.5), s.TextColor(p.text), s.SingleLine(true))
+						ui.Text(d.folder).Style(s.FontSize(12.5), s.TextColor(p.text), s.SingleLine(true)).Tooltip(d.folder)
 					})
 				})
 				ui.Button(T("Browse…")).Key("browse-download-folder").OnClick(func() {

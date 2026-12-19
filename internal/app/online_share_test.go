@@ -210,13 +210,8 @@ func TestShareOnlineDialogFrame(t *testing.T) {
 			{Text: "Until the night begins to glow", At: 8 * time.Second, End: 11 * time.Second, AtSource: true, EndSource: true},
 		},
 	}
-	tester := ui.NewTester(func() {
-		c := ui.Current()
-		a.pal = paletteFor(c.Theme())
-		a.shareDialog()
-		a.backgroundTasksLayer()
-	}, 1200, 850)
-	tester.SetDark(true)
+	// 用主窗口的主题绑定，不能在创建浅色弹层后只更换测试器的背景。
+	tester := ui.NewTesterWith(a.view, 1200, 850, ui.TesterOptions{Dark: true})
 	tester.Frame()
 	a.requestShareRender()
 	until(t, posted, func() bool { tester.Frame(); return a.sharing.preview != nil })

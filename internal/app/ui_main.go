@@ -579,7 +579,7 @@ func (a *app) sidebar() {
 			ui.Row().Style(s.Gap(2)).Children(func() {
 				tool := func(icon *ui.SVG, label, tab string, weight float32) {
 					b := ui.ButtonBase().Label(label).TooltipTruncated().Style(s.Grow(weight), s.Basis(0), s.MinWidth(0), s.Height(sidebarSize(34, 29)),
-						s.PaddingX(sidebarSize(7, 4)), s.Gap(sidebarSize(6, 4)), s.Align(s.Center), s.Justify(s.Start), s.Radius(7), s.TextColor(p.muted), s.Hover(s.Background(p.hover)), s.Pressed(s.Scale(0.98)), roundBtnTransition)
+						s.PaddingX(sidebarSize(7, 2)), s.Gap(sidebarSize(6, 3)), s.Align(s.Center), s.Justify(s.Start), s.Radius(7), s.TextColor(p.muted), s.Hover(s.Background(p.hover)), s.Pressed(s.Scale(0.98)), roundBtnTransition)
 					b.OnClick(func() { a.open(route{page: pagePlugins, id: tab}) }).Children(func() {
 						ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true))
 						ui.Text(label).Style(s.FontSize(sidebarSize(13, 12)), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
@@ -732,7 +732,8 @@ func (a *app) glassOn(c *ui.Context) bool {
 // glassPanel 在玻璃开启时把弹层面板的实底换成玻璃材质；关掉时原样返回。
 func (a *app) glassPanel(panel ui.Element) ui.Element {
 	if a.glassOn(ui.Current()) {
-		panel.Material(glass.Glass{})
+		// 弹层常盖在封面和歌词上，保留玻璃边缘，但别让底下的文字透进表单。
+		panel.Material(glass.Glass{Tint: a.pal.bg.Alpha(0.88)})
 	}
 	return panel
 }
