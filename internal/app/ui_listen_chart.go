@@ -134,20 +134,24 @@ func (a *app) reportChart(bars []music.Bar, shown bool) {
 			}
 		})
 		// 点击固定读数，悬停或键盘焦点只作预览；移开恢复上次选择。
-		ui.Dynamic(func() {
-			preview := preview.Get()
-			if preview < 0 {
-				preview = selected.Get()
+		// 读数只换文字，绑定在文本上，不重建结构：列表行离屏建好后再重建，
+		// 整块读数会留在图表原点不排版。
+		shown := func() music.Bar {
+			i := preview.Get()
+			if i < 0 {
+				i = selected.Get()
 			}
-			bar := bars[preview]
-			text := bar.Text
-			if text == "" {
-				text = strconv.FormatFloat(bar.Value, 'f', -1, 64)
+			return bars[i]
+		}
+		shownText := func() string {
+			if text := shown().Text; text != "" {
+				return text
 			}
-			ui.Row().Style(s.Align(s.Baseline), s.Gap(9)).Children(func() {
-				ui.Text(bar.Label).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(a.pal.muted))
-				ui.Text(text).Style(s.FontSize(16), s.FontWeight(650), s.FontFeatures("tnum"))
-			})
+			return strconv.FormatFloat(shown().Value, 'f', -1, 64)
+		}
+		ui.Row().Style(s.Align(s.Baseline), s.Gap(9)).Children(func() {
+			ui.Text(func() string { return shown().Label }).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(a.pal.muted))
+			ui.Text(shownText).Style(s.FontSize(16), s.FontWeight(650), s.FontFeatures("tnum"))
 		})
 	})
 }

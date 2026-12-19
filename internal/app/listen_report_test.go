@@ -193,6 +193,22 @@ func TestListenReportPeriodAndBarDetail(t *testing.T) {
 	}
 }
 
+// 年度图离屏建好后滚进视口，悬停柱子时读数行仍排在图下方，而不是挤在图表原点。
+func TestListenReportYearsReadoutAfterScroll(t *testing.T) {
+	a := openListenReportFixture(t)
+	tt, viewport := listenReportTester(a, listenFixtureWidth, listenFixtureHeight)
+	bar := scrollListen(t, tt, viewport, ui.RoleButton, "2022，9 次 · 24 分钟")
+	tt.MoveTo(ui.Point{X: bar.Bounds.X + bar.Bounds.W/2, Y: bar.Bounds.Y + bar.Bounds.H/2})
+	settled(tt)
+	readout, ok := tt.AccessByRole(ui.RoleText, "9 次 · 24 分钟")
+	if !ok {
+		t.Fatal("悬停年度柱后未显示它的读数")
+	}
+	if readout.Bounds.W == 0 || readout.Bounds.Y < bar.Bounds.Y+bar.Bounds.H {
+		t.Fatalf("读数没有排在图下方：%+v", readout.Bounds)
+	}
+}
+
 // 今日收听与本月排行各用自己的曲目顺序入队，并从实际点击的第二首开始。
 func TestListenReportPlaybackQueues(t *testing.T) {
 	a := openListenReportFixture(t)
