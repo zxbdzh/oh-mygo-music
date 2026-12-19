@@ -240,7 +240,7 @@ func (a *app) searchScopeControl() {
 
 func (a *app) crossGroupStatus(g *crossGroup) {
 	p := a.pal
-	line := ui.Row().Key("search-status:"+g.lib.id).Style(s.Align(s.Center), s.Gap(10), s.Margin(6, 12, 8, 12), s.Padding(6, 10), s.Radius(8), s.Background(p.hover))
+	line := ui.Row().Key("search-status:"+g.lib.id).Style(s.Align(s.Center), s.Gap(10), s.Margin(10, 12, 8, 12), s.Padding(6, 10), s.Radius(8), s.Background(p.hover))
 	line.Children(func() {
 		ui.Text(g.lib.name()).Style(s.FontSize(12.5), s.FontWeight(650), s.SingleLine(true), s.MaxWidth(160))
 		if g.page.loading {
