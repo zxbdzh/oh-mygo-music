@@ -620,15 +620,8 @@ func (a *app) circleLinkCard(l *music.Link) ui.Element {
 			}
 			return style.BoxShadow{Y: 2, Blur: 8, Spread: -2, Color: p.cardShade}
 		}), ui.Animate(&ui.Transition{Pose: true, Shadow: true, Animation: ui.Snappy}))
-		art.Children(func() {
-			a.coverFill(l.ImageURL, 400, 999)
-			if l.ImageURL == "" {
-				ui.Row().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
-					ui.Icon(iconNote).Style(style.Width(40), style.Height(40), style.TextColor(p.faint))
-				})
-			}
-		})
-		ui.Text(l.Title).Style(style.FontSize(13), style.FontWeight(500), style.MaxLines(2), style.LineHeight(1.35), style.TextAlign(style.Center))
+		art.Children(func() { a.coverFill(l.ImageURL, 400, 999) })
+		ui.Text(l.Title).Style(style.FontSize(13), style.FontWeight(500), style.MaxLines(2), style.LineHeight(1.35), style.TextAlign(style.Center)).TooltipTruncated()
 	})
 	return card
 }

@@ -307,8 +307,8 @@ func (a *app) artistCard(ar *music.Artist) {
 			}
 			return style.BoxShadow{Y: 2, Blur: 8, Spread: -2, Color: p.cardShade}
 		}), ui.Animate(&ui.Transition{Pose: true, Shadow: true, Animation: ui.Snappy}))
-		art.Children(func() { a.coverFill(ar.ImageURL, 400, 999) })
-		ui.Text(ar.Name).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.AlignSelf(style.Center))
+		art.Children(func() { a.coverFillWith(ar.ImageURL, 400, 999, iconUser) })
+		ui.Text(ar.Name).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.AlignSelf(style.Center)).TooltipTruncated()
 	})
 	card.OnClick(func() {
 		if a.can("artist") {

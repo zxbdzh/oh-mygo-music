@@ -228,6 +228,21 @@ func TestNoRemovingFromSavedPlaylist(t *testing.T) {
 	}
 }
 
+// 空歌单页的创建入口应沿用当前音源的命名流程，而不是跳回首页。
+func TestEmptyPlaylistsCreate(t *testing.T) {
+	a := editTestApp()
+	a.mine, a.saved = nil, nil
+	a.route = route{page: pagePlaylists, src: "fake"}
+	tt := ui.NewTester(a.allPlaylistsPage, 640, 480)
+	settled(tt)
+	if err := tt.Click(T("New Playlist")); err != nil {
+		t.Fatal(err)
+	}
+	if a.naming.open == nil || !a.naming.open.Peek() || a.naming.add != nil {
+		t.Fatal("没有打开新建空歌单的命名框")
+	}
+}
+
 // The sidebar's plus asks for a name, and Enter makes the playlist so
 // named.
 func TestCreatePlaylist(t *testing.T) {

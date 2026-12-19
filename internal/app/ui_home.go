@@ -219,7 +219,16 @@ func (a *app) allPlaylistsPage() {
 	ui.ScrollView().Key(a.route).TrackScroll(a.pageScroll).Style(s.Grow(1), a.pagePadding(top+pageGap, pagePad, bottom+32)).Children(func() {
 		a.heading(T("Your Playlists"), "")
 		lists := slices.Concat(a.mine, a.saved)
-		ui.Box().Style(s.Columns(s.Repeat(a.cardColumns(len(lists), 156), s.Fr(1))), s.GapX(20)).Children(func() {
+		if len(lists) == 0 {
+			ui.Column().Style(s.Align(s.Center), s.Gap(16), s.PaddingTop(40)).Children(func() {
+				ui.Text(T("Playlists you create or save will show here")).Style(s.FontSize(13), s.TextColor(a.pal.muted))
+				if a.can("createPlaylist") {
+					pillButton(iconPlus, T("New Playlist"), a.pal.text, a.pal.bg).OnClick(func() { a.newPlaylist(nil) })
+				}
+			})
+			return
+		}
+		ui.Box().Style(a.cardGrid(len(lists), 156), s.GapX(20), s.GapY(cardRowGap)).Children(func() {
 			for i := range lists {
 				a.playlistCard(&lists[i])
 			}

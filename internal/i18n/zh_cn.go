@@ -1018,6 +1018,7 @@ var zhCN = map[string]string{
 	"Updating recording links…":         "正在更新录音关联…",
 	"Podcast":                           "播客",
 	"Podcasts":                          "播客",
+	"Playlists you create or save will show here": "创建或收藏的歌单会显示在这里",
 	"Podcasts you subscribe to will show here": "订阅的播客会显示在这里",
 	"Post":                                   "发送",
 	"Previous":                               "上一首",

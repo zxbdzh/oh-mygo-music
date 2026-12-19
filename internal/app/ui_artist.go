@@ -236,7 +236,7 @@ func (a *app) artistHeader(d *artistData) {
 	size := collectionArtSize
 	ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(10, 18), style.Radius(20), style.TextColor(p.text), style.Background(a.detailColor(ar.ImageURL)), hoverColor120).Children(func() {
 		ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(999), style.Shadow(style.BoxShadow{Y: 9, Blur: 24, Spread: -6, Color: p.cardShade})).Children(func() {
-			a.coverFill(ar.ImageURL, 600, 999)
+			a.coverFillWith(ar.ImageURL, 600, 999, iconUser)
 		})
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Text(lib.name()+" · "+T("Artist")).Style(style.FontSize(12), style.TextColor(p.muted), style.FontWeight(600), style.SingleLine(true))

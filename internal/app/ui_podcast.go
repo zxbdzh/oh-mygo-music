@@ -242,11 +242,11 @@ func (a *app) showPage() {
 	a.scrollPage(func() {
 		ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(0, 0, 8, 0)).Children(func() {
 			ui.Box().Style(style.Width(collectionArtSize), style.Height(collectionArtSize), style.NoShrink(true), style.Radius(14), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
-				a.coverFill(show.ImageURL, 600, 14)
+				a.coverFillWith(show.ImageURL, 600, 14, iconPodcast)
 			})
 			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
 				ui.Text(T("Podcast")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
-				pageTitle(show.Name).Style(style.MaxLines(2), style.LineHeight(1.2))
+				pageTitle(show.Name).Style(style.MaxLines(2), style.LineHeight(1.2)).TooltipTruncated()
 				// Who publishes it opens their page, if the source has one.
 				ui.RichText(func() {
 					if show.Publisher != "" {
@@ -264,7 +264,7 @@ func (a *app) showPage() {
 					}
 				}).Style(style.FontSize(13), style.TextColor(p.muted))
 				if desc := strings.TrimSpace(show.Description); desc != "" {
-					ui.Text(strings.ReplaceAll(desc, "\n", " ")).Style(style.FontSize(12.5), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0))
+					ui.Text(strings.ReplaceAll(desc, "\n", " ")).Style(style.FontSize(12.5), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0)).TooltipTruncated()
 				}
 				ui.Row().Style(style.Wrap(true), style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
 					a.resourceCommentsButton("show", show.ID, show.Name)
@@ -273,7 +273,7 @@ func (a *app) showPage() {
 					if i := resumeIndex(d.episodes); i >= 0 {
 						playLabel = d.episodes[i].Name
 					}
-					a.playAction(playLabel).Key("play").OnClick(func() {
+					a.playAction(playLabel).Key("play").Style(style.MaxWidth(style.Fill)).TooltipTruncated().OnClick(func() {
 						a.playEpisodes(d)
 					})
 					if a.can("subscribeShow") {

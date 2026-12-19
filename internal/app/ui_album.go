@@ -233,8 +233,8 @@ func (a *app) albumCard(al *music.Album) {
 	hovered := ui.NewSignal(false)
 	card.OnHover(hovered.Set)
 	card.Children(func() {
-		a.coverArt(hovered).Children(func() { a.coverFill(al.ImageURL, 400, 8) })
-		ui.Text(al.Name).Style(style.FontSize(14), style.FontWeight(600), style.MaxLines(2), style.LineHeight(1.35))
+		a.coverArt(hovered).Children(func() { a.coverFillWith(al.ImageURL, 400, 8, iconAlbum) })
+		ui.Text(al.Name).Style(style.FontSize(14), style.FontWeight(600), style.MaxLines(2), style.LineHeight(1.35)).TooltipTruncated()
 		var meta []string
 		if a.route.page != pageArtist && len(al.Artists) > 0 {
 			meta = append(meta, artistNames(al.Artists))
@@ -242,7 +242,9 @@ func (a *app) albumCard(al *music.Album) {
 		if len(al.Released) >= 4 {
 			meta = append(meta, al.Released[:4])
 		}
-		ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.Margin(-6, 0, 0, 0))
+		if len(meta) > 0 {
+			ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.Margin(-6, 0, 0, 0)).TooltipTruncated()
+		}
 	})
 	card.OnClick(func() {
 		if a.can("album") {

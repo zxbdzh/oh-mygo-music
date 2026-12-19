@@ -205,9 +205,9 @@ func (a *app) coverChoice(p palette, glyph *ui.SVG, imageURL, label, note string
 			})
 		}
 		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-			ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(500), s.SingleLine(true))
+			ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(500), s.SingleLine(true)).TooltipTruncated()
 			if note != "" {
-				ui.Text(note).Style(s.FontSize(11), s.TextColor(p.muted), s.SingleLine(true))
+				ui.Text(note).Style(s.FontSize(11), s.TextColor(p.muted), s.SingleLine(true)).TooltipTruncated()
 			}
 		})
 	})

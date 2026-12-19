@@ -193,16 +193,15 @@ func (a *app) coverCard(name, cover, sub string, play func()) ui.Element {
 func (a *app) coverCardWith(name, cover string, icon *ui.SVG, sub string, play func()) ui.Element {
 	card := a.coverTile(cover, icon, play).Label(name)
 	card.Children(func() {
-		ui.Text(name).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.LineHeight(1.35))
+		ui.Text(name).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.LineHeight(1.35)).TooltipTruncated()
 		if sub != "" {
-			ui.Text(sub).Style(style.FontSize(12), style.TextColor(a.pal.muted), style.SingleLine(true), style.Margin(-6, 0, 0, 0))
+			ui.Text(sub).Style(style.FontSize(12), style.TextColor(a.pal.muted), style.SingleLine(true), style.Margin(-6, 0, 0, 0)).TooltipTruncated()
 		}
 	})
 	return card
 }
 
 func (a *app) coverTile(cover string, icon *ui.SVG, play func()) ui.Element {
-	p := a.pal
 	// From the top: a grid stretches the cards of a row as tall as the
 	// tallest, whose name or line under it takes two lines.
 	card := ui.ButtonBase().Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch), style.Justify(style.Start)).FocusRing(false)
@@ -210,12 +209,7 @@ func (a *app) coverTile(cover string, icon *ui.SVG, play func()) ui.Element {
 	card.OnHover(hovered.Set)
 	card.Children(func() {
 		a.coverArt(hovered).Children(func() {
-			a.coverFill(cover, 400, 8)
-			if cover == "" {
-				ui.Row().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
-					ui.Icon(icon).Style(style.Width(40), style.Height(40), style.TextColor(p.faint))
-				})
-			}
+			a.coverFillWith(cover, 400, 8, icon)
 			if play != nil {
 				a.coverPlayButton(hovered, play)
 			}
@@ -246,8 +240,19 @@ func (a *app) coverArt(hovered *ui.Signal[bool]) ui.Element {
 // The cover rounds itself rather than its parent clipping it: a clip moved
 // by a transform, as a card lifting under the pointer, is drawn on the CPU.
 func (a *app) coverFill(url string, px int, radius float32) {
-	bmp := ui.NewMemo(func() *ui.Bitmap { return bitmap(a.art.watch(sized(url, px), false)) })
+	a.coverFillWith(url, px, radius, iconNote)
+}
+
+func (a *app) coverFillWith(url string, px int, radius float32, icon *ui.SVG) {
 	box := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(radius))
+	// 音源没有提供图片时直接画类别图标，不挂载加载动效。
+	if url == "" {
+		box.Style(style.Background(a.pal.hover), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Icon(icon).Style(style.Width(style.Percent(26)), style.Height(style.Percent(26)), style.MaxWidth(56), style.MaxHeight(56), style.TextColor(a.pal.faint))
+		})
+		return
+	}
+	bmp := ui.NewMemo(func() *ui.Bitmap { return bitmap(a.art.watch(sized(url, px), false)) })
 	in := artIn(bmp.Get)
 	box.Style(style.Background(func() style.Color {
 		if in.Get() < 1 {
