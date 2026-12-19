@@ -161,8 +161,12 @@ func (a *app) addMusicFolder() {
 func (a *app) playlistCard(pl *music.Playlist) {
 	lib := a.library
 	id := pl.ID
-	a.coverCard(pl.Name, pl.ImageURL, playlistLine(pl), func() { a.loadPlaylist(lib, id, true) }).OnClick(func() {
-		a.open(route{page: pagePlaylist, id: id})
+	r := route{page: pagePlaylist, id: id}
+	var art ui.Element
+	card := a.coverCard(pl.Name, pl.ImageURL, playlistLine(pl), func() { a.loadPlaylist(lib, id, true) }, func(got ui.Element) { art = got; a.flyCard(got, r, pl.ImageURL) })
+	card.OnClick(func() {
+		a.flyFrom(art, pl.ImageURL, r, a.playlists[id] != nil)
+		a.open(r)
 	})
 }
 
@@ -183,14 +187,15 @@ func playlistLine(pl *music.Playlist) string {
 // coverCard is a playlist's card, or a show's or a station's: its cover over
 // its name and a line under that. The button on the cover, if there's something
 // for it to call, calls play; it reports whether the rest was clicked.
-func (a *app) coverCard(name, cover, sub string, play func()) ui.Element {
-	return a.coverCardWith(name, cover, iconNote, sub, play)
+func (a *app) coverCard(name, cover, sub string, play func(), onArt ...func(ui.Element)) ui.Element {
+	return a.coverCardWith(name, cover, iconNote, sub, play, onArt...)
 }
 
 // coverCardWith is a card that shows icon if there's no cover to show, as a
-// source needn't have one.
-func (a *app) coverCardWith(name, cover string, icon *ui.SVG, sub string, play func()) ui.Element {
-	card := a.coverTile(cover, icon, play).Label(name)
+// source needn't have one. onArt, when given, gets the card's cover as it is
+// made, for what needs a handle of its own.
+func (a *app) coverCardWith(name, cover string, icon *ui.SVG, sub string, play func(), onArt ...func(ui.Element)) ui.Element {
+	card := a.coverTile(cover, icon, play, onArt...).Label(name)
 	card.Children(func() {
 		ui.Text(name).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.LineHeight(1.35)).TooltipTruncated()
 		if sub != "" {
@@ -200,14 +205,18 @@ func (a *app) coverCardWith(name, cover string, icon *ui.SVG, sub string, play f
 	return card
 }
 
-func (a *app) coverTile(cover string, icon *ui.SVG, play func()) ui.Element {
+func (a *app) coverTile(cover string, icon *ui.SVG, play func(), onArt ...func(ui.Element)) ui.Element {
 	// From the top: a grid stretches the cards of a row as tall as the
 	// tallest, whose name or line under it takes two lines.
 	card := ui.ButtonBase().Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch), style.Justify(style.Start)).FocusRing(false)
 	hovered := ui.NewSignal(false)
 	card.OnHover(hovered.Set)
 	card.Children(func() {
-		a.coverArt(hovered).Children(func() {
+		art := a.coverArt(hovered)
+		for _, fn := range onArt {
+			fn(art)
+		}
+		art.Children(func() {
 			a.coverFillWith(cover, 400, 8, icon)
 			if play != nil {
 				a.coverPlayButton(hovered, play)
@@ -398,7 +407,9 @@ func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, split boo
 	}
 	ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.Padding(pad, 14), style.Margin(0, 12, margin, 12),
 		style.Radius(16), style.TextColor(p.text), style.Background(a.detailColor(pl.ImageURL)), hoverColor120).Children(func() {
-		a.cover(pl.ImageURL, 600, size, 8).Style(style.NoShrink(true), style.Shadow(style.BoxShadow{Y: 5, Blur: 14, Spread: -4, Color: p.cardShade}))
+		cover := a.cover(pl.ImageURL, 600, size, 8)
+		a.flyHeader(cover, pl.ImageURL, 8)
+		cover.Style(style.NoShrink(true), style.Shadow(style.BoxShadow{Y: 5, Blur: 14, Spread: -4, Color: p.cardShade}))
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(pl.Name).Style(style.FontSize(title), style.FontWeight(700), style.LetterSpacing(-0.4), style.SingleLine(true)).TooltipTruncated()
 			info := strings.Join(meta, " · ")

@@ -69,6 +69,7 @@ func (a *app) mainView() {
 	a.watchBarHint()
 	// 底栏小封面换歌的进度：每次换歌翻转目标，从当前位置接上，连续切歌不排队。
 	a.barCoverK = ui.AnimateTo(func() float32 { return float32(a.barCoverSwap.Get()) }, ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.EaseOut})
+	a.flyK = ui.NewAnimated(1, coverFlyEase)
 	a.checkSleepTimer()
 	ui.Dynamic(a.shortcuts)
 	ui.Watch(a.nowPlaying.Get, func(open, _ bool) {
@@ -155,6 +156,8 @@ func (a *app) mainView() {
 			})
 		})
 		a.nowPlayingLayer(npOpen)
+		// 封面飞行在页面之上、播放页和底栏之下。
+		a.coverFlightView()
 		ui.Show(a.usesPlayerBar, func() {
 			ui.Dynamic(func() {
 				a.ps.rev.Get()
@@ -356,6 +359,8 @@ func (a *app) show(r route) {
 	}
 	a.activate(lib)
 	if r != a.route {
+		// 飞行途中又切到别的页面：放弃这次飞行，照常短切换。
+		a.flyLeave(r)
 		// 旧行会跟随页面卸载，只保留选中标记最后显示的矩形。
 		if a.navMove != nil {
 			a.navFrom, a.navMark = a.navMark, ui.Rect{}
@@ -469,6 +474,7 @@ func (a *app) back() {
 	r := a.history[len(a.history)-1]
 	a.history = a.history[:len(a.history)-1]
 	a.enterPage(-18, r)
+	a.flyBack(r)
 	a.show(r)
 }
 

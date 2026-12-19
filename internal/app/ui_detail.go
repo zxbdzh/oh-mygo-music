@@ -146,8 +146,10 @@ func (a *app) detailPanel(url, kind, title string, info, actions func()) {
 		ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), style.Padding(18, 18, 0, 18)).Children(func() {
 			// 矮窗仍容得下两行标题、创建者、时长和一行简介。
 			cover := func() float32 { return min(detailPanelWidth()-36, height()-282) }
-			ui.Box().Style(style.Width(cover), style.AlignSelf(style.Center), style.AspectRatio(1), style.Radius(13),
-				style.Shadow(style.BoxShadow{Y: 8, Blur: 22, Spread: -6, Color: p.cardShade}), style.Overflow(style.Clip)).Children(func() {
+			artBox := ui.Box().Style(style.Width(cover), style.AlignSelf(style.Center), style.AspectRatio(1), style.Radius(13),
+				style.Shadow(style.BoxShadow{Y: 8, Blur: 22, Spread: -6, Color: p.cardShade}), style.Overflow(style.Clip))
+			a.flyHeader(artBox, url, 13)
+			artBox.Children(func() {
 				art := ui.Box().Style(style.Grow(1))
 				if !ui.Current().Preferences().ReduceMotion {
 					art.Style(style.Hover(style.Scale(1.025)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))

@@ -420,6 +420,14 @@ type app struct {
 	navFrom      ui.Rect
 	navMove      *ui.Animated
 
+	// 封面卡与详情页头图之间的共享过渡：fly 是两端，flyK 是进度，flyRev 通知状态变化。
+	fly     coverFlight
+	flyK    *ui.Animated
+	flyRev  *ui.Signal[int]
+	flyBody ui.Element // 正文区域，量卡片是否还在视野里
+	flyTop  float32    // 顶栏高度：被它盖住的卡片不飞
+	flyOK   bool       // 允许飞行（没有开精简动效）
+
 	accountOpen *ui.Signal[bool] // the dropdown of the account row shows
 	signIn      signInDialog     // signing in to a source
 	// signInPages are the windows of plugins' sign-in pages showing, by

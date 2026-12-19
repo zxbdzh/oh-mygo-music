@@ -121,7 +121,9 @@ func (a *app) albumHeader(d *albumData, split bool) {
 	size, gap := playlistCoverLayout(ui.Untrack(compactCollection))
 	ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.Padding(8, 14), style.Margin(0, 12, 6, 12),
 		style.Radius(16), style.TextColor(p.text), style.Background(a.detailColor(al.ImageURL)), hoverColor120).Children(func() {
-		a.cover(al.ImageURL, 600, size, 9).Style(style.NoShrink(true), style.Shadow(style.BoxShadow{Y: 6, Blur: 16, Spread: -4, Color: p.cardShade}))
+		cover := a.cover(al.ImageURL, 600, size, 9)
+		a.flyHeader(cover, al.ImageURL, 9)
+		cover.Style(style.NoShrink(true), style.Shadow(style.BoxShadow{Y: 6, Blur: 16, Spread: -4, Color: p.cardShade}))
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(al.Name).Style(style.FontSize(24), style.FontWeight(700), style.LetterSpacing(-0.4), style.SingleLine(true)).TooltipTruncated()
 			info()
@@ -230,10 +232,13 @@ func artistNames(artists []music.Artist) string {
 func (a *app) albumCard(al *music.Album) {
 	p := a.pal
 	card := ui.ButtonBase().Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch)).FocusRing(false).Label(al.Name)
+	var art ui.Element
 	hovered := ui.NewSignal(false)
 	card.OnHover(hovered.Set)
 	card.Children(func() {
-		a.coverArt(hovered).Children(func() { a.coverFillWith(al.ImageURL, 400, 8, iconAlbum) })
+		art = a.coverArt(hovered)
+		a.flyCard(art, route{page: pageAlbum, id: al.ID}, al.ImageURL)
+		art.Children(func() { a.coverFillWith(al.ImageURL, 400, 8, iconAlbum) })
 		ui.Text(al.Name).Style(style.FontSize(14), style.FontWeight(600), style.MaxLines(2), style.LineHeight(1.35)).TooltipTruncated()
 		var meta []string
 		if a.route.page != pageArtist && len(al.Artists) > 0 {
@@ -248,7 +253,9 @@ func (a *app) albumCard(al *music.Album) {
 	})
 	card.OnClick(func() {
 		if a.can("album") {
-			a.open(route{page: pageAlbum, id: al.ID})
+			r := route{page: pageAlbum, id: al.ID}
+			a.flyFrom(art, al.ImageURL, r, a.albums[al.ID] != nil && a.albums[al.ID].album != nil)
+			a.open(r)
 		}
 	})
 }
