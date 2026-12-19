@@ -525,7 +525,7 @@ func (a *app) playerBar() {
 		e.Children(children)
 	}
 	var bar ui.Element = ui.Row()
-	if glassy && (onReading || immersive) {
+	if glassy && open && !grid {
 		// 播放页是深色的：底栏跟着用深色主题的玻璃，浅色模式下白字才读得清。
 		bar = ui.Themed(func() *ui.Theme { ensureSignal(&a.themesRev).Get(); return a.themes[1] }).Style(style.Background(style.Transparent), style.Direction(style.Horizontal), style.Align(style.Center))
 	}
@@ -538,8 +538,8 @@ func (a *app) playerBar() {
 		stageControlFade(bar)
 	}
 	bar.Children(func() {
-		if glassy && !onReading && !immersive && !grid {
-			// 软边缘：内容滚到底栏下面时渐隐成页面底色，胶囊浮在它上面。
+		if glassy && !open {
+			// 只让浏览内容渐隐；舞台和 MV 铺满窗口，不能在侧栏右侧叠一层页面底色。
 			ui.Box().Key("bar-edge").Style(style.Position(style.Absolute), style.Top(-10), style.Left(func() float32 {
 				// 软边缘只盖主区：侧栏面板占着左边那一列，盖上去会把面板下沿也抹掉。
 				a.pageRev.Get()

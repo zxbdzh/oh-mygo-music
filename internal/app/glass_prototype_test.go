@@ -43,24 +43,35 @@ func TestMenusStaySystemWithoutGlass(t *testing.T) {
 	}
 }
 
-// 浅色主题下律动控制栏保留深色背景，避免白色面板遮住白色控件。
+// 浅色窗口里唤出舞台或 MV 播控时，浏览页的白色渐变曾盖住画面下沿。
 func TestStageLightThemeBackdropCoversControls(t *testing.T) {
 	a, tester, _ := playingApp()
+	a.settings.Glass = "on"
+	a.settings.MVBackground = true
 	track := a.pl.Current()
 	track.Album.ImageURL = "stage-cover"
 	giveCover(a, track.Album.ImageURL, coverImage(s.RGB(25, 92, 132), s.RGB(210, 164, 82)))
 	a.nowPlaying.Set(true)
-	a.npPane.Set(paneStage)
 	tester.SetDark(false)
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
-	settled(tester)
-	frame := tester.Image()
-	bounds := frame.Bounds()
-	x := bounds.Min.X + bounds.Dx()*3/4
-	red, green, blue, _ := frame.At(x, bounds.Min.Y+bounds.Dy()-70).RGBA()
-	aboveRed, aboveGreen, aboveBlue, _ := frame.At(x, bounds.Min.Y+bounds.Dy()-140).RGBA()
-	if red+green+blue > aboveRed+aboveGreen+aboveBlue+3*20*257 {
-		t.Fatalf("stage controls are covered by a light surface: %04x %04x %04x", red, green, blue)
+	for _, pane := range []int{paneStage, paneMV} {
+		a.npPane.Set(pane)
+		settled(tester)
+		// 舞台初始隐藏播控；只拍静止画面会漏掉底栏出现时的白带。
+		tester.MoveTo(ui.Point{X: 600, Y: 750})
+		settled(tester)
+		if _, ok := tester.Find(T("Progress")); !ok {
+			t.Fatalf("pane %d: controls not visible", pane)
+		}
+		frame := tester.Image()
+		x, h := frame.Bounds().Dx()*3/4, frame.Bounds().Dy()
+		above := frame.RGBAAt(x, h-140)
+		for _, y := range []int{h - 70, h - 5} {
+			pixel := frame.RGBAAt(x, y)
+			if int(pixel.R)+int(pixel.G)+int(pixel.B) > int(above.R)+int(above.G)+int(above.B)+3*20 {
+				t.Errorf("pane %d: light surface over dark backdrop at (%d,%d): %v", pane, x, y, pixel)
+			}
+		}
 	}
 }
 
