@@ -18,7 +18,7 @@ func lyricOffsetLabel(value int) string {
 	return T("No offset")
 }
 
-func (a *app) lyricTimingControls(track *music.Track, global bool) {
+func (a *app) lyricTimingControls(track *music.Track, global, dark bool) {
 	ui.DynamicOn(a.ps.lyricsRev.Get, func(int) {
 		value := a.settings.LyricsOffsetMs
 		key := a.lyricTimingKey(track)
@@ -26,13 +26,18 @@ func (a *app) lyricTimingControls(track *music.Track, global bool) {
 		if !global {
 			value = int(a.lyricOffset(track).Milliseconds())
 		}
+		btnStyle := []s.Attr{s.Height(30)}
+		if dark {
+			// 深色弹窗里的按钮不能沿用浅色主题的底，白字会读不清。
+			btnStyle = append(btnStyle, s.Background(white.Alpha(0.14)), s.TextColor(white))
+		}
 		ui.Row().Style(s.Wrap(true), s.Gap(8), s.Align(s.Center)).Children(func() {
 			for _, step := range []struct {
 				label string
 				delta int
 			}{{"Earlier 100 ms", -100}, {"Later 100 ms", 100}} {
 				disabled := !global && key == "" || step.delta < 0 && value <= -lyricOffsetLimit || step.delta > 0 && value >= lyricOffsetLimit
-				ui.Button(T(step.label)).Key(step.label).Style(s.Height(30)).Disabled(disabled).OnClick(func() {
+				ui.Button(T(step.label)).Key(step.label).Style(btnStyle...).Disabled(disabled).OnClick(func() {
 					a.setLyricOffset(track, value+step.delta, global, false)
 				})
 			}
@@ -40,7 +45,7 @@ func (a *app) lyricTimingControls(track *music.Track, global bool) {
 			if global {
 				label, disabled = "Reset Timing to Zero", value == 0
 			}
-			ui.Button(T(label)).Key("reset").Style(s.Height(30)).Disabled(disabled).OnClick(func() {
+			ui.Button(T(label)).Key("reset").Style(btnStyle...).Disabled(disabled).OnClick(func() {
 				a.setLyricOffset(track, 0, global, true)
 			})
 		})
@@ -69,6 +74,7 @@ func (a *app) lyricTimingPopover(track *music.Track, button ui.Element, open *ui
 	key := a.lyricTimingKey(track)
 	pop := popoverColors(true)
 	a.popover(button, open, func(panel ui.Element) {
+		a.npDarkGlass(panel)
 		panel.Key("lyric-timing-popover").Style(s.Margin(8, 0, 0, 0), s.Width(360), s.Padding(14), s.Gap(10), s.Radius(12),
 			s.Background(pop.fill), s.BorderWidth(.5), s.BorderColor(pop.edge), s.TextColor(white))
 		ui.Text(track.Name).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
@@ -85,7 +91,7 @@ func (a *app) lyricTimingPopover(track *music.Track, button ui.Element, open *ui
 				ui.Text(lines[current].Text).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(2))
 			}
 		})
-		a.lyricTimingControls(track, false)
+		a.lyricTimingControls(track, false, true)
 		if key == "" {
 			ui.Text(T("A stable song ID is required to remember timing")).Style(s.FontSize(11), s.TextColor(white.Alpha(.65)))
 		}

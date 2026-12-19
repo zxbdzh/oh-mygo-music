@@ -35,7 +35,7 @@ func TestStageChoicesSurviveRestart(t *testing.T) {
 	tester.Frame()
 	tester.MoveTo(ui.Point{X: 600, Y: 400})
 	tester.Advance(time.Second)
-	if err := tester.Click("Stage Style"); err != nil {
+	if err := clickNPMore(tester, "Stage Style"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tester.Click("Filter"); err != nil {
@@ -131,7 +131,7 @@ func TestStageStylePanel(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 600, Y: 400})
 	tt.Advance(time.Second)
 	original := a.stageStyleFor(a.pl.Current())
-	if err := tt.Click("Stage Style"); err != nil {
+	if err := clickNPMore(tt, "Stage Style"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Background"); err != nil {
@@ -188,7 +188,7 @@ func TestStageStyleGroupCollapse(t *testing.T) {
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: 600, Y: 400})
 	tt.Advance(time.Second)
-	if err := tt.Click("Stage Style"); err != nil {
+	if err := clickNPMore(tt, "Stage Style"); err != nil {
 		t.Fatal(err)
 	}
 	// Find 对滚出视口的卡片也返回，尺寸为 0 才代表真的不在。
@@ -211,7 +211,7 @@ func TestStageStyleGroupCollapse(t *testing.T) {
 	}
 	// 关掉面板再打开，折叠状态应该还在。
 	tt.Key(0, ui.KeyEscape)
-	if err := tt.Click("Stage Style"); err != nil {
+	if err := clickNPMore(tt, "Stage Style"); err != nil {
 		t.Fatal(err)
 	}
 	if visible("IronTime") {
@@ -234,7 +234,7 @@ func TestModStagePreviewPlays(t *testing.T) {
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: 600, Y: 400})
 	tt.Advance(time.Second)
-	if err := tt.Click("Stage Style"); err != nil {
+	if err := clickNPMore(tt, "Stage Style"); err != nil {
 		t.Fatal(err)
 	}
 	card, ok := tt.Find("IronTime")
@@ -256,7 +256,7 @@ func TestStagePreviewHoverAndReduceMotion(t *testing.T) {
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: 600, Y: 400})
 	tt.Advance(time.Second)
-	if err := tt.Click("Stage Style"); err != nil {
+	if err := clickNPMore(tt, "Stage Style"); err != nil {
 		t.Fatal(err)
 	}
 	// 按组过滤后，Fume 和 Monet 的动态预览可以直接访问。
@@ -319,7 +319,7 @@ func TestStageQuickTuningSurvivesReopen(t *testing.T) {
 		{"Steps", "Typography", "Guide lines: On", "Guide lines: Off", "partita"},
 	} {
 		for _, label := range []string{"Stage Style", "Filter", sample.group, sample.card, "Adjust", sample.initial} {
-			if err := tt.Click(label); err != nil {
+			if err := clickNPMore(tt, label); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -340,7 +340,7 @@ func TestStageQuickTuningSurvivesReopen(t *testing.T) {
 		if err := json.Unmarshal(data, &a.settings); err != nil || a.settings.SongStagePalettes[song.key].Tunings[sample.id] == nil {
 			t.Fatalf("lost %s tuning on reload: %v", sample.id, err)
 		}
-		if err := tt.Click("Stage Style"); err != nil {
+		if err := clickNPMore(tt, "Stage Style"); err != nil {
 			t.Fatal(err)
 		}
 		if err := tt.Click("Adjust"); err != nil {
@@ -395,7 +395,7 @@ func TestStageSparksControl(t *testing.T) {
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: 600, Y: 400}) // the pointer in the window shows the bar the menu is in
 	tt.Advance(time.Second)             // Now Playing slides into place
-	if err := tt.Click("Stage Style"); err != nil {
+	if err := clickNPMore(tt, "Stage Style"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Adjust"); err != nil {

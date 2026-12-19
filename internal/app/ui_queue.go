@@ -115,24 +115,44 @@ func (a *app) nowPlayingDrawer(tr *music.Track, pane int, w float32) {
 		drawer.Style(s.Position(s.Absolute), s.Top(a.playingToolsHeight()), s.Bottom(playerBarHeight), s.Right(0))
 	}
 	drawer.Children(func() {
-		ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
-			title, label := T("Up Next"), T("Close Queue")
-			switch pane {
-			case paneComments:
-				title, label = T("Comments"), T("Close Comments")
-			case paneSimilar:
-				title, label = T("Similar Songs"), T("Close Similar Songs")
+		ink := a.readingInk()
+		label := T("Close Queue")
+		switch pane {
+		case paneComments:
+			label = T("Close Comments")
+		case paneSimilar:
+			label = T("Close Similar Songs")
+		}
+		// 右栏自带页签：文字加下划线，不占顶栏。
+		ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Padding(2, 6, 0, 6)).Children(func() {
+			for _, tab := range a.drawerTabs(tr) {
+				ui.Column().Key(tab.pane).Style(s.Align(s.Stretch), s.Gap(4), s.NoShrink(true)).Children(func() {
+					ui.ButtonBase().Label(tab.label).Style(s.Gap(4), s.Align(s.Center), s.TextColor(ink)).Children(func() {
+						ui.Text(tab.label).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true), s.TextColor(func() s.Color {
+							if tab.pane == a.npDrawer.Get() {
+								return ink
+							}
+							return ink.Alpha(0.55)
+						}))
+						if tab.pane == paneComments {
+							a.commentBadge(ink)
+						}
+					}).OnClick(func() { a.choosePane(tab.pane) })
+					ui.Box().Style(s.Height(2), s.Radius(1), s.Background(func() s.Color {
+						if tab.pane == a.npDrawer.Get() {
+							return ink
+						}
+						return s.Transparent
+					}))
+				})
 			}
-			ui.Text(title).Style(s.PaddingLeft(6), s.FontSize(17), s.FontWeight(650), s.NoShrink(true), s.SingleLine(true))
 			ui.Spacer()
-			if pane == paneQueue {
-				a.queueSourceLink(a.readingInk().Alpha(0.72))
-			}
-			iconButton(iconX, 16, a.readingInk().Alpha(0.74), label).Key("close-drawer").OnClick(func() {
+			iconButton(iconX, 16, ink.Alpha(0.74), label).Key("close-drawer").OnClick(func() {
 				a.closeNowPlayingDrawer()
 				a.queueButton.Focus()
 			})
 		})
+		ui.Box().Style(s.Height(1), s.Background(ink.Alpha(0.10)))
 		if pane == paneSimilar {
 			a.similarPane(tr)
 			return

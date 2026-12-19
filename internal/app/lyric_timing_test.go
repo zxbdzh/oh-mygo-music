@@ -169,12 +169,12 @@ func TestLyricTimingPendingRecordingBecomesSpecific(t *testing.T) {
 func openLyricTiming(t *testing.T, tester *ui.Tester, pane int) {
 	t.Helper()
 	if pane == paneStage {
-		if err := tester.Click(T("Lyric Timing")); err != nil {
+		if err := clickNPMore(tester, T("Lyric Timing")); err != nil {
 			t.Fatal(err)
 		}
 		return
 	}
-	if err := tester.Click(T("Lyrics Display")); err != nil {
+	if err := clickNPMore(tester, T("Lyrics Display")); err != nil {
 		t.Fatal(err)
 	}
 	if err := chooseMenuItem(tester, T("Lyric Timing")); err != nil {
@@ -296,7 +296,7 @@ func TestLyricTimingWordAndTranslationPreview(t *testing.T) {
 func TestLyricTimingDefaultControls(t *testing.T) {
 	a := newTestApp()
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
-	tester := ui.NewTester(func() { a.lyricTimingControls(nil, true) }, 600, 100)
+	tester := ui.NewTester(func() { a.lyricTimingControls(nil, true, false) }, 600, 100)
 	if err := tester.Click("Later 100 ms"); err != nil {
 		t.Fatal(err)
 	}

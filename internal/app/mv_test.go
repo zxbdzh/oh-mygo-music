@@ -219,6 +219,9 @@ func TestMVAutoMatchSaysWhenNothingFound(t *testing.T) {
 	}
 	tester := ui.NewTester(a.view, 1180, 780)
 	settled(tester)
+	if err := openNPMore(tester); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok := tester.Find(T("No MV found · Choose")); !ok {
 		t.Fatal("the MV page didn't say nothing was found")
 	}
@@ -562,7 +565,7 @@ func TestMVCopyDiagnosticsMenuOmitsPrivateData(t *testing.T) {
 	tester := ui.NewTester(a.view, 880, 650)
 	tester.MoveTo(ui.Point{X: 160, Y: 60})
 	settled(tester)
-	if err := tester.Click(T("Manage MV")); err != nil {
+	if err := clickNPMore(tester, T("Manage MV")); err != nil {
 		t.Fatal(err)
 	}
 	if err := chooseMenuItem(tester, T("Copy MV diagnostics")); err != nil {
@@ -689,7 +692,7 @@ func TestMVManageMenuChangesOffset(t *testing.T) {
 	tester := ui.NewTester(a.view, 880, 650)
 	tester.MoveTo(ui.Point{X: 160, Y: 60})
 	settled(tester)
-	tester.Click(T("Manage MV"))
+	clickNPMore(tester, T("Manage MV"))
 	if err := chooseMenuItem(tester, T("Advance video by 100 ms")); err != nil {
 		t.Fatal(err)
 	}
@@ -770,7 +773,7 @@ func TestMVWatchModeHidesChromeAndToggles(t *testing.T) {
 	tester := ui.NewTester(a.view, 880, 650)
 	tester.MoveTo(ui.Point{X: 160, Y: 60})
 	settled(tester)
-	tester.Click(T("Manage MV"))
+	clickNPMore(tester, T("Manage MV"))
 	if err := chooseMenuItem(tester, T("Watch mode")); err != nil {
 		t.Fatal(err)
 	}

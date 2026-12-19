@@ -234,7 +234,7 @@ func TestShareTranslationTogglesWithoutSelectingTranslatedLyrics(t *testing.T) {
 	if !a.settings.HideCardTranslation || tester.HasText("Translated second") {
 		t.Fatal("could not hide an unselected lyric's translation")
 	}
-	if err := tester.Click("Lyrics Display"); err != nil {
+	if err := clickNPMore(tester, "Lyrics Display"); err != nil {
 		t.Fatal(err)
 	}
 	clickSettingRole(t, tester, ui.RoleMenuItemCheckBox, "Show Translation")

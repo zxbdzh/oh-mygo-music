@@ -24,6 +24,9 @@ func TestStageGlassPillsShowHoverAndPressFeedbackThenSettle(t *testing.T) {
 	a.npPane.Set(paneStage)
 	settled(tester)
 	for _, label := range []string{"Stage Style", "Stage Language"} {
+		if err := openNPMore(tester); err != nil {
+			t.Fatal(err)
+		}
 		checkGlassPill(t, a, tester, label, true)
 	}
 	if count := framesAt(a, tester, 0); count > 1 {
@@ -39,6 +42,9 @@ func TestStageGlassPillFeedbackUnderReduceMotion(t *testing.T) {
 	a.npPane.Set(paneStage)
 	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled(tester)
+	if err := openNPMore(tester); err != nil {
+		t.Fatal(err)
+	}
 	checkGlassPill(t, a, tester, "Stage Style", true)
 	if count := framesAt(a, tester, 0); count > 1 {
 		t.Fatalf("reduced-motion stage glass requested %d frames per second at rest", count)
@@ -52,6 +58,10 @@ func TestStageGlassPillPressUnderReduceTransparency(t *testing.T) {
 	a.nowPlaying.Set(true)
 	a.npPane.Set(paneStage)
 	tester.SetPreferences(ui.Preferences{ReduceTransparency: true})
+	settled(tester)
+	if err := openNPMore(tester); err != nil {
+		t.Fatal(err)
+	}
 	checkGlassPill(t, a, tester, "Stage Style", false)
 	if count := framesAt(a, tester, 0); count > 1 {
 		t.Fatalf("opaque stage glass requested %d frames per second at rest", count)
@@ -64,7 +74,14 @@ func checkGlassPill(t *testing.T, a *app, tester *ui.Tester, label string, check
 	tester.MoveTo(ui.Point{X: 4, Y: 4})
 	settled(tester)
 	rest := cloneRGBA(tester.Image())
-	box, ok := tester.Find(T(label))
+	// 弹窗里行标签和按钮同名，取按钮本身：带菜单的是菜单按钮。
+	box, ok := ui.Rect{}, false
+	for _, n := range tester.AccessAll() {
+		if n.Name == T(label) && n.Role != ui.RoleText {
+			box, ok = n.Bounds, true
+			break
+		}
+	}
 	if !ok {
 		t.Fatalf("%s glass control was not rendered", label)
 	}
@@ -95,11 +112,13 @@ func checkGlassPill(t *testing.T, a *app, tester *ui.Tester, label string, check
 			t.Fatal("language pill did not open the lyrics menu")
 		}
 		tester.Key(0, ui.KeyEscape)
+		tester.Key(0, ui.KeyEscape) // 再关掉 ⋯
 	default:
 		if len(menuItems(tester)) == 0 {
 			t.Fatalf("pressing %s opened no menu", label)
 		}
 		closeMenu(tester)
+		tester.Key(0, ui.KeyEscape) // 再关掉 ⋯
 	}
 	settled(tester)
 	if tester.FrameRequested() {
@@ -163,7 +182,7 @@ func TestStageLanguageUsesTranslationAndSurvivesRestart(t *testing.T) {
 	tester := makeView(a)
 	source, _ := a.pl.Lyrics()
 	expected := lyrics.Build("[00:01]風が通り過ぎる\n[00:09]次の景色", "[00:01]讓風慢慢經過\n[00:09]我們一起出發")
-	if err := tester.Click("Stage Language"); err != nil {
+	if err := clickNPMore(tester, "Stage Language"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tester.Click("Translated Lyrics"); err != nil {
@@ -197,7 +216,7 @@ func TestStageLanguageUsesTranslationAndSurvivesRestart(t *testing.T) {
 		t.Fatalf("restart lost the stage language: %q", shown.Texts())
 	}
 	for _, choice := range []string{"Original Lyrics", "Bilingual"} {
-		if err := shown.Click("Stage Language"); err != nil {
+		if err := clickNPMore(shown, "Stage Language"); err != nil {
 			t.Fatal(err)
 		}
 		if err := shown.Click(choice); err != nil {
@@ -213,7 +232,7 @@ func TestStageLanguageUsesTranslationAndSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	shown.Frame()
-	if err := shown.Click("Lyrics Display"); err != nil {
+	if err := clickNPMore(shown, "Lyrics Display"); err != nil {
 		t.Fatal("normal lyrics lost their own display settings")
 	}
 	closeMenu(shown)

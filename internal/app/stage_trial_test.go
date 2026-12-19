@@ -22,7 +22,7 @@ func TestStageTrialApplyAndDiscard(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 600, Y: 400})
 	tt.Advance(time.Second)
 	original := a.stageStyleFor(a.pl.Current())
-	if err := tt.Click("Stage Style"); err != nil {
+	if err := clickNPMore(tt, "Stage Style"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Hanabi"); err != nil {
@@ -39,7 +39,7 @@ func TestStageTrialApplyAndDiscard(t *testing.T) {
 	if a.stageStyleFor(a.pl.Current()) != original {
 		t.Fatal("Escape did not restore original")
 	}
-	if err := tt.Click("Stage Style"); err != nil {
+	if err := clickNPMore(tt, "Stage Style"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Hanabi"); err != nil {
@@ -62,7 +62,7 @@ func TestStageTrialOpensVideoEditor(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 600, Y: 400})
 	tt.Advance(time.Second)
 	for _, label := range []string{"Stage Style", "Hanabi", "Create Video"} {
-		if err := tt.Click(label); err != nil {
+		if err := clickNPMore(tt, label); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -156,7 +156,7 @@ func TestStageTrialExpandThenDiscard(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 440, Y: 180})
 	settled(tt)
 	for _, label := range []string{"Stage Style", "Try another style", "Expand preview"} {
-		if err := tt.Click(label); err != nil {
+		if err := clickNPMore(tt, label); err != nil {
 			t.Fatal(err)
 		}
 		settled(tt)
@@ -188,7 +188,7 @@ func TestStageTrialFilterAndSavedLook(t *testing.T) {
 	tt.Frame()
 	tt.MoveTo(ui.Point{X: 600, Y: 400})
 	tt.Advance(time.Second)
-	if err := tt.Click("Stage Style"); err != nil {
+	if err := clickNPMore(tt, "Stage Style"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Search stage styles"); err != nil {
@@ -215,7 +215,7 @@ func TestStageTrialFilterAndSavedLook(t *testing.T) {
 		t.Fatal("background trial not visible")
 	}
 	for _, label := range []string{"Adjust", "Large", "Original Lyrics", "Gentle", "Save look"} {
-		if err := tt.Click(label); err != nil {
+		if err := clickNPMore(tt, label); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -231,7 +231,7 @@ func TestStageTrialFilterAndSavedLook(t *testing.T) {
 	name := a.settings.StageLooks[0].Name
 	tt.Key(0, ui.KeyEscape)
 	for _, label := range []string{"Stage Style", "Filter", "Favorites", "Unfavorite style Hanabi", "Filter", "My looks", name} {
-		if err := tt.Click(label); err != nil {
+		if err := clickNPMore(tt, label); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -301,7 +301,7 @@ func TestStageTrialKeepsChangesWhileReadingQueueAndComments(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 420, Y: 160})
 	settled(tt)
 	for _, label := range []string{"Stage Style", "Hanabi", "Adjust", "Large", "Queue"} {
-		if err := tt.Click(label); err != nil {
+		if err := clickNPMore(tt, label); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -341,7 +341,7 @@ func TestStageTrialApplyPreviousAndLeave(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 400, Y: 150})
 	settled(tt)
 	for _, label := range []string{"Stage Style", "Hanabi"} {
-		if err := tt.Click(label); err != nil {
+		if err := clickNPMore(tt, label); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -380,7 +380,7 @@ func TestStageTrialRefreshesPausedRenderer(t *testing.T) {
 	tt.Frame()
 	rev := a.settingsRev.Peek()
 	for _, label := range []string{"Hanabi", "Background", "Common", "Adjust", "Large", "Original Lyrics", "Gentle"} {
-		if err := tt.Click(label); err != nil {
+		if err := clickNPMore(tt, label); err != nil {
 			t.Fatal(err)
 		}
 	}

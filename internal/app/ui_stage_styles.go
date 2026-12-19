@@ -124,7 +124,7 @@ func stageStyleID(id string) string {
 	return id
 }
 
-func (a *app) stageStyleButton(narrow bool) {
+func (a *app) stageStyleButton(narrow bool, pick func()) {
 	hot := ui.NewSignal(false)
 	b := a.npStageGlassControl(ui.ButtonBase().Key("stage-style").Style(style.Padding(0, 6), style.Shrink(1), style.Justify(style.Center), style.Gap(3), style.Align(style.Center)).
 		FocusRing(false).Label(T("Stage Style")).Tooltip(T("Stage Style"))).OnHover(hot.Set)
@@ -143,6 +143,9 @@ func (a *app) stageStyleButton(narrow bool) {
 		ui.Icon(iconDown).Style(style.Width(12), style.Height(12), style.TextColor(fg.Get))
 	})
 	b.OnClick(func() {
+		if pick != nil {
+			pick()
+		}
 		a.closeNowPlayingDrawer()
 		if a.stageTrial != nil && a.stageTrial.expanded {
 			a.stageBack()

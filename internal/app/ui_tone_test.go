@@ -34,7 +34,7 @@ func TestToneDrawerSavesVoice(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("真人发音"); err != nil {
+	if err := clickNPMore(tt, "真人发音"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -71,7 +71,7 @@ func TestToneDrawerRemembersEachShow(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("音色"); err != nil {
+	if err := clickNPMore(tt, "音色"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -102,6 +102,9 @@ func TestVoiceButtonShowsCurrentTone(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
+	if err := openNPMore(tt); err != nil {
+		t.Fatal(err)
+	}
 	if !tt.HasText("成熟大叔") {
 		t.Fatal("the button should show the current voice")
 	}

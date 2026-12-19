@@ -401,6 +401,9 @@ func (a *app) playbackDetailsTrigger(kind string, tr *music.Track, fb player.Pla
 }
 
 func (a *app) playbackDetailsPopover(panel ui.Element, tr *music.Track, fb player.PlaybackFeedback, dark bool, open *ui.Signal[bool]) {
+	if dark {
+		a.npDarkGlass(panel)
+	}
 	c := ui.Current()
 	th := a.sleepTheme(dark)
 	pop, ink, muted, hover := th.pop, th.ink, th.muted, th.hover

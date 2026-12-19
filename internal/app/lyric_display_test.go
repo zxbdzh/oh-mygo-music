@@ -19,6 +19,9 @@ func TestLyricDisplayButtonFeedbackSettles(t *testing.T) {
 	a.nowPlaying.Set(true)
 	a.npPane.Set(paneLyrics)
 	settled(tester)
+	if err := openNPMore(tester); err != nil {
+		t.Fatal(err)
+	}
 	checkGlassPill(t, a, tester, "Lyrics Display", true)
 	if count := framesAt(a, tester, 0); count > 1 {
 		t.Fatalf("idle Lyrics Display requested %d frames per second after hover/press", count)
@@ -42,7 +45,7 @@ func TestLyricDisplayPreferencesSurviveRestart(t *testing.T) {
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	tester := makePlayer(a)
 	for _, option := range []string{"Show Translation", "Simplified Chinese", "Treat Lyrics as Chinese"} {
-		if err := tester.Click("Lyrics Display"); err != nil {
+		if err := clickNPMore(tester, "Lyrics Display"); err != nil {
 			t.Fatal(err)
 		}
 		if err := chooseMenuItem(tester, option); err != nil {

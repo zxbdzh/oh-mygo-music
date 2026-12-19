@@ -28,7 +28,7 @@ func commentsApp() (*app, *ui.Tester, chan func()) {
 	return a, tt, ch
 }
 
-// 切歌时评论计数应保留至下一首加载完毕，再更新为新值或归零。
+// 计数徽标在 ⋯ 里：同一首歌重新加载时沿用旧值，换歌后不能拿上一首的数顶上来。
 func TestCommentCountHoldsWhileLoading(t *testing.T) {
 	a, tt, _ := coverApp(t)
 	setComments := func(c commentState) {
@@ -36,13 +36,24 @@ func TestCommentCountHoldsWhileLoading(t *testing.T) {
 		a.comments = c
 		bump(a.comments.rev)
 	}
+	// 换歌会收起 ⋯，要看计数得等播放页落定再展开。
+	open := func() {
+		settled(tt)
+		if err := openNPMore(tt); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	open()
 	setComments(commentState{track: "\x002", lib: a.library, id: "2", loaded: true, total: 128})
 	tt.Frame()
-	a.pl.Next()
-	setComments(commentState{track: "\x003", lib: a.library, id: "3", loading: true})
+	if a.tabCount.n != 128 {
+		t.Fatalf("the count is %d once loaded", a.tabCount.n)
+	}
+	setComments(commentState{track: "\x002", lib: a.library, id: "2", loading: true})
 	tt.Frame()
 	if a.tabCount.n != 128 {
-		t.Fatalf("the count went to %d as the next song's loads", a.tabCount.n)
+		t.Fatalf("the count went to %d while the same song loads again", a.tabCount.n)
 	}
 	a.comments.loading, a.comments.loaded, a.comments.total = false, true, 96
 	bump(a.comments.rev)
@@ -51,9 +62,15 @@ func TestCommentCountHoldsWhileLoading(t *testing.T) {
 		t.Errorf("the count is %d once loaded", a.tabCount.n)
 	}
 	a.pl.Next()
+	setComments(commentState{track: "\x003", lib: a.library, id: "3", loading: true})
+	open()
+	if a.tabCount.n != 0 {
+		t.Errorf("the next song started from the previous count %d", a.tabCount.n)
+	}
+	a.pl.Next()
 	setComments(commentState{track: "\x001", lib: a.library, id: "1", loaded: true})
 	tt.Advance(time.Second)
-	tt.Frame()
+	open()
 	if a.tabCount.n != 0 {
 		t.Errorf("a song without comments counts %d", a.tabCount.n)
 	}
@@ -75,7 +92,7 @@ func TestNowPlayingCommentsFollowTrack(t *testing.T) {
 	}
 	settled(tt)
 	until(t, ch, func() bool { return a.comments.loaded })
-	if err := tt.Click("Comments"); err != nil {
+	if err := clickNPMore(tt, "Comments"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -116,7 +133,7 @@ func TestEpisodeComments(t *testing.T) {
 	if a.npPane.Peek() != paneShow {
 		t.Fatalf("opened on pane %d", a.npPane.Peek())
 	}
-	if err := tt.Click("Comments"); err != nil {
+	if err := clickNPMore(tt, "Comments"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)

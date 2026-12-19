@@ -877,9 +877,7 @@ func (a *app) wallPane(tr *music.Track, w, h float32, pointerIn *ui.Signal[bool]
 		a.npGlassControlDark(iconButton(iconDown, 18, white, T("Close")).Key("close")).OnClick(func() { a.nowPlaying.Set(false) })
 		ui.Spacer()
 		if tr != nil {
-			ui.DynamicOn(func() bool { return w-bar.Get().Left-bar.Get().Right < 980 }, func(compact bool) {
-				a.playingTabs(paneWall, white, compact)
-			})
+			a.playingViewTabs(white)
 		}
 	})
 	// 右下角切换网格、定位当前歌、重排待播或打开墙设置。

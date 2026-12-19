@@ -58,7 +58,7 @@ func TestStagePanelFrames(t *testing.T) {
 		tt := ui.NewTesterWith(a.view, float32(sample.width), float32(sample.height), ui.TesterOptions{Dark: sample.dark})
 		tt.MoveTo(ui.Point{X: float32(sample.width) / 2, Y: 180})
 		settled(tt)
-		if err := tt.Click(T("Stage Style")); err != nil {
+		if err := clickNPMore(tt, T("Stage Style")); err != nil {
 			t.Fatal(err)
 		}
 		settled(tt)
@@ -122,7 +122,7 @@ func TestFoliaStageFrames(t *testing.T) {
 	// 连续采样期间播控会自动隐藏，像用户一样移动指针再打开菜单。
 	tt.MoveTo(ui.Point{X: 600, Y: 200})
 	settled(tt)
-	if err := tt.Click(T("Stage Style")); err != nil {
+	if err := clickNPMore(tt, T("Stage Style")); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click(T("Adjust")); err != nil {
@@ -216,7 +216,7 @@ func TestFoliaStageSeekAndTrackChange(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 450, Y: 200})
 	settled(tt)
 	for _, style := range []string{"Mindscape", "Fume"} {
-		if err := tt.Click("Stage Style"); err != nil {
+		if err := clickNPMore(tt, "Stage Style"); err != nil {
 			t.Fatal(err)
 		}
 		for _, label := range []string{"Filter", "Scenes", style, "Apply to this song"} {
@@ -242,7 +242,7 @@ func TestFoliaStageSeekAndTrackChange(t *testing.T) {
 			t.Fatalf("%s lost the current line after restoring zoom", style)
 		}
 	}
-	if err := tt.Click("Stage Language"); err != nil {
+	if err := clickNPMore(tt, "Stage Language"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Translated Lyrics"); err != nil {

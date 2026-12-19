@@ -124,6 +124,9 @@ func (a *app) voiceButton(kind string, color s.Color, dark, centerAnchor bool) {
 
 func (a *app) voicePopover(panel ui.Element, setting music.Setting, current, key string, dark bool) {
 	pop := popoverColors(dark)
+	if dark {
+		a.npDarkGlass(panel)
+	}
 	ink, muted, hover := a.pal.text, a.pal.muted, a.pal.hover
 	if dark && !a.pal.dark {
 		ink = s.Hex("#f5f5f7")

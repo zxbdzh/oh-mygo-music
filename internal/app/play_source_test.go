@@ -27,7 +27,7 @@ func sourceApp(t *testing.T) (*app, *music.Playlist) {
 }
 
 // 从歌单里点歌会记下来源，队列页显示「播放自」，点它回到歌单并定位。
-func TestPlaySourceBarReturnsToPlaylist(t *testing.T) {
+func TestPlaySourceLinkReturnsToPlaylist(t *testing.T) {
 	a, pl := sourceApp(t)
 	tt := ui.NewTester(a.view, 1200, 800)
 	settled(tt)
@@ -38,11 +38,15 @@ func TestPlaySourceBarReturnsToPlaylist(t *testing.T) {
 		t.Fatalf("play source %+v, want %q row 1 on the playlist", src, pl.Name)
 	}
 	a.nowPlaying.Set(true)
-	a.npPane.Set(paneQueue)
 	settled(tt)
 	label := Tf("Playing from %s", pl.Name)
+	// 来源入口在 ⋯ 里。
+	if err := tt.Click(T("More")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
 	if !tt.HasText(label) {
-		t.Fatalf("the queue did not show where it plays from: %q", tt.Texts())
+		t.Fatalf("the menu did not show where it plays from: %q", tt.Texts())
 	}
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)

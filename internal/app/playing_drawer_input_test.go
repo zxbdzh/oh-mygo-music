@@ -8,7 +8,7 @@ import (
 	"mygo-music/internal/music"
 )
 
-// 小窗里即使有长来源和评论计数，三种模式的相似入口也要在原位可点击。
+// 小窗里即使有长来源和评论计数，⋯ 里的相似入口也要在原位可点击。
 func TestPlayingDrawerCompactModes(t *testing.T) {
 	a, _ := stagePreviewSong()
 	a.settings.MVBackground = true
@@ -20,6 +20,10 @@ func TestPlayingDrawerCompactModes(t *testing.T) {
 	a.comments.loaded, a.comments.total = true, 12345678
 	bump(a.comments.rev)
 	settled(tt)
+	if err := tt.Click(T("More")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
 	button, ok := tt.Find("Similar Songs")
 	if !ok || button.X+button.W > 880-138 {
 		t.Fatalf("similar songs overlaps system buttons: %v", button)
@@ -30,6 +34,10 @@ func TestPlayingDrawerCompactModes(t *testing.T) {
 		}
 		settled(tt)
 		pane := a.npPane.Peek()
+		if err := tt.Click(T("More")); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
 		if got, ok := tt.Find("Similar Songs"); !ok || got != button {
 			t.Fatalf("%s moved Similar Songs from %v to %v", mode, button, got)
 		}
@@ -50,7 +58,7 @@ func TestPlayingDrawerKeyboardRemove(t *testing.T) {
 	a.nowPlaying.Set(true)
 	tt := ui.NewTester(a.view, 1180, 780)
 	settled(tt)
-	if err := tt.Click("Up Next"); err != nil {
+	if err := clickNPMore(tt, "Up Next"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)

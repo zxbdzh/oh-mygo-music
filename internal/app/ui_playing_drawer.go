@@ -74,6 +74,57 @@ func (a *app) playingTabs(pane int, fg s.Color, narrow bool) {
 	tabs()
 }
 
+// paneIcon 是播放页视图切换用的图标。
+func paneIcon(pane int) *ui.SVG {
+	switch pane {
+	case paneLyrics:
+		return iconLyrics
+	case paneStage:
+		return iconWaveform
+	case paneMV:
+		return iconVideo
+	case paneShow:
+		return iconPodcast
+	case paneCaptions:
+		return iconCaptions
+	}
+	return iconNote
+}
+
+func drawerIcon(pane int) *ui.SVG {
+	switch pane {
+	case paneComments:
+		return iconComment
+	case paneSimilar:
+		return iconSparkles
+	}
+	return iconQueue
+}
+
+// playingViewTabs 是播放页顶部的视图切换：只留图标，当前视图下面一条细线。
+// 右栏的三个视图不在这里，它们用右栏自己的页签。
+func (a *app) playingViewTabs(fg s.Color) {
+	for _, tab := range a.npTabs() {
+		if drawerPane(tab.pane) {
+			continue
+		}
+		ui.Column().Key(tab.pane).Style(s.Align(s.Center), s.Gap(2), s.NoShrink(true)).Children(func() {
+			iconButtonDyn(func() *ui.SVG { return paneIcon(tab.pane) }, 19, func() s.Color {
+				if tab.pane == a.npPane.Get() {
+					return fg
+				}
+				return fg.Alpha(0.58)
+			}, func() string { return tab.label }).Tooltip(tab.label).OnClick(func() { a.choosePane(tab.pane) })
+			ui.Box().Style(s.Width(16), s.Height(2), s.Radius(1), s.Background(func() s.Color {
+				if tab.pane == a.npPane.Get() {
+					return fg
+				}
+				return s.Transparent
+			}))
+		})
+	}
+}
+
 func queueHeading(label string, ink s.Color) {
 	ui.Text(label).Style(s.Padding(6, 8), s.FontSize(12), s.FontWeight(650), s.TextColor(ink))
 }

@@ -315,7 +315,7 @@ func TestQueueCoverWallRoundTrip(t *testing.T) {
 
 func clickPlaying(t *testing.T, tester *ui.Tester, label string) {
 	t.Helper()
-	if err := tester.Click(T(label)); err != nil {
+	if err := clickNPMore(tester, T(label)); err != nil {
 		t.Fatal(err)
 	}
 	settled(tester)

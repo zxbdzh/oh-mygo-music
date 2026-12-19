@@ -216,7 +216,7 @@ func TestFoliaEmbeddedFrames(t *testing.T) {
 							result = fmt.Errorf("native play control did not pause playback: %v", err)
 							return
 						}
-						rect, ok := driver.Find("Stage Style")
+						rect, ok := driver.Find("More")
 						if !ok || driver.WebViewAt(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2}) != nil {
 							result = fmt.Errorf("stage webview covered native style menu")
 							return
@@ -229,7 +229,7 @@ func TestFoliaEmbeddedFrames(t *testing.T) {
 							result = fmt.Errorf("light stage window buttons: theme %v, background %v", a.npWindowTheme, a.stagePalette.ink.bg)
 							return
 						}
-						if err := driver.Click("Stage Style"); err != nil {
+						if err := clickNPMore(driver, "Stage Style"); err != nil {
 							result = err
 							return
 						}

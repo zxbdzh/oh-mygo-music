@@ -536,7 +536,10 @@ func TestNowPlayingTabsStayPut(t *testing.T) {
 		t.Fatal("no shared playback control")
 	}
 	for _, label := range []string{"Comments", "Up Next", "Close Queue"} {
-		clickPlaying(t, tt, label)
+		if err := clickNPMore(tt, T(label)); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
 		a.comments.loaded, a.comments.total = true, 12345678
 		bump(a.comments.rev)
 		settled(tt)
@@ -579,7 +582,7 @@ func TestLyricsStayAlignedAcrossDrawers(t *testing.T) {
 		t.Fatalf("current line at %.1f outside pane after opening: %+v", start, pane)
 	}
 	for _, button := range []string{"Queue", "Comments", "Close Comments"} {
-		if err := tt.Click(button); err != nil {
+		if err := clickNPMore(tt, button); err != nil {
 			t.Fatal(err)
 		}
 		if got := currentY(); abs32(got-start) > 2 {

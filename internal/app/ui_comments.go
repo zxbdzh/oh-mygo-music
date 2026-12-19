@@ -99,8 +99,9 @@ func (cs *commentState) topComments() []*music.Comment {
 	return top[:min(len(top), 10)]
 }
 
-// commentCount is the count the comments' tab shows: the last song's
-// while the next one's loads, so that it rolls from one to the other.
+// commentCount is the count the comments' tab shows: the song's own last
+// count while it loads again, so that it rolls from one to the other; a new
+// song starts from zero instead of showing the previous song's count.
 func (a *app) commentCount() int {
 	switch cs := &a.comments; {
 	case cs.loaded:
@@ -108,17 +109,24 @@ func (a *app) commentCount() int {
 	case cs.err != "":
 		return 0
 	}
+	if a.tabCount.track != a.comments.track {
+		return 0
+	}
 	return a.tabCount.n
 }
 
-// rollState is a count as it rolls from one value to another.
-type rollState struct{ n int }
+// rollState is a count as it rolls from one value to another, and the
+// song it belongs to.
+type rollState struct {
+	track string
+	n     int
+}
 
 // 分页和换歌只刷新计数，不应重新挂载歌词或抢走输入框的焦点。
 func (a *app) commentBadge(fg style.Color) {
 	ui.DynamicOn(a.comments.rev.Get, func(int) {
 		n := a.commentCount()
-		a.tabCount.n = n
+		a.tabCount = rollState{a.comments.track, n}
 		text := ""
 		if n > 0 {
 			text = count(n)

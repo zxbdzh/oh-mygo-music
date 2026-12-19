@@ -94,8 +94,7 @@ func (a *app) lyricScriptItems(menu *ui.Menu, track *music.Track, changed func()
 	})
 }
 
-func (a *app) lyricDisplayButton(track *music.Track) {
-	ink := a.readingInk()
+func (a *app) lyricDisplayButton(track *music.Track, ink s.Color) {
 	button := iconButton(iconSettings, 17, ink.Alpha(0.84), T("Lyrics Display")).Key("lyrics-display").
 		Tooltip(T("Lyrics Display") + " · " + T("Lyric Timing"))
 	timing := ui.NewSignal(false)

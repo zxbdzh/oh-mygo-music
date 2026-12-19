@@ -26,7 +26,7 @@ func TestStageKeepsPlayerControlsInPlace(t *testing.T) {
 	tt.SetTitleBar(ui.TitleBar{Height: buttonsHeight, Right: 138})
 	settled(tt)
 	buttons := make(map[string]ui.Rect)
-	for _, label := range []string{"Close", "Stage", "MV", "Comments", "Play/Pause", "Progress", "Queue", "Volume"} {
+	for _, label := range []string{"Close", "Stage", "MV", "More", "Play/Pause", "Progress", "Queue", "Volume"} {
 		box, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("no %s on lyrics page", label)
@@ -43,6 +43,9 @@ func TestStageKeepsPlayerControlsInPlace(t *testing.T) {
 			t.Fatalf("switching to %s changed playback", mode.label)
 		}
 		for label, want := range buttons {
+			if label == mode.label {
+				continue // 刚点的图标正悬着，同名提示盖在它下面
+			}
 			if got, ok := tt.Find(label); !ok || got != want {
 				t.Errorf("%s on %s moved from %+v to %+v", label, mode.label, want, got)
 			}
@@ -77,7 +80,7 @@ func TestStageControlsFollowPointer(t *testing.T) {
 	if _, ok := tt.Find("Progress"); !ok {
 		t.Fatal("moving over the stage did not reveal playback controls")
 	}
-	if _, ok := tt.Find("Stage Style"); !ok {
+	if _, ok := tt.Find("More"); !ok {
 		t.Fatal("moving over the stage did not reveal the top controls")
 	}
 	// 播控出现后，仍能看到译文和下一句，不能被公共底栏挡在下面。
@@ -101,7 +104,7 @@ func TestStageControlsFollowPointer(t *testing.T) {
 	if _, ok := tt.Find("Progress"); !ok {
 		t.Fatal("playback controls hid while the pointer was over them")
 	}
-	if err := tt.Click("Stage Language"); err != nil {
+	if err := clickNPMore(tt, "Stage Language"); err != nil {
 		t.Fatal(err)
 	}
 	tt.MoveTo(ui.Point{X: 500, Y: 300})
@@ -134,7 +137,7 @@ func TestStageControlsFollowPointer(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: 530, Y: 315})
 	tt.Advance(250 * time.Millisecond)
-	if err := tt.Click("Enter Full Screen"); err != nil || !a.stageControls.fullScreen {
+	if err := clickNPMore(tt, "Enter Full Screen"); err != nil || !a.stageControls.fullScreen {
 		t.Fatalf("full-screen button did not enter full screen: %v", err)
 	}
 }
@@ -146,19 +149,19 @@ func TestStageFullscreenToolbarFollowsWindowFrame(t *testing.T) {
 	tt.SetTitleBar(ui.TitleBar{Height: buttonsHeight, Left: 75, Right: 138})
 	tt.MoveTo(ui.Point{X: 500, Y: 300})
 	settled(tt)
-	windowed, ok := tt.Find("Stage Style")
+	windowed, ok := tt.Find("More")
 	if !ok || windowed.X < 75 || windowed.X+windowed.W > 1200-138 {
 		t.Fatalf("windowed stage controls overlap the window buttons: %+v", windowed)
 	}
 	a.setStageFullScreen(true)
 	tt.Frame()
-	fullScreen, ok := tt.Find("Stage Style")
+	fullScreen, ok := tt.Find("More")
 	if !ok || fullScreen.Y >= windowed.Y {
 		t.Fatalf("full-screen controls kept the windowed top offset: windowed %+v fullscreen %+v", windowed, fullScreen)
 	}
 	a.setStageFullScreen(false)
 	tt.Frame()
-	restored, ok := tt.Find("Stage Style")
+	restored, ok := tt.Find("More")
 	if !ok || restored.Y != windowed.Y {
 		t.Fatalf("restored stage controls moved: windowed %+v restored %+v", windowed, restored)
 	}

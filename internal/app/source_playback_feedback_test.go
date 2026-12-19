@@ -30,7 +30,7 @@ func TestPlaybackDetailsSeparateSourcePlatformAndQuality(t *testing.T) {
 	a.nowPlaying.Set(true)
 	tt := ui.NewTester(a.view, 960, 700)
 	settled(tt)
-	if err := tt.Click("Playback details"); err != nil {
+	if err := clickNPMore(tt, "Playback details"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
@@ -364,6 +364,10 @@ func TestNowPlayingShowsActualSourceAndUnknownQuality(t *testing.T) {
 	settled(tt)
 	a.pl.SetStream(&music.Stream{URL: "https://secret.example/audio?token=xyz", Type: "mp3", Platform: "wy", Quality: "320k"})
 	tt.Frame()
+	// 平台和音质写在 ⋯ 里，展开才能看到；换流会重建播放页，要重新展开。
+	if err := openNPMore(tt); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok := tt.Find("320k"); !ok && func() bool {
 		for _, text := range tt.Texts() {
 			if strings.Contains(text, "320k") {
@@ -377,6 +381,9 @@ func TestNowPlayingShowsActualSourceAndUnknownQuality(t *testing.T) {
 
 	a.pl.SetStream(&music.Stream{URL: "https://secret.example/audio?token=xyz", Type: "mp3", Quality: ""})
 	tt.Frame()
+	if err := openNPMore(tt); err != nil {
+		t.Fatal(err)
+	}
 	foundUnknown := false
 	for _, text := range tt.Texts() {
 		if strings.Contains(text, "Quality unknown") {
@@ -387,7 +394,7 @@ func TestNowPlayingShowsActualSourceAndUnknownQuality(t *testing.T) {
 	if !foundUnknown {
 		t.Fatalf("expected explicit Quality unknown badge, got %q", tt.Texts())
 	}
-	if err := tt.Click("Playback details"); err != nil {
+	if err := clickNPMore(tt, "Playback details"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Copy playback diagnostics"); err != nil {

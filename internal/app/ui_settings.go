@@ -781,7 +781,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		row(T("Default Lyric Timing"), T("Used unless this song version has its own timing. Audio and MV stay unchanged."), func() {
 			ui.Column().Style(mygostyle.Gap(6)).Children(func() {
 				ui.Text(func() string { a.ps.lyricsRev.Get(); return lyricOffsetLabel(s.LyricsOffsetMs) }).Style(mygostyle.FontSize(12))
-				a.lyricTimingControls(nil, true)
+				a.lyricTimingControls(nil, true, false)
 			})
 		})
 		lyricScript(row)

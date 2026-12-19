@@ -549,6 +549,29 @@ func saveFrame(t *testing.T, dir, name string, img image.Image) {
 }
 
 // settled shows the view of tt at rest, whatever is on its way in.
+// 播放页顶栏只留关闭、视图图标和 ⋯；右栏入口和工具都在 ⋯ 里：没看到目标就先点开 ⋯。
+func clickNPMore(tt *ui.Tester, label string) error {
+	if _, ok := tt.Find(label); !ok {
+		if err := openNPMore(tt); err != nil {
+			return err
+		}
+	}
+	return tt.Click(label)
+}
+
+// openNPMore 只把 ⋯ 点开，给按坐标检查悬停和按压的测试用。
+func openNPMore(tt *ui.Tester) error {
+	if _, ok := tt.Find(T("Up Next")); ok {
+		return nil
+	}
+	if _, ok := tt.Find(T("More")); !ok {
+		// 律动页的顶栏在指针移入后才出现。
+		tt.MoveTo(ui.Point{X: 4, Y: 4})
+		settled(tt)
+	}
+	return tt.Click(T("More"))
+}
+
 func settled(tt *ui.Tester) {
 	tt.Frame()
 	tt.Advance(time.Second)

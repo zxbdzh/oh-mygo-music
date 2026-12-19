@@ -36,7 +36,7 @@ func TestPlayingDrawerLateAndInsert(t *testing.T) {
 	tt := ui.NewTester(a.view, 880, 580)
 	tt.SetTitleBar(ui.TitleBar{Height: buttonsHeight, Right: 138})
 	settled(tt)
-	if err := tt.Click("Similar Songs"); err != nil {
+	if err := clickNPMore(tt, "Similar Songs"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
@@ -60,7 +60,7 @@ func TestPlayingDrawerLateAndInsert(t *testing.T) {
 	}
 	a.pl.JumpQueued(a.pl.QueueEntryID(4))
 	settled(tt)
-	if a.npDrawer.Peek() != paneQueue || tt.Click("Similar Songs") == nil {
+	if a.npDrawer.Peek() != paneQueue || clickNPMore(tt, "Similar Songs") == nil {
 		t.Fatal("unsupported source kept the similar pane")
 	}
 }
@@ -81,7 +81,7 @@ func TestPlayingDrawerRetry(t *testing.T) {
 	a.nowPlaying.Set(true)
 	tt := ui.NewTester(a.view, 1180, 780)
 	settled(tt)
-	if err := tt.Click("Up Next"); err != nil {
+	if err := clickNPMore(tt, "Up Next"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
@@ -127,8 +127,13 @@ func TestPlayingDrawerFrames(t *testing.T) {
 		tt := ui.NewTester(a.view, width, height)
 		tt.SetTitleBar(ui.TitleBar{Height: buttonsHeight, Right: 138})
 		settled(tt)
+		if err := tt.Click(T("More")); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
+		saveFrame(t, dir, name+"-more.png", tt.Image())
 		for _, label := range []string{"Up Next", "Similar Songs", "Stage"} {
-			if err := tt.Click(T(label)); err != nil {
+			if err := clickNPMore(tt, T(label)); err != nil {
 				t.Fatal(err)
 			}
 			settled(tt)
