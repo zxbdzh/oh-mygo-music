@@ -219,8 +219,8 @@ func (a *app) pageSearchRow(loading bool, placeholder string, more func()) {
 				x := ui.ButtonBase().Key("clear-page-search").Style(style.Width(22), style.Height(22), style.Align(style.Center), style.Justify(style.Center), style.Position(style.Absolute), style.Right(4), style.Top(4)).
 					KeepFocus().FocusRing(false).Label(label)
 				x.Children(func() {
-					ui.Box().Style(style.Width(14), style.Height(14), style.Radius(7), style.Align(style.Center), style.Justify(style.Center), style.Background(p.faint), style.Hover(style.Background(p.muted))).Children(func() {
-						ui.Icon(iconX).Style(style.Width(8), style.Height(8), style.TextColor(p.bg))
+					ui.Box().Style(style.Width(18), style.Height(18), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.Hover(style.Background(p.hover))).Children(func() {
+						ui.Icon(iconX).Style(style.Width(9), style.Height(9), style.TextColor(p.muted))
 					})
 				})
 				x.OnClick(clear)

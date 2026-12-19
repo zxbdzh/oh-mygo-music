@@ -853,8 +853,17 @@ func (a *app) trackRowsOf(fixed bool, pin func(), tracks func() []music.Track, f
 				}
 			})
 		case pin != nil && i == 1:
-			// 固定的这一行盖住从下面滚上来的歌曲，自己带底色。
-			ui.Column().Style(style.Background(a.pal.bg)).Children(func() {
+			// 固定的这一行盖住从下面滚上来的歌曲，自己带底色；有歌滚到它下面时，底边落下一道只朝下的阴影，交代上下关系。
+			scroll := a.pageScroll
+			under := ui.AnimateTo(func() float32 {
+				if scroll.Y() > leadGap {
+					return 1
+				}
+				return 0
+			}, ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut})
+			ui.Column().Style(style.Position(style.Relative), style.Background(a.pal.bg), style.Shadow(func() style.BoxShadow {
+				return style.BoxShadow{Y: 10, Blur: 20, Spread: -10, Color: style.RGBA(0, 0, 0, 0.4*under.Get())}
+			})).Children(func() {
 				pin()
 				ui.DynamicOn(version.Get, func(int) {
 					if a.trackSelectActive() {
@@ -862,6 +871,17 @@ func (a *app) trackRowsOf(fixed bool, pin func(), tracks func() []music.Track, f
 					}
 					columns()
 				})
+				// 细线只在有歌滚到下面时出现；宽列表的表头自带一条，不重复画。
+				ui.Box().Style(style.Height(0.5), style.Background(func() style.Color {
+					if len(cur) > 0 && a.showTrackColumns() {
+						return a.pal.hairline.Alpha(0)
+					}
+					return a.pal.hairline.Alpha(under.Get())
+				}))
+				// 栏底再向下渐隐一小段：滑进去的歌在栏下淡出，不被硬切。
+				ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(-14), style.Height(14),
+					ui.GradientFill(ui.LinearGradient{Angle: 180, From: a.pal.bg, To: a.pal.bg.Alpha(0)}),
+					style.Opacity(func() float32 { return under.Get() })).PassThrough(true)
 			})
 		case i >= lead+len(cur):
 			foot[i-lead-len(cur)]()
