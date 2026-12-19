@@ -916,6 +916,8 @@ var zhCN = map[string]string{
 	"This source has no stations":                    "这个平台暂时没有可用站点",
 	"%d stations":                                    "%d 个站点",
 	"Getting recommendations…":                       "正在获取推荐…",
+	"Up next":                                        "接下来",
+	"No source has stations yet":                     "还没有平台提供可用站点",
 	"Getting ready…":                                 "正在准备…",
 	"No playable recommendations right now":          "暂时没有能播放的推荐歌曲",
 	"Recommendations are unavailable right now":      "推荐暂不可用",

@@ -230,6 +230,13 @@ func TestRoamFrame(t *testing.T) {
 	wave.account = &music.Account{ID: "2", Name: "小明"}
 	a.library.stations = []music.Station{{ID: "fm", Name: "私人漫游", ImageURL: "station:fm"}, {ID: "heart", Name: "心动模式", ImageURL: "station:heart"}}
 	wave.stations = []music.Station{{ID: "suixin", Name: "随心听", ImageURL: "station:suixin"}, {ID: "daily", Name: "每日推荐", ImageURL: "station:daily"}}
+	// 一个站点没有封面的平台，和一个没有站点的平台。
+	bili := addFake(a, newFakeSource("bili"))
+	bili.src.(*fakeSource).info.Name = "哔哩哔哩"
+	bili.account = &music.Account{ID: "3", Name: "小明"}
+	bili.stations = []music.Station{{ID: "hot", Name: "热门音乐", Description: "平台上最常听的歌"}, {ID: "new", Name: "最新上架"}}
+	apple := addFake(a, newFakeSource("apple"))
+	apple.src.(*fakeSource).info.Name = "Apple Music"
 	for i, url := range []string{"station:fm", "station:heart", "station:suixin", "station:daily"} {
 		giveCover(a, url, coverImage(s.RGB(uint8(30+30*i), 90, 150), s.RGB(210, 160, 90)))
 	}
@@ -249,8 +256,17 @@ func TestRoamFrame(t *testing.T) {
 		}
 		saveFrame(t, dir, name+".png", tt.Image())
 	}
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	saveFrame(t, dir, "roam-idle-compact.png", tt.Image())
+	tt.Scroll(ui.Point{X: 700, Y: 400}, 0, 2000)
+	settled(tt)
+	saveFrame(t, dir, "roam-idle-scrolled.png", tt.Image())
+	// 滚回顶部，后面的弹层和漫游中的截图都要从页首开始。
+	tt.Scroll(ui.Point{X: 700, Y: 400}, 0, -2000)
+	settled(tt)
 	ensureSignal(&a.roam.config).Set(true)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt = ui.NewTester(a.view, 1200, 800)
 	tt.SetDark(true)
 	settled(tt)
 	saveFrame(t, dir, "roam-config-dark.png", tt.Image())
@@ -258,17 +274,27 @@ func TestRoamFrame(t *testing.T) {
 	bump(a.pageRev)
 	settled(tt)
 	saveFrame(t, dir, "roam-config-expanded.png", tt.Image())
+	tt = ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	saveFrame(t, dir, "roam-config.png", tt.Image())
 	ensureSignal(&a.roam.config).Set(false)
 	tracks := framesTracks(a)
 	// 用真正的合成电台进入漫游，页面状态才和播放器一致。
 	a.pl.PlayRadio(roamRadioName(), tracks, a.radioFeed(roamRadioName()))
 	a.pl.Hold(10 * time.Second)
-	a.roam.errs = map[string]string{roamLane("wave", "suixin"): "登录已过期，请重新登录"}
-	tt = ui.NewTester(a.view, 1200, 800)
-	tt.SetDark(true)
-	tt.Advance(time.Second)
-	tt.Frame()
-	saveFrame(t, dir, "roam-playing-dark.png", tt.Image())
+	a.roam.errs = map[string]string{roamLane("wave", "suixin"): "登录已过期，请重新登录", roamLane("wave", "daily"): "登录已过期，请重新登录"}
+	bump(a.pageRev)
+	for _, dark := range []bool{false, true} {
+		tt := ui.NewTester(a.view, 1200, 800)
+		tt.SetDark(dark)
+		tt.Advance(time.Second)
+		tt.Frame()
+		name := "roam-playing"
+		if dark {
+			name += "-dark"
+		}
+		saveFrame(t, dir, name+".png", tt.Image())
+	}
 }
 
 // With MM_FRAMES set, saves each rhythm style and its music-led interlude.
