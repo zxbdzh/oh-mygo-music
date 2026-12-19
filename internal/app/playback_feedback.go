@@ -43,6 +43,26 @@ func (a *app) playbackStatusText(fb player.PlaybackFeedback) (text string, isErr
 	return "", false
 }
 
+// retryPlayback 做一个失败的播放最先需要的事：登录、配置音源，或原地重试这一次。
+// 传入的反馈带着它那次的尝试号，过期的重试不会落到另一首歌上。
+func (a *app) retryPlayback(fb player.PlaybackFeedback) {
+	lib := a.libOf(fb.Source)
+	switch fb.Failure {
+	case "sign-in":
+		if lib != nil && lib.can("signIn") {
+			a.promptSignIn(lib)
+		} else {
+			a.openPlugins()
+		}
+	case "setup", "source-unavailable":
+		a.openPlugins()
+	default:
+		if lib != nil {
+			a.pl.RetryCurrent(fb.Attempt)
+		}
+	}
+}
+
 func (a *app) playbackFailureTitle(category string) string {
 	switch category {
 	case "sign-in":
@@ -485,24 +505,24 @@ func (a *app) playbackDetailsPopover(panel ui.Element, tr *music.Track, fb playe
 				if lib != nil && lib.can("signIn") {
 					ui.PrimaryButton(T("Sign In")).Key("sign-in").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
 						open.Set(false)
-						a.promptSignIn(lib)
+						a.retryPlayback(fb)
 					})
 				} else {
 					ui.PrimaryButton(T("Open Plugins")).Key("open-settings").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
 						open.Set(false)
-						a.openPlugins()
+						a.retryPlayback(fb)
 					})
 				}
 			case "setup", "source-unavailable":
 				ui.PrimaryButton(T("Open Plugins")).Key("open-settings").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
 					open.Set(false)
-					a.openPlugins()
+					a.retryPlayback(fb)
 				})
 			default:
 				if lib != nil {
 					ui.PrimaryButton(T("Retry playback")).Key("retry").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
 						open.Set(false)
-						a.pl.RetryCurrent(attempt)
+						a.retryPlayback(fb)
 					})
 				}
 			}

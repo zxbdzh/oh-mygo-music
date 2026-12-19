@@ -1994,4 +1994,9 @@ var zhCN = map[string]string{
 	"Use the playing cover's color across the app": "整个应用使用正在播放的封面的颜色",
 	"Liquid Glass":                                 "液态玻璃",
 	"Frosted, see-through bars and controls":       "栏和控件用磨砂玻璃，内容从下面透出来",
+
+	"Pause: %s":           "暂停播放：%s",
+	"Resume: %s":          "继续播放：%s",
+	"Playback failed: %s": "播放失败：%s",
+	"Loading":             "加载中",
 }

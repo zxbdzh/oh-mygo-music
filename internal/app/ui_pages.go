@@ -11,7 +11,6 @@ import (
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/local"
 	"mygo-music/internal/music"
-	"mygo-music/internal/player"
 )
 
 const pagePad = 32
@@ -854,10 +853,11 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 		fadeLayer(p.accent.Alpha(0.055), playingLayer, 6)
 		fadeLayer(p.hover, hoverLayer, 6)
 		lead := ui.Box().Style(style.Width(26), style.Align(style.Center), style.Justify(style.Center))
+		onLead := ui.NewSignal(false)
+		lead.OnHover(onLead.Set)
 		if playHint != "" {
 			// 读屏仍能读到整行的播放方式，鼠标浏览歌名时不遮挡上一行。
 			row.Description(playHint)
-			lead.Tooltip(playHint)
 		}
 		lead.Children(func() {
 			ui.Dynamic(func() {
@@ -871,11 +871,11 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 					}
 					ui.Textf("%02d", i+1).Style(style.FontSize(17), style.FontWeight(700), style.FontFeatures("tnum"), style.TextColor(ink))
 				case playing.Get():
-					a.nowPlayingBars()
+					a.nowPlayingMark(tr, onLead)
 				case (hovered.Get() || focused.Get()) && !tr.Unavailable:
-					ui.Icon(iconPlay).Style(style.Width(13), style.Height(13), style.TextColor(p.text))
+					ui.Icon(iconPlay).Style(style.Width(13), style.Height(13), style.TextColor(p.text)).Tooltip(playHint)
 				default:
-					ui.Textf("%d", i+1).Style(style.FontSize(13), style.FontFeatures("tnum"), style.TextColor(p.faint))
+					ui.Textf("%d", i+1).Style(style.FontSize(13), style.FontFeatures("tnum"), style.TextColor(p.faint)).Tooltip(playHint)
 				}
 			})
 		})
@@ -984,17 +984,51 @@ func (a *app) trackSelectionMark(selected bool) {
 	}
 }
 
-// nowPlayingBars dance in the row of the track playing.
-func (a *app) nowPlayingBars() {
-	color := a.pal.accent
-	ui.Box().Style(style.Width(16), style.Height(14)).Draw(func(p *ui.Painter, r ui.Rect) {
-		lv, live := a.pl.Levels()
-		a.rowBars.step(p.Now(), lv, live)
-		drawBars(p, r, &a.rowBars, 4, color, 2.5)
-		if live || a.rowBars.group(0, player.Bands) > 0.01 {
-			p.AnimationFrame()
+// nowPlayingMark shows in the lead of the row of the track playing what it is
+// doing: bars that follow the music, the button that pauses or resumes it
+// under the pointer, a spinner once it has waited, or what failed.
+func (a *app) nowPlayingMark(tr *music.Track, onLead *ui.Signal[bool]) {
+	p := a.pal
+	switch {
+	case a.ps.err.Get() != "" && !a.pl.Feedback().FailedAhead():
+		a.rowPlaybackFailure(tr)
+	case a.ps.loading.Get() && a.markWaited.Get():
+		ui.Spinner().Style(style.FontSize(11), style.TextColor(p.accent)).Label(T("Loading"))
+	case a.ps.loading.Get():
+		// 点歌后不到 200ms：行已亮起，等它开播，不画会让人误读的静止音柱。
+	case onLead.Get():
+		icon, label := iconPause, Tf("Pause: %s", tr.Name)
+		if !a.ps.playing.Get() {
+			icon, label = iconPlay, Tf("Resume: %s", tr.Name)
 		}
-	})
+		b := iconButtonWith(func() { ui.Icon(icon).Style(style.Width(13), style.Height(13)) }, 10, p.text, label)
+		b.OnHover(onLead.Set)
+		b.OnClick(func() { a.pl.TogglePlay() })
+	default:
+		mode, ink := rowBarsMoving, a.pal.accent
+		switch {
+		case !a.ps.playing.Get():
+			mode, ink = rowBarsPaused, p.muted
+		case ui.Current().Preferences().ReduceMotion:
+			mode = rowBarsStill
+		}
+		ui.Box().Style(style.Width(16), style.Height(14)).Draw(func(p *ui.Painter, r ui.Rect) {
+			if mode == rowBarsMoving {
+				lv, live := a.pl.Levels()
+				a.rowBars.step(p.Now(), lv, live)
+			}
+			drawRowBars(p, r, &a.rowBars, ink, mode)
+		})
+	}
+}
+
+// rowPlaybackFailure marks the row of the track that failed to play: the
+// reason in its tooltip, and a click that does what would make it play.
+func (a *app) rowPlaybackFailure(tr *music.Track) {
+	fb := a.pl.Feedback()
+	b := iconButtonWith(func() { ui.Icon(iconAlert).Style(style.Width(14), style.Height(14)) }, 10, alertInk, Tf("Playback failed: %s", tr.Name))
+	b.Tooltip(a.playbackFailureTitle(fb.Failure) + " · " + a.playbackFailureDetail(fb))
+	b.OnClick(func() { a.retryPlayback(fb) })
 }
 
 // sized names a cover by the size it shows at: the cache keeps it no bigger.

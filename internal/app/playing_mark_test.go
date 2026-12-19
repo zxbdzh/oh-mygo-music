@@ -1,0 +1,165 @@
+package app
+
+import (
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/audio"
+	"github.com/egoist/mygo/ui"
+
+	"mygo-music/internal/music"
+)
+
+// playingMarkPage 把 tracks 放进一个歌单页，行首标记就在这些行里。
+func playingMarkPage(a *app, tracks []music.Track) {
+	for i := range tracks {
+		tracks[i].Source = "fake"
+	}
+	a.playlists["10"] = &music.Playlist{ID: "10", Name: "列表", Tracks: tracks}
+	a.route = route{page: pagePlaylist, src: "fake", id: "10"}
+}
+
+// 播放中的行首是三根跟着音乐动的音柱：指针移上去才变成暂停键，点它暂停后定格成三根短柱，
+// 再移上去才是继续键；指针不在时，列表里没有第二个可点的控件。
+func TestPlayingRowPauseButtonOnlyUnderPointer(t *testing.T) {
+	a := newTestApp()
+	tracks := []music.Track{song("1", "甲", "乙"), song("2", "丙", "丁")}
+	playingMarkPage(a, tracks)
+	out := audio.NewPlayer(&silence{})
+	out.SetVolume(0)
+	out.Play()
+	defer out.Close()
+	a.pl.Cue(tracks)
+	a.pl.Attach(out)
+
+	tt := ui.NewTester(a.view, 1180, 780)
+	settled(tt)
+	row, ok := tt.Find("甲")
+	if !ok {
+		t.Fatal("no row for the track playing")
+	}
+	lead := ui.Point{X: row.X + 12 + 13, Y: row.Y + row.H/2}
+	pause, resume := Tf("Pause: %s", "甲"), Tf("Resume: %s", "甲")
+	if _, ok := tt.Find(pause); ok {
+		t.Fatal("the pause button shows before the pointer is on the bars")
+	}
+
+	tt.MoveTo(lead)
+	settled(tt)
+	if btn, ok := tt.Find(pause); !ok || btn.X < row.X || btn.X+btn.W > row.X+row.W {
+		t.Fatalf("no pause button in the row under the pointer: %q", tt.Texts())
+	}
+	if err := tt.Click(pause); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if a.pl.Playing() || a.pl.Current().ID != "1" {
+		t.Fatalf("the pause button did not pause this track: playing=%v, current=%q", a.pl.Playing(), a.pl.Current().ID)
+	}
+
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
+	settled(tt)
+	if _, ok := tt.Find(pause); ok {
+		t.Fatal("the pause button stayed after the pointer left")
+	}
+	if _, ok := tt.Find(resume); ok {
+		t.Fatal("the resume button shows without the pointer")
+	}
+
+	tt.MoveTo(lead)
+	settled(tt)
+	if err := tt.Click(resume); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if !a.pl.Playing() {
+		t.Fatal("the resume button did not resume")
+	}
+}
+
+// 点歌后行立刻亮起但先不转圈，等满 200ms 还没开播才转；换歌后重新计时。
+func TestRowSpinsOnlyAfterWaiting(t *testing.T) {
+	a := newTestApp()
+	ch := posts(a)
+	usePostedPlayer(a)
+	release := make(chan struct{})
+	defer close(release)
+	fake(a).stream = func(_, _ string) (*music.Stream, error) {
+		<-release
+		return nil, music.ErrUnavailable
+	}
+	tracks := []music.Track{song("1", "甲", "乙"), song("2", "丙", "丁")}
+	playingMarkPage(a, tracks)
+	a.pl.PlayQueue(tracks, 0)
+	until(t, ch, func() bool { return a.ps.loading.Get() })
+
+	tt := ui.NewTester(a.view, 1180, 780)
+	spinning := func(name string) bool {
+		row, ok := tt.Find(name)
+		if !ok {
+			return false
+		}
+		box, ok := tt.Find(T("Loading"))
+		return ok && box.X >= row.X && box.X+box.W <= row.X+40 && box.Y >= row.Y && box.Y+box.H <= row.Y+row.H
+	}
+	tt.Frame()
+	if spinning("甲") {
+		t.Fatal("the row spun before it had waited")
+	}
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
+	if !spinning("甲") {
+		t.Fatalf("the row did not spin after waiting: %q", tt.Texts())
+	}
+
+	a.pl.Next()
+	until(t, ch, func() bool { return a.ps.track.Get().ID == "2" && a.ps.loading.Get() })
+	tt.Frame()
+	if spinning("丙") {
+		t.Fatal("the next row spun before it had waited")
+	}
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
+	if !spinning("丙") {
+		t.Fatalf("the next row did not spin after waiting: %q", tt.Texts())
+	}
+}
+
+// 播放失败的行留在原处说明原因，点它原地重试这一首，不会跳到下一首，也不会冒出暂停键。
+func TestFailedRowRetriesInPlace(t *testing.T) {
+	a := newTestApp()
+	ch := posts(a)
+	usePostedPlayer(a)
+	var requests atomic.Int32
+	fake(a).stream = func(_, _ string) (*music.Stream, error) {
+		requests.Add(1)
+		return nil, music.ErrUnavailable
+	}
+	tracks := []music.Track{song("1", "甲", "乙")}
+	playingMarkPage(a, tracks)
+	a.pl.PlayQueue(tracks, 0)
+	until(t, ch, func() bool { return a.pl.Err() != "" })
+	first := a.pl.Feedback().Attempt
+
+	tt := ui.NewTester(a.view, 1180, 780)
+	settled(tt)
+	failed := Tf("Playback failed: %s", "甲")
+	if _, ok := tt.Find(failed); !ok {
+		t.Fatalf("the failed row is not marked: %q", tt.Texts())
+	}
+	if _, ok := tt.Find(Tf("Pause: %s", "甲")); ok {
+		t.Fatal("a failed row offers to pause")
+	}
+	if err := tt.Click(failed); err != nil {
+		t.Fatal(err)
+	}
+	until(t, ch, func() bool { return a.pl.Feedback().Attempt != first && a.pl.Err() != "" })
+	if requests.Load() != 2 || a.pl.Current().ID != "1" {
+		t.Fatalf("retry asked %d times and moved to %q, want 2 and the same track", requests.Load(), a.pl.Current().ID)
+	}
+	settled(tt)
+	if _, ok := tt.Find(failed); !ok {
+		t.Fatal("the row lost its mark after the retry failed too")
+	}
+}

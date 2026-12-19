@@ -363,7 +363,10 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 			}
 		})
 		if playing {
-			a.nowPlayingBars()
+			onLead := ui.NewSignal(false)
+			ui.Box().OnHover(onLead.Set).Children(func() {
+				ui.Dynamic(func() { a.nowPlayingMark(tr, onLead) })
+			})
 		}
 		// A liked episode's heart shows; the others' as the pointer is on them.
 		ui.Box().Style(style.Width(32), style.Height(32), style.Align(style.Center), style.Justify(style.Center)).Children(func() {

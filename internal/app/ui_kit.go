@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -642,6 +643,59 @@ func drawBars(p *ui.Painter, r ui.Rect, st *barState, n int, color style.Color, 
 		h := max(minH, min(r.H, r.H*v))
 		x := r.X + float32(i)*(w+gap)
 		p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-h)/2, W: w, H: h}, color, w/2)
+	}
+}
+
+// rowBarsRate is how often the bars of a playing row are redrawn.
+const rowBarsRate = 30
+
+// rowBarsPose is how tall each of a row's three bars stands, of the height
+// they are drawn in, when they stand still: paused, and playing with less
+// motion asked for.
+var rowBarsPose = [...][]float32{{0.45, 0.75, 0.58}, {0.9, 1, 0.72}}
+
+// rowBarsSway is how each bar rises and falls, out of step with the others,
+// while the music is too quiet to move it.
+var rowBarsSway = [...]struct{ period, phase float32 }{{1.1, 0}, {0.85, 2.2}, {1.3, 4.1}}
+
+// alertInk marks what failed, in both appearances.
+var alertInk = style.LightDark(style.Hex("#d0342c"), style.Hex("#ff6961"))
+
+// rowBarsMode is what the bars of a playing row show.
+type rowBarsMode int
+
+const (
+	rowBarsPaused rowBarsMode = iota // 暂停：三根高低不同的静止短柱
+	rowBarsStill                     // 精简动效下播放：静止高柱
+	rowBarsMoving                    // 播放：跟着音乐，安静时也轻微起伏
+)
+
+// drawRowBars draws the three bars of a playing row in r. Moving, they follow
+// the levels in st and never fall under their sway, so that a row that is
+// playing can't be read as one that waits or is paused.
+func drawRowBars(p *ui.Painter, r ui.Rect, st *barState, color style.Color, mode rowBarsMode) {
+	gap := r.W / 3 * 0.38
+	w := (r.W - gap*2) / 3
+	per := player.Bands / 3
+	// The clock is cut to an hour, which keeps the sine precise to the frame.
+	t := float32(p.Now().UnixNano()%int64(time.Hour)) / float32(time.Second)
+	for i := range 3 {
+		var h float32
+		if mode == rowBarsMoving {
+			v := st.group(i*per, (i+1)*per)
+			v = min(1, v*v*1.15)
+			sway := rowBarsSway[i]
+			idle := 0.62 + 0.18*float32(math.Sin(2*math.Pi*float64(t/sway.period)+float64(sway.phase)))
+			// 安静时也在起伏的底子上再跟着音乐长高：静止的一帧里，播放也比暂停高。
+			h = r.H * min(1, idle+v*(1-idle))
+		} else {
+			h = rowBarsPose[mode][i] * r.H
+		}
+		x := r.X + float32(i)*(w+gap)
+		p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-h)/2, W: w, H: h}, color, w/2)
+	}
+	if mode == rowBarsMoving {
+		p.AnimationFrameRate(rowBarsRate)
 	}
 }
 

@@ -65,6 +65,7 @@ func (a *app) mainView() {
 	p := a.pal
 
 	a.watchPlaybackClock()
+	a.watchMarkStall()
 	a.checkSleepTimer()
 	ui.Dynamic(a.shortcuts)
 	ui.Watch(a.nowPlaying.Get, func(open, _ bool) {

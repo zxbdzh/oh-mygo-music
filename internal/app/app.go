@@ -63,6 +63,25 @@ func (a *app) watchPlaybackClock() {
 	})
 }
 
+// watchMarkStall 记下「点歌后已等满 200ms」，行首到那时才转圈，秒开的歌不会闪一下；
+// 换歌或开播后重新计时。
+func (a *app) watchMarkStall() {
+	waited := ensureSignal(&a.markWaited)
+	type stall struct {
+		track   *music.Track
+		loading bool
+	}
+	ui.Watch(func() stall {
+		return stall{a.ps.track.Get(), a.ps.loading.Get()}
+	}, func(now, _ stall) {
+		waited.Set(false)
+		if !now.loading {
+			return
+		}
+		ui.OnCleanup(ui.Current().After(200*time.Millisecond, func() { waited.Set(true) }))
+	})
+}
+
 // watchTimedIndex 跟着歌词行和播放位置走，返回当前该点亮那一行的信号。
 func (a *app) watchTimedIndex(linesFn func() []lyrics.Line, adjust func(lines []lyrics.Line, pos time.Duration, i int) int) *ui.Signal[int] {
 	c := ui.Current()
@@ -577,7 +596,8 @@ type app struct {
 	shortcutEdit        shortcutEditor
 	shortcutLikePending *shortcutLikeRequest
 
-	rowBars barState
+	rowBars    barState
+	markWaited *ui.Signal[bool] // 行首的等待转圈是否已等满 200ms
 	// underTop and underBottom say whether the page has content under its
 	// bars, which show their scroll edges then.
 	underTop, underBottom bool
