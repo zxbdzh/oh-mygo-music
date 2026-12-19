@@ -18,6 +18,40 @@ func fadeLayer(color s.Color, shown func() bool, radius float32) {
 		}), ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}})).PassThrough(true)
 }
 
+// 跟手的悬停底色：指针进来这一帧就是满亮，移开才淡出，快扫时不拖在指针后面。
+func followLayer(color s.Color, shown func() bool, radius float32) {
+	ui.Show(shown, func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
+			s.Radius(radius), s.Background(color), s.Exit(s.Opacity(0)),
+			ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 140 * time.Millisecond}})).PassThrough(true)
+	})
+}
+
+// rowRestTime 是指针在行上停稳多久，未喜欢的心形才出现。
+const rowRestTime = 100 * time.Millisecond
+
+// rowRest 报告指针是否已在行上停稳 rowRestTime：进入时开始计时，离开或行被拆掉时取消。
+func rowRest() (*ui.Signal[bool], func(bool)) {
+	rested := ui.NewSignal(false)
+	var cancel func()
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+	})
+	return rested, func(in bool) {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+		rested.Set(false)
+		if in {
+			cancel = ui.Current().After(rowRestTime, func() { rested.Set(true) })
+		}
+	}
+}
+
 // 按钮保持挂载和固定命中区；卡片或按钮自身悬停时显示，并保留放大反馈。
 func coverPlayLook(button ui.Element, shown func() bool) {
 	button.Style(s.Opacity(func() float32 {

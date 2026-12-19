@@ -839,7 +839,9 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 	}
 	a.trackFocus(row, tracks, i)
 	hovered, focused := ui.NewSignal(false), ui.NewSignal(false)
-	row.OnHover(hovered.Set).OnFocus(focused.Set)
+	// 未喜欢的心形等指针在行上停稳约 100ms 再出现，快扫时不闪一列心形。
+	rested, rest := rowRest()
+	row.OnHover(func(in bool) { hovered.Set(in); rest(in) }).OnFocus(focused.Set)
 	// 选中、播放中、悬停只亮一层，避免叠色。
 	selectedLayer := func() bool { return selected }
 	playingLayer := func() bool { return playing.Get() && !selected }
@@ -851,7 +853,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 	row.Children(func() {
 		fadeLayer(p.accent.Alpha(0.12), selectedLayer, 6)
 		fadeLayer(p.accent.Alpha(0.055), playingLayer, 6)
-		fadeLayer(p.hover, hoverLayer, 6)
+		followLayer(p.hover, hoverLayer, 6)
 		lead := ui.Box().Style(style.Width(26), style.Align(style.Center), style.Justify(style.Center))
 		onLead := ui.NewSignal(false)
 		lead.OnHover(onLead.Set)
@@ -872,10 +874,27 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 					ui.Textf("%02d", i+1).Style(style.FontSize(17), style.FontWeight(700), style.FontFeatures("tnum"), style.TextColor(ink))
 				case playing.Get():
 					a.nowPlayingMark(tr, onLead)
-				case (hovered.Get() || focused.Get()) && !tr.Unavailable:
-					ui.Icon(iconPlay).Style(style.Width(13), style.Height(13), style.TextColor(p.text)).Tooltip(playHint)
 				default:
-					ui.Textf("%d", i+1).Style(style.FontSize(13), style.FontFeatures("tnum"), style.TextColor(p.faint)).Tooltip(playHint)
+					// 序号留在原位，播放键叠在它上面只换透明度：指针扫过时短暂交替，文字和命中区都不动。
+					ready := func() bool { return (hovered.Get() || focused.Get()) && !tr.Unavailable }
+					fade := ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 100 * time.Millisecond}})
+					ui.Textf("%d", i+1).Style(style.FontSize(13), style.FontFeatures("tnum"), style.TextColor(p.faint),
+						style.Opacity(func() float32 {
+							if ready() {
+								return 0
+							}
+							return 1
+						}), fade).Tooltip(playHint)
+					ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+						style.Align(style.Center), style.Justify(style.Center),
+						style.Opacity(func() float32 {
+							if ready() {
+								return 1
+							}
+							return 0
+						}), fade).Children(func() {
+						ui.Icon(iconPlay).Style(style.Width(13), style.Height(13), style.TextColor(p.text)).Tooltip(playHint)
+					})
 				}
 			})
 		})
@@ -944,9 +963,11 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 			})
 		}
 		// A liked song's heart shows; the others' as the pointer is on them.
+		// A liked song's heart shows; the others' once the pointer has rested on the row.
 		ui.Box().Style(style.Width(32), style.Height(32), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			ui.Show(func() bool { return a.isLiked(tr) || hovered.Get() }, func() {
-				a.likeButton(tr, 15, p.muted)
+			ui.Show(func() bool { return a.isLiked(tr) || focused.Get() || rested.Get() }, func() {
+				a.likeButton(tr, 15, p.muted).Style(style.Enter(style.Opacity(0)),
+					ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
 			})
 		})
 		if tr.PlayCount > 0 {

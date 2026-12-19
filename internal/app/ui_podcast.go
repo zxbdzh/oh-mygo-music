@@ -335,8 +335,9 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 	selected := selecting && a.isTrackSelected(tr)
 	row := ui.ButtonBase().Style(style.Height(60), style.Padding(0, 12, 0, 12), style.Gap(14), style.Radius(8), style.Align(style.Center)).FocusRing(false).
 		Label(tr.Name).Disabled(tr.Unavailable && !selecting).ContextMenu(a.songItems(tr, ""))
-	hot := ui.NewSignal(false)
-	row.OnHover(hot.Set)
+	// 未喜欢的心形等指针在行上停稳约 100ms 再出现，与歌曲行一致。
+	rested, rest := rowRest()
+	row.OnHover(rest)
 	switch {
 	case selected:
 		row.Style(style.Background(p.accent.Alpha(0.12)))
@@ -370,10 +371,11 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 				ui.Dynamic(func() { a.nowPlayingMark(tr, onLead) })
 			})
 		}
-		// A liked episode's heart shows; the others' as the pointer is on them.
+		// A liked episode's heart shows; the others' once the pointer has rested on the row.
 		ui.Box().Style(style.Width(32), style.Height(32), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			ui.Show(func() bool { return a.isLiked(tr) || hot.Get() }, func() {
-				a.likeButton(tr, 15, p.muted)
+			ui.Show(func() bool { return a.isLiked(tr) || rested.Get() }, func() {
+				a.likeButton(tr, 15, p.muted).Style(style.Enter(style.Opacity(0)),
+					ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
 			})
 		})
 		ui.Text(clock(time.Duration(tr.Duration)*time.Millisecond)).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(p.muted))

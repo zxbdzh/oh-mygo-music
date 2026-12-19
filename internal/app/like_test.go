@@ -313,8 +313,8 @@ func TestLikeUnlikedBeforeAnswerDoesNotBounce(t *testing.T) {
 	}
 }
 
-// On a show's page, a liked episode's heart shows, and another's as the
-// pointer is on it, which likes that one.
+// On a show's page, a liked episode's heart shows, and another's once the
+// pointer has rested on it, which likes that one.
 func TestLikeEpisodeRow(t *testing.T) {
 	liked := make(chan string, 4)
 	a := catalogApp()
@@ -332,6 +332,7 @@ func TestLikeEpisodeRow(t *testing.T) {
 	}
 	r, _ := tt.Find(a.shows["5"].episodes[2].Name)
 	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	tt.Advance(rowRestTime)
 	tt.Frame()
 	if err := tt.Click("Like"); err != nil {
 		t.Fatal(err)
