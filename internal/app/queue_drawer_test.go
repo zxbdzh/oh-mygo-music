@@ -248,6 +248,32 @@ func TestQueueDrawerRespectsManualScrolling(t *testing.T) {
 	}
 }
 
+// 清单开着时自然切歌：当前项一路走出视野，清单跟着它走，不会留在原处。
+func TestQueueDrawerFollowsPlayback(t *testing.T) {
+	a := newTestApp()
+	tracks := make([]music.Track, 80)
+	for index := range tracks {
+		tracks[index] = song(fmt.Sprint(index), fmt.Sprintf("队列歌曲%02d", index))
+	}
+	a.pl.Cue(tracks)
+	a.pl.JumpQueued(a.pl.QueueEntryID(40))
+	tester := ui.NewTester(a.view, 1180, 780)
+	settled(tester)
+	if err := tester.Click("Queue"); err != nil {
+		t.Fatal(err)
+	}
+	settled(tester)
+	for range 12 {
+		a.pl.Next()
+		settled(tester)
+	}
+	_, at := a.pl.PlayOrder()
+	first, last := a.queueDrawer.list.Visible()
+	if !a.queueDrawer.following || at < first || at >= last {
+		t.Fatalf("the queue did not follow playback: row %d, the list shows %d..%d, following %v", at, first, last, a.queueDrawer.following)
+	}
+}
+
 // 两场同名现场版只能靠专辑分辨，点场次要播放对应的队列项，切歌后仍能选回另一场。
 func TestQueueDrawerChoosesLiveRecording(t *testing.T) {
 	a := newTestApp()

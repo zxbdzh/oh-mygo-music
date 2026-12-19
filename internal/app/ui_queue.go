@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -9,14 +11,33 @@ import (
 )
 
 type queueViewState struct {
-	list      *ui.ListElement[int, uint64]
-	current   uint64
+	list    *ui.ListElement[int, uint64]
+	current uint64
+	// shown 是上一份排过版的清单的当前条目；和当前条目不同才算自然切歌。同一轮里连着建两份清单时，后一份照样按切歌处理。
+	shown     uint64
 	following bool
+	// 清单会随底栏重建。上一份清单显示着哪些行、最上面一行的条目 ID、位置、被切掉的高度和视野高度都记在这里，
+	// 重建后据此决定要不要跟随当前项、回到原处，而不是跳回顶部。ids 和 rows 属于 list 那一份。
+	seenFirst, seenLast int
+	topID               uint64
+	topRow              int
+	topCut              float32
+	topViewH            float32
+	ids                 []uint64
+	rows                map[uint64]ui.Element
 }
+
+// 待播增删反馈的节奏：展开从容，合拢稍快，短亮在展开后淡出，图标只轻跳一下。
+var (
+	queueGrowEase  = ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.EaseOut}
+	queueCloseEase = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
+	queueFlashEase = ui.Animation{Duration: 800 * time.Millisecond, Ease: ui.EaseInOut}
+	queueNudgeEase = ui.Animation{Duration: 360 * time.Millisecond, Ease: ui.EaseOut}
+)
 
 func (a *app) setNowPlayingDrawer(pane int) {
 	if pane == paneQueue {
-		a.queuePaneView.current = 0
+		a.queuePaneView.shown, a.queuePaneView.topID = 0, 0
 	}
 	a.npDrawer.Set(pane)
 }
@@ -39,12 +60,17 @@ func (a *app) closeNowPlayingDrawer() bool {
 func (a *app) queueDrawerButton(p palette) {
 	c := ui.Current()
 	openPlaying := a.nowPlaying.Peek()
+	// 改动不在视野里时图标轻跳一下；进度挂在主视图上，按钮重建也不丢。
 	button := barButton(iconButtonDyn(func() *ui.SVG { return iconQueue }, 16, func() s.Color {
-		if a.queueOpen.Get() || a.npDrawer.Get() == paneQueue {
+		if a.queueOpen.Get() || a.npDrawer.Get() == paneQueue || a.queueNudgeK() < 1 {
 			return p.accent
 		}
 		return p.muted
 	}, func() string { return T("Queue") })).Key("queue").Ref(&a.queueButton).Disabled(a.pl.Current() == nil)
+	button.Style(s.Scale(func() float32 {
+		k := a.queueNudgeK()
+		return 1 + 0.7*k*(1-k)
+	}))
 	button.Tooltip(T("Up Next")).OnClick(func() {
 		if a.nowPlaying.Peek() {
 			if a.npPane.Peek() == paneWallGrid {
@@ -56,7 +82,7 @@ func (a *app) queueDrawerButton(p palette) {
 		}
 		a.queueOpen.Set(!a.queueOpen.Peek())
 		if a.queueOpen.Peek() {
-			a.queueDrawer.current = 0
+			a.queueDrawer.shown, a.queueDrawer.topID = 0, 0
 		}
 	})
 	if openPlaying {
@@ -84,9 +110,109 @@ func (a *app) queueDrawerButton(p palette) {
 	}, ui.Placement{Side: ui.SideTop, Align: s.End, Offset: (playerBarHeight-32)/2 + 8})
 }
 
+// queueNudgeK 是队列图标轻跳的进度。按钮也会在根视图之外构建（只搭底栏的用例），那时没有这个动画，按已跳完处理。
+func (a *app) queueNudgeK() float32 {
+	if a.queueNudge == nil {
+		return 1
+	}
+	return a.queueNudge.Get()
+}
+
 // 播放页、MV、律动和封面墙按相同宽度给右栏让位。
 func queueDrawerWidth(w float32) float32 {
 	return min(w*0.46, max(350, min(492, w*0.255)))
+}
+
+// queueEdited 认出用户往待播里插入或移除了条目，只让看得见的那一处去表现：
+// 清单开着且那一行在视野里时，新行在原位展开并短亮，被移除行下面的行合拢；否则只有底栏的队列图标回应。
+// 换队列、整批替换和电台补歌都不算。
+func (a *app) queueEdited(prev, now []uint64) {
+	if prev == nil || len(prev) == 0 || len(now) == 0 || !a.motionOK || a.queueGrowK == nil {
+		return
+	}
+	inPrev := make(map[uint64]bool, len(prev))
+	for _, id := range prev {
+		inPrev[id] = true
+	}
+	inNow := make(map[uint64]bool, len(now))
+	for _, id := range now {
+		inNow[id] = true
+	}
+	var came map[uint64]bool
+	gone := -1
+	for _, id := range now {
+		if !inPrev[id] && !a.pl.FromRadio(id) {
+			if came == nil {
+				came = map[uint64]bool{}
+			}
+			came[id] = true
+		}
+	}
+	for k, id := range prev {
+		if inNow[id] || a.pl.FromRadio(id) {
+			continue
+		}
+		if gone >= 0 {
+			return // 一次移除了不止一条：整批操作，不表现
+		}
+		gone = k
+	}
+	if len(came) > 0 && gone >= 0 {
+		return // 有增有减：换了队列
+	}
+	switch {
+	case len(came) > 0:
+		visible := map[uint64]bool{}
+		for k, id := range now {
+			if came[id] && a.queueSeen(k) {
+				visible[id] = true
+			}
+		}
+		if len(visible) > 0 {
+			a.queueOpening, a.queueClosing = visible, nil
+			a.queueGrowK.Jump(0)
+			a.queueFlashK.Jump(0)
+			a.queueGrowK.Set(1)
+			a.queueFlashK.Set(1)
+			bump(a.queueFXRev)
+			return
+		}
+	case gone >= 0 && a.queueSeen(gone):
+		closing := map[uint64]bool{}
+		for _, id := range prev[gone+1:] {
+			closing[id] = true
+		}
+		a.queueOpening, a.queueClosing = nil, closing
+		a.queueCloseK.Jump(0)
+		a.queueCloseK.Set(1)
+		bump(a.queueFXRev)
+		return
+	case gone < 0:
+		return
+	}
+	if n := a.queueNudge; n != nil && !a.barHidden() {
+		n.Jump(0)
+		n.Set(1)
+	}
+}
+
+// barHidden 报告此刻是不是舞台或 MV：它们不显示底栏，队列图标也就看不到。
+func (a *app) barHidden() bool {
+	pane := a.npPane.Peek()
+	return a.nowPlaying.Peek() && (pane == paneStage || pane == paneMV)
+}
+
+// queueSeen 报告待播清单里第 row 行是否正显示在打开着的清单里。
+func (a *app) queueSeen(row int) bool {
+	for _, st := range []*queueViewState{&a.queueDrawer, &a.queuePaneView} {
+		if st.list == nil {
+			continue
+		}
+		if first, last := st.list.Visible(); row >= first && row < last {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
@@ -235,6 +361,34 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 	if at >= 0 && at < len(order) {
 		current = pl.QueueEntryID(order[at])
 	}
+	// 这一轮清单的条目 ID 和各行的元素，按播放顺序；清单卸载时靠它们认出用户滚到的那一行和它露出多少。
+	ids := make([]uint64, len(order))
+	rows := map[uint64]ui.Element{}
+	for k, index := range order {
+		ids[k] = pl.QueueEntryID(index)
+	}
+
+	// 上一份清单还挂着时先记下它的样子：它显示着哪些行、用户滚到了哪里，重建后要照此恢复。
+	remember := func(old *ui.ListElement[int, uint64]) {
+		first, last := old.Visible()
+		if first < 0 || last <= first || first >= len(state.ids) {
+			return // 这一份还没排过版
+		}
+		state.seenFirst, state.seenLast = first, last
+		state.shown = state.current
+		state.topID, state.topRow, state.topCut, state.topViewH = state.ids[first], first, 0, 0
+		// 列表上下内边距是 4 和 12：视野从内边距之后算起，高度要扣掉它们。
+		if view := old.Bounds(); view.H > 16 {
+			if el, ok := state.rows[state.topID]; ok {
+				state.topCut = max(0, view.Y+4-el.Bounds().Y)
+			}
+			state.topViewH = view.H - 16
+		}
+	}
+	if state.list != nil {
+		remember(state.list)
+	}
+
 	size := ui.Current().Size()
 	art := func() float32 {
 		win := size.Get()
@@ -246,8 +400,9 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 		}
 		return art() + 20
 	}
-	list := ui.List(order, pl.QueueEntryID, func(index int, _ ui.ListRow) {
+	list := ui.List(order, pl.QueueEntryID, func(index int, r ui.ListRow) {
 		entryID := pl.QueueEntryID(index)
+		rows[entryID] = r.Element()
 		playingRow := entryID == current
 		track := pl.Queue()[index]
 		switch {
@@ -259,11 +414,38 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 			queueHeading(T("Previously Played"), ink.Alpha(0.6))
 		}
 		hot := ui.NewSignal(false)
-		row := ui.Row().Key(entryID).OnHover(hot.Set).Style(s.Height(rowHeight), s.Padding(0, 8, 0, 8), s.Gap(6), s.Radius(9), s.Align(s.Center)).
+		row := ui.Row().Key(entryID).OnHover(hot.Set).Style(s.Height(func() float32 {
+			a.queueFXRev.Get()
+			if a.queueOpening[entryID] {
+				return rowHeight() * a.queueGrowK.Get()
+			}
+			return rowHeight()
+		}), s.Padding(0, 8, 0, 8), s.Gap(6), s.Radius(9), s.Align(s.Center)).
 			ContextMenu(a.songItems(&track, ""))
-		if playingRow {
-			row.Style(s.Background(p.accent.Alpha(0.11)))
-		} else {
+		if a.queueOpening[entryID] {
+			// 展开时内容不溢出还没长够的行。
+			row.Style(s.Overflow(s.Clip))
+		}
+		// 移除后这一行从原来的位置滑上来合拢；集合换了就重读。
+		row.Style(s.Y(func() float32 {
+			a.queueFXRev.Get()
+			if a.queueClosing[entryID] {
+				return (rowHeight() + 2) * (1 - a.queueCloseK.Get())
+			}
+			return 0
+		}))
+		row.Style(s.Background(func() s.Color {
+			a.queueFXRev.Get()
+			base := float32(0)
+			if playingRow {
+				base = 0.11
+			}
+			if a.queueOpening[entryID] {
+				return p.accent.Alpha(base + (0.24-base)*(1-a.queueFlashK.Get()))
+			}
+			return p.accent.Alpha(base)
+		}))
+		if !playingRow {
 			row.Style(s.Hover(s.Background(ink.Alpha(0.07))), hoverColor120)
 		}
 		row.Children(func() {
@@ -319,19 +501,16 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 	})
 	list.Key("queue").
 		Style(s.Grow(1), s.MinHeight(0), s.Padding(4, 0, 12, 0), s.Gap(2))
-	if state.current == 0 {
-		state.following = true
+	if state.shown == 0 && state.topID == 0 {
+		state.following, state.topID = true, 0
 		list.ScrollTo(max(at, 0), s.Start)
 	} else {
-		first, last := 0, -1
-		if state.list != nil {
-			first, last = state.list.Visible()
-		}
+		first, last := state.seenFirst, state.seenLast
 		previous := at
-		if current != state.current {
+		if current != state.shown {
 			previous = -1
 			for row, index := range order {
-				if pl.QueueEntryID(index) == state.current {
+				if pl.QueueEntryID(index) == state.shown {
 					previous = row
 					break
 				}
@@ -341,15 +520,44 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 			// 用户已离开当前项时停止跟随，不能因自然切歌抢回浏览位置。
 			state.following = false
 		}
-		if current != state.current && state.following && at >= 0 {
-			list.Reveal(at, 0, 1)
+		// 回到上一份清单的位置：用户滚到的那一行、原来露出的高度；那一行已被移除时留在原来的位置附近。
+		row, cut := -1, state.topCut
+		for k, id := range ids {
+			if id == state.topID {
+				row = k
+				break
+			}
+		}
+		if row < 0 {
+			row, cut = min(state.topRow, len(order)-1), 0
+		}
+		switch {
+		case current != state.shown && state.following && at >= last:
+			// 跟随：当前项换到了视野下面，把它放到视野底边。新清单远处的行还没量过高度，Reveal 判断不出它在视野外。
+			list.ScrollTo(at, s.End)
+		case current != state.shown && state.following && at >= 0 && at < first:
+			list.ScrollTo(at, s.Start)
+		case state.topViewH > 0:
+			// Reveal 把「行顶往下 cut、高度等于视野」的那一段放到视野底边之下，行顶就正好比视野顶高出 cut。
+			list.Reveal(max(row, 0), cut, state.topViewH)
+		default:
+			list.ScrollTo(max(row, 0), s.Start)
 		}
 	}
 	state.current = current
 	// 用户滚动或按下列表后停止跟随。
-	list.OnScroll(func(ui.ScrollEvent) bool {
+	list.OnScroll(func(ev ui.ScrollEvent) bool {
 		state.following = false
-		return false
+		// 列表自带的滚轮处理会被 OnScroll 覆盖，回调必须自己把滚动交还给列表；队列没有带动画的 ScrollTo，滚轮不必打断它。
+		return list.ScrollBy(ev.DY)
 	}).OnPointer(func(ui.PointerEvent) { state.following = false })
-	state.list = list
+	state.list, state.ids, state.rows = list, ids, rows
+
+	// 清单卸载后不再算作可见；新的一份先建、旧的才拆时，位置已在建新的一份时记下。
+	ui.OnCleanup(func() {
+		if state.list == list {
+			remember(list)
+			state.list, state.ids, state.rows = nil, nil, nil
+		}
+	})
 }

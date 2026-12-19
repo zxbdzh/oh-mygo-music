@@ -70,6 +70,8 @@ func (a *app) mainView() {
 	// 底栏小封面换歌的进度：每次换歌翻转目标，从当前位置接上，连续切歌不排队。
 	a.barCoverK = ui.AnimateTo(func() float32 { return float32(a.barCoverSwap.Get()) }, ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.EaseOut})
 	a.flyK = ui.NewAnimated(1, coverFlyEase)
+	a.queueGrowK, a.queueFlashK, a.queueCloseK = ui.NewAnimated(1, queueGrowEase), ui.NewAnimated(1, queueFlashEase), ui.NewAnimated(1, queueCloseEase)
+	a.queueNudge = ui.NewAnimated(1, queueNudgeEase)
 	a.checkSleepTimer()
 	ui.Dynamic(a.shortcuts)
 	ui.Watch(a.nowPlaying.Get, func(open, _ bool) {

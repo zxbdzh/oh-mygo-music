@@ -158,6 +158,7 @@ type playerState struct {
 	lastQueuePtr     *music.Track
 	lastOrderPtr     *int
 	lastShuffle      bool
+	lastQueueIDs     []uint64 // 按播放顺序的上一次队列条目编号，用来认出增删
 	lastSeekRev      int
 }
 
@@ -208,6 +209,7 @@ func (a *app) initViewState() {
 	a.agents.rev = ui.NewSignal(0)
 	a.agentSetups.rev = ui.NewSignal(0)
 	a.queueOpen = ui.NewSignal(false)
+	a.queueFXRev = ui.NewSignal(0)
 	a.volumeOpen = ui.NewSignal(false)
 	a.exportRev = ui.NewSignal(0)
 	a.accountOpen = ui.NewSignal(false)
@@ -282,6 +284,12 @@ func (a *app) syncPlayer() {
 		optr = &order[0]
 	}
 	if len(q) != ps.lastQueueLen || len(order) != ps.lastOrderLen || at != ps.lastAt || qptr != ps.lastQueuePtr || optr != ps.lastOrderPtr || pl.Shuffle() != ps.lastShuffle {
+		ids := make([]uint64, len(order))
+		for k, index := range order {
+			ids[k] = pl.QueueEntryID(index)
+		}
+		a.queueEdited(ps.lastQueueIDs, ids)
+		ps.lastQueueIDs = ids
 		ps.lastQueueLen, ps.lastOrderLen, ps.lastAt = len(q), len(order), at
 		ps.lastQueuePtr, ps.lastOrderPtr, ps.lastShuffle = qptr, optr, pl.Shuffle()
 		bump(ps.queueRev)
@@ -426,7 +434,19 @@ type app struct {
 	flyRev  *ui.Signal[int]
 	flyBody ui.Element // 正文区域，量卡片是否还在视野里
 	flyTop  float32    // 顶栏高度：被它盖住的卡片不飞
-	flyOK   bool       // 允许飞行（没有开精简动效）
+
+	// 允许位移动效（没有开精简动效）：封面飞行和待播增删都用它。
+	motionOK bool
+
+	// 待播增删反馈：queueEdited 在增删发生时写一次，行的展开、短亮、合拢都跟着这些值走；
+	// queueNudge 是改动不在视野里时底栏队列图标的回应。
+	queueFXRev   *ui.Signal[int]
+	queueOpening map[uint64]bool // 正在原位展开的新行
+	queueClosing map[uint64]bool // 被移除行下面、正合拢上来的行
+	queueGrowK   *ui.Animated
+	queueFlashK  *ui.Animated
+	queueCloseK  *ui.Animated
+	queueNudge   *ui.Animated
 
 	accountOpen *ui.Signal[bool] // the dropdown of the account row shows
 	signIn      signInDialog     // signing in to a source

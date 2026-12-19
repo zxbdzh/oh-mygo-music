@@ -34,6 +34,9 @@ func (p *Player) QueueEntryID(index int) uint64 {
 // Inserted reports whether this entry came from a manual insertion.
 func (p *Player) Inserted(id uint64) bool { return p.pinnedIDs[id] }
 
+// FromRadio reports whether this entry came from a radio's recommendations.
+func (p *Player) FromRadio(id uint64) bool { return p.radioIDs[id] }
+
 func (p *Player) queuedIndex(id uint64) int {
 	p.ensureQueueIDs()
 	if id == 0 {

@@ -48,7 +48,7 @@ func (a *app) flyVisible(r ui.Rect) bool {
 // flyFrom 让 art 这张卡片封面飞向它打开的页面；ready 是那个页面马上能画出头图。
 func (a *app) flyFrom(art ui.Element, url string, r route, ready bool) {
 	a.flyEnd()
-	if !ready || url == "" || !a.flyOK || a.flyK == nil || flySame(r, a.route) {
+	if !ready || url == "" || !a.motionOK || a.flyK == nil || flySame(r, a.route) {
 		return
 	}
 	from := art.Bounds()
@@ -69,7 +69,7 @@ func (a *app) flyBack(r route) {
 		return
 	}
 	from := f.header.Bounds()
-	if !flySame(f.home, r) || !a.flyOK || a.flyK == nil || !a.flyVisible(from) || !a.flyVisible(f.from) {
+	if !flySame(f.home, r) || !a.motionOK || a.flyK == nil || !a.flyVisible(from) || !a.flyVisible(f.from) {
 		a.flyEnd()
 		return
 	}
