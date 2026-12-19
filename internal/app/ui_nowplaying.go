@@ -425,9 +425,9 @@ func (a *app) npRadius(r, size float32) float32 {
 	return min(lerp(r, npFromRadius, k)/max(0.01, s), size/2)
 }
 
-// npFromRadius is the corner radius of the player bar's cover: half its 48px,
-// so that it is a circle concentric with the round end of the capsule it sits in.
-const npFromRadius = 24
+// npFromRadius is the corner radius of the player bar's cover: 16 keeps it a
+// rounded square that still fits inside the round end of the capsule it sits in.
+const npFromRadius = 16
 
 // npRise fades e in and lifts it into place as Now Playing opens, once the
 // cover is on its way: the nth of the things that do, one after another,
