@@ -66,6 +66,9 @@ func (a *app) mainView() {
 
 	a.watchPlaybackClock()
 	a.watchMarkStall()
+	a.watchBarHint()
+	// 底栏小封面换歌的进度：每次换歌翻转目标，从当前位置接上，连续切歌不排队。
+	a.barCoverK = ui.AnimateTo(func() float32 { return float32(a.barCoverSwap.Get()) }, ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.EaseOut})
 	a.checkSleepTimer()
 	ui.Dynamic(a.shortcuts)
 	ui.Watch(a.nowPlaying.Get, func(open, _ bool) {
@@ -159,6 +162,7 @@ func (a *app) mainView() {
 				a.playerBar()
 			})
 		})
+		ui.Dynamic(func() { a.barHintRev.Get(); a.barHintView() })
 		ui.Dynamic(func() { a.aiSuggestOverlay(npCovered.Get()) })
 		ui.Dynamic(a.stageLoading)
 	})

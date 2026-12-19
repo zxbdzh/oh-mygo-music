@@ -216,6 +216,7 @@ func (a *app) initViewState() {
 	a.npPane = ui.NewSignal(a.lyricsPaneChosen())
 	a.npT, a.npShift = ui.NewSignal(float32(0)), ui.NewSignal(float32(0))
 	a.npHeld, a.npStill = ui.NewSignal(false), ui.NewSignal(false)
+	a.barCoverSwap, a.barHintRev = ui.NewSignal(0), ui.NewSignal(0)
 }
 
 // syncPlayer 把播放器的当前状态写进信号，只在真的变了时推进修订号。
@@ -231,6 +232,7 @@ func (a *app) syncPlayer() {
 	// 切歌时即使还没有歌词，也要结束上一首的手动阅读。
 	if !sameTrack(prevTrack, tr) {
 		a.lyricReading.Set(false)
+		a.swapBarCover(prevTrack, tr)
 	}
 	if p := a.videoPreview; p != nil && p.active() && !p.samePlayback(pl) {
 		// 用户在底栏切歌、定位或重新开播后，迟到的试听也不能接管播放器。
@@ -365,7 +367,7 @@ type app struct {
 	releaseNotes     []changelogVersion
 	releaseNotesOpen map[string]bool
 	whatsNew         whatsNewDialog
-	pal                     palette
+	pal              palette
 	// accentTint 是上一张已加载封面的颜色，新封面加载期间强调色沿用它。
 	accentTint style.Color
 	// themes 是窗口当前的主题，测试据此核对强调色。
@@ -395,7 +397,7 @@ type app struct {
 	installer pluginInstaller // installing and updating plugins
 	// agentSetups are which coding agents have MyGo Music, for the settings.
 	agentSetups agentSetups
-	community communityState  // the plugins others made, for the Plugins page
+	community   communityState // the plugins others made, for the Plugins page
 	// links are the app's links opened before its window was made, macOS
 	// handing over the one it was started with first.
 	links                             []string
@@ -603,20 +605,27 @@ type app struct {
 	underTop, underBottom bool
 	barScrub              scrubState
 	npScrub               scrubState
-	backdropCache         backdropCache       // 正在播放页独立背景缓存
+	backdropCache         backdropCache        // 正在播放页独立背景缓存
 	readingBackdrop       readingBackdropCache // 普通播放页的模糊封面背景，与舞台和浏览页的背景互不踩踏
-	browseBackdrop        browseBackdropCache // 浏览页轻封面氛围独立缓存，与播放页互不踩踏
-	browseInput           browseInputState    // 浏览页输入行正在填的文本，按页面与分区区分
-	npArt                 *artwork            // the cover whose colors Now Playing shows
-	npCoverState          coverState          // the cover of Now Playing, as it is tilted and flicked
-	wallState             wallState           // the wall of the queue's covers, as it is dragged
-	wallBrowse            *wallBrowse         // 墙正在浏览的列表；nil 时是播放队列
-	stageVideoDownload    *stageVideoPending  // 等待用户确认下载编码器的导出
-	commandPalette        commandPaletteState // ⌘K 的命令面板
-	playSource            *playSource         // 队列从哪一页开始播，用来「播放自」和回到来源
-	locate                *locateRequest      // 来源页打开后要滚到的歌，消费一次
-	barCover              ui.Element          // 播放栏当前的封面，布局完成后读取转场终点
-	quiet                 quietState          // the quiet parts of the song playing, for its top comments
+	browseBackdrop        browseBackdropCache  // 浏览页轻封面氛围独立缓存，与播放页互不踩踏
+	browseInput           browseInputState     // 浏览页输入行正在填的文本，按页面与分区区分
+	npArt                 *artwork             // the cover whose colors Now Playing shows
+	npCoverState          coverState           // the cover of Now Playing, as it is tilted and flicked
+	wallState             wallState            // the wall of the queue's covers, as it is dragged
+	wallBrowse            *wallBrowse          // 墙正在浏览的列表；nil 时是播放队列
+	stageVideoDownload    *stageVideoPending   // 等待用户确认下载编码器的导出
+	commandPalette        commandPaletteState  // ⌘K 的命令面板
+	playSource            *playSource          // 队列从哪一页开始播，用来「播放自」和回到来源
+	locate                *locateRequest       // 来源页打开后要滚到的歌，消费一次
+	barCover              ui.Element           // 播放栏当前的封面，布局完成后读取转场终点
+	barCoverPrev          string               // 底栏小封面换歌时留在原位淡出的旧封面
+	barCoverDir           int                  // 换歌的滑动方向：上一首 -1、下一首 1，点歌和续播 0
+	barCoverSwap          *ui.Signal[int]      // 每次换歌翻转一次，驱动淡换进度
+	barCoverK             *ui.Animated         // 淡换进度的补间值，随主视图重建
+	barSkip               int                  // 刚按下的上一首或下一首方向，换歌时取走
+	barHint               *barHint             // 主播放键上方的那条播放提示
+	barHintRev            *ui.Signal[int]      // 播放提示变了就加一，驱动它重画
+	quiet                 quietState           // the quiet parts of the song playing, for its top comments
 	sig                   playerSig
 	quitting              bool
 

@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"time"
 )
 
 // toastViewport 给窗口的提示条换成应用自己的样子：每条都带 ✕，点它只关掉这一条，
@@ -38,6 +39,131 @@ func (a *app) toastViewport() {
 				s.Hover(s.Background(ink.Alpha(0.25))), s.Pressed(s.Background(ink.Alpha(0.3)))).Children(func() {
 				ui.Icon(iconX).Style(s.Width(14), s.Height(14))
 			})
+		})
+	})
+}
+
+// barHint 是主播放键上方的那条播放提示：顺播可撤销，插播只告知。连点时原位替换。
+type barHint struct {
+	title, action string
+	run           func()
+	left          time.Duration // 剩余显示时间；指针停在提示上或进度预览占着位置时不流逝
+	since         time.Time
+	cancel        func()
+	hover, yield  bool
+}
+
+// barHintTime 是播放提示停留多久。
+const barHintTime = 5200 * time.Millisecond
+
+// showBarHint 在主播放键上方显示一条播放提示，替换正在显示的那条；只有点撤销才执行 run。
+func (a *app) showBarHint(title, action string, run func()) {
+	if old := a.barHint; old != nil && old.cancel != nil {
+		old.cancel()
+	}
+	h := &barHint{title: title, action: action, run: run, left: barHintTime}
+	a.barHint = h
+	a.holdBarHint(h)
+	bump(a.barHintRev)
+}
+
+func (a *app) hideBarHint() {
+	h := a.barHint
+	if h == nil {
+		return
+	}
+	if h.cancel != nil {
+		h.cancel()
+	}
+	a.barHint = nil
+	bump(a.barHintRev)
+}
+
+// holdBarHint 停住或恢复倒计时：指针停在提示上，或进度预览占着位置时，时间不流逝。
+func (a *app) holdBarHint(h *barHint) {
+	if h.hover || h.yield {
+		if h.cancel != nil {
+			h.cancel()
+			h.cancel = nil
+			h.left -= time.Since(h.since)
+		}
+		return
+	}
+	if h.cancel == nil {
+		h.since = time.Now()
+		h.cancel = ui.Current().After(h.left, a.hideBarHint)
+	}
+}
+
+// watchBarHint 让播放提示给进度预览让位：预览出现时收起并暂停倒计时，结束后按剩余时间恢复。
+func (a *app) watchBarHint() {
+	previewing := func() bool {
+		for _, st := range []*scrubState{&a.barScrub, &a.npScrub} {
+			if ensureSignal(&st.dwelled).Get() || ensureSignal(&st.held).Get() {
+				return true
+			}
+		}
+		return false
+	}
+	ui.Watch(previewing, func(preview, _ bool) {
+		h := a.barHint
+		if h == nil || h.yield == preview {
+			return
+		}
+		h.yield, h.hover = preview, false
+		a.holdBarHint(h)
+		bump(a.barHintRev)
+	})
+}
+
+// barHintView 把播放提示画在主播放键上方、底栏上沿之外，不遮封面标题和播控；进度预览占着位置时让位收起。
+func (a *app) barHintView() {
+	h := a.barHint
+	if h == nil || h.yield {
+		return
+	}
+	c := ui.Current()
+	p := a.pal
+	// 玻璃开启时交给玻璃，文字改用主题正文色，在磨砂底上才读得清。
+	ink := p.bg
+	// 锚点给足宽度并让指针穿过：零宽会把标题压成 0，穿透后不会挡住下面的列表。
+	const span = 480
+	anchor := ui.Column().Key("bar-hint").PassThrough(true).Style(
+		s.Position(s.Absolute), s.Bottom(playerBarHeight+8), s.Width(span), s.Align(s.Center),
+		s.Left(func() float32 {
+			center := c.Size().Get().Width / 2
+			if a.usesPlayerBar() {
+				if b := a.barScrub.above.LayoutBounds(); b.W > 0 {
+					center = b.X + b.W/2
+				}
+			}
+			return center - span/2
+		}))
+	anchor.Children(func() {
+		root := ui.Row().Style(
+			s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.Padding(6, 6, 6, 14), s.Radius(8), s.MaxWidth(span),
+			s.Background(p.text), s.TextColor(p.bg), s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: p.cardShade}))
+		if a.glassOn(c) {
+			root.Material(glass.Glass{}).Style(s.TextColor(p.text))
+			ink = p.text
+		}
+		root.OnHover(func(in bool) {
+			h.hover = in
+			a.holdBarHint(h)
+		})
+		root.Children(func() {
+			ui.Text(h.title).Style(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.MaxWidth(340)).TooltipTruncated()
+			if h.action != "" {
+				ui.ButtonBase().Key("bar-hint-action").Label(h.action).Style(s.Padding(4, 10), s.Radius(6), s.Background(ink.Alpha(0.15)), s.TextColor(ink),
+					s.Hover(s.Background(ink.Alpha(0.25))), s.Pressed(s.Background(ink.Alpha(0.3)))).Children(func() { ui.Text(h.action) }).OnClick(func() {
+					a.hideBarHint()
+					h.run()
+				})
+			}
+			ui.ButtonBase().Key("bar-hint-close").Label(T("Close")).Style(s.Width(24), s.Height(24), s.Radius(12), s.TextColor(ink),
+				s.Hover(s.Background(ink.Alpha(0.25))), s.Pressed(s.Background(ink.Alpha(0.3)))).Children(func() {
+				ui.Icon(iconX).Style(s.Width(14), s.Height(14))
+			}).OnClick(a.hideBarHint)
 		})
 	})
 }

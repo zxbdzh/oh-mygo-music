@@ -2,7 +2,6 @@ package app
 
 import (
 	"strings"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -78,7 +77,7 @@ func (a *app) playTrackFrom(title string, tracks []music.Track, i int) {
 			a.playSource = &playSource{title: title, r: a.route, row: i}
 		}
 		a.pl.PlayInserted(tr)
-		ui.Current().AddToast(ui.Toast{ID: "queue-change", Title: Tf("Playing %s now", tr.Name)})
+		a.showBarHint(Tf("Playing %s now", tr.Name), "", nil)
 		return
 	}
 	previous := a.playSource
@@ -91,16 +90,12 @@ func (a *app) playTrackFrom(title string, tracks []music.Track, i int) {
 }
 
 func (a *app) queueUndo(previous *playSource, undo func() bool) {
-	ui.Current().AddToast(ui.Toast{
-		ID: "queue-change", Title: Tf("Playing %s in order", a.playSource.title),
-		Action: T("Undo"), Timeout: 5200 * time.Millisecond,
-		OnAction: func() {
-			if undo() {
-				a.playSource = previous
-			} else {
-				ui.Current().Toast(T("The queue has changed"))
-			}
-		},
+	a.showBarHint(Tf("Playing %s in order", a.playSource.title), T("Undo"), func() {
+		if undo() {
+			a.playSource = previous
+		} else {
+			ui.Current().Toast(T("The queue has changed"))
+		}
 	})
 }
 

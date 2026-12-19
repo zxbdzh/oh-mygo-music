@@ -564,7 +564,7 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 			})
 		})
 		barButton(iconButton(iconPrev, skip, color, T("Previous"))).Key("prev").Disabled(empty).OnClick(func() {
-			pl.Prev()
+			a.skipBarCover(-1, pl.Prev)
 		})
 		barButton(playButton(a.ps.playing.Get, size, face)).Key("play").Disabled(empty).Style(
 			style.Width(size+20), style.Height(size+20), style.NoShrink(true),
@@ -573,7 +573,7 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 			pl.TogglePlay()
 		})
 		barButton(iconButton(iconNext, skip, color, T("Next"))).Key("next").Disabled(empty).OnClick(func() {
-			pl.Next()
+			a.skipBarCover(1, pl.Next)
 		})
 		ui.DynamicOn(a.ps.repeat.Get, func(mode player.RepeatMode) {
 			repeat, ricon := dim, iconRepeat
@@ -588,6 +588,41 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 			})
 		})
 	})
+}
+
+// skipBarCover 记下上一首或下一首的方向，让底栏小封面按方向短滑；没换成另一首就不留方向。
+func (a *app) skipBarCover(dir int, skip func()) {
+	a.barSkip = dir
+	before := a.pl.Current()
+	skip()
+	if sameTrack(before, a.pl.Current()) {
+		a.barSkip = 0
+	}
+}
+
+// swapBarCover 记下底栏小封面换歌要淡出的旧封面和方向：点歌和自动续播原位淡换，上一首或下一首按方向短滑。
+func (a *app) swapBarCover(prev, next *music.Track) {
+	dir := a.barSkip
+	a.barSkip = 0
+	a.barCoverPrev, a.barCoverDir = "", 0
+	// 底栏没显示时不做换歌动画：舞台和 MV 看不到底栏，不该为它要帧。
+	if prev == nil || next == nil || !a.usesPlayerBar() {
+		return
+	}
+	a.barCoverPrev, a.barCoverDir = prev.Album.ImageURL, dir
+	a.barCoverSwap.Set(1 - a.barCoverSwap.Peek())
+}
+
+// barCoverProgress 是底栏小封面换歌的进度，0 是刚换、1 是换完。
+func (a *app) barCoverProgress() float32 {
+	if a.barCoverK == nil {
+		return 1
+	}
+	k := a.barCoverK.Get()
+	if a.barCoverSwap.Peek() == 0 {
+		k = 1 - k
+	}
+	return min(1, max(0, k))
 }
 
 // 共用底栏让播放模式切换和右栏开合都保留相同的点击位置。
@@ -697,10 +732,18 @@ func (a *app) playerBar() {
 			hovered := ui.NewSignal(false)
 			info.OnHover(hovered.Set)
 			info.Children(func() {
-				mini := ui.Box().Key("mini-cover").Ref(&a.barCover).Style(style.Width(48), style.Height(48), style.NoShrink(true))
 				// 共用底栏盖在播放页上方，背后的封面动画不能替代这里的小封面。
+				mini := ui.Box().Key("mini-cover").Ref(&a.barCover).Style(style.Width(48), style.Height(48), style.NoShrink(true), style.Radius(npFromRadius), style.Overflow(style.Clip))
 				mini.Children(func() {
-					a.cover(tr.Album.ImageURL, 120, 48, npFromRadius)
+					// 换歌：旧封面留在原位，新封面淡入；上一首或下一首时两者按方向短滑。
+					dir := float32(a.barCoverDir) * 16
+					slide := func(from, to float32) style.Attr {
+						return ui.LivePose(func() style.Transform { return style.Transform{X: from + (to-from)*a.barCoverProgress()} })
+					}
+					if prev := a.barCoverPrev; prev != "" {
+						a.cover(prev, 120, 48, npFromRadius).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), slide(0, -dir))
+					}
+					a.cover(tr.Album.ImageURL, 120, 48, npFromRadius).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), slide(dir, 0), ui.LiveOpacity(a.barCoverProgress))
 					ui.Show(hovered, func() {
 						ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(npFromRadius), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.38)), style.TextColor(white)).Children(func() {
 							ui.Icon(iconDown).Style(style.Width(18), style.Height(18), style.Rotate(glyph))
