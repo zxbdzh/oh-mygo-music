@@ -361,7 +361,7 @@ func TestWallPreviewSettlesIntoPlaying(t *testing.T) {
 	}
 }
 
-// 右下角的准星把镜头带回正在播放的那张卡，和 Esc 走同一条路。
+// 顶栏的准星把镜头带回正在播放的那张卡，和 Esc 走同一条路。
 func TestWallLocateButtonReturnsToTheSong(t *testing.T) {
 	a, tt := wallApp(t, 40, 0)
 	r := wallRectInView(t, a, wallSongOnScreen(t, a, 1, false))
@@ -745,6 +745,38 @@ func TestWallReduceMotionSnaps(t *testing.T) {
 	}
 }
 
+// 小窗拉远时曾让下一句挤掉当前句；拉近后译文仍要听从墙自己的开关。
+func TestWallLyricsFitAndFollowTranslationSwitch(t *testing.T) {
+	a, tt := wallApp(t, 40, 0)
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	const current = "Don't stop don't stop come on baby don't you stop"
+	const translation = "不要停，宝贝不要停"
+	a.pl.SetLyrics(lyrics.Build("[00:00]"+current+"\n[00:50]Next line", "[00:00]"+translation))
+	tt.Resize(880, 580)
+	a.wallSetScale(0.5)
+	settled(tt)
+	settled(tt)
+	if !tt.HasText(current) || tt.HasText("Next line") || tt.HasText(translation) {
+		t.Fatal("the far card did not reserve its lyric area for the current line")
+	}
+	a.wallSetScale(1)
+	settled(tt)
+	settled(tt)
+	if !tt.HasText(translation) {
+		t.Fatal("translation did not return after zooming in")
+	}
+	if err := tt.Click(T("Wall Settings")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	clickSettingRole(t, tt, ui.RoleSwitch, T("Show Lyrics Translation"))
+	tt.Key(0, ui.KeyEscape)
+	settled(tt)
+	if !a.settings.WallTranslationOff || a.settings.HidePlaybackTranslation || tt.HasText(translation) || !tt.HasText(current) {
+		t.Fatal("the wall switch should hide only the wall translation")
+	}
+}
+
 // 歌词等卡框落定后才开始淡入；扩展开头不先亮出来。
 func TestWallLyricsWaitForTheCard(t *testing.T) {
 	a, tt := wallApp(t, 40, 0)
@@ -1070,7 +1102,7 @@ func TestWallBarFollowsSurface(t *testing.T) {
 	}
 }
 
-// 右下角的「切歌时重排」打开就重排待播并记进设置；当前歌和已播不动。
+// 顶栏的「切歌时重排」打开就重排待播并记进设置；当前歌和已播不动。
 func TestWallReshuffleToggleKeepsCurrent(t *testing.T) {
 	a, tt := wallApp(t, 20, 5)
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
