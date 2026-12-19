@@ -65,7 +65,8 @@ func (a *app) homePage() {
 	a.loadHomeAlbums(lib)
 	ui.ScrollView().Key(a.route).TrackScroll(a.pageScroll).Style(s.Grow(1), s.Padding(top+pageGap, pagePad, bottom+32, pagePad)).ScrollbarInsets(s.Pad(top, 0, bottom, 0)).Children(func() {
 		a.homeOverview(nil, nil, lists, recent)
-		if lib.homeErr != "" {
+		// 有内容可看时不重复报错，刷新失败的提示里已带重试入口。
+		if lib.homeErr != "" && lib.home == nil && len(lib.recent) == 0 {
 			ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 				ui.Text(lib.homeErr).Style(s.FontSize(13), s.TextColor(a.pal.muted), s.Shrink(1))
 				a.remedy()

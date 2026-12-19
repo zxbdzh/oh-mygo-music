@@ -465,6 +465,8 @@ type app struct {
 	aiPrefs        *preferenceStore             // what the AI learned from adopted suggestions
 	deleting       deleteDialog                 // whether to delete a playlist, asked
 	toast          string                       // a message to show once
+	stale          *staleRefresh                // a refresh that failed while its page kept what it had
+	staleRev       *ui.Signal[int]              // bumps when a refresh fails
 	settingText    map[string]*string           // the settings of sources, as being typed
 	settingEdits   map[string]*settingEdit      // pending typed-setting saves, main thread only
 	settingSaves   map[*library]<-chan struct{} // source save order, main thread only

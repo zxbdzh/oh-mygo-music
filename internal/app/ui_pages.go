@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -676,6 +677,7 @@ func (a *app) freshenLiked(lib *library) {
 	if lib.likedFresh || lib.likedPaged.loading || time.Since(lib.likedAt) <= listsFresh {
 		return
 	}
+	wasAt := lib.likedAt
 	lib.likedFresh, lib.likedAt = true, time.Now()
 	was := lib.likedList
 	who := lib.listener()
@@ -687,14 +689,25 @@ func (a *app) freshenLiked(lib *library) {
 				return
 			}
 			lib.likedFresh = false
+			if err != nil {
+				// 旧内容留着，提示里给重试入口；把询问时间退回，重试不必等冷却。
+				lib.likedAt = wasAt
+				a.refreshFailed(route{page: pageLiked, src: lib.id}, T("Couldn't refresh your liked songs"), func() { a.freshenLiked(lib) })
+				return
+			}
 			// Liked or not in the app meanwhile, or more of it loaded, or
 			// forgotten: what's there is newer than what was asked for.
-			if err != nil || !sameList(lib.likedList, was) || lib.likedPaged.loading || lib.listener() != who {
+			if !sameList(lib.likedList, was) || lib.likedPaged.loading || lib.listener() != who {
+				return
+			}
+			// 音源说的和眼前的一样：页面不动。
+			more := page.More && len(page.Tracks) > 0
+			if more == lib.likedPaged.more && reflect.DeepEqual(page.Tracks, lib.likedList) {
 				return
 			}
 			defer bump(a.pageRev)
 			lib.likedList = page.Tracks
-			lib.likedPaged.more = page.More && len(page.Tracks) > 0
+			lib.likedPaged.more = more
 			if lib.liked == nil {
 				lib.liked = map[string]bool{}
 			}

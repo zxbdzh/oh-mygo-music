@@ -15,13 +15,16 @@ import (
 type shimmer struct {
 	base, sheen style.Color
 	size        ui.Reader[ui.Size]
-	still       bool // the desktop asks for less motion: no band
+	still       bool       // the desktop asks for less motion: no band
+	first       *time.Time // when it was first painted: it waits out skeletonDelay before it shows
 }
 
 const (
 	shimmerPeriod = 1600 * time.Millisecond
 	shimmerSweep  = 1100 * time.Millisecond // of the period, the band crossing; then it rests
 	shimmerBand   = 260                     // DIPs
+	// skeletonDelay 是首次加载等多久才显示骨架：很快的加载不闪一下占位。
+	skeletonDelay = 200 * time.Millisecond
 )
 
 // pageShimmer is the shimmer of the pages, on their background.
@@ -48,11 +51,22 @@ func (s shimmer) in() shimmer {
 	c := ui.Current()
 	s.size = c.Size()
 	s.still = c.Preferences().ReduceMotion
+	s.first = new(time.Time)
 	return s
 }
 
 // paint fills r, its corners rounded by radius, as a block of the skeleton.
 func (s shimmer) paint(p *ui.Painter, r ui.Rect, radius float32) {
+	// 首次加载等够 skeletonDelay 才画：很快的加载不闪一下占位。
+	if s.first != nil {
+		if s.first.IsZero() {
+			*s.first = p.Now()
+		}
+		if wait := skeletonDelay - p.Now().Sub(*s.first); wait > 0 {
+			p.RepaintAfter(wait)
+			return
+		}
+	}
 	if s.still || r.W <= 0 {
 		p.Fill(r, s.base, radius)
 		return

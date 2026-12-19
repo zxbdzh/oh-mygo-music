@@ -1,6 +1,7 @@
 package app
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -131,20 +132,29 @@ func (a *app) loadMine(lib *library) {
 			}
 			if err != nil {
 				a.problem(lib, err, T("Couldn't load your playlists"), "Playlists")
+				// 已有列表留着，提示里给重试入口。
+				if len(lib.mine)+len(lib.saved) > 0 {
+					a.refreshFailed(a.route, T("Couldn't refresh your playlists"), func() { a.loadMine(lib) })
+				}
 				return
 			}
 			a.sourceResult(lib, "Playlists", err)
-			// 首页和歌单独立返回，不能依赖首页恰好最后刷新侧栏。
-			if lib == a.library {
-				defer bump(a.pageRev)
-			}
-			lib.mine, lib.saved = nil, nil
+			var mine, saved []music.Playlist
 			for _, pl := range lists {
 				if pl.Mine {
-					lib.mine = append(lib.mine, pl)
+					mine = append(mine, pl)
 				} else {
-					lib.saved = append(lib.saved, pl)
+					saved = append(saved, pl)
 				}
+			}
+			// 音源说的和眼前的一样：侧栏不动。
+			if reflect.DeepEqual(lib.mine, mine) && reflect.DeepEqual(lib.saved, saved) {
+				return
+			}
+			lib.mine, lib.saved = mine, saved
+			// 首页和歌单独立返回，不能依赖首页恰好最后刷新侧栏。
+			if lib == a.library {
+				bump(a.pageRev)
 			}
 		})
 	}()

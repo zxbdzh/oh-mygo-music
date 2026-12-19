@@ -1,6 +1,7 @@
 package app
 
 import (
+	"reflect"
 	"runtime"
 	"time"
 
@@ -27,6 +28,7 @@ func (a *app) view() {
 	c := ui.Current()
 	// 提示条的外观要在第一条出现之前登记。
 	a.toastViewport()
+	a.watchStale()
 	// 玻璃开启时菜单改在窗口里画（系统菜单做不了玻璃），面板填玻璃材质；关掉回到系统菜单。
 	presentMenus := func() {
 		if a.glassOn(c) {
@@ -967,6 +969,7 @@ const homeFresh = time.Hour
 // loadHome loads what the Home of a source shows: its own page if it makes one
 // up, else what it played lately, the playlists being the sidebar's.
 func (a *app) loadHome(lib *library) {
+	hadErr := lib.homeErr != ""
 	lib.homeLoading, lib.homeErr = true, ""
 	at := time.Now()
 	epoch := lib.pageEpoch
@@ -987,22 +990,34 @@ func (a *app) loadHome(lib *library) {
 			if !a.libraryCurrent(lib, epoch) {
 				return
 			}
-			defer bump(a.pageRev)
+			// 骨架在显示时，结束时要把页面重画一次。
+			skeleton := lib.homeLoading && len(lib.recent) == 0 && len(lib.mine) == 0 && len(lib.saved) == 0
 			lib.homeLoading = false
 			// 临时失败不能抹掉可操作缓存；成功的空结果仍然可以清空旧内容。
-			if homeErr == nil && recentErr == nil || home != nil || len(recent) > 0 {
+			// 音源说的和眼前的一样：页面不动，指针下的行不丢悬停。
+			changed := !reflect.DeepEqual(lib.home, home) || !reflect.DeepEqual(lib.recent, recent)
+			if changed && (homeErr == nil && recentErr == nil || home != nil || len(recent) > 0) {
 				lib.home, lib.recent = home, recent
 			}
 			lib.homeAt = at
 			switch {
 			case homeErr != nil:
 				lib.homeErr = a.problem(lib, homeErr, T("Couldn't load this page"), "Home")
+				if lib.home != nil || len(lib.recent) > 0 {
+					a.refreshFailed(route{page: pageHome, src: lib.id}, T("Couldn't refresh this page"), func() { a.loadHome(lib) })
+				}
 			case recentErr != nil:
 				lib.homeErr = a.problem(lib, recentErr, T("Couldn't load this page"), "Home")
+				if lib.home != nil || len(lib.recent) > 0 {
+					a.refreshFailed(route{page: pageHome, src: lib.id}, T("Couldn't refresh this page"), func() { a.loadHome(lib) })
+				}
 			default:
 				if lib.can("home") || lib.can("recent") {
 					a.sourceResult(lib, "Home", nil)
 				}
+			}
+			if changed || lib.homeErr != "" || skeleton || hadErr {
+				bump(a.pageRev)
 			}
 		})
 	}()
@@ -1067,6 +1082,9 @@ func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 // the answer takes its place. Failing, it stays as it was.
 func (a *app) freshenPlaylist(lib *library, id string) {
 	was := lib.playlists[id]
+	if was == nil || lib.freshPl[id] {
+		return
+	}
 	before := *was
 	lib.freshPl[id] = true
 	at := time.Now()
@@ -1079,13 +1097,23 @@ func (a *app) freshenPlaylist(lib *library, id string) {
 			}
 			delete(lib.freshPl, id)
 			a.sourceResult(lib, "Playlist", err)
+			if err != nil {
+				// 旧内容留着，提示里给重试入口。
+				a.refreshFailed(route{page: pagePlaylist, src: lib.id, id: id}, T("Couldn't refresh this playlist"), func() { a.freshenPlaylist(lib, id) })
+				return
+			}
 			// Changed in the app meanwhile, its songs or name, or forgotten:
 			// what's there is newer than what was asked for.
-			if err != nil || lib.playlists[id] != was || !sameList(was.Tracks, before.Tracks) ||
+			if lib.playlists[id] != was || !sameList(was.Tracks, before.Tracks) ||
 				was.Name != before.Name || was.Saved != before.Saved {
 				return
 			}
-			lib.playlists[id], lib.plAt[id] = pl, at
+			lib.plAt[id] = at
+			// 音源说的和眼前的一样：页面不动，指针下的行不丢悬停。
+			if reflect.DeepEqual(was, pl) {
+				return
+			}
+			lib.playlists[id] = pl
 			bump(a.pageRev)
 		})
 	}()
