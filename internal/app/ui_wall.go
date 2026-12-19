@@ -2149,7 +2149,7 @@ func (a *app) wallBigPlaying(tr *music.Track, pos int, entry uint64, r wallRect,
 	lines = a.displayedLyrics(tr, lines)
 	lyricPos := a.lyricPosition()
 	cur := lyrics.Index(lines, lyricPos)
-	// 身份在顶部，和歌词、播控分开，暂停时位置不跳。
+	// 有歌词时身份在顶部，和歌词、播控分开，暂停时位置不跳；没有歌词时中央的大歌名已经写了名字，中央放不下才回退到顶部。
 	pal := a.wallState.pal
 	ui.Column().Style(style.Position(style.Absolute), style.Left(pad), style.Right(pad), style.Top(pad), style.Align(style.Start)).Children(func() {
 		if !far || cur < 0 && r.H >= 210 {
@@ -2157,7 +2157,7 @@ func (a *app) wallBigPlaying(tr *music.Track, pos int, entry uint64, r wallRect,
 				ui.Textf("%s · %02d", state, pos+1).Style(style.FontSize(capSize), style.FontWeight(600), style.TextColor(pal.chipInk), style.SingleLine(true))
 			})
 		}
-		if !far || cur >= 0 {
+		if cur >= 0 || !far && lyricH < nameSize*nameLH {
 			ui.Text(tr.Name).Style(style.FontSize(idSize), style.LineHeight(idLH), style.FontWeight(700), style.TextColor(pal.ink), style.MaxLines(1), style.SingleLine(true), style.Margin(titleGap, 0, 0, 0))
 			if names := tr.ArtistNames(); names != "" && r.H >= 210 {
 				ui.Text(names).Style(style.FontSize(arSize), style.LineHeight(arLH), style.TextColor(pal.sub), style.MaxLines(1), style.SingleLine(true), style.Margin(4, 0, 0, 0))
@@ -2201,7 +2201,7 @@ func (a *app) wallBigPlaying(tr *music.Track, pos int, entry uint64, r wallRect,
 				// 没有歌词时封面中央改用大歌名，卡里不空着。
 				ui.Column().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Height(lyricH), style.Justify(style.Center)).Children(func() {
 					ui.Text(tr.Name).Style(style.FontSize(nameSize), style.LineHeight(nameLH), style.FontWeight(700), style.TextColor(pal.ink), style.MaxLines(2))
-					if far && lyricH >= 80 && tr.ArtistNames() != "" {
+					if lyricH >= 80 && tr.ArtistNames() != "" {
 						ui.Text(tr.ArtistNames()).Style(style.FontSize(arSize), style.TextColor(pal.sub), style.SingleLine(true))
 					}
 				})
