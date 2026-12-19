@@ -57,6 +57,13 @@ func TestVideoWorkFrames(t *testing.T) {
 			saveFrame(t, dir, fmt.Sprintf("video-%s-%.0f.png", name, size[0]), tt.Image())
 		}
 		frame("editor")
+		if err := tt.Click(T("Video preview position")); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click(T("Use Frame as Cover")); err != nil {
+			t.Fatal(err)
+		}
+		frame("cover")
 		if err := tt.Click(T("Tall 9:16")); err != nil {
 			t.Fatal(err)
 		}
@@ -336,6 +343,34 @@ func TestVideoWorkClipDraft(t *testing.T) {
 	v := b.videoWorks[0].Versions
 	if !v[0].Clip || v[0].ClipStart < 5*time.Second || v[0].ClipStart > 10*time.Second || v[0].Cover != "frame" || v[0].CoverAt <= v[0].ClipStart || v[0].CoverAt >= v[0].ClipEnd || v[1].Clip || v[1].Cover != "" {
 		t.Fatalf("片段或封面恢复错误 %+v", v)
+	}
+}
+
+// 矮窗核对时，漏填的必填项要能直接接收输入，补全前不能进入公开投稿确认。
+func TestVideoWorkFocusMissingFields(t *testing.T) {
+	a := newTestApp()
+	a.openStageVideoExport(stageVideoTestTrack())
+	w := a.stageVideoDraft.work
+	videoTestFile(t, w, false)
+	a.settings.UploadSignedIn = map[string]bool{"bilibili": true}
+	post := w.Posts["bilibili"]
+	post.Title, post.Tags = "", ""
+	a.openVideoPost(w, "bilibili")
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	for _, field := range []string{T("Title"), T("Tags")} {
+		if err := tt.Click(T("Review Post") + " · " + T(platformName("bilibili"))); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
+		if a.uploadAsk != nil || !tt.Focused(field) {
+			t.Fatalf("未停在必填项 %q", field)
+		}
+		tt.Type("Music")
+		settled(tt)
+	}
+	if post.Title != "Music" || post.Tags != "Music" {
+		t.Fatal("修正内容没有保存到当前平台")
 	}
 }
 

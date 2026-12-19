@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/music"
 	"mygo-music/internal/upload"
 )
 
@@ -82,6 +83,29 @@ func videoResultLabel(r *uploadResult) string {
 	return uploadResultText(r)
 }
 
+// 成片封面会覆盖同一路径；用成片时间区分缓存，复用曲库的异步缩略图加载。
+func (a *app) videoWorkThumbnail(w *videoWork) {
+	for i, v := range w.Versions {
+		if v.State != videoReady || !v.HasCover || a.videoWorkPath == "" {
+			continue
+		}
+		url := music.FileURL(a.videoCoverPath(w, i == 1)) + fmt.Sprintf("?v=%d", v.Modified)
+		art := a.art.watch(sized(url, 240), false)
+		if art == nil {
+			return
+		}
+		if art.bmp != nil {
+			ui.Image(art.bmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
+			return
+		}
+	}
+	if w.Track.Album.ImageURL != "" {
+		a.coverFill(w.Track.Album.ImageURL, 240, 9)
+	} else if bmp := stagePreviews()[stageStyleChoice(w.Versions[0].Style).id]; bmp != nil {
+		ui.Image(bmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
+	}
+}
+
 func (a *app) videoWorksPage() {
 	p := a.pal
 	filter, expanded := ui.NewSignal(0), ui.NewSignal(uint64(0))
@@ -111,11 +135,7 @@ func (a *app) videoWorksPage() {
 				ui.Column().Key(w.id()).Style(s.Gap(10), s.Padding(12, 0)).Children(func() {
 					ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
 						ui.Box().Style(s.Width(112), s.Height(64), s.Radius(9), s.Overflow(s.Clip), s.Background(p.sidebar)).Children(func() {
-							if w.Track.Album.ImageURL != "" {
-								a.coverFill(w.Track.Album.ImageURL, 240, 9)
-							} else if bmp := stagePreviews()[stageStyleChoice(w.Versions[0].Style).id]; bmp != nil {
-								ui.Image(bmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
-							}
+							ui.Dynamic(func() { a.videoWorkThumbnail(w) })
 						})
 						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 							ui.ButtonBase().Label(T("Show versions")+" · "+w.Track.Name).Style(s.AlignSelf(s.Start), s.Gap(6), s.Align(s.Center), s.MaxWidth(s.Fill)).OnClick(func() {
@@ -309,7 +329,10 @@ func (a *app) videoEditorPage() {
 					})
 				}
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					ui.Text(videoTimeRange(w, w.Versions[i])).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+					ui.Text(videoTimeRange(w, w.Versions[i])).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
+					if d.cover == "frame" {
+						ui.Text(T("Cover")+" · "+shareClipTime(d.coverAt)).Style(s.FontSize(12), s.FontWeight(600), s.SingleLine(true))
+					}
 					ui.Button(T("Use Frame as Cover")).Key("video-frame").Disabled(end <= start || w.busy()).OnClick(func() {
 						if w.busy() {
 							return
@@ -486,6 +509,7 @@ func (a *app) videoPublishPage() {
 		title := ui.NewSignal(post.Title)
 		description := ui.NewSignal(post.Description)
 		tags := ui.NewSignal(post.Tags)
+		var titleInput, tagsInput ui.Element
 		save := func() {
 			post.Title, post.Description, post.Tags = title.Peek(), description.Peek(), tags.Peek()
 			a.saveVideoWorks()
@@ -515,7 +539,7 @@ func (a *app) videoPublishPage() {
 					segmented(&version, func(i int) { post.Portrait = i == 1; a.saveVideoWorks(); bump(choices) }, videoShape(false), videoShape(true))
 				})
 				ui.Row().Style(s.Align(s.Center), s.Gap(8), s.MinHeight(24)).Children(func() {
-					ui.Text(T("Title")).Style(s.FontSize(13), s.FontWeight(550), s.Grow(1))
+					ui.Text(T("Title")+" *").Style(s.FontSize(13), s.FontWeight(550), s.Grow(1))
 					if platform.id == "douyin" {
 						ui.Dynamic(func() {
 							n := upload.DouyinTitleLength(strings.TrimSpace(title.Get()))
@@ -533,11 +557,16 @@ func (a *app) videoPublishPage() {
 						})
 					}
 				})
-				ui.TextInput(title).Key("title").Label(T("Title")).Style(s.FontSize(13)).OnChange(save)
+				ui.TextInput(title).Key("title").Label(T("Title")).Ref(&titleInput).Style(s.FontSize(13)).OnChange(save)
+				// 固定核对按钮上方优先放必填项，矮窗也能看见标签输入框。
+				tagsLabel := T("Tags")
+				if platform.id == "bilibili" {
+					tagsLabel += " *"
+				}
+				ui.Text(tagsLabel).Style(s.FontSize(13), s.FontWeight(550))
+				ui.TextInput(tags).Key("tags").Label(T("Tags")).Ref(&tagsInput).Style(s.FontSize(13)).OnChange(save)
 				ui.Text(T("Description")).Style(s.FontSize(13), s.FontWeight(550))
 				ui.TextArea(description).Key("description").Label(T("Description")).Style(s.Height(74), s.FontSize(13)).OnChange(save)
-				ui.Text(T("Tags")).Style(s.FontSize(13), s.FontWeight(550))
-				ui.TextInput(tags).Key("tags").Label(T("Tags")).Style(s.FontSize(13)).OnChange(save)
 				cover := videoCoverLabel(w.Versions[version])
 				if platform.id == "douyin" {
 					cover = T("Selected by platform")
@@ -594,10 +623,12 @@ func (a *app) videoPublishPage() {
 				}
 				pillButton(nil, label+" · "+T(platform.name), bg, fg).Key("confirm").Disabled(w.busy() || !ready || tooLong).OnClick(func() {
 					if strings.TrimSpace(post.Title) == "" {
+						titleInput.Focus()
 						a.toast = T("Enter a post title")
 						return
 					}
 					if platform.id == "bilibili" && len(uploadPresetTags(post.Tags)) == 0 {
+						tagsInput.Focus()
 						a.toast = T("Add at least one tag")
 						return
 					}
