@@ -192,7 +192,7 @@ func TestLikeRefusedAfterSignOut(t *testing.T) {
 	}
 }
 
-// A heart the source refuses goes back, and says so.
+// A heart the source refuses goes back without a bounce, and says so.
 func TestLikeGoesBack(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
@@ -212,6 +212,104 @@ func TestLikeGoesBack(t *testing.T) {
 	runPost(t, ch)
 	if a.liked["7"] || a.toast == "" {
 		t.Errorf("liked %v, toast %q", a.liked["7"], a.toast)
+	}
+	if pop := ensureSignal(&a.likePop).Peek(); pop != (likePop{}) {
+		t.Error("a refused like bounced")
+	}
+}
+
+// The heart fills at once but only bounces once its source confirmed the like.
+func TestLikeBouncesOnceConfirmed(t *testing.T) {
+	answer := make(chan error, 4)
+	a := newTestApp()
+	post := posts(a)
+	fake(a).like = func(string, bool) error { return <-answer }
+	a.account = &music.Account{ID: "1", Name: "小明"}
+	a.pl.Cue([]music.Track{song("7", "宝船", "DOUDOU")})
+	a.pl.SetLyrics(nil)
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if err := tt.Click("Like"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.liked["7"] {
+		t.Fatal("the heart did not fill at once")
+	}
+	// 指针移开心形，悬停过渡不算作弹跳。
+	tt.MoveTo(ui.Point{})
+	tt.Advance(time.Second)
+	tt.Frame()
+	if tt.Animating() {
+		t.Fatal("the heart moved before its source answered")
+	}
+	answer <- nil
+	until(t, post, func() bool { return len(a.likeWrites) == 0 })
+	tt.Frame()
+	if !tt.Animating() {
+		t.Fatal("the heart did not bounce once its source confirmed")
+	}
+	tt.Advance(2 * time.Second) // the spring takes a little over one to rest
+	tt.Frame()
+	if tt.Animating() {
+		t.Fatal("the heart kept moving after its bounce")
+	}
+}
+
+// With reduced motion, a confirmed like only fills the heart.
+func TestLikeDoesNotBounceWithReducedMotion(t *testing.T) {
+	answer := make(chan error, 4)
+	a := newTestApp()
+	post := posts(a)
+	fake(a).like = func(string, bool) error { return <-answer }
+	a.account = &music.Account{ID: "1"}
+	a.pl.Cue([]music.Track{song("7", "宝船")})
+	a.pl.SetLyrics(nil)
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.SetReduceMotion(true)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if err := tt.Click("Like"); err != nil {
+		t.Fatal(err)
+	}
+	tt.MoveTo(ui.Point{})
+	tt.Advance(time.Second)
+	tt.Frame()
+	answer <- nil
+	until(t, post, func() bool { return len(a.likeWrites) == 0 })
+	tt.Frame()
+	if tt.Animating() {
+		t.Fatal("the heart bounced with reduced motion")
+	}
+}
+
+// A like unliked again before its source answered is not bounced: the answer
+// to the like is stale by then, and the one to the unlike bounces no heart.
+func TestLikeUnlikedBeforeAnswerDoesNotBounce(t *testing.T) {
+	answer := make(chan error, 4)
+	a := newTestApp()
+	ch := posts(a)
+	fake(a).like = func(string, bool) error { return <-answer }
+	a.account = &music.Account{ID: "1"}
+	a.pl.Cue([]music.Track{song("7", "宝船")})
+	a.pl.SetLyrics(nil)
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	if err := tt.Click("Like"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("Unlike"); err != nil {
+		t.Fatal(err)
+	}
+	answer <- nil // the like's answer, which the unlike made stale
+	answer <- nil // the unlike's answer
+	until(t, ch, func() bool { return len(a.likeWrites) == 0 })
+	if a.liked["7"] {
+		t.Error("liked again")
+	}
+	if pop := ensureSignal(&a.likePop).Peek(); pop != (likePop{}) {
+		t.Error("a like unliked again bounced")
 	}
 }
 
@@ -310,14 +408,15 @@ func TestLikedPagePaging(t *testing.T) {
 	}
 }
 
-// With MM_FRAMES set to a directory, saves the like burst at moments after
-// the click there, side by side, to look at.
-func TestLikeBurstFrames(t *testing.T) {
+// With MM_FRAMES set to a directory, saves the heart at moments after its
+// source confirmed the like, side by side, to look at.
+func TestLikeBounceFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
 		t.Skip()
 	}
 	a := newTestApp()
+	ch := posts(a)
 	a.account = &music.Account{ID: "1"}
 	a.pl.Cue([]music.Track{song("7", "宝船")})
 	tt := ui.NewTester(a.view, 1200, 800)
@@ -329,6 +428,9 @@ func TestLikeBurstFrames(t *testing.T) {
 		t.Fatal("no heart")
 	}
 	tt.Click("Like")
+	tt.MoveTo(ui.Point{})
+	until(t, ch, func() bool { return len(a.likeWrites) == 0 })
+	tt.Frame()
 	moments := []time.Duration{0, 60, 120, 200, 300, 420, 600}
 	img := tt.Image()
 	scale := float32(img.Bounds().Dx()) / 1200
@@ -343,7 +445,7 @@ func TestLikeBurstFrames(t *testing.T) {
 		cx, cy := int((r.X+r.W/2)*scale), int((r.Y+r.H/2)*scale)
 		draw.Draw(strip, image.Rect(i*cell, 0, (i+1)*cell, cell), img, image.Pt(cx-cell/2, cy-cell/2), draw.Src)
 	}
-	saveFrame(t, dir, "burst.png", strip)
+	saveFrame(t, dir, "bounce.png", strip)
 }
 
 // With MM_FRAMES set, saves the lyrics stage in each of its styles at

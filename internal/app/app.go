@@ -400,6 +400,7 @@ type app struct {
 	// handing over the one it was started with first.
 	links                             []string
 	pageRev, likesRev                 *ui.Signal[int]
+	likePop                           *ui.Signal[likePop] // the like a source last confirmed
 	shareRev, candidatesRev, tasksRev *ui.Signal[int]
 	taskScroll                        *ui.ScrollState
 	// refreshes 是各手动刷新入口的进行中状态，按入口 key 记。
