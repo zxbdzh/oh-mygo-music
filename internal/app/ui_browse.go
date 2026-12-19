@@ -380,7 +380,7 @@ func (a *app) browseSectionRow(pageID string, sec *music.Section, r browseRow, c
 	case rowInput:
 		a.inputRow(pageID, r.section, sec.Input)
 	case rowTrack:
-		a.trackRow(sec.Tracks, r.from, true, "")
+		a.trackRow(sec.Tracks, r.from, true, "", nil)
 	case rowPager:
 		a.cardPager(pageID, r.section, cols, cols, 0, sec)
 	case rowEmpty:

@@ -22,8 +22,8 @@ type localSearchState struct {
 	results *ui.Signal[int] // 只重建搜索结果，输入法组合和光标留在原控件上
 	box     ui.Element
 
-	// 歌单只载入了第一页时，可以按需再拉一页继续搜；noMore 由音源的
-	// 回答或空页确定，避免按钮点了却不再前进。
+	// 歌单只载入了第一页时，查找期间自动接着拉后面的页，搜到为止；noMore 由
+	// 音源的回答或空页确定，避免一直请求却不再前进。
 	loadingMore bool
 	moreErr     string
 	noMore      bool
@@ -63,12 +63,83 @@ func (a *app) toggleLocalSearch() {
 func (a *app) closeLocalSearch() {
 	s := &a.localSearch
 	ensureSignal(&s.open).Set(false)
+	bump(s.results)
 	s.query = ""
+}
+
+// queryWords 把输入拆成用于匹配和标记的词。
+func queryWords(query string) []string {
+	return strings.Fields(strings.ToLower(strings.TrimSpace(query)))
+}
+
+// searchWords 是当前查找栏里要标出的词；查找栏收起或没有输入时为空。
+func (a *app) searchWords() []string {
+	s := &a.localSearch
+	// 别的页面沿用歌单留下的状态，不标。
+	if s.key != a.localSearchKey() || s.open == nil || !s.open.Peek() {
+		return nil
+	}
+	return queryWords(s.query)
+}
+
+// markRuns 把 text 里字面出现任一词的位置标出来；拼音命中没有对应文字，不标。
+// 返回 nil 表示没有可标的片段，调用方照常画纯文本。
+func markRuns(text string, words []string, mark style.Color) []ui.Span {
+	if text == "" || len(words) == 0 {
+		return nil
+	}
+	lower := strings.ToLower(text)
+	// 大小写折叠后长度变了，位置就对不上，宁可不标。
+	if len(lower) != len(text) {
+		return nil
+	}
+	var hit []bool
+	for _, word := range words {
+		for at := 0; word != ""; {
+			i := strings.Index(lower[at:], word)
+			if i < 0 {
+				break
+			}
+			i += at
+			if hit == nil {
+				hit = make([]bool, len(text))
+			}
+			for j := i; j < i+len(word); j++ {
+				hit[j] = true
+			}
+			at = i + len(word)
+		}
+	}
+	if hit == nil {
+		return nil
+	}
+	var runs []ui.Span
+	for i := 0; i < len(text); {
+		j := i
+		for j < len(text) && hit[j] == hit[i] {
+			j++
+		}
+		run := ui.Span{Text: text[i:j]}
+		if hit[i] {
+			run.Style = style.Background(mark)
+		}
+		runs = append(runs, run)
+		i = j
+	}
+	return runs
+}
+
+// markedText 画一段可能带命中标记的文字；没有命中时就是普通文本。
+func (a *app) markedText(text string, words []string) ui.Element {
+	if runs := markRuns(text, words, a.pal.accent.Alpha(0.22)); runs != nil {
+		return ui.Spans(runs)
+	}
+	return ui.Text(text)
 }
 
 // filterTracks 返回 tracks 里与 query 匹配的歌；空查询返回原列表。
 func filterTracks(query string, tracks []music.Track) []music.Track {
-	words := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
+	words := queryWords(query)
 	if len(words) == 0 {
 		return tracks
 	}
@@ -103,13 +174,13 @@ func textMatches(word, text string) bool {
 }
 
 // 查找栏与结果列表分开挂载，翻页、输入和清空都只更新下面的列表。
-func (a *app) pageSearchRow(loading bool, placeholder string) {
+func (a *app) pageSearchRow(loading bool, placeholder string, more func()) {
 	s := &a.localSearch
 	p := a.pal
 	// 一条窄查找控件，不横贯整页；框尾的 × 清空关键词，空时收起查找栏。
 	ui.Row().Style(style.Height(30), style.Align(style.Center)).Children(func() {
 		// 与插件页的搜索框同尺寸，页面之间保持一套控件。
-		field := ui.Row().Style(style.Width(240), style.Height(30), style.Shrink(1), style.MinWidth(160), style.Radius(8), style.Align(style.Stretch))
+		field := ui.Row().Style(style.Width(360), style.Height(30), style.Shrink(1), style.MinWidth(160), style.Radius(8), style.Align(style.Stretch))
 		field.Style(style.Background(p.hover), style.BorderWidth(1), style.BorderColor(p.hairline),
 			style.Hover(style.BorderColor(p.muted.Alpha(0.45))),
 			style.FocusWithin(style.Background(p.bg), style.BorderColor(p.accent), style.Shadow(style.BoxShadow{Spread: 3, Color: p.accent.Alpha(0.2)})))
@@ -122,6 +193,9 @@ func (a *app) pageSearchRow(loading bool, placeholder string) {
 					a.trackList.ScrollTo(0, style.Start)
 				}
 				bump(s.results)
+				if more != nil {
+					more()
+				}
 			}
 			in := ui.TextInput(query).OnChange(change)
 			in.
@@ -166,41 +240,22 @@ func (a *app) noMatchNote() {
 	})
 }
 
-// 进度和续查入口紧邻播放操作，已有很多匹配时也不用滚到底部。
-func (a *app) playlistTools(pl *music.Playlist, s *localSearchState, matches int) {
-	checked := len(pl.Tracks)
-	filtered := strings.TrimSpace(s.query) != ""
-	if checked == 0 && pl.TrackCount == 0 {
+// 进度和续查状态紧邻播放操作；查找框就地替换「在歌单中查找」，标题和列表不动。
+func (a *app) playlistTools(pl *music.Playlist, s *localSearchState, results *ui.Memo[*[]music.Track]) {
+	if len(pl.Tracks) == 0 && pl.TrackCount == 0 {
 		return
 	}
 	p := a.pal
+	open := ensureSignal(&s.open)
 	ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(10), style.Margin(0, 12, 10, 12)).Children(func() {
-		if !filtered && checked >= pl.TrackCount {
-			ui.Text(T("Songs")).Style(style.FontSize(17), style.FontWeight(600))
-		} else {
-			ui.Text(Tf("Checked %d / %d · %d matches", checked, max(checked, pl.TrackCount), matches)).Style(style.FontSize(12.5), style.FontWeight(600))
-		}
-		if filtered && matches > 0 {
-			ui.Text(T("Play one song, then resume the queue")).Style(style.FontSize(12), style.TextColor(p.muted))
-		}
-		if rest := pl.TrackCount - checked; rest > 0 {
-			_, paged := a.library.src.(music.PlaylistPager)
-			if s.noMore || !paged || !a.library.can("playlistTracks") {
-				ui.Text(Tf("%d more songs are not loaded", rest)).Style(style.FontSize(12), style.TextColor(p.muted))
-			} else {
-				label := T("Search More")
-				if s.loadingMore {
-					label = T("Searching…")
-				} else if s.moreErr != "" {
-					label = T("Retry")
-				}
-				ui.Button(label).Key("search-more").Style(style.Height(26), style.Padding(0, 10), style.FontSize(12)).KeepFocus().Disabled(s.loadingMore).OnClick(func() {
-					a.loadMorePlaylistTracks(pl, s)
-				})
-			}
-		}
+		// 状态随结果更新；查找框只在展开、收起时更换，输入时留在原控件上。
+		ui.DynamicOn(s.results.Get, func(int) { a.playlistSearchStatus(pl, s, len(*results.Get())) })
 		ui.Spacer()
-		if !s.open.Peek() {
+		ui.DynamicOn(open.Get, func(bool) {
+			if open.Peek() {
+				a.pageSearchRow(false, T("Search in This Playlist"), func() { a.searchMoreIfNeeded(pl, s) })
+				return
+			}
 			label := Tf("Find in “%s”", pl.Name)
 			// 长歌单名不把选择入口挤到下一行。
 			if pl.Name == "" || ui.ShapeText(label, style.FontSize(14), 0).Width > 190 {
@@ -208,12 +263,53 @@ func (a *app) playlistTools(pl *music.Playlist, s *localSearchState, matches int
 			}
 			pillButton(iconSearch, label, p.hover.Over(p.bg), p.muted).Key("search-songs").Label(T("Search Songs")).
 				Style(style.Height(30), style.Padding(0, 12), style.Radius(6)).OnClick(a.toggleLocalSearch)
-		}
+		})
 		a.trackSelectButton()
 	})
-	if s.moreErr != "" {
-		ui.Text(s.moreErr).Style(style.FontSize(12), style.TextColor(p.muted), style.Padding(0, 12, 10, 12))
+	ui.DynamicOn(s.results.Get, func(int) {
+		if s.moreErr != "" {
+			ui.Text(s.moreErr).Style(style.FontSize(12), style.TextColor(p.muted), style.Padding(0, 12, 10, 12))
+		}
+	})
+}
+
+// playlistSearchStatus 是操作栏左侧的标题、匹配数和续查状态。
+func (a *app) playlistSearchStatus(pl *music.Playlist, s *localSearchState, matches int) {
+	p := a.pal
+	checked := len(pl.Tracks)
+	if strings.TrimSpace(s.query) == "" {
+		ui.Text(T("Songs")).Style(style.FontSize(17), style.FontWeight(600))
+	} else {
+		count := ui.Text(Tf("Checked %d / %d · %d matches", checked, max(checked, pl.TrackCount), matches)).Style(style.FontSize(12.5), style.FontWeight(600))
+		if matches > 0 {
+			count.Tooltip(T("Play one song, then resume the queue"))
+		}
 	}
+	if rest := pl.TrackCount - checked; rest > 0 {
+		_, paged := a.library.src.(music.PlaylistPager)
+		switch {
+		case s.noMore || !paged || !a.library.can("playlistTracks"):
+			ui.Text(Tf("%d more songs are not loaded", rest)).Style(style.FontSize(12), style.TextColor(p.muted))
+		case s.moreErr != "":
+			ui.Button(T("Retry")).Key("search-more").Style(style.Height(26), style.Padding(0, 10), style.FontSize(12)).KeepFocus().OnClick(func() {
+				a.loadMorePlaylistTracks(pl, s)
+			})
+		case s.loadingMore:
+			ui.Text(T("Searching…")).Style(style.FontSize(12), style.TextColor(p.muted))
+		}
+	}
+}
+
+// searchMoreIfNeeded 在有查询、歌单还有没载入的歌时接着拉下一页，搜到为止；
+// 出错后停住，等用户点重试。
+func (a *app) searchMoreIfNeeded(pl *music.Playlist, s *localSearchState) {
+	if s.loadingMore || s.noMore || s.moreErr != "" || len(pl.Tracks) >= pl.TrackCount || strings.TrimSpace(s.query) == "" {
+		return
+	}
+	if _, paged := a.library.src.(music.PlaylistPager); !paged || !a.library.can("playlistTracks") {
+		return
+	}
+	a.loadMorePlaylistTracks(pl, s)
 }
 
 // loadMorePlaylistTracks 拉歌单的下一批歌，追加进歌单缓存，查找栏这一帧
@@ -262,6 +358,7 @@ func (a *app) loadMorePlaylistTracks(pl *music.Playlist, s *localSearchState) {
 				}
 			}
 			s.noMore = !page.More || len(pl.Tracks) == offset
+			a.searchMoreIfNeeded(pl, s)
 		})
 	}()
 }

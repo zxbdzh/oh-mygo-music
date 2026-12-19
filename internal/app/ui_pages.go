@@ -298,9 +298,8 @@ func (a *app) playlistPage() {
 	if a.localRecordPage(pl) {
 		return
 	}
-	// 查找栏独立于虚拟列表，输入、清空和翻页都只更新结果。
+	// 查找状态跟着歌单走；输入、清空和续查都只更新结果。
 	s := a.localSearchFor()
-	open := ensureSignal(&s.open).Get()
 	// 两栏共用同一份结果，避免每次输入都做两遍拼音匹配。
 	results := ui.NewMemo(func() *[]music.Track {
 		s.results.Get()
@@ -312,31 +311,28 @@ func (a *app) playlistPage() {
 			a.playlistHeader(pl, *tracks, true)
 		})
 	}, func(split bool) {
-		if open {
-			top, _ := a.insets()
-			ui.Row().Style(style.Padding(top+pageGap, pagePad, 0, pagePad)).Children(func() {
-				a.pageSearchRow(false, T("Search in This Playlist"))
-			})
+		header := func() {
+			if !split {
+				a.playlistHeader(pl, *results.Get(), false)
+			}
+			a.localRecordSwitch(pl)
 		}
-		ui.DynamicOn(results.Get, func(filtered *[]music.Track) {
-			tracks := *filtered
-			header := func() {
-				if !split {
-					a.playlistHeader(pl, tracks, false)
-				}
-				a.localRecordSwitch(pl)
-				a.playlistTools(pl, s, len(tracks))
+		// 操作栏和列头固定在列表上方，查找框展开、往下滚动时都看得见。
+		pin := func() { a.playlistTools(pl, s, results) }
+		noMatch := func() {
+			if len(*results.Get()) == 0 {
+				a.noMatchNote()
 			}
-			if !open {
-				a.trackRows(tracks, true, header, a.resourceSectionRows(pl.Sections)...)
-				return
+		}
+		// 搜索时只留「没有匹配」，普通推荐区块不参与。
+		sections := a.resourceSectionRows(pl.Sections)
+		footers := func() []func() {
+			if strings.TrimSpace(s.query) != "" {
+				return []func(){noMatch}
 			}
-			a.trackRowsFixed(tracks, true, header, func() {
-				if len(tracks) == 0 && strings.TrimSpace(s.query) != "" {
-					a.noMatchNote()
-				}
-			})
-		})
+			return sections
+		}
+		a.trackRowsOf(false, pin, func() []music.Track { return *results.Get() }, footers, true, header)
 	})
 }
 
@@ -623,7 +619,7 @@ func (a *app) likedPage() {
 	ui.Column().Style(style.Grow(1)).Children(func() {
 		top, _ := a.insets()
 		ui.Row().Style(a.pagePadding(top+pageGap, pagePad-12, pageGap)).Children(func() {
-			a.pageSearchRow(lib.likedPaged.loading || lib.likedPaged.more, T("Search in Liked Songs"))
+			a.pageSearchRow(lib.likedPaged.loading || lib.likedPaged.more, T("Search in Liked Songs"), nil)
 		})
 		ui.DynamicOn(s.results.Get, func(int) {
 			tracks = filterTracks(s.query, lib.likedList)
@@ -719,16 +715,34 @@ func (a *app) freshenLiked(lib *library) {
 // trackRows lists tracks under a header, which scrolls with them; a click
 // plays the list from the track clicked.
 func (a *app) trackRows(tracks []music.Track, covers bool, header func(), footer ...func()) {
-	a.trackRowsIn(false, tracks, covers, header, footer...)
+	a.trackRowsIn(false, nil, tracks, covers, header, footer...)
 }
 
 // trackRowsFixed is trackRows under a bar that stays at the top of the page:
 // the list takes the room the bars over the page would otherwise leave it.
 func (a *app) trackRowsFixed(tracks []music.Track, covers bool, header func(), footer ...func()) {
-	a.trackRowsIn(true, tracks, covers, header, footer...)
+	a.trackRowsIn(true, nil, tracks, covers, header, footer...)
 }
 
-func (a *app) trackRowsIn(fixed bool, tracks []music.Track, covers bool, header func(), footer ...func()) {
+// trackRowsPinned is trackRows with a bar of its own that stays at the top of
+// the list while the rows scroll under it.
+func (a *app) trackRowsPinned(tracks []music.Track, covers bool, header, pin func(), footer ...func()) {
+	a.trackRowsIn(false, pin, tracks, covers, header, footer...)
+}
+
+func (a *app) trackRowsIn(fixed bool, pin func(), tracks []music.Track, covers bool, header func(), footer ...func()) {
+	a.trackRowsOf(fixed, pin, func() []music.Track { return tracks }, func() []func() { return footer }, covers, header)
+}
+
+// listRowKey 让歌曲行和页脚在结果变化后整体重做：它们记着当时的列表和位置。
+type listRowKey struct {
+	key any
+	gen int
+}
+
+// trackRowsOf 列出 tracks 给出的歌。列表只建一次：结果变化时歌曲行和页脚整体重做，
+// 表头行和固定行留在原位，固定行里的查找框不会随输入重建。
+func (a *app) trackRowsOf(fixed bool, pin func(), tracks func() []music.Track, footers func() []func(), covers bool, header func()) {
 	// A song's menu can take it out of the playlist it is listed in.
 	var pid string
 	if a.route.page == pagePlaylist {
@@ -738,82 +752,129 @@ func (a *app) trackRowsIn(fixed bool, tracks []music.Track, covers bool, header 
 	if fixed {
 		top = 0
 	}
-	// 仅排行数据需要次数表头，普通曲目列表不额外占列。
+	// 固定行排在表头之后、歌曲之前；没有固定行时歌曲紧跟表头。
+	lead := 1
+	if pin != nil {
+		lead = 2
+	}
+	// 有固定行时列表顶到顶栏下面，固定行贴住顶栏，中间不漏出滚上来的歌曲；
+	// 表头自己补上原来那段间距。
+	padTop, leadGap := float32(pageGap), float32(0)
+	if pin != nil && !fixed {
+		padTop, leadGap = 0, pageGap
+	}
+	// 结果每变一次代号加一；歌曲行和页脚带上代号，表头和固定行不带。
+	var cur []music.Track
+	var foot []func()
 	plays := false
-	for _, tr := range tracks {
-		if tr.PlayCount > 0 {
-			plays = true
-			break
+	gen := 0
+	version := ui.NewMemo(func() int {
+		cur = tracks()
+		foot = footers()
+		// 仅排行数据需要次数表头，普通曲目列表不额外占列。
+		plays = false
+		for _, tr := range cur {
+			if tr.PlayCount > 0 {
+				plays = true
+				break
+			}
 		}
+		a.rowKeys.update(cur)
+		gen++
+		return gen
+	})
+	keys := func() []any {
+		g := version.Get()
+		rows := make([]any, 0, len(cur)+lead+len(foot))
+		rows = append(rows, "header")
+		if pin != nil {
+			rows = append(rows, "pin")
+		}
+		for _, key := range a.rowKeys.keys {
+			rows = append(rows, listRowKey{key, g})
+		}
+		for i := range foot {
+			rows = append(rows, listRowKey{i, g})
+		}
+		return rows
 	}
-	rows := len(tracks) + 1 + len(footer)
-	a.rowKeys.update(tracks)
-	// List 的回调接收行数据。曲目键能跨刷新复用，位置从当前行读取。
-	keys := make([]any, rows)
-	keys[0] = "header"
-	for i, key := range a.rowKeys.keys {
-		keys[i+1] = key
-	}
-	for i := range footer {
-		keys[1+len(tracks)+i] = i
+	// 列头在普通列表里跟着表头滚走，在固定行里跟着操作栏留在顶部。
+	columns := func() {
+		ui.Show(func() bool { return len(cur) > 0 && a.showTrackColumns() }, func() {
+			ui.Column().Style(style.Gap(6), style.Padding(0, 12, 0, 12), style.Margin(0, 0, 6, 0)).Children(func() {
+				// 表头复用歌曲行的列宽与间距，使专辑作为元数据自然对齐。
+				ui.Row().Style(style.Height(28), style.Gap(trackColumnGap), style.Align(style.Center), style.TextColor(a.pal.muted), style.FontSize(12)).Children(func() {
+					ui.Text("#").Style(style.Width(26), style.TextAlign(style.Center))
+					if covers {
+						ui.Box().Style(style.Width(a.trackCoverSize))
+					}
+					title := T("Songs")
+					if a.route.page == pagePlaylist {
+						title = T("Title")
+					}
+					ui.Text(title).Style(style.Grow(3), style.Basis(0), style.MinWidth(0))
+					ui.Text(T("Artist")).Style(style.Width(a.trackArtistWidth))
+					album := T("Album")
+					if a.route.page == pageSearch {
+						album = T("Album / Version")
+					}
+					ui.Text(album).Style(style.Grow(2), style.Basis(0), style.MinWidth(0))
+					if a.route.page == pageSearch {
+						ui.Text(T("Source")).Style(style.Width(102))
+					}
+					ui.Box().Style(style.Width(32))
+					if plays {
+						ui.Text(T("Plays")).Style(style.Width(76), style.TextAlign(style.End), style.SingleLine(true))
+					}
+					ui.Text(T("Duration")).Style(style.Width(52), style.TextAlign(style.End), style.SingleLine(true))
+					ui.Box().Style(style.Width(30)) // 留给每行末尾的更多菜单。
+				})
+				ui.Box().Style(style.Height(0.5), style.Background(a.pal.hairline))
+			})
+		})
 	}
 	list := ui.List(keys, func(key any) any { return key }, func(_ any, row ui.ListRow) {
-		// 曲目和行键由同一次筛选生成，刷新时整个列表一起换。
+		// List 的回调接收行数据，位置从当前行读取。
 		i := ui.Untrack(row.Index)
-		if i == 0 {
-			ui.Column().Children(func() {
-				// 歌单、专辑和喜欢列表共用的操作栏只在跨过紧凑布局边界时重建。
+		switch {
+		case i == 0:
+			ui.Column().Style(style.Padding(leadGap, 0, 0, 0)).Children(func() {
+				// 歌单、专辑和喜欢列表共用的操作栏只在跨过紧凑布局边界或结果变化时重建。
 				if a.route.orderedCollection() {
-					ui.DynamicOn(compactCollection, func(bool) { header() })
+					ui.DynamicOn(compactCollection, func(bool) { ui.DynamicOn(version.Get, func(int) { header() }) })
 				} else {
 					header()
 				}
-				if a.trackSelectActive() {
-					a.trackSelectionBar(tracks)
+				if pin == nil {
+					if a.trackSelectActive() {
+						a.trackSelectionBar(cur)
+					}
+					columns()
 				}
-				ui.Show(func() bool { return len(tracks) > 0 && a.showTrackColumns() }, func() {
-					ui.Column().Style(style.Gap(6), style.Padding(0, 12, 0, 12), style.Margin(0, 0, 6, 0)).Children(func() {
-						// 表头复用歌曲行的列宽与间距，使专辑作为元数据自然对齐。
-						ui.Row().Style(style.Height(28), style.Gap(trackColumnGap), style.Align(style.Center), style.TextColor(a.pal.muted), style.FontSize(12)).Children(func() {
-							ui.Text("#").Style(style.Width(26), style.TextAlign(style.Center))
-							if covers {
-								ui.Box().Style(style.Width(a.trackCoverSize))
-							}
-							title := T("Songs")
-							if a.route.page == pagePlaylist {
-								title = T("Title")
-							}
-							ui.Text(title).Style(style.Grow(3), style.Basis(0), style.MinWidth(0))
-							ui.Text(T("Artist")).Style(style.Width(a.trackArtistWidth))
-							album := T("Album")
-							if a.route.page == pageSearch {
-								album = T("Album / Version")
-							}
-							ui.Text(album).Style(style.Grow(2), style.Basis(0), style.MinWidth(0))
-							if a.route.page == pageSearch {
-								ui.Text(T("Source")).Style(style.Width(102))
-							}
-							ui.Box().Style(style.Width(32))
-							if plays {
-								ui.Text(T("Plays")).Style(style.Width(76), style.TextAlign(style.End), style.SingleLine(true))
-							}
-							ui.Text(T("Duration")).Style(style.Width(52), style.TextAlign(style.End), style.SingleLine(true))
-							ui.Box().Style(style.Width(30)) // 留给每行末尾的更多菜单。
-						})
-						ui.Box().Style(style.Height(0.5), style.Background(a.pal.hairline))
-					})
+			})
+		case pin != nil && i == 1:
+			// 固定的这一行盖住从下面滚上来的歌曲，自己带底色。
+			ui.Column().Style(style.Background(a.pal.bg)).Children(func() {
+				pin()
+				ui.DynamicOn(version.Get, func(int) {
+					if a.trackSelectActive() {
+						a.trackSelectionBar(cur)
+					}
+					columns()
 				})
 			})
-			return
+		case i >= lead+len(cur):
+			foot[i-lead-len(cur)]()
+		default:
+			// 查找栏打开且有输入时，结果行标出命中的片段。
+			a.trackRow(cur, i-lead, covers, pid, a.searchWords())
 		}
-		if i > len(tracks) {
-			footer[i-len(tracks)-1]()
-			return
-		}
-		a.trackRow(tracks, i-1, covers, pid)
 	})
+	if pin != nil {
+		list.Header(func(item any) bool { return item == "pin" })
+	}
 	list.Key(a.route).
-		Style(style.Grow(1), a.pagePadding(top+pageGap, pagePad-12, bottom+32)).ScrollbarInsets(style.Pad(top, 0, bottom, 0))
+		Style(style.Grow(1), a.pagePadding(top+padTop, pagePad-12, bottom+32)).ScrollbarInsets(style.Pad(top, 0, bottom, 0))
 	list.TrackScroll(a.pageScroll)
 	a.trackList = list
 }
@@ -826,12 +887,12 @@ func sameTrack(x, y *music.Track) bool {
 // trackKey 区分不同来源的同号歌曲，列表与行键不会互相顶掉。
 type trackKey struct{ source, id string }
 
-func (a *app) trackRow(tracks []music.Track, i int, covers bool, pid string) {
-	a.trackRowPlay(tracks, i, covers, pid, false, func() { a.playTrackFrom(a.playSourceName(), tracks, i) })
+func (a *app) trackRow(tracks []music.Track, i int, covers bool, pid string, words []string) {
+	a.trackRowPlay(tracks, i, covers, pid, false, words, func() { a.playTrackFrom(a.playSourceName(), tracks, i) })
 }
 
 // 列表可单独准备入队身份，行展示与菜单仍使用原始来源记录。
-func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string, ranked bool, play func()) {
+func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string, ranked bool, words []string, play func()) {
 	p := a.pal
 	tr := &tracks[i]
 	playing := ui.NewMemo(func() bool { return sameTrack(a.ps.track.Get(), tr) })
@@ -924,7 +985,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 				title, version = playbackTitle(tr.Name)
 			}
 			ui.Row().Style(style.Align(style.Center), style.Gap(6)).TooltipTruncated().Children(func() {
-				ui.Text(title).Style(style.FontSize(func() float32 {
+				a.markedText(title, words).Style(style.FontSize(func() float32 {
 					if a.largeTrackRows() {
 						return 15
 					}
@@ -940,23 +1001,23 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 				ui.Text(tr.Description).Style(style.FontSize(12.5), style.SingleLine(true), style.Shrink(1), style.MinWidth(0), style.TextColor(p.muted))
 			} else {
 				ui.Show(func() bool { return !a.showTrackColumns() }, func() {
-					a.artistLinks(tr, p.muted, p.text, a.route.page == pageSearch).Style(style.FontSize(12.5), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+					a.artistCredits(tr, p.muted, p.text, words, a.route.page == pageSearch).Style(style.FontSize(12.5), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 				})
 			}
 		})
 		ui.Show(a.showTrackColumns, func() {
-			a.artistLinks(tr, p.muted, p.text).Style(style.Width(a.trackArtistWidth), style.FontSize(13), style.SingleLine(true)).TooltipTruncated()
+			a.artistCredits(tr, p.muted, p.text, words).Style(style.Width(a.trackArtistWidth), style.FontSize(13), style.SingleLine(true)).TooltipTruncated()
 		})
 		// 歌单在窄窗仍有专辑列。搜索把这里的空间留给音源，专辑跟在歌手后面。
 		ui.Show(func() bool { return a.route.page == pagePlaylist || a.route.page == pageLiked || a.showTrackColumns() }, func() {
 			if tr.Album.ID == "" || !a.trackLib(tr).can("album") {
-				ui.Text(tr.Album.Name).Style(style.Grow(2), style.Basis(0), style.MinWidth(0), style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true))
+				a.markedText(tr.Album.Name, words).Style(style.Grow(2), style.Basis(0), style.MinWidth(0), style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true))
 			} else {
 				album := ui.ButtonBase().Key("album").Style(style.Grow(2), style.Basis(0), style.MinWidth(0), style.Height(32), style.Radius(4)).
 					Label(tr.Album.Name).Tooltip(Tf("Go to Album: %s", tr.Album.Name))
 				album.Style(style.TextColor(p.muted), style.Hover(style.TextColor(p.text)), style.Focused(style.TextColor(p.text)))
 				album.Children(func() {
-					ui.Text(tr.Album.Name).Style(style.Grow(1), style.MinWidth(0), style.FontSize(12.5), style.SingleLine(true))
+					a.markedText(tr.Album.Name, words).Style(style.Grow(1), style.MinWidth(0), style.FontSize(12.5), style.SingleLine(true))
 				})
 				album.OnClick(func() {
 					a.openPage(route{page: pageAlbum, src: tr.Source, id: tr.Album.ID})

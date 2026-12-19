@@ -16,6 +16,11 @@ import (
 // artist credited by name alone is plain text. An episode's host and show, in
 // its artists' and album's place, link to the show's page.
 func (a *app) artistLinks(tr *music.Track, color, hover style.Color, album ...bool) ui.Element {
+	return a.artistCredits(tr, color, hover, nil, album...)
+}
+
+// artistCredits 是 artistLinks 的带标记版本：words 里的词在艺人和专辑名里标出来。
+func (a *app) artistCredits(tr *music.Track, color, hover style.Color, words []string, album ...bool) ui.Element {
 	lib := a.trackLib(tr)
 	show := route{page: pageShow, src: lib.id, id: tr.ShowID}
 	links := tr.ShowID != "" && lib.can("show")
@@ -26,11 +31,11 @@ func (a *app) artistLinks(tr *music.Track, color, hover style.Color, album ...bo
 			}
 			switch {
 			case links:
-				a.link(ar.Name, color, hover, show)
+				a.link(ar.Name, color, hover, show, words)
 			case ar.ID != "" && lib.can("artist"):
-				a.link(ar.Name, color, hover, route{page: pageArtist, src: lib.id, id: ar.ID})
+				a.link(ar.Name, color, hover, route{page: pageArtist, src: lib.id, id: ar.ID}, words)
 			default:
-				ui.Text(ar.Name)
+				a.markedText(ar.Name, words)
 			}
 		}
 		if len(album) > 0 && album[0] && tr.Album.Name != "" {
@@ -39,18 +44,24 @@ func (a *app) artistLinks(tr *music.Track, color, hover style.Color, album ...bo
 			}
 			switch {
 			case links:
-				a.link(tr.Album.Name, color, hover, show)
+				a.link(tr.Album.Name, color, hover, show, words)
 			case tr.Album.ID != "" && lib.can("album"):
-				a.link(tr.Album.Name, color, hover, route{page: pageAlbum, src: lib.id, id: tr.Album.ID})
+				a.link(tr.Album.Name, color, hover, route{page: pageAlbum, src: lib.id, id: tr.Album.ID}, words)
 			default:
-				ui.Text(tr.Album.Name)
+				a.markedText(tr.Album.Name, words)
 			}
 		}
 	}).Style(style.TextColor(color))
 }
 
 // link is text in a RichText that opens a page.
-func (a *app) link(text string, color, hover style.Color, r route) {
+func (a *app) link(text string, color, hover style.Color, r route, words []string) {
+	if runs := markRuns(text, words, a.pal.accent.Alpha(0.22)); runs != nil {
+		// 命中的片段带着标记仍是链接，键盘和读屏照常能到达。
+		ui.Spans(runs).Style(style.TextColor(color), style.Hover(style.TextColor(hover))).Focusable().Role(ui.RoleLink).
+			OnClick(func() { a.openPage(r) })
+		return
+	}
 	link := ui.Link(text, "").Style(style.TextColor(color))
 	link.Style(style.Hover(style.TextColor(hover)))
 	// Once built: a song's row is in a list, which a new page resets.

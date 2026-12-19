@@ -136,7 +136,7 @@ func (a *app) listenReport(page *music.Browse) bool {
 					}
 					if r.index > 0 {
 						i := r.index - 1
-						a.trackRowPlay(sec.Tracks, i, true, "", sec == s.rank, func() { a.pl.PlayTrack(sec.Tracks, i) })
+						a.trackRowPlay(sec.Tracks, i, true, "", sec == s.rank, nil, func() { a.pl.PlayTrack(sec.Tracks, i) })
 						return
 					}
 					a.reportHeading(sec.Title, Tf("%d songs", len(sec.Tracks)))

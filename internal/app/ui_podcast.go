@@ -253,7 +253,7 @@ func (a *app) showPage() {
 				ui.RichText(func() {
 					if show.Publisher != "" {
 						if show.PublisherPage != "" {
-							a.link(show.Publisher, cp.muted, cp.text, route{page: pageBrowse, id: show.PublisherPage})
+							a.link(show.Publisher, cp.muted, cp.text, route{page: pageBrowse, id: show.PublisherPage}, nil)
 						} else {
 							ui.Text(show.Publisher)
 						}

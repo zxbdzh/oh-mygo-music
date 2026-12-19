@@ -2,9 +2,12 @@ package app
 
 import (
 	"errors"
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
@@ -26,6 +29,36 @@ func TestTrackSearchMatchesPinyinFields(t *testing.T) {
 	for _, query := range []string{"雨天", "yutian", "zjl 雨天", "syz"} {
 		if match(query) {
 			t.Errorf("%q matched", query)
+		}
+	}
+}
+
+// 命中标记按词拆分、不分大小写，只标字面出现的片段；拼音命中没有对应文字，不标。
+func TestMarkRunsMarksLiteralWords(t *testing.T) {
+	ink := style.RGB(1, 2, 3)
+	mark := style.Background(ink)
+	marked := func(text, query string) string {
+		runs := markRuns(text, queryWords(query), ink)
+		if runs == nil {
+			return text
+		}
+		var b strings.Builder
+		for _, run := range runs {
+			if reflect.DeepEqual(run.Style, mark) {
+				b.WriteString("[" + run.Text + "]")
+			} else {
+				b.WriteString(run.Text)
+			}
+		}
+		return b.String()
+	}
+	for _, tc := range []struct{ text, query, want string }{
+		{"晴天娃娃", "qingtian", "晴天娃娃"},
+		{"Blue Sky", "blue sky", "[Blue] [Sky]"},
+		{"晴天", "qingtian", "晴天"},
+	} {
+		if got := marked(tc.text, tc.query); got != tc.want {
+			t.Errorf("%q 查 %q 标成 %q，应为 %q", tc.text, tc.query, got, tc.want)
 		}
 	}
 }
@@ -57,6 +90,32 @@ func TestPlaylistSearchFiltersAndPlaysFiltered(t *testing.T) {
 	}
 	if q := a.pl.Queue(); len(q) != 2 || q[0].ID != "1" || q[1].ID != "3" {
 		t.Fatalf("played %v, want the two matching songs", q)
+	}
+}
+
+// 展开查找栏就地替换「在歌单中查找」，歌曲列表不被往下推。
+func TestPlaylistSearchKeepsRowsInPlace(t *testing.T) {
+	a := editTestApp()
+	a.playlists["10"].Tracks = []music.Track{
+		song("1", "晴天", "歌手甲"),
+		song("2", "雨天", "歌手乙"),
+	}
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	before, ok := tt.Find("晴天")
+	if !ok {
+		t.Fatal("the first song is not listed")
+	}
+	if err := tt.Click(T("Search Songs")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	after, ok := tt.Find("晴天")
+	if !ok {
+		t.Fatal("the first song is not listed after the find bar opened")
+	}
+	if after.Y != before.Y {
+		t.Errorf("the first song moved from y=%v to y=%v when the find bar opened", before.Y, after.Y)
 	}
 }
 
@@ -125,7 +184,7 @@ func TestPlaylistSearchKeepsAndClearsByPage(t *testing.T) {
 	}
 }
 
-// 歌单只载入第一页时，搜不到可以先加下一页继续搜，到底后按钮收起。
+// 歌单只载入第一页时，输入后自动接着拉后面的页，搜到为止。
 func TestPlaylistSearchLoadsMorePages(t *testing.T) {
 	a := editTestApp()
 	pl := a.playlists["10"]
@@ -152,22 +211,6 @@ func TestPlaylistSearchLoadsMorePages(t *testing.T) {
 	settled(tt)
 	tt.Type("yequ")
 	settled(tt)
-	if !tt.HasText(T("Search More")) {
-		t.Fatal("no way to search the songs not loaded yet")
-	}
-	if err := tt.Click(T("Search More")); err != nil {
-		t.Fatal(err)
-	}
-	settled(tt)
-	until(t, ch, func() bool { return len(pl.Tracks) == 3 })
-	settled(tt)
-	if tt.HasText("夜曲") {
-		t.Fatal("a song on the page not loaded showed")
-	}
-	if err := tt.Click(T("Search More")); err != nil {
-		t.Fatal(err)
-	}
-	settled(tt)
 	until(t, ch, func() bool { return len(pl.Tracks) == 4 })
 	settled(tt)
 	if !tt.HasText("夜曲") {
@@ -176,12 +219,9 @@ func TestPlaylistSearchLoadsMorePages(t *testing.T) {
 	if len(offsets) != 2 || offsets[0] != 2 || offsets[1] != 3 {
 		t.Errorf("asked for offsets %v, want 2 then 3", offsets)
 	}
-	if tt.HasText(T("Search More")) {
-		t.Error("the button stays after the last page")
-	}
 }
 
-// 已经搜到歌时，也还能继续往后加载，把后面页里的匹配也找出来。
+// 已经搜到歌时，也自动往后加载，把后面页里的匹配也找出来。
 func TestPlaylistSearchCanGoOnWithResults(t *testing.T) {
 	a := editTestApp()
 	pl := a.playlists["10"]
@@ -201,16 +241,6 @@ func TestPlaylistSearchCanGoOnWithResults(t *testing.T) {
 	settled(tt)
 	tt.Type("qingtian")
 	settled(tt)
-	if !tt.HasText("晴天") {
-		t.Fatal("the matching song does not show")
-	}
-	if !tt.HasText(T("Search More")) {
-		t.Fatal("no way to keep searching after a match")
-	}
-	if err := tt.Click(T("Search More")); err != nil {
-		t.Fatal(err)
-	}
-	settled(tt)
 	until(t, ch, func() bool { return len(pl.Tracks) == 2 })
 	settled(tt)
 	if !tt.HasText("晴天娃娃") {
@@ -218,9 +248,6 @@ func TestPlaylistSearchCanGoOnWithResults(t *testing.T) {
 	}
 	if len(offsets) != 1 || offsets[0] != 1 {
 		t.Errorf("asked for offsets %v, want 1", offsets)
-	}
-	if tt.HasText(T("Search More")) {
-		t.Error("the button stays after the last page")
 	}
 }
 
@@ -241,38 +268,45 @@ func TestPlaylistSearchMoreNeedsPagedSource(t *testing.T) {
 	if !tt.HasText(Tf("%d more songs are not loaded", 3)) {
 		t.Error("it does not say only some songs are loaded")
 	}
-	if tt.HasText(T("Search More")) {
-		t.Error("a button shows for a source that cannot load more")
-	}
 }
 
-// 设置 MM_FRAMES 后保存歌单内搜索的过滤结果，供目视验收。
+// 设置 MM_FRAMES 后保存歌单内搜索的各个状态，供目视验收。
 func TestPlaylistSearchFrame(t *testing.T) {
 	dir := framesDir(t)
 	language := i18n.Language()
 	i18n.SetLanguage(i18n.Chinese)
 	t.Cleanup(func() { i18n.SetLanguage(language) })
 	a := editTestApp()
-	a.playlists["10"].TrackCount = 5 // 还有两首没载入
-	a.playlists["10"].Tracks = []music.Track{
+	pl := a.playlists["10"]
+	pl.TrackCount = 5 // 还有两首没载入
+	pl.Tracks = []music.Track{
 		song("1", "晴天", "周杰伦"),
 		song("2", "雨天", "孙燕姿"),
 		song("3", "晴天娃娃", "某人"),
 	}
+	// 音源说后面没有歌了：查找停在已载入的三首，并说明还有两首没载入。
+	fake(a).playlistTracks = func(id string, offset int) (*music.Page, error) {
+		return &music.Page{}, nil
+	}
+	ch := posts(a)
 	tt := ui.NewTester(a.view, 1180, 780)
 	tt.SetDark(false)
 	settled(tt)
+	saveFrame(t, dir, "playlist-search-collapsed.png", tt.Image())
 	if err := tt.Click(T("Search Songs")); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
+	saveFrame(t, dir, "playlist-search-open.png", tt.Image())
 	tt.Type("qingtian")
+	settled(tt)
+	until(t, ch, func() bool { return a.localSearch.noMore })
 	settled(tt)
 	saveFrame(t, dir, "playlist-search.png", tt.Image())
 	tt.SetDark(true)
 	settled(tt)
 	saveFrame(t, dir, "playlist-search-dark.png", tt.Image())
-	// 没搜到且歌单还有未载入的歌时，可以继续搜索。
+	// 没搜到且歌单还有未载入的歌时，说明还有歌没载入。
 	tt.SetDark(false)
 	tt.Key(0, ui.KeyEscape)
 	settled(tt)
@@ -289,6 +323,36 @@ func TestPlaylistSearchFrame(t *testing.T) {
 	tt.Type("qing")
 	settled(tt)
 	saveFrame(t, dir, "playlist-search-compact.png", tt.Image())
+}
+
+// 设置 MM_FRAMES 后保存长歌单滚动时操作栏留在列表顶部，供目视验收。
+func TestPlaylistSearchPinnedFrame(t *testing.T) {
+	dir := framesDir(t)
+	language := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	t.Cleanup(func() { i18n.SetLanguage(language) })
+	a := editTestApp()
+	pl := a.playlists["10"]
+	for i := 0; i < 60; i++ {
+		n := strconv.Itoa(i)
+		pl.Tracks = append(pl.Tracks, song(n, "第 "+n+" 首 晴天", "周杰伦"))
+	}
+	pl.TrackCount = len(pl.Tracks)
+	tt := ui.NewTester(a.view, 1180, 780)
+	tt.SetDark(false)
+	settled(tt)
+	if err := tt.Click(T("Search Songs")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	tt.Type("晴天")
+	settled(tt)
+	tt.Scroll(ui.Point{X: 600, Y: 500}, 0, 900)
+	settled(tt)
+	saveFrame(t, dir, "playlist-search-pinned.png", tt.Image())
+	tt.SetDark(true)
+	settled(tt)
+	saveFrame(t, dir, "playlist-search-pinned-dark.png", tt.Image())
 }
 
 // 喜欢页搜索时把剩下的页也加载完，未加载页里的歌也能搜到。
@@ -354,13 +418,14 @@ func TestPlaylistSearchRetryKeepsFocus(t *testing.T) {
 	settled(tt)
 	tt.Type("Bl")
 	settled(tt)
-	if err := tt.Click(T("Search More")); err != nil {
-		t.Fatal(err)
-	}
+	// 输入即自动续查；失败后不再自己重试，等用户点重试。
 	until(t, ch, func() bool { return a.localSearch.moreErr != "" })
 	settled(tt)
 	tt.Type("u")
 	settled(tt)
+	if attempts != 1 {
+		t.Fatalf("出错后又请求了 %d 次", attempts)
+	}
 	if err := tt.Click(T("Retry")); err != nil {
 		t.Fatal(err)
 	}

@@ -40,7 +40,7 @@ func TestArtistResourceSections(t *testing.T) {
 	}
 }
 
-// 歌单推荐区块在曲目之后显示并进入目标歌单，搜索态仍保留继续搜索操作。
+// 歌单推荐区块在曲目之后显示并进入目标歌单，搜索时自动续查没载入的歌。
 func TestPlaylistResourceSectionsAndSearch(t *testing.T) {
 	a := editTestApp()
 	pl := a.playlists["10"]
@@ -76,12 +76,6 @@ func TestPlaylistResourceSectionsAndSearch(t *testing.T) {
 	settled(tt)
 	if tt.HasText("相关歌单甲") {
 		t.Fatal("搜索态渲染了普通歌单推荐区块")
-	}
-	if !tt.HasText(T("Search More")) {
-		t.Fatal("搜索态丢失了继续搜索操作")
-	}
-	if err := tt.Click(T("Search More")); err != nil {
-		t.Fatal(err)
 	}
 	until(t, ch, func() bool { return len(pl.Tracks) == 3 })
 	settled(tt)
