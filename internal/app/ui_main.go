@@ -496,11 +496,19 @@ func sidebarSurface(t *ui.Theme) s.Color {
 	return t.Background.Mix(s.RGB(0, 0, 0), 0.055)
 }
 
-func sidebarSize(regular, compact float32) func() float32 {
+// sidebarCompact reports whether the sidebar is at its compact size.
+func sidebarCompact() func() bool {
 	size := ui.Current().Size()
-	return func() float32 {
+	return func() bool {
 		r := size.Get()
-		if r.Height < 680 || navWidth(r.Width) < 210 {
+		return r.Height < 680 || navWidth(r.Width) < 210
+	}
+}
+
+func sidebarSize(regular, compact float32) func() float32 {
+	compactSize := sidebarCompact()
+	return func() float32 {
+		if compactSize() {
 			return compact
 		}
 		return regular
@@ -578,16 +586,25 @@ func (a *app) sidebar() {
 			a.navItem(iconVideo, T("Video Projects"), route{page: pageVideoWorks})
 			a.navButton(iconSettings, T("Settings"), false).OnClick(a.openSettings)
 			ui.Row().Style(s.Gap(2)).Children(func() {
-				tool := func(icon *ui.SVG, label, tab string, weight float32) {
-					b := ui.ButtonBase().Label(label).TooltipTruncated().Style(s.Grow(weight), s.Basis(0), s.MinWidth(0), s.Height(sidebarSize(34, 29)),
-						s.PaddingX(sidebarSize(7, 2)), s.Gap(sidebarSize(6, 3)), s.Align(s.Center), s.Justify(s.Start), s.Radius(7), s.TextColor(p.muted), s.Hover(s.Background(p.hover)), s.Pressed(s.Scale(0.98)), roundBtnTransition)
+				// 窄栏放不下两个名字：插件只留图标，添加音源保留全名。
+				compact := sidebarCompact()
+				tool := func(icon *ui.SVG, label, tab string, weight, compactGrow, compactBasis float32) {
+					b := ui.ButtonBase().Label(label).TooltipTruncated().Tooltip(func() string {
+						if compact() {
+							return label
+						}
+						return ""
+					}).Style(s.Grow(sidebarSize(weight, compactGrow)), s.Basis(sidebarSize(0, compactBasis)), s.MinWidth(0), s.Height(sidebarSize(34, 29)),
+						s.PaddingX(sidebarSize(7, 4)), s.Gap(sidebarSize(6, 3)), s.Align(s.Center), s.Justify(s.Start), s.Radius(7), s.TextColor(p.muted), s.Hover(s.Background(p.hover)), s.Pressed(s.Scale(0.98)), roundBtnTransition)
 					b.OnClick(func() { a.open(route{page: pagePlugins, id: tab}) }).Children(func() {
 						ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true))
-						ui.Text(label).Style(s.FontSize(sidebarSize(13, 12)), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
+						ui.Show(func() bool { return !compact() || compactGrow > 0 }, func() {
+							ui.Text(label).Style(s.FontSize(sidebarSize(13, 12)), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
+						})
 					})
 				}
-				tool(iconPlug, T("Plugins"), "", 0.85)
-				tool(iconPlus, T("Add Source"), communityTab, 1.15)
+				tool(iconPlug, T("Plugins"), "", 0.85, 0, 24)
+				tool(iconPlus, T("Add Source"), communityTab, 1.15, 1, 0)
 			})
 		})
 	})

@@ -240,18 +240,20 @@ func (a *app) showPage() {
 	show := d.show
 	cur := a.pl.Current()
 	a.scrollPage(func() {
-		ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(0, 0, 8, 0)).Children(func() {
+		// 与专辑、歌手、歌单一致：页头放进取自封面的色卡，文字跟着卡片明暗。
+		cp := a.collectionPalette()
+		ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(10, 18), style.Margin(0, 12, 8, 12), style.Radius(20), style.TextColor(cp.text), style.Background(a.detailColor(show.ImageURL)), hoverColor120).Children(func() {
 			ui.Box().Style(style.Width(collectionArtSize), style.Height(collectionArtSize), style.NoShrink(true), style.Radius(14), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
 				a.coverFillWith(show.ImageURL, 600, 14, iconPodcast)
 			})
 			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
-				ui.Text(T("Podcast")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
+				ui.Text(T("Podcast")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(cp.accent))
 				pageTitle(show.Name).Style(style.MaxLines(2), style.LineHeight(1.2)).TooltipTruncated()
 				// Who publishes it opens their page, if the source has one.
 				ui.RichText(func() {
 					if show.Publisher != "" {
 						if show.PublisherPage != "" {
-							a.link(show.Publisher, p.muted, p.text, route{page: pageBrowse, id: show.PublisherPage})
+							a.link(show.Publisher, cp.muted, cp.text, route{page: pageBrowse, id: show.PublisherPage})
 						} else {
 							ui.Text(show.Publisher)
 						}
@@ -262,9 +264,9 @@ func (a *app) showPage() {
 					if n := show.EpisodeCount; n > 0 {
 						ui.Text(episodeCount(n))
 					}
-				}).Style(style.FontSize(13), style.TextColor(p.muted))
+				}).Style(style.FontSize(13), style.TextColor(cp.muted))
 				if desc := strings.TrimSpace(show.Description); desc != "" {
-					ui.Text(strings.ReplaceAll(desc, "\n", " ")).Style(style.FontSize(12.5), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0)).TooltipTruncated()
+					ui.Text(strings.ReplaceAll(desc, "\n", " ")).Style(style.FontSize(12.5), style.TextColor(cp.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0)).TooltipTruncated()
 				}
 				ui.Row().Style(style.Wrap(true), style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
 					a.resourceCommentsButton("show", show.ID, show.Name)
@@ -281,7 +283,7 @@ func (a *app) showPage() {
 						if show.Subscribed {
 							icon, label = iconCheck, T("Subscribed")
 						}
-						pillButton(icon, label, p.hover.Over(p.bg), p.text).Key("subscribe").Disabled(d.subscribing).OnClick(func() {
+						pillButton(icon, label, cp.hover.Over(cp.bg), cp.text).Key("subscribe").Disabled(d.subscribing).OnClick(func() {
 							a.toggleSubscribe(lib, d)
 						})
 					}
@@ -352,7 +354,7 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 		if selecting {
 			a.trackSelectionMark(selected)
 		}
-		a.cover(cover, 96, 40, 6)
+		a.coverWith(cover, 96, 40, 6, iconPodcast)
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			title := ui.Text(tr.Name).Style(style.FontSize(13.5), style.FontWeight(500), style.SingleLine(true))
 			if playing {
@@ -391,7 +393,7 @@ func (a *app) showRow(show *music.Show) {
 	row := ui.ButtonBase().Style(style.Padding(10, 12), style.Gap(14), style.Radius(10), style.Align(style.Center)).FocusRing(false).Label(show.Name)
 	row.Style(style.Hover(style.Background(p.hover)))
 	row.Children(func() {
-		a.cover(show.ImageURL, 160, 64, 8)
+		a.coverWith(show.ImageURL, 160, 64, 8, iconPodcast)
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(4)).Children(func() {
 			ui.Text(show.Name).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
 			var meta []string

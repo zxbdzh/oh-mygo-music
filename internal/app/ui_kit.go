@@ -524,6 +524,11 @@ func pillButtonDyn(icon func() *ui.SVG, label func() string, bg, fg style.Color)
 
 // cover shows an artwork, or a placeholder of the same size while it loads.
 func (a *app) cover(url string, px int, size, radius float32) ui.Element {
+	return a.coverWith(url, px, size, radius, iconNote)
+}
+
+// coverWith is cover showing icon, not a note, while there's no artwork to show.
+func (a *app) coverWith(url string, px int, size, radius float32, icon *ui.SVG) ui.Element {
 	p := a.pal
 	box := ui.Box().Style(
 		style.Width(size), style.Height(size),
@@ -533,7 +538,7 @@ func (a *app) cover(url string, px int, size, radius float32) ui.Element {
 	key := sized(url, px)
 	if url == "" {
 		box.Style(style.Background(p.hover)).Children(func() {
-			ui.Icon(iconNote).Style(style.Width(size*0.3), style.Height(size*0.3), style.TextColor(p.faint))
+			ui.Icon(icon).Style(style.Width(size*0.3), style.Height(size*0.3), style.TextColor(p.faint))
 		})
 		return box
 	}
@@ -548,7 +553,7 @@ func (a *app) cover(url string, px int, size, radius float32) ui.Element {
 			return box
 		}
 		box.Style(style.Background(p.hover)).Children(func() {
-			ui.Icon(iconNote).Style(style.Width(size*0.3), style.Height(size*0.3), style.TextColor(p.faint))
+			ui.Icon(icon).Style(style.Width(size*0.3), style.Height(size*0.3), style.TextColor(p.faint))
 		})
 		return box
 	}
@@ -563,7 +568,7 @@ func (a *app) cover(url string, px int, size, radius float32) ui.Element {
 		return style.Transparent
 	})).Children(func() {
 		ui.Show(showPlaceholder, func() {
-			ui.Icon(iconNote).Style(
+			ui.Icon(icon).Style(
 				style.Width(size*0.3), style.Height(size*0.3),
 				style.TextColor(p.faint),
 				ui.LiveOpacity(func() float32 { return 1 - in.Get() }),

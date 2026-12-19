@@ -105,6 +105,10 @@ func (a *app) collectionPalette() palette {
 		if d := a.artists[a.route.id]; d != nil && d.page != nil {
 			url = d.page.Artist.ImageURL
 		}
+	case pageShow:
+		if d := a.library.shows[a.route.id]; d != nil && d.show != nil {
+			url = d.show.ImageURL
+		}
 	}
 	if url != "" {
 		p := darkPalette

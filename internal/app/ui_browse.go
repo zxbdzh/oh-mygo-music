@@ -544,7 +544,7 @@ func (a *app) browseTitle(pageID string, section, capacity int, sec *music.Secti
 
 func (a *app) browseHeading(sec *music.Section, margin float32, controls func()) {
 	// 首页的分区标题沿用上面封面排的字号、间距和「更多」入口，其余页面不变。
-	size, weight, bottom, moreText := float32(19), 16, float32(14), T("See All")
+	size, weight, bottom, moreText := float32(19), 700, float32(14), T("See All")
 	if a.route.page == pageHome {
 		size, weight, bottom, moreText = 24, 600, 16, T("More")
 		if margin > 0 {
