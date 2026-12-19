@@ -135,7 +135,7 @@ func (a *app) mainView() {
 							}
 							// 留白计入原栏宽；面板、工具和吸顶行都不延伸到播放条背后。
 							ui.Column().Key("sidebar").Style(s.Width(func() float32 { return width() - 16 }), s.Margin(8, 8, playerBarHeight, 8),
-								s.NoShrink(true), s.Radius(12), s.Overflow(s.Clip), s.Background(sidebarSurface),
+								s.NoShrink(true), s.Radius(12), s.Overflow(s.Clip), s.Background(func() s.Color { return sidebarSurface(c.Theme()) }),
 								s.BorderWidth(0, 1, 0, 0), s.BorderColor(p.text.Alpha(0.15))).Children(func() {
 								ui.Dynamic(func() { a.pageRev.Get(); a.sidebar() })
 							})
@@ -466,8 +466,8 @@ func (a *app) sourceIcon(lib *library, color s.Color) {
 }
 
 // 吸顶行必须和面板同色且不透底，否则滚过的歌名会穿过选择器。
-func sidebarSurface() s.Color {
-	t := ui.Current().Theme()
+// 清空队列会同步改变主题，样式重算时不一定处于窗口回调中。
+func sidebarSurface(t *ui.Theme) s.Color {
 	if t.Dark {
 		return t.Background.Mix(s.RGB(0, 0, 0), 0.22)
 	}
@@ -503,7 +503,7 @@ func (a *app) sidebar() {
 				a.navItem(iconGlobe, T("Mixed Radio"), route{page: pageRoam})
 			}
 			// 常用入口随歌单滚走，只有当前音源停在品牌下方。
-			ui.Column().Style(s.Position(s.Sticky), s.Top(0), s.NoShrink(true), s.Background(sidebarSurface),
+			ui.Column().Style(s.Position(s.Sticky), s.Top(0), s.NoShrink(true), s.Background(func() s.Color { return sidebarSurface(c.Theme()) }),
 				s.MarginTop(sidebarSize(8, 3)), s.PaddingTop(2), s.PaddingBottom(sidebarSize(6, 3))).Children(a.sourceSwitcher)
 			for _, n := range a.sidebarItems() {
 				if n.route.page != pageHome {
@@ -522,7 +522,7 @@ func (a *app) sidebar() {
 				}
 				return 0
 			})).PassThrough(true).Draw(func(cp *ui.Painter, r ui.Rect) {
-				bg := sidebarSurface()
+				bg := sidebarSurface(cp.Theme())
 				cp.FillGradient(r, ui.LinearGradient{Angle: 180, From: bg.Alpha(0), To: bg}, 0)
 			})
 			a.navButton(iconDownload, T("Downloads"), a.route.page == pageDownloads).

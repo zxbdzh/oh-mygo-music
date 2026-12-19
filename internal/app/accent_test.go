@@ -95,3 +95,20 @@ func TestBackgroundTakesTheCoverTint(t *testing.T) {
 		t.Errorf("the background kept the tint with the setting off: #%02x%02x%02x", a.themes[1].Background.R, a.themes[1].Background.G, a.themes[1].Background.B)
 	}
 }
+
+// 清空最后一首时会同步撤掉封面色，侧栏曾在窗口回调外重新取色而崩溃。
+func TestClearQueueRestoresWindowTheme(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue(framesTracks(a)[:1])
+	tt := ui.NewTester(a.view, 1180, 780)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	settled(tt)
+	if a.themes[0].Background == lightPalette.bg {
+		t.Fatal("cover did not tint the window")
+	}
+	a.pl.RemoveQueued(a.pl.QueueEntryID(0))
+	settled(tt)
+	if a.themes[0].Background != lightPalette.bg || a.themes[1].Background != darkPalette.bg {
+		t.Fatal("empty queue kept the cover tint")
+	}
+}
