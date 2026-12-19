@@ -475,10 +475,12 @@ func (a *app) playerBar() {
 	pl := a.pl
 	tr := pl.Current()
 	open := a.nowPlaying.Get()
-	if open {
+	pane := a.npPane.Get()
+	immersive := open && pane == paneWall
+	grid := open && pane == paneWallGrid
+	if open && !grid {
 		p = a.readingPal()
 	}
-	pane := a.npPane.Get()
 	onReading := open && regularPlayingPane(pane) && tr != nil
 	w := c.Size().Get().Width
 	pad, gap := float32(18), float32(10)
@@ -523,19 +525,20 @@ func (a *app) playerBar() {
 		e.Children(children)
 	}
 	var bar ui.Element = ui.Row()
-	if glassy && onReading {
+	if glassy && (onReading || immersive) {
 		// 播放页是深色的：底栏跟着用深色主题的玻璃，浅色模式下白字才读得清。
 		bar = ui.Themed(func() *ui.Theme { ensureSignal(&a.themesRev).Get(); return a.themes[1] }).Style(style.Background(style.Transparent), style.Direction(style.Horizontal), style.Align(style.Center))
 	}
 	bar = bar.Key("player-bar").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(playerBarHeight), style.Padding(0, pad), style.Gap(gap), style.Align(style.Center))
-	if !glassy {
+	// 两种墙的画布都止于底栏上沿，不能让浏览页的浅色软边缘透到白字下面。
+	if !glassy || immersive || grid {
 		bar.Style(style.Background(fill))
 	}
 	if open && pane == paneStage {
 		stageControlFade(bar)
 	}
 	bar.Children(func() {
-		if glassy && !onReading {
+		if glassy && !onReading && !immersive && !grid {
 			// 软边缘：内容滚到底栏下面时渐隐成页面底色，胶囊浮在它上面。
 			ui.Box().Key("bar-edge").Style(style.Position(style.Absolute), style.Top(-10), style.Left(func() float32 {
 				// 软边缘只盖主区：侧栏面板占着左边那一列，盖上去会把面板下沿也抹掉。

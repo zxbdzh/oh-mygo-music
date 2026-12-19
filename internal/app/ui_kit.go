@@ -281,8 +281,8 @@ func (a *app) accentFor(dark bool) accentColors {
 	if a.settings.AccentFollowsCover {
 		tint = a.playingTint()
 	}
-	// 播放页开着时整个窗口都给它那一档颜色，底栏和页面同色。
-	if a.nowPlaying.Get() {
+	// 网格墙用窗口底色；切回网格时，强调色也要重新按窗口明暗取值。
+	if a.nowPlaying.Get() && a.npPane.Get() != paneWallGrid {
 		dark = !a.readingLight()
 	}
 	accent := a.coverAccent(tint, dark)

@@ -1043,6 +1043,33 @@ func TestWallUsesThePlayOrder(t *testing.T) {
 	}
 }
 
+// 浅色窗口从网格切到沉浸墙时，深色底必须铺满白色播控下方，切回后不能残留。
+func TestWallBarFollowsSurface(t *testing.T) {
+	a := newTestApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.pl.Cue([]music.Track{song("1", "甲"), song("2", "乙")})
+	a.settings.WallMode = false
+	a.openQueueWall()
+	tt := ui.NewTester(a.view, 880, 580)
+	tt.SetDark(false)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	settled(tt)
+	for _, label := range []string{"Immersive Wall", "Cover Grid"} {
+		if err := tt.Click(T(label)); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
+		img := tt.Image()
+		// 检查三组控件之间和左右边缘的底色覆盖，不依赖玻璃的具体着色。
+		for _, x := range []int{4, 250, 630, 875} {
+			pixel := img.RGBAAt(x, 580-playerBarHeight/2)
+			if dark := pixel.R < 128; dark != (label == "Immersive Wall") {
+				t.Errorf("%s: bar at x=%d has the wrong backdrop: %v", label, x, pixel)
+			}
+		}
+	}
+}
+
 // 右下角的「切歌时重排」打开就重排待播并记进设置；当前歌和已播不动。
 func TestWallReshuffleToggleKeepsCurrent(t *testing.T) {
 	a, tt := wallApp(t, 20, 5)
