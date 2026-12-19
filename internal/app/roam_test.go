@@ -212,8 +212,7 @@ func TestRoamReadsOldSinglePickSettings(t *testing.T) {
 }
 
 // 在来源弹层里勾站点、调频率要真的生效：多选后站点都进混排，频率按轨道记。
-// 回归：只写完配置不重画的话，chip 还是旧的选中样式，看着像点不动。
-func TestRoamConfigChipsPickStations(t *testing.T) {
+func TestRoamConfigPicksStations(t *testing.T) {
 	a := newTestApp()
 	a.route = route{page: pageRoam, src: "fake"}
 	a.library.account = &music.Account{ID: "1", Name: "Me"}
@@ -244,8 +243,8 @@ func TestRoamConfigChipsPickStations(t *testing.T) {
 		t.Fatalf("picks = %v, want only the one left", a.roam.picks["fake"])
 	}
 
-	// 频率收在轨道那一行里，点开才出三档。
-	if err := tt.Click(T("How often") + " · " + roamWeightLabel(1)); err != nil {
+	// 按站点选择频率，不依赖其他行当前的档位。
+	if err := tt.Click(T("How often") + " · Late Night"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
@@ -258,5 +257,26 @@ func TestRoamConfigChipsPickStations(t *testing.T) {
 	}
 	if texts := strings.Join(tt.Texts(), "\n"); !strings.Contains(texts, "（"+roamWeightLabel(2)+"）") {
 		t.Fatalf("the page summary did not follow the pick: %q", texts)
+	}
+
+	// 更换批量和关闭来源立即保存，重新启用时只选第一站。
+	if err := tt.Click(Tf("%d songs", 24)); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	enabled := T("Enabled") + " · " + a.library.name()
+	if err := tt.Click(enabled); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if a.settings.RoamBatch != 24 || !a.settings.RoamClosed["fake"] || len(a.settings.RoamPicks["fake"]) != 0 {
+		t.Fatal("refresh size or source switch was not saved")
+	}
+	if err := tt.Click(enabled); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if a.settings.RoamClosed["fake"] || !slices.Equal(a.settings.RoamPicks["fake"], []string{"fm"}) {
+		t.Fatal("turning a source back on should choose its first station")
 	}
 }

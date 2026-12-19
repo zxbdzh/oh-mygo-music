@@ -270,13 +270,20 @@ func TestRoamFrame(t *testing.T) {
 	tt.SetDark(true)
 	settled(tt)
 	saveFrame(t, dir, "roam-config-dark.png", tt.Image())
-	a.roam.openFreq[roamLane("wave", "suixin")] = true
-	bump(a.pageRev)
+	if err := tt.Click(T("How often") + " · 随心听"); err != nil {
+		t.Fatal(err)
+	}
 	settled(tt)
 	saveFrame(t, dir, "roam-config-expanded.png", tt.Image())
 	tt = ui.NewTester(a.view, 1200, 800)
 	settled(tt)
 	saveFrame(t, dir, "roam-config.png", tt.Image())
+	tt = ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	saveFrame(t, dir, "roam-config-compact.png", tt.Image())
+	tt.Scroll(ui.Point{X: 520, Y: 320}, 0, 2000)
+	settled(tt)
+	saveFrame(t, dir, "roam-config-end.png", tt.Image())
 	ensureSignal(&a.roam.config).Set(false)
 	tracks := framesTracks(a)
 	// 用真正的合成电台进入漫游，页面状态才和播放器一致。

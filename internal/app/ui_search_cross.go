@@ -213,25 +213,6 @@ func (a *app) crossSourceChips(cs *crossSearch) {
 	})
 }
 
-// sourceChip is the pill that filters results by source; it says whether it
-// was clicked this frame.
-func (a *app) sourceChip(key, label string, on bool) ui.Element {
-	p := a.pal
-	chip := ui.ButtonBase().Key(key).Style(s.Height(26), s.Padding(0, 11, 0, 11), s.Radius(999), s.Align(s.Center), s.Justify(s.Center)).FocusRing(false).Label(label)
-	if on {
-		chip.Style(s.Background(p.accent.Alpha(0.14))).Style(s.BorderWidth(1), s.BorderColor(p.accent.Alpha(0.5)))
-	} else {
-		chip.Style(s.Background(p.hover)).Style(s.BorderWidth(1), s.BorderColor(p.hairline))
-	}
-	chip.Children(func() {
-		text := p.muted
-		if on {
-			text = p.accent
-		}
-		ui.Text(label).Style(s.FontSize(12), s.TextColor(text), s.SingleLine(true))
-	})
-	return chip
-}
 
 // searchScopeControl switches between the active source and every source.
 // 跨源首版只搜歌曲，切过去时从别的分类回到歌曲。
@@ -259,7 +240,7 @@ func (a *app) searchScopeControl() {
 
 func (a *app) crossGroupStatus(g *crossGroup) {
 	p := a.pal
-	line := ui.Row().Key("search-status:"+g.lib.id).Style(s.Align(s.Center), s.Gap(10), s.Margin(0, 12, 8, 12), s.Padding(6, 10), s.Radius(8), s.Background(p.hover))
+	line := ui.Row().Key("search-status:"+g.lib.id).Style(s.Align(s.Center), s.Gap(10), s.Margin(6, 12, 8, 12), s.Padding(6, 10), s.Radius(8), s.Background(p.hover))
 	line.Children(func() {
 		ui.Text(g.lib.name()).Style(s.FontSize(12.5), s.FontWeight(650), s.SingleLine(true), s.MaxWidth(160))
 		if g.page.loading {
