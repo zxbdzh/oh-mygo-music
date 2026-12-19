@@ -466,7 +466,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 			selected := a.route.page == pagePlaylist && a.route.id == pl.ID
 			b := ui.ButtonBase().Key(pl.ID).Style(style.Height(34), style.Padding(0, 8), style.Gap(10), style.Radius(7), style.Align(style.Center), style.Justify(style.Start)).FocusRing(false).Label(pl.Name).TooltipTruncated()
 			if selected {
-				b.Style(style.Background(p.hover), style.TextColor(p.accent), style.FontWeight(600))
+				b.Style(style.Background(p.selectedTint()), style.TextColor(p.accent), style.FontWeight(600))
 				if a.revealPlaylist {
 					a.revealPlaylist = false
 					b.ScrollIntoView(ui.ScrollIntoViewOptions{})

@@ -208,6 +208,14 @@ func (s *settings) themesWith(light, dark accentColors, onReading bool) (l, d *u
 	return l, d
 }
 
+// selectedTint 是侧栏选中项的底色：强调色兑淡一层，强调色跟着封面走时选中哪一页一眼能看出来。
+func (p palette) selectedTint() style.Color {
+	if p.dark {
+		return p.accent.Alpha(0.2)
+	}
+	return p.accent.Alpha(0.14)
+}
+
 // accentColors is an accent and the ink that reads on it.
 type accentColors struct{ accent, ink style.Color }
 

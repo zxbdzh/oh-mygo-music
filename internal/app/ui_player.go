@@ -629,17 +629,12 @@ func (a *app) playerBar() {
 		})
 
 		centerCluster := func() {
-			playBG, playInk := p.text, p.bg
-			if onReading {
-				playBG, playInk = p.accent, p.onAccent
-			}
+			// 播放键和进度条用强调色：强调色跟着在播封面走，首页和播放页看到的是同一种颜色。
+			playBG, playInk := p.accent, p.onAccent
 			a.transport(p.text, p.muted, p.accent, 18, playInk, playBG)
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				ui.Text(func() string { return clock(a.ps.pos.Get()) }).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(p.muted), style.Width(36), style.TextAlign(style.End))
-				fill := p.text
-				if onReading {
-					fill = p.accent
-				}
+				fill := p.accent
 				a.scrubber(&a.barScrub, p.press, fill, 15, p.accent).Style(style.Grow(1))
 				ui.Text(func() string { return clock(a.ps.dur.Get()) }).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(p.muted), style.Width(36))
 			})
