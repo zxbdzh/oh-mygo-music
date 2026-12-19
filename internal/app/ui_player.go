@@ -537,7 +537,14 @@ func (a *app) playerBar() {
 	bar.Children(func() {
 		if glassy && !onReading {
 			// 软边缘：内容滚到底栏下面时渐隐成页面底色，胶囊浮在它上面。
-			ui.Box().Key("bar-edge").Style(style.Position(style.Absolute), style.Top(-10), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).
+			ui.Box().Key("bar-edge").Style(style.Position(style.Absolute), style.Top(-10), style.Left(func() float32 {
+				// 软边缘只盖主区：侧栏面板占着左边那一列，盖上去会把面板下沿也抹掉。
+				a.pageRev.Get()
+				if a.inSettings() || a.route.page == pageVideoEditor || a.route.page == pageVideoPublish {
+					return 0
+				}
+				return navWidth(c.Size().Get().Width)
+			}), style.Right(0), style.Bottom(0)).PassThrough(true).
 				Material(glass.ScrollEdge{Bottom: true, Background: p.bg})
 		} else if !glassy {
 			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(1), style.Background(p.hairline)).PassThrough(true)

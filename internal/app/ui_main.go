@@ -134,14 +134,11 @@ func (a *app) mainView() {
 								// 留白里铺上同一层软边缘，左右才连成一片；上面那条用 8px 的裁切框截住，不压到面板。
 								top, _ := a.insets()
 								edge := glass.ScrollEdge{Background: p.bg}
-								ui.Box().Key("side-top-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(func() float32 { return navWidth(c.Size().Get().Width) - 8 }), s.Height(8), s.Overflow(s.Clip)).PassThrough(true).Children(func() {
-									ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(top+10)).PassThrough(true).Material(edge)
-								})
 								ui.Box().Key("side-gap-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(func() float32 { return navWidth(c.Size().Get().Width) - 8 }), s.Width(8), s.Height(top+10)).PassThrough(true).Material(edge)
 							}
 							side := ui.Column().Key("sidebar").Style(s.Margin(0, 0, playerBarHeight, 0), s.NoShrink(true), s.Overflow(s.Clip))
 							if sideGlassy {
-								side.Style(s.Width(func() float32 { return navWidth(c.Size().Get().Width) - 16 }), s.Margin(8, 8, playerBarHeight-8, 8), s.Radius(12)).Material(glass.Glass{Clarity: 0.4})
+								side.Style(s.Width(func() float32 { return navWidth(c.Size().Get().Width) - 16 }), s.Margin(0, 8, 0, 8), s.Radius(12), s.Padding(0, 0, playerBarHeight-12, 0)).Material(glass.Glass{Clarity: 0.4})
 							} else {
 								side.Style(s.Width(func() float32 { return navWidth(c.Size().Get().Width) }))
 								if !mode.vibrancy {
@@ -561,7 +558,7 @@ func (a *app) navButton(icon *ui.SVG, label string, selected bool) ui.Element {
 	color, iconColor := p.text, p.muted
 	if selected {
 		color, iconColor = p.accent, p.accent
-		b.Style(s.Background(p.hover), s.FontWeight(600))
+		b.Style(s.Background(p.selectedTint()), s.FontWeight(600))
 	}
 	b.Children(func() {
 		fadeLayer(p.hover, func() bool { return !selected && hot.Get() }, 8)
