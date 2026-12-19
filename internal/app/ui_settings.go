@@ -224,8 +224,9 @@ func (a *app) settingsLayout(p palette, body func()) {
 	ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Align(mygostyle.Stretch)).Children(func() {
 		width := settingsNavWidth()
 		nav := ui.Column().Style(mygostyle.Width(width), mygostyle.NoShrink(true), mygostyle.Padding(10, 12), mygostyle.Gap(8))
-		if a.glassOn(c) && !c.Vibrancy().Get() {
-			// 和主侧栏一样是一块悬浮玻璃面板：四周让出窗口底色，内边距收到 4，内容宽度不变。
+		// mainView 已监听窗口材质并重建页面，分类栏只取本次的值。
+		if a.glassOn(c) && !c.Vibrancy().Peek() {
+			// 四周让出窗口底色，内边距收到 4，内容宽度不变。
 			nav.Style(mygostyle.Width(width-16), mygostyle.Margin(8, 8, 8, 8), mygostyle.Padding(10, 4), mygostyle.Radius(12)).Material(glass.Glass{Clarity: 0.4})
 		} else {
 			nav.Style(mygostyle.Background(p.sidebar))
