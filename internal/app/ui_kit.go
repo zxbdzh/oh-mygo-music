@@ -681,13 +681,21 @@ func (a *app) browseTabs(value *int, onChange func(int), labels ...string) ui.El
 	}, &a.pageSwipe, labels...)
 }
 
-func segments(value *int, onChange func(int), swipe *pagerGesture, labels ...string) ui.Element {
-	const height, inset, radius = 24, 2, 6
+func segmentWidth(labels []string) float32 {
 	width := float32(0)
 	for _, l := range labels {
 		w := ui.ShapeText(l, style.FontSize(13), 0).Width
 		width = max(width, w+26)
 	}
+	return width
+}
+
+func segments(value *int, onChange func(int), swipe *pagerGesture, labels ...string) ui.Element {
+	return sizedSegments(value, onChange, swipe, segmentWidth(labels), labels)
+}
+
+func sizedSegments(value *int, onChange func(int), swipe *pagerGesture, width float32, labels []string) ui.Element {
+	const height, inset, radius = 24, 2, 6
 	sig := ui.NewSignal(*value)
 	preview := ui.NewSignal(-1)
 	at := func() int {
@@ -730,7 +738,7 @@ func segments(value *int, onChange func(int), swipe *pagerGesture, labels ...str
 						return segDivider
 					})).PassThrough(true)
 				}
-				ui.Text(l).Style(style.FontSize(13), style.TextColor(style.Palette.Text), style.SingleLine(true))
+				ui.Text(l).Style(style.FontSize(13), style.TextColor(style.Palette.Text), style.MaxWidth(width-12), style.SingleLine(true)).TooltipTruncated()
 			})
 		}
 	})

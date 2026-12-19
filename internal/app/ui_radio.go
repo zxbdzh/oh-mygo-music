@@ -163,8 +163,9 @@ func (a *app) stationsPage() {
 		// A few stations are ways of one radio, chosen with a switch by the heading;
 		// more are a grid of their own under the card.
 		few := len(lib.stations) > 1 && len(lib.stations) <= maxSwitchedStations
-		ui.Row().Style(s.Align(s.End)).Children(func() {
-			ui.Box().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0)).Children(func() { a.heading(a.builtinTitle("stations"), T("Music without end")) })
+		// 先把整组选台按钮移到下一行，不能把页标题挤成竖排。
+		ui.Row().Style(s.Align(s.End), s.Wrap(true)).Children(func() {
+			ui.Box().Style(s.Grow(1), s.MinWidth(160)).Children(func() { a.heading(a.builtinTitle("stations"), T("Music without end")) })
 			if few {
 				ui.DynamicOn(a.ps.radio.Get, func(string) { a.stationSwitch(lib) })
 			}
@@ -214,8 +215,10 @@ func (a *app) stationSwitch(lib *library) {
 	}
 	a.stationAt = min(a.stationAt, len(labels)-1)
 	at := a.stationAt
-	ui.Box().Style(s.Margin(0, 0, 22, 0)).Children(func() {
-		segmented(&at, func(i int) {
+	// 站名来自插件，按实际页宽限制每一格；选中条和按钮共用同一宽度。
+	ideal := segmentWidth(labels)
+	ui.DynamicOn(func() float32 { return min(ideal, (a.pageWidth()-4)/float32(len(labels))) }, func(width float32) {
+		sizedSegments(&at, func(i int) {
 			at = i
 			a.stationAt = at
 			if src == lib.id {
@@ -224,7 +227,7 @@ func (a *app) stationSwitch(lib *library) {
 				// 未开播时不会收到切歌通知，卡片和开始按钮要同步换到新电台。
 				bump(a.pageRev)
 			}
-		}, labels...).Key("station")
+		}, nil, width, labels).Key("station").Style(s.MarginBottom(18))
 	})
 }
 
@@ -304,7 +307,7 @@ func (a *app) radioCard(lib *library, compact bool) {
 				}
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 					ui.Icon(iconRadio).Style(s.Width(14), s.Height(14), s.TextColor(white.Alpha(0.75)))
-					ui.Text(label).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(white.Alpha(0.75)))
+					ui.Text(label).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(white.Alpha(0.75)), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
 				})
 				if tr == nil {
 					pageTitle(T("Hear something new")).Style(s.FontSize(titleSize), s.SingleLine(true))

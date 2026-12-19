@@ -174,6 +174,25 @@ func TestStationGridAfterResize(t *testing.T) {
 	}
 }
 
+// 一个长站名曾把最后几站推出窗口；缩窗后仍能选到最后一站，且不会提前开播。
+func TestStationSwitchLongNames(t *testing.T) {
+	a, _ := radioApp()
+	for _, name := range []string{"Morning", "Noon", "Evening", "同作者 · 海豚给大家找乐子"} {
+		a.stations = append(a.stations, music.Station{ID: name, Name: name})
+	}
+	tt := ui.NewTester(a.view, 1800, 900)
+	settled(tt)
+	tt.Resize(880, 580)
+	settled(tt)
+	if err := tt.Click(a.stations[4].Name); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if a.stationAt != 4 || a.pl.Radio() != "" {
+		t.Fatalf("station index %d, radio %q", a.stationAt, a.pl.Radio())
+	}
+}
+
 // 电台列表异步到达后，首次收听和播放中切台都要用最新选择，曾经只更新了选中标记。
 func TestStationSwitch(t *testing.T) {
 	asked := make(chan string, 4)
