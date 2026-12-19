@@ -317,11 +317,19 @@ func (a *app) open(r route) {
 	// 只有打开新入口才按层级入场；同页筛选和异步刷新不重播切页动画。
 	switch r.page {
 	case pagePlaylist, pageAlbum, pageArtist, pageShow, pageSimilar, pageSection:
-		a.browseMotion.enter(18)
+		a.enterPage(18, r)
 	default:
-		a.browseMotion.enter(0)
+		a.enterPage(0, r)
 	}
 	a.show(r)
+}
+
+// 设置里换分类只换右侧内容，不重播整页入场，否则整页会先暗一下再亮回来。
+func (a *app) enterPage(dx float32, r route) {
+	if a.inSettings() && r.page == a.route.page {
+		return
+	}
+	a.browseMotion.enter(dx)
 }
 
 // 同一次搜索只换结果分类，顶栏输入框和未提交的草稿都应该保留。
@@ -456,7 +464,7 @@ func (a *app) back() {
 	a.forward = append(a.forward, a.route)
 	r := a.history[len(a.history)-1]
 	a.history = a.history[:len(a.history)-1]
-	a.browseMotion.enter(-18)
+	a.enterPage(-18, r)
 	a.show(r)
 }
 
@@ -470,7 +478,7 @@ func (a *app) goForward() {
 	r := a.forward[len(a.forward)-1]
 	a.forward = a.forward[:len(a.forward)-1]
 	a.nowPlaying.Set(false)
-	a.browseMotion.enter(18)
+	a.enterPage(18, r)
 	a.show(r)
 }
 
