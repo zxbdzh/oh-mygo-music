@@ -9,6 +9,41 @@ import (
 	"mygo-music/internal/music"
 )
 
+// 长歌单把常用入口滚出后，吸顶的选择器仍能直接切换音源，不能点穿到下方歌单。
+func TestSidebarStickySource(t *testing.T) {
+	a := editTestApp()
+	_, other := addOther(a)
+	for i := range 50 {
+		id := fmt.Sprint(100 + i)
+		a.mine = append(a.mine, music.Playlist{ID: id, Name: id, Mine: true})
+	}
+	a.playlists["149"] = &a.mine[len(a.mine)-1]
+	original := a.library
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	before, _ := tt.Find(T("Switch Music Source"))
+	tt.Scroll(ui.Point{X: 80, Y: 300}, 0, 2000)
+	settled(tt)
+	pinned, ok := tt.Find(T("Switch Music Source"))
+	if !ok || pinned.Y >= before.Y || pinned.Y < 0 {
+		t.Fatalf("source did not stick above the playlists: %+v -> %+v", before, pinned)
+	}
+	offset := a.navScroll.Y()
+	chooseSource(t, tt, other.name())
+	if a.library != other || a.route.page != pageHome {
+		t.Fatalf("click reached the playlist behind the picker: %+v", a.route)
+	}
+	chooseSource(t, tt, original.name())
+	settled(tt)
+	if a.library != original || a.navScroll.Y() != offset {
+		t.Fatalf("lost sidebar position on switch back: %v -> %v", offset, a.navScroll.Y())
+	}
+	clickShortcut(t, tt, "149")
+	if a.route.page != pagePlaylist || a.route.id != "149" {
+		t.Fatalf("clicking the last playlist opened %+v", a.route)
+	}
+}
+
 // 从主区打开靠后的歌单时，小窗也应露出选中行，手动滚动后刷新不能把它拉回来。
 func TestSidebarPlaylistRevealAndScroll(t *testing.T) {
 	a := editTestApp()
@@ -31,6 +66,17 @@ func TestSidebarPlaylistRevealAndScroll(t *testing.T) {
 		t.Fatalf("selected playlist out of reach: %+v above %+v", selected, tools)
 	}
 
+	// 从列表底部重新打开靠前的歌单，不能只滚到吸顶选择器背后。
+	a.back()
+	settled(tt)
+	first, ok := tt.Find("通勤")
+	source, _ = tt.Find("Switch Music Source")
+	if !ok || first.X >= navWidth(880) || first.Y < source.Y+source.H || first.Y+first.H > tools.Y {
+		t.Fatalf("playlist covered on return: %+v, picker %+v", first, source)
+	}
+
+	a.goForward()
+	settled(tt)
 	tt.Resize(1200, 800)
 	tt.Scroll(ui.Point{X: 80, Y: 300}, 0, -2000)
 	settled(tt)

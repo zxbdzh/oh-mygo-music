@@ -27,6 +27,12 @@ func TestSidebarBrandFrames(t *testing.T) {
 			if multiple {
 				provider, _ := addOther(application)
 				provider.info.Name = "本地音乐"
+				application.pl.Cue(tracks)
+				for i := range 50 {
+					application.mine = append(application.mine, music.Playlist{
+						ID: fmt.Sprint(100 + i), Name: fmt.Sprintf("夜间散步 · 第 %02d 辑", i+1), Mine: true, ImageURL: tracks[i%len(tracks)].Album.ImageURL,
+					})
+				}
 			}
 			tester := ui.NewTester(application.view, 1180, 780)
 			tester.SetDark(dark)
@@ -43,6 +49,17 @@ func TestSidebarBrandFrames(t *testing.T) {
 			frame := tester.Image()
 			saveFrame(t, directory, name+".png", frame)
 			saveFrame(t, directory, name+"-detail.png", frame.SubImage(image.Rect(0, 0, sidebarWidth, 310)))
+			if multiple {
+				tester.Resize(880, 580)
+				settled(tester)
+				saveFrame(t, directory, name+"-compact.png", tester.Image())
+				tester.Scroll(ui.Point{X: 80, Y: 240}, 0, 860)
+				settled(tester)
+				saveFrame(t, directory, name+"-sticky.png", tester.Image())
+				clickShortcut(t, tester, T("Switch Music Source"))
+				settled(tester)
+				saveFrame(t, directory, name+"-picker.png", tester.Image())
+			}
 		}
 	}
 }

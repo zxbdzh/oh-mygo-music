@@ -44,8 +44,9 @@ var brandMark = func() *ui.Bitmap {
 
 func (a *app) sidebarBrand() {
 	size := ui.Current().Size()
-	ui.Row().Key("brand").Style(s.Height(44), s.NoShrink(true), s.Padding(0, 6), s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Image(brandMark).Style(s.Width(28), s.Height(28), s.Radius(6), s.NoShrink(true))
+	mark := sidebarSize(28, 24)
+	ui.Row().Key("brand").Style(s.Height(sidebarSize(44, 38)), s.NoShrink(true), s.PaddingX(sidebarSize(5, 2)), s.Gap(sidebarSize(8, 6)), s.Align(s.Center)).Children(func() {
+		ui.Image(brandMark).Style(s.Width(mark), s.Height(mark), s.Radius(6), s.NoShrink(true))
 		ui.Text(productName).Style(s.FontSize(func() float32 {
 			if a.inSettings() || navWidth(size.Get().Width) < 210 {
 				return 15

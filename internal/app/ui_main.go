@@ -126,32 +126,18 @@ func (a *app) mainView() {
 							a.pageRev.Get()
 							return !a.inSettings() && a.route.page != pageVideoEditor && a.route.page != pageVideoPublish
 						}, func() {
-							// 玻璃开启时侧栏是一块悬浮面板：四周让出窗口底色，描边交给玻璃自己。
-							// 留白算在侧栏自己的宽度里，页面拿到的宽度和不开玻璃时一样。
-							sideGlassy := a.glassOn(c) && !mode.vibrancy
-							if sideGlassy {
-								// 顶栏的滚动软边缘只盖主区，侧栏留白里露出没压暗的封面氛围色，接缝正好落在面板右上角旁。
-								// 留白里铺上同一层软边缘，左右才连成一片；上面那条用 8px 的裁切框截住，不压到面板。
+							// 顶栏的软边缘延伸到面板周围，避免 8px 留白露出另一档封面色。
+							width := func() float32 { return navWidth(c.Size().Get().Width) }
+							if a.glassOn(c) {
 								top, _ := a.insets()
-								edge := glass.ScrollEdge{Background: s.Palette.Background}
-								ui.Box().Key("side-gap-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(func() float32 { return navWidth(c.Size().Get().Width) - 8 }), s.Width(8), s.Height(top+10)).PassThrough(true).Material(edge)
+								ui.Box().Key("side-gap-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(width), s.Height(top+10)).
+									PassThrough(true).Material(glass.ScrollEdge{Background: s.Palette.Background})
 							}
-							side := ui.Column().Key("sidebar").Style(s.Margin(0, 0, playerBarHeight, 0), s.NoShrink(true), s.Overflow(s.Clip))
-							if sideGlassy {
-								// 玻璃再压向页面底色：侧栏和页面是同一种色调，只差玻璃自己的一层亮边。
-								side.Style(s.Width(func() float32 { return navWidth(c.Size().Get().Width) - 16 }), s.Margin(0, 8, 0, 8), s.Radius(12), s.Padding(0, 0, playerBarHeight-12, 0)).
-									Material(glass.Glass{Clarity: 0.4, Tint: s.Palette.Background.Alpha(0.55)})
-							} else {
-								side.Style(s.Width(func() float32 { return navWidth(c.Size().Get().Width) }))
-								if !mode.vibrancy {
-									side.Style(s.Background(p.sidebar))
-								}
-							}
-							side.Children(func() {
+							// 留白计入原栏宽；面板、工具和吸顶行都不延伸到播放条背后。
+							ui.Column().Key("sidebar").Style(s.Width(func() float32 { return width() - 16 }), s.Margin(8, 8, playerBarHeight, 8),
+								s.NoShrink(true), s.Radius(12), s.Overflow(s.Clip), s.Background(sidebarSurface),
+								s.BorderWidth(0, 1, 0, 0), s.BorderColor(p.text.Alpha(0.15))).Children(func() {
 								ui.Dynamic(func() { a.pageRev.Get(); a.sidebar() })
-								if !sideGlassy {
-									ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Right(0), s.Width(1), s.Background(p.hairline)).PassThrough(true)
-								}
 							})
 						})
 						// Keyed, so that a popover of the sidebar opening or closing
@@ -479,34 +465,46 @@ func (a *app) sourceIcon(lib *library, color s.Color) {
 	ui.Icon(icon).Style(s.Width(sidebarIconSize), s.Height(sidebarIconSize), s.TextColor(color))
 }
 
-func (a *app) sidebar() {
+// 吸顶行必须和面板同色且不透底，否则滚过的歌名会穿过选择器。
+func sidebarSurface() s.Color {
+	t := ui.Current().Theme()
+	if t.Dark {
+		return t.Background.Mix(s.RGB(0, 0, 0), 0.22)
+	}
+	return t.Background.Mix(s.RGB(0, 0, 0), 0.055)
+}
+
+func sidebarSize(regular, compact float32) func() float32 {
 	size := ui.Current().Size()
-	gap := func() float32 {
-		if size.Get().Height < 800 {
-			return 2
+	return func() float32 {
+		r := size.Get()
+		if r.Height < 680 || navWidth(r.Width) < 210 {
+			return compact
 		}
-		return 4
+		return regular
 	}
-	p := a.pal
-	top := float32(5)
-	if ui.Current().TitleBar().Get().Left > 0 {
-		top = topBar()
+}
+
+func (a *app) sidebar() {
+	p, c := a.pal, ui.Current()
+	top := func() float32 {
+		if c.TitleBar().Get().Left > 0 {
+			return topBar() - 8
+		}
+		return 9
 	}
-	pad := float32(10)
-	if a.glassOn(ui.Current()) && !ui.Current().Vibrancy().Get() {
-		// 悬浮面板四周已有 8px 留白，内边距收到 2，内容宽度和不开玻璃时一样。
-		pad = 2
-	}
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(top, pad, 8, pad), s.Gap(5)).DragWindow().Children(func() {
+	scroll := a.navScroll
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.PaddingTop(top), s.PaddingX(sidebarSize(10, 7)), s.PaddingBottom(20), s.Gap(sidebarSize(5, 3))).DragWindow().Children(func() {
 		a.sidebarBrand()
-		a.sourceSwitcher()
-		// 导航和歌单一起滚动，小窗也能留出一整段空间浏览封面。
-		ui.ScrollView().Key(a.id).TrackScroll(a.navScroll).Style(s.Grow(1), s.MinHeight(0), s.Gap(gap), s.Margin(0, -6), s.Padding(0, 6)).Children(func() {
+		ui.ScrollView().Key(a.id).TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Gap(2), s.Margin(0, -6), s.Padding(0, 6)).Children(func() {
 			a.navItem(iconHome, a.builtinTitle("home"), route{page: pageHome})
 			a.navItem(iconHistory, T("Recently Played"), route{page: pageRecent})
 			if len(a.roamSources()) > 0 {
 				a.navItem(iconGlobe, T("Mixed Radio"), route{page: pageRoam})
 			}
+			// 常用入口随歌单滚走，只有当前音源停在品牌下方。
+			ui.Column().Style(s.Position(s.Sticky), s.Top(0), s.NoShrink(true), s.Background(sidebarSurface),
+				s.MarginTop(sidebarSize(8, 3)), s.PaddingTop(2), s.PaddingBottom(sidebarSize(6, 3))).Children(a.sourceSwitcher)
 			for _, n := range a.sidebarItems() {
 				if n.route.page != pageHome {
 					a.navItem(n.icon, n.label, n.route)
@@ -517,19 +515,32 @@ func (a *app) sidebar() {
 				a.myPlaylists(T("Saved Playlists"), a.saved, false, &a.savedCollapsed)
 			}
 		})
-		ui.Column().Style(s.NoShrink(true), s.Gap(2), s.Padding(6, 0, 0, 0), s.BorderWidth(1, 0, 0, 0), s.BorderColor(p.hairline)).Children(func() {
+		ui.Column().Style(s.NoShrink(true), s.Gap(sidebarSize(2, 1)), s.PaddingTop(sidebarSize(7, 5)), s.BorderWidth(1, 0, 0, 0), s.BorderColor(p.text.Alpha(0.15))).Children(func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(-21), s.Height(17), s.Opacity(func() float32 {
+				if scroll.Y() < scroll.MaxY() {
+					return 1
+				}
+				return 0
+			})).PassThrough(true).Draw(func(cp *ui.Painter, r ui.Rect) {
+				bg := sidebarSurface()
+				cp.FillGradient(r, ui.LinearGradient{Angle: 180, From: bg.Alpha(0), To: bg}, 0)
+			})
 			a.navButton(iconDownload, T("Downloads"), a.route.page == pageDownloads).
 				OnClick(func() { a.open(route{page: pageDownloads}) }).
 				Children(func() { ui.Dynamic(a.downloadIndicator) })
 			a.navItem(iconVideo, T("Video Projects"), route{page: pageVideoWorks})
-			ui.Row().Style(s.Align(s.Center)).Children(func() {
-				a.navButton(iconSettings, T("Settings"), false).Style(s.Grow(1), s.MinWidth(0)).OnClick(a.openSettings)
-				iconButton(iconPlug, 14, p.muted, T("Plugins")).Tooltip(T("Plugins")).OnClick(func() {
-					a.open(route{page: pagePlugins})
-				})
-				iconButton(iconPlus, 15, p.muted, T("Add Source")).Tooltip(T("Add Source")).OnClick(func() {
-					a.open(route{page: pagePlugins, id: communityTab})
-				})
+			a.navButton(iconSettings, T("Settings"), false).OnClick(a.openSettings)
+			ui.Row().Style(s.Gap(2)).Children(func() {
+				tool := func(icon *ui.SVG, label, tab string, weight float32) {
+					b := ui.ButtonBase().Label(label).TooltipTruncated().Style(s.Grow(weight), s.Basis(0), s.MinWidth(0), s.Height(sidebarSize(34, 29)),
+						s.PaddingX(sidebarSize(7, 4)), s.Gap(sidebarSize(6, 4)), s.Align(s.Center), s.Justify(s.Start), s.Radius(7), s.TextColor(p.muted), s.Hover(s.Background(p.hover)), hoverColor120)
+					b.OnClick(func() { a.open(route{page: pagePlugins, id: tab}) }).Children(func() {
+						ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true))
+						ui.Text(label).Style(s.FontSize(sidebarSize(13, 12)), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
+					})
+				}
+				tool(iconPlug, T("Plugins"), "", 0.85)
+				tool(iconPlus, T("Add Source"), communityTab, 1.15)
 			})
 		})
 	})
@@ -543,29 +554,38 @@ func (a *app) navItem(icon *ui.SVG, label string, r route) {
 	a.navButton(icon, label, selected).OnClick(func() { a.open(r) })
 }
 
+func (a *app) navSelection(b ui.Element) {
+	p, c := a.pal, ui.Current()
+	// 封面取出的浅青、亮黄直接当浅底字色会看不清；跟着主题变色，不重建列表。
+	ink := func() s.Color {
+		if p.dark {
+			return c.Theme().Accent
+		}
+		return c.Theme().Accent.Mix(p.text, 0.44)
+	}
+	b.Style(s.Background(p.selectedTint()), s.TextColor(ink), s.FontWeight(600)).Children(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(s.Percent(50)), s.Y(-8), s.Width(3), s.Height(16), s.Radius(2), s.Background(ink)).PassThrough(true)
+	})
+}
+
 func (a *app) navButton(icon *ui.SVG, label string, selected bool) ui.Element {
 	p := a.pal
-	size := ui.Current().Size()
-	height := func() float32 {
-		if size.Get().Height < 680 {
-			return 29
-		}
-		return 34
-	}
-	b := ui.ButtonBase().Key(label).Label(label).Style(s.Height(height), s.Padding(0, 10), s.Gap(10), s.Radius(7), s.Align(s.Center), s.Justify(s.Start))
+	b := ui.ButtonBase().Key(label).Label(label).Style(s.Height(sidebarSize(34, 29)), s.PaddingX(sidebarSize(10, 7)), s.Gap(sidebarSize(10, 7)), s.Radius(7), s.Align(s.Center), s.Justify(s.Start))
 	// 侧栏项在指针下的频率很高，底色用常驻叠层 + 姿态淡入淡出，
 	// 不使用 AnimateColor（它会每帧重建整份视图）。
 	hot := ui.NewSignal(false)
 	b.OnHover(hot.Set)
-	color, iconColor := p.text, p.muted
+	b.Style(s.TextColor(p.text))
 	if selected {
-		color, iconColor = p.accent, p.accent
-		b.Style(s.Background(p.selectedTint()), s.FontWeight(600))
+		a.navSelection(b)
 	}
 	b.Children(func() {
-		fadeLayer(p.hover, func() bool { return !selected && hot.Get() }, 8)
-		ui.Icon(icon).Style(s.Width(sidebarIconSize), s.Height(sidebarIconSize), s.TextColor(iconColor))
-		ui.Text(label).Style(s.FontSize(14), s.TextColor(color), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
+		fadeLayer(p.hover, func() bool { return !selected && hot.Get() }, 7)
+		glyph := ui.Icon(icon).Style(s.Width(sidebarIconSize), s.Height(sidebarIconSize))
+		if !selected {
+			glyph.Style(s.TextColor(p.muted))
+		}
+		ui.Text(label).Style(s.FontSize(14), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
 	})
 	return b
 }
@@ -1081,13 +1101,8 @@ func (a *app) sourceSwitcher() {
 	}
 	chosen := ui.NewSignal(a.id)
 	sel := ui.SelectBase(chosen)
-	// 玻璃侧栏比实底亮，来源按钮改用半透明叠层，否则近黑的底色像在面板上挖了个洞。
-	fill, hot := p.subtle, p.hover
-	if a.glassOn(ui.Current()) && !ui.Current().Vibrancy().Get() {
-		fill, hot = p.hover, p.press
-	}
 	b := sel.Trigger.Key("source").Label(T("Switch Music Source")).Disabled(len(a.libs) < 2).
-		Style(s.Height(34), s.NoShrink(true), s.PaddingX(10), s.Gap(8), s.Radius(7), s.Align(s.Center), s.Background(fill), s.Hover(s.Background(hot)))
+		Style(s.Height(sidebarSize(34, 30)), s.NoShrink(true), s.PaddingX(sidebarSize(10, 7)), s.Gap(sidebarSize(10, 7)), s.Radius(7), s.Align(s.Center), s.Background(p.hover), s.Hover(s.Background(p.press)))
 	b.Children(func() {
 		label(a.library)
 		if len(a.libs) > 1 {
@@ -1096,7 +1111,8 @@ func (a *app) sourceSwitcher() {
 	})
 	pop := popoverColors(p.dark)
 	sel.Popup(func(panel ui.Element) {
-		a.glassPanel(panel).Style(s.Padding(5), s.Gap(1), s.MinWidth(186), s.MaxWidth(260), s.MaxHeight(340), s.Overflow(s.Scroll), s.Radius(10), s.Background(pop.fill),
+		// 选择器会停在长列表上方，避免菜单后的歌名和封面干扰选项。
+		panel.Style(s.Padding(5), s.Gap(1), s.MinWidth(186), s.MaxWidth(260), s.MaxHeight(340), s.Overflow(s.Scroll), s.Radius(10), s.Background(pop.fill),
 			s.BorderWidth(0.5), s.BorderColor(pop.edge), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Spread: -4, Color: s.RGBA(0, 0, 0, 0.2)}))
 		for _, lib := range a.libs {
 			item := sel.Item(lib.id).Label(lib.name()).Style(s.Height(32), s.PaddingX(8), s.Gap(8), s.Radius(6), s.Align(s.Center),

@@ -442,7 +442,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 	p := a.pal
 	// 折叠只更换下方的列表，标题保留焦点，回车可以再次展开。
 	expanded := ui.NewSignal(!*collapsed)
-	ui.Row().Key(fmt.Sprint("lists-", mine)).Style(style.Align(style.Center), style.Margin(10, 2, 4, 6)).Children(func() {
+	ui.Row().Key(fmt.Sprint("lists-", mine)).Style(style.Align(style.Center), style.MarginTop(sidebarSize(10, 4)), style.MarginBottom(sidebarSize(2, 0)), style.MarginX(4)).Children(func() {
 		b := ui.ButtonBase().Key("toggle").Style(style.Grow(1), style.Height(26), style.Padding(0, 4, 0, 4), style.Gap(6), style.Radius(6), style.Align(style.Center), style.Justify(style.Start)).Role(ui.RoleDisclosure).Label(title)
 		b.OnClick(func() {
 			*collapsed = !*collapsed
@@ -469,12 +469,15 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 		for i := range lists {
 			pl := &lists[i]
 			selected := a.route.page == pagePlaylist && a.route.id == pl.ID
-			b := ui.ButtonBase().Key(pl.ID).Style(style.Height(34), style.Padding(0, 8), style.Gap(10), style.Radius(7), style.Align(style.Center), style.Justify(style.Start)).FocusRing(false).Label(pl.Name).TooltipTruncated()
+			b := ui.ButtonBase().Key(pl.ID).Style(style.Height(sidebarSize(34, 30)), style.PaddingX(sidebarSize(8, 7)), style.Gap(sidebarSize(8, 7)), style.Radius(7), style.Align(style.Center), style.Justify(style.Start)).Label(pl.Name).TooltipTruncated()
 			if selected {
-				b.Style(style.Background(p.selectedTint()), style.TextColor(p.accent), style.FontWeight(600))
+				a.navSelection(b)
 				if a.revealPlaylist {
 					a.revealPlaylist = false
-					b.ScrollIntoView(ui.ScrollIntoViewOptions{})
+					// 把吸顶行占用的高度一起露出来；点击已经可见的歌单不会跳到正中。
+					b.Children(func() {
+						ui.Box().Style(style.Position(style.Absolute), style.Top(sidebarSize(-44, -37)), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).ScrollIntoView(ui.ScrollIntoViewOptions{})
+					})
 				}
 			} else {
 				b.Style(style.TextColor(p.text), style.Hover(style.Background(p.hover)))
