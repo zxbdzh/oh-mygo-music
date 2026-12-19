@@ -98,7 +98,7 @@ func (a *app) videoWorksPage() {
 			})
 		})
 		selected := filter.Peek()
-		segmented(&selected, filter.Set, T("All"), T("Draft"), T("In Progress"), T("Needs Attention"), T("Completed")).Style(s.AlignSelf(s.Start), s.Margin(0, 0, 16, 0))
+		a.browseTabs(&selected, filter.Set, T("All"), T("Draft"), T("In Progress"), T("Needs Attention"), T("Completed")).Style(s.AlignSelf(s.Start), s.Margin(0, 0, 16, 0))
 		ui.Dynamic(func() {
 			a.tasksRev.Get()
 			category, open := filter.Get(), expanded.Get()

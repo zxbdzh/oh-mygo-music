@@ -181,29 +181,35 @@ func (a *app) crossSearchPage() {
 // crossSourceChips 在“全部来源”的结果里按来源筛选；切换只影响显示，
 // 已经拿到的结果和分页状态都保留，不会重新请求。
 func (a *app) crossSourceChips(cs *crossSearch) {
-	a.crossChip(cs, "", T("All"))
-	for _, g := range cs.groups {
-		a.crossChip(cs, g.lib.id, g.lib.name())
+	current := 0
+	for i, g := range cs.groups {
+		if g.lib.id == cs.filter {
+			current = i + 1
+		}
 	}
-}
-
-func (a *app) crossChip(cs *crossSearch, id, label string) {
-	ink, bg := a.pal.muted, s.Transparent
-	if cs.filter == id {
-		ink, bg = a.pal.accent, a.pal.hover
-	}
-	chip := ui.ButtonBase().Key("cross-filter:" + id).Label(label).Style(s.Height(30), s.Padding(0, 7), s.Radius(5),
-		s.Align(s.Center), s.Background(bg), s.Hover(s.Background(a.pal.hover)))
-	chip.Children(func() {
-		ui.Text(label).Style(s.FontSize(13), s.TextColor(ink), s.SingleLine(true), s.MaxWidth(150)).Tooltip(label)
-	})
-	if id != "" {
-		// 同一平台在侧栏是切换音源，在结果里只筛选本次搜索。
-		chip.Label(Tf("Filter by source: %s", label))
-	}
-	chip.OnClick(func() {
-		cs.filter = id
+	row := ui.Row().Style(s.Wrap(true), s.Gap(8), s.MinWidth(0), s.Shrink(1))
+	a.filterTabs(row, len(cs.groups)+1, current, func(i int) {
+		cs.filter = ""
+		if i > 0 {
+			cs.filter = cs.groups[i-1].lib.id
+		}
 		bump(a.pageRev)
+	}, func(i int, _ func() bool) ui.Element {
+		id, label := "", T("All")
+		if i > 0 {
+			lib := cs.groups[i-1].lib
+			id, label = lib.id, lib.name()
+		}
+		chip := ui.ButtonBase().Key("cross-filter:"+id).Label(label).Style(s.Height(30), s.Padding(0, 7), s.Radius(5),
+			s.Align(s.Center), s.TextColor(a.pal.muted), s.Hover(s.Background(a.pal.hover)),
+			s.Checked(s.TextColor(a.pal.text), s.Background(a.pal.selectedTint())))
+		chip.Children(func() {
+			ui.Text(label).Style(s.FontSize(13), s.SingleLine(true), s.MaxWidth(150)).Tooltip(label)
+		})
+		if id != "" {
+			chip.Label(Tf("Filter by source: %s", label))
+		}
+		return chip
 	})
 }
 
@@ -234,7 +240,9 @@ func (a *app) searchScopeControl() {
 	if a.settings.SearchAll {
 		at = 1
 	}
+	// 搜索范围会写入偏好；只允许明确选择，不让滚轮发起跨源搜索。
 	segmented(&at, func(i int) {
+		a.browseMotion.switchTab(at, i)
 		at = i
 		a.settings.SearchAll = at == 1
 		r := a.route

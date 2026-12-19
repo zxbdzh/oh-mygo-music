@@ -651,9 +651,6 @@ var (
 	segDivider = style.LightDark(style.RGBA(0, 0, 0, 0.13), style.RGBA(255, 255, 255, 0.13))
 )
 
-// segmented is a segmented control as AppKit draws one: segments of one
-// width in a small gray track, divided by hairlines, the one chosen raised
-// on a capsule that slides to the next as it changes.
 // popoverAlign lines a panel up with its anchor's middle, or with its end.
 func popoverAlign(center bool) style.Alignment {
 	if center {
@@ -668,64 +665,84 @@ func popoverPlace(side ui.Side, align style.Alignment) ui.Placement {
 	return ui.Placement{Side: side, Align: align}
 }
 
-// segmented draws labels as a tab bar that keeps *selected: the signal the base
-// follows is made here, and onChange runs when the user picks another.
-func segmented(selected *int, onChange func(int), labels ...string) ui.Element {
+// 设置、画幅等同样能拖选，但滚动不能意外修改配置。
+func segmented(value *int, onChange func(int), labels ...string) ui.Element {
+	return segments(value, onChange, nil, labels...)
+}
+
+type segmentMark struct{ first, last string }
+
+func (a *app) browseTabs(value *int, onChange func(int), labels ...string) ui.Element {
+	previous := *value
+	return segments(value, func(i int) {
+		a.browseMotion.switchTab(previous, i)
+		previous = i
+		onChange(i)
+	}, &a.pageSwipe, labels...)
+}
+
+func segments(value *int, onChange func(int), swipe *pagerGesture, labels ...string) ui.Element {
 	const height, inset, radius = 24, 2, 6
 	width := float32(0)
 	for _, l := range labels {
 		w := ui.ShapeText(l, style.FontSize(13), 0).Width
 		width = max(width, w+26)
 	}
-	sig := ui.NewSignal(*selected)
+	sig := ui.NewSignal(*value)
+	preview := ui.NewSignal(-1)
+	at := func() int {
+		if i := preview.Get(); i >= 0 {
+			return i
+		}
+		return sig.Get()
+	}
 	parts := ui.SegmentedBase(sig)
-	at := ui.AnimateTo(func() float32 { return float32(sig.Get()) }, ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.08}})
-	n := len(labels)
-	parts.Group.Style(
-		style.Height(height), style.Padding(inset), style.Radius(radius), style.Background(segTrack),
-	).Draw(func(p *ui.Painter, r ui.Rect) {
-		pos := at.Peek()
-		dark := p.Theme().Dark
-		divider := p.Theme().Resolve(segDivider)
-		capsule := p.Theme().Resolve(segCapsule)
-		// Hairlines between segments, but beside the capsule.
-		for i := 1; i < n; i++ {
-			if d := float32(i) - pos; d > -1 && d < 2 {
-				continue
+	buttons := make([]ui.Element, len(labels))
+	parts.Group.Style(style.Height(height), style.Padding(inset), style.Radius(radius), style.Background(segTrack)).Children(func() {
+		// 即使搜索结果从列表换成网格，滑块也从上帧实际位置出发。
+		ui.DynamicOn(at, func(i int) {
+			if i < 0 || i >= len(labels) {
+				return
 			}
-			x := r.X + inset + float32(i)*width
-			p.Fill(ui.Rect{X: x - 0.5, Y: r.Y + 6, W: 1, H: r.H - 12}, divider, 0)
-		}
-		pill := ui.Rect{X: r.X + inset + pos*width, Y: r.Y + inset, W: width, H: r.H - 2*inset}
-		if !dark {
-			p.Shadow(pill, radius-1, 0, 0.5, 1, 0, style.RGBA(0, 0, 0, 0.2))
-			p.Shadow(pill, radius-1, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.06))
-		}
-		p.Fill(pill, capsule, radius-1)
-	}).Children(func() {
-		for _, l := range labels {
-			seg := parts.Segment().Style(
-				style.Width(width), style.Height(height-2*inset),
-				style.Align(style.Center), style.Justify(style.Center),
-				style.Radius(radius-1),
-				style.Pressed(style.Background(segDivider)),
-				style.Checked(style.Background(style.Transparent)),
-			)
+			key := segmentMark{labels[0], labels[len(labels)-1]}
+			ui.Box().Key(i).Style(style.Position(style.Absolute), style.ZIndex(-1), style.Width(width), style.Height(height-2*inset),
+				style.Top(inset), style.Left(inset+float32(i)*width), style.Radius(radius-1), style.Background(segCapsule),
+				ui.Animate(&ui.Transition{Match: key, Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.08}}})).
+				PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
+				if !p.Theme().Dark {
+					p.Shadow(r, radius-1, 0, 0.5, 1, 0, style.RGBA(0, 0, 0, 0.2))
+					p.Shadow(r, radius-1, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.06))
+					p.Fill(r, p.Theme().Resolve(segCapsule), radius-1)
+				}
+			})
+		})
+		for i, l := range labels {
+			seg := parts.Segment().Style(style.Width(width), style.Height(height-2*inset), style.Align(style.Center), style.Justify(style.Center),
+				style.Radius(radius-1), style.Hover(style.Background(style.RGBA(128, 128, 128, 0.09))), style.Pressed(style.Background(segDivider), style.Scale(0.97)),
+				style.Checked(style.Background(style.Transparent)), roundBtnTransition)
+			buttons[i] = seg
 			seg.Children(func() {
+				if i > 0 {
+					ui.Box().Style(style.Position(style.Absolute), style.Left(-0.5), style.Width(1), style.Height(12), style.Background(func() style.Color {
+						if i == at() || i == at()+1 {
+							return style.Transparent
+						}
+						return segDivider
+					})).PassThrough(true)
+				}
 				ui.Text(l).Style(style.FontSize(13), style.TextColor(style.Palette.Text), style.SingleLine(true))
 			})
 		}
 	})
-	ui.Effect(func() {
-		at.Get()
-		parts.Group.Repaint()
-	})
-	if onChange != nil {
-		parts.Group.OnChange(func() {
-			onChange(sig.Peek())
-		})
-	}
-	return parts.Group
+	tabGestures(parts.Group, buttons, preview, sig.Peek, func(i int) {
+		// 方向键按焦点找相邻项；滚轮经过未聚焦的页签时不能抢走输入框焦点。
+		if parts.Group.FocusWithin() {
+			buttons[i].Focus(ui.FocusOptions{PreventScroll: true})
+		}
+		sig.Set(i)
+		parts.Group.SetChanged()
+	}, swipe)
+	return parts.Group.OnChange(func() { onChange(sig.Peek()) })
 }
 
 // paged is how a list loaded a page at a time is coming along.

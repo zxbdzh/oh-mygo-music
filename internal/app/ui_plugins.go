@@ -318,7 +318,7 @@ func (a *app) installedSourceRows(p palette) {
 	}
 	ui.Row().Style(style.Wrap(true), style.Gap(12), style.MarginBottom(4), style.Align(style.Center)).Children(func() {
 		filter := a.pluginFilter
-		segmented(&filter, func(i int) { a.pluginFilter = i; bump(a.pageRev) }, Tf("All %d", counts[0]), Tf("Needs Attention %d", counts[1]), Tf("Updates %d", counts[2])).Key("source-filter")
+		a.browseTabs(&filter, func(i int) { a.pluginFilter = i; bump(a.pageRev) }, Tf("All %d", counts[0]), Tf("Needs Attention %d", counts[1]), Tf("Updates %d", counts[2])).Key("source-filter")
 		ui.Box().Style(style.Grow(1))
 		a.installMenu(p)
 	})

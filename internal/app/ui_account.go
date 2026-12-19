@@ -470,6 +470,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 			pl := &lists[i]
 			selected := a.route.page == pagePlaylist && a.route.id == pl.ID
 			b := ui.ButtonBase().Key(pl.ID).Style(style.Height(sidebarSize(34, 30)), style.PaddingX(sidebarSize(8, 7)), style.Gap(sidebarSize(8, 7)), style.Radius(7), style.Align(style.Center), style.Justify(style.Start)).Label(pl.Name).TooltipTruncated()
+			b.Style(style.Pressed(style.Scale(0.987)), roundBtnTransition)
 			if selected {
 				a.navSelection(b)
 				if a.revealPlaylist {

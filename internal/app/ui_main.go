@@ -143,10 +143,7 @@ func (a *app) mainView() {
 						// Keyed, so that a popover of the sidebar opening or closing
 						// keeps what the page and its bars hold, their edges' fades.
 						ui.Box().Key("main").Style(s.Grow(1)).Children(func() {
-							// 切页只替换正文和导航。
-							ui.DynamicOn(a.pageRev.Get, func(int) {
-								a.content()
-							})
+							a.browseContent()
 							ui.Show(func() bool { a.pageRev.Get(); return !a.inSettings() }, a.pageTop)
 						})
 					})
@@ -316,7 +313,20 @@ func (a *app) open(r route) {
 		return
 	}
 	a.history, a.forward = append(a.history, a.route), nil
+	// 只有打开新入口才按层级入场；同页筛选和异步刷新不重播切页动画。
+	switch r.page {
+	case pagePlaylist, pageAlbum, pageArtist, pageShow, pageSimilar, pageSection:
+		a.browseMotion.enter(18)
+	default:
+		a.browseMotion.enter(0)
+	}
 	a.show(r)
+}
+
+// 同一次搜索只换结果分类，顶栏输入框和未提交的草稿都应该保留。
+func (r route) searchFieldKey() route {
+	r.kind = ""
+	return r
 }
 
 // show shows the page of r.
@@ -333,6 +343,12 @@ func (a *app) show(r route) {
 	}
 	a.activate(lib)
 	if r != a.route {
+		// 旧行会跟随页面卸载，只保留选中标记最后显示的矩形。
+		if a.navMove != nil {
+			a.navFrom = a.navMark.Bounds()
+			a.navMove.Jump(0)
+			a.navMove.Set(1)
+		}
 		// 离开就作废弹窗，快速返回同一页也不能恢复旧请求或旧点击。
 		a.resourceComments = nil
 		a.resourceCommentsOpen.Set(false)
@@ -349,6 +365,12 @@ func (a *app) show(r route) {
 		// 每次进统计页重新读一次记录，播放中新写的条目也能看到。
 		a.statsPage.loaded = false
 	}
+	if r.page == pageSearch {
+		if a.route.searchFieldKey() != r.searchFieldKey() {
+			a.query = r.query
+		}
+		a.searched = r
+	}
 	a.revealPlaylist = r.page == pagePlaylist && r != a.route
 	a.route = r
 	if isBooks(lib) && (r.page == pageHome || r.page == pageBrowse || r.page == pageShow) {
@@ -358,9 +380,6 @@ func (a *app) show(r route) {
 		a.settingsPage, a.settingsQuery = r.id, r.query
 	} else if r.page == pagePlugins {
 		a.settingsQuery = ""
-	}
-	if r.page == pageSearch {
-		a.query, a.searched = r.query, r
 	}
 	a.load(r)
 	bump(a.pageRev)
@@ -436,6 +455,7 @@ func (a *app) back() {
 	a.forward = append(a.forward, a.route)
 	r := a.history[len(a.history)-1]
 	a.history = a.history[:len(a.history)-1]
+	a.browseMotion.enter(-18)
 	a.show(r)
 }
 
@@ -449,6 +469,7 @@ func (a *app) goForward() {
 	r := a.forward[len(a.forward)-1]
 	a.forward = a.forward[:len(a.forward)-1]
 	a.nowPlaying.Set(false)
+	a.browseMotion.enter(18)
 	a.show(r)
 }
 
@@ -533,7 +554,7 @@ func (a *app) sidebar() {
 			ui.Row().Style(s.Gap(2)).Children(func() {
 				tool := func(icon *ui.SVG, label, tab string, weight float32) {
 					b := ui.ButtonBase().Label(label).TooltipTruncated().Style(s.Grow(weight), s.Basis(0), s.MinWidth(0), s.Height(sidebarSize(34, 29)),
-						s.PaddingX(sidebarSize(7, 4)), s.Gap(sidebarSize(6, 4)), s.Align(s.Center), s.Justify(s.Start), s.Radius(7), s.TextColor(p.muted), s.Hover(s.Background(p.hover)), hoverColor120)
+						s.PaddingX(sidebarSize(7, 4)), s.Gap(sidebarSize(6, 4)), s.Align(s.Center), s.Justify(s.Start), s.Radius(7), s.TextColor(p.muted), s.Hover(s.Background(p.hover)), s.Pressed(s.Scale(0.98)), roundBtnTransition)
 					b.OnClick(func() { a.open(route{page: pagePlugins, id: tab}) }).Children(func() {
 						ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true))
 						ui.Text(label).Style(s.FontSize(sidebarSize(13, 12)), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
@@ -564,13 +585,31 @@ func (a *app) navSelection(b ui.Element) {
 		return c.Theme().Accent.Mix(p.text, 0.44)
 	}
 	b.Style(s.Background(p.selectedTint()), s.TextColor(ink), s.FontWeight(600)).Children(func() {
-		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(s.Percent(50)), s.Y(-8), s.Width(3), s.Height(16), s.Radius(2), s.Background(ink)).PassThrough(true)
+		mark := ui.Box().Ref(&a.navMark).Style(s.Position(s.Absolute), s.Left(0), s.Top(s.Percent(50)), s.MarginTop(-8), s.Width(3), s.Height(16), s.Radius(2), s.Background(ink)).PassThrough(true)
+		// 相邻项沿栏移动，跨度大或刚展开时原地淡入，文字与命中区始终不动。
+		if progress := a.navMove; progress != nil {
+			delta := func() float32 { return a.navFrom.Y - (b.LayoutBounds().Center().Y - 8) }
+			near := func() bool { return a.navFrom.H > 0 && abs32(delta()) <= 112 }
+			mark.Style(ui.LivePose(func() s.Transform {
+				t := progress.Get()
+				if t < 1 && near() {
+					return s.Transform{Y: delta() * (1 - t)}
+				}
+				return s.Transform{}
+			}), ui.LiveOpacity(func() float32 {
+				if t := progress.Get(); t < 1 && !near() {
+					return t
+				}
+				return 1
+			}))
+		}
 	})
 }
 
 func (a *app) navButton(icon *ui.SVG, label string, selected bool) ui.Element {
 	p := a.pal
 	b := ui.ButtonBase().Key(label).Label(label).Style(s.Height(sidebarSize(34, 29)), s.PaddingX(sidebarSize(10, 7)), s.Gap(sidebarSize(10, 7)), s.Radius(7), s.Align(s.Center), s.Justify(s.Start))
+	b.Style(s.Pressed(s.Scale(0.987)), ui.Animate(&ui.Transition{Pose: true, Animation: contentEase}))
 	// 侧栏项在指针下的频率很高，底色用常驻叠层 + 姿态淡入淡出，
 	// 不使用 AnimateColor（它会每帧重建整份视图）。
 	hot := ui.NewSignal(false)
@@ -733,7 +772,7 @@ func (a *app) pageTop() {
 			})
 		})
 		// 加载歌单、账号和推荐时不销毁输入框，避免中文输入被后台结果打断。
-		ui.DynamicOn(func() route { a.pageRev.Get(); return a.route }, func(route) {
+		ui.DynamicOn(func() route { a.pageRev.Get(); return a.route.searchFieldKey() }, func(route) {
 			ui.Show(func() bool { a.pageRev.Get(); return a.can("search") }, a.searchField)
 		})
 		ui.Spacer()
@@ -1102,7 +1141,7 @@ func (a *app) sourceSwitcher() {
 	chosen := ui.NewSignal(a.id)
 	sel := ui.SelectBase(chosen)
 	b := sel.Trigger.Key("source").Label(T("Switch Music Source")).Disabled(len(a.libs) < 2).
-		Style(s.Height(sidebarSize(34, 30)), s.NoShrink(true), s.PaddingX(sidebarSize(10, 7)), s.Gap(sidebarSize(10, 7)), s.Radius(7), s.Align(s.Center), s.Background(p.hover), s.Hover(s.Background(p.press)))
+		Style(s.Height(sidebarSize(34, 30)), s.NoShrink(true), s.PaddingX(sidebarSize(10, 7)), s.Gap(sidebarSize(10, 7)), s.Radius(7), s.Align(s.Center), s.Background(p.hover), s.Hover(s.Background(p.press)), s.Pressed(s.Scale(0.987)), roundBtnTransition)
 	b.Children(func() {
 		label(a.library)
 		if len(a.libs) > 1 {

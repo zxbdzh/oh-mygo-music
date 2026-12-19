@@ -279,7 +279,7 @@ func (a *app) artistHeader(d *artistData) {
 		ui.Text(title).Style(style.FontSize(19), style.FontWeight(700), style.LetterSpacing(-0.3))
 		ui.Spacer()
 		if len(songs) > 0 && len(d.page.Albums) > 0 {
-			segmented(&d.tab, func(i int) {
+			a.browseTabs(&d.tab, func(i int) {
 				d.tab = i
 				bump(a.pageRev)
 			}, T("Songs"), T("Albums")).Key("tab")

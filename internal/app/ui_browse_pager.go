@@ -132,24 +132,32 @@ func (ps *pagerState) scroll(ev ui.ScrollEvent, now time.Time, width float32, pa
 		return true
 	}
 	ps.wheel = 0
+	if dir := ps.gesture.swipe(ev.DX, width/4, now); dir != 0 {
+		ps.turn(dir, width, pages)
+		// turn 会清空手势，保留锁直到这次横滑结束。
+		ps.gesture = pagerGesture{last: now, dir: dir, turned: true}
+	}
+	return true
+}
+
+// ScrollEvent 没有结束事件；连续的尾段只延长锁定，不重复翻页。
+func (g *pagerGesture) swipe(dx, threshold float32, now time.Time) int {
 	dir := 1
-	if ev.DX < 0 {
+	if dx < 0 {
 		dir = -1
 	}
-	g := &ps.gesture
 	if g.dir != dir || now.Sub(g.last) >= pagerSwipeGap {
 		*g = pagerGesture{dir: dir}
 	}
-	g.last = now // Even the tail of a long swipe extends the quiet deadline.
+	g.last = now
 	if !g.turned {
-		g.by += float32(dir) * ev.DX
-		if g.by >= width/4 {
-			ps.turn(dir, width, pages)
-			// turn resets input state; keep this direction locked until release.
-			*g = pagerGesture{last: now, dir: dir, turned: true}
+		g.by += float32(dir) * dx
+		if g.by >= threshold {
+			g.turned = true
+			return dir
 		}
 	}
-	return true
+	return 0
 }
 
 // pagerSnap comes to rest a page at a time.

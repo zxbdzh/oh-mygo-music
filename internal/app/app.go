@@ -392,6 +392,12 @@ type app struct {
 	history []route
 	forward []route // the pages gone back from, the last first to go to
 
+	browseMotion contentMotion
+	pageSwipe    pagerGesture
+	navMark      ui.Element
+	navFrom      ui.Rect
+	navMove      *ui.Animated
+
 	accountOpen *ui.Signal[bool] // the dropdown of the account row shows
 	signIn      signInDialog     // signing in to a source
 	// signInPages are the windows of plugins' sign-in pages showing, by

@@ -256,6 +256,24 @@ func TestCrossSearchFiltersBySourceChip(t *testing.T) {
 	if tt.HasText("Local Song") || tt.HasText("Beta Song") {
 		t.Error("another source is still shown")
 	}
+	settled(tt)
+	alpha := tabPoint(t, tt, Tf("Filter by source: %s", "Alpha"))
+	beta := tabPoint(t, tt, Tf("Filter by source: %s", "Beta"))
+	tt.PressButton(alpha, 0, 1)
+	tt.MoveTo(beta)
+	if !tt.HasText("Alpha Song") || tt.HasText("Beta Song") {
+		t.Fatal("dragging changed the results before release")
+	}
+	tt.ReleaseButton(beta, 0)
+	settled(tt)
+	if tt.HasText("Alpha Song") || !tt.HasText("Beta Song") {
+		t.Fatal("drag did not filter the existing results")
+	}
+	tt.Wheel(beta, 0, -40, false, 0)
+	settled(tt)
+	if !tt.HasText("Alpha Song") || tt.HasText("Beta Song") || a.id != "fake" {
+		t.Fatal("wheel did not filter independently of the active source")
+	}
 	select {
 	case extra := <-asked:
 		t.Errorf("filtering asked %s", extra.source)

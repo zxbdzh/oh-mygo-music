@@ -22,16 +22,16 @@ type recordView struct {
 	by   int
 }
 
-func (v *recordView) switcher(first string) {
+func (a *app) recordSwitcher(v *recordView, first string) {
 	mode := ensureSignal(&v.mode)
 	selected := mode.Peek()
-	segmented(&selected, mode.Set, first, T("Record shelf"), T("Coverflow")).Key("record-mode")
+	a.browseTabs(&selected, mode.Set, first, T("Record shelf"), T("Coverflow")).Key("record-mode")
 }
 
 func (a *app) localRecordSwitch(pl *music.Playlist) {
 	if a.library.id == local.ID && len(pl.Tracks) > 0 {
 		ui.Row().Style(s.Margin(4, 0, 12, 0), s.Gap(10), s.Align(s.Center)).Children(func() {
-			a.localRecords.switcher(T("Songs"))
+			a.recordSwitcher(&a.localRecords, T("Songs"))
 			if query := strings.TrimSpace(a.localSearch.query); a.localRecords.mode.Peek() != 0 && query != "" {
 				ui.Text(query).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.TextColor(a.pal.muted)).Tooltip(query)
 				iconButton(iconX, 14, a.pal.muted, T("Clear Search")).OnClick(a.closeLocalSearch)
@@ -71,7 +71,7 @@ func (a *app) localRecordPage(pl *music.Playlist) bool {
 func (a *app) savedRecordViews(lib *library) {
 	mode := ensureSignal(&lib.savedRecords.mode).Get()
 	if len(lib.savedAlbums) > 0 {
-		ui.Row().Style(s.MarginBottom(12)).Children(func() { lib.savedRecords.switcher(T("Album grid")) })
+		ui.Row().Style(s.MarginBottom(12)).Children(func() { a.recordSwitcher(&lib.savedRecords, T("Album grid")) })
 	}
 	if mode == 0 {
 		a.albumGrid(lib.savedAlbums)
@@ -156,7 +156,7 @@ func (a *app) records(v *recordView, mode, count int, item func(int) music.Album
 	if mode == 1 && years {
 		row := ui.Row().Style(s.AlignSelf(s.Center)).Focusable()
 		row.Children(func() {
-			segmented(&by, func(i int) {
+			a.browseTabs(&by, func(i int) {
 				current := order[at.Peek()]
 				v.by = i
 				sortBy(i)

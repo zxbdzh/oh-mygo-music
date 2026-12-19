@@ -282,7 +282,7 @@ func (a *app) searchHeader(d *searchData) {
 	if len(kinds) >= 2 || len(tracks) != 0 {
 		a.searchTools(tracks, func() {
 			if len(kinds) >= 2 {
-				segmented(&at, func(i int) {
+				a.browseTabs(&at, func(i int) {
 					at = i
 					r.kind = kinds[at]
 					a.resetPagePosition(r)

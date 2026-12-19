@@ -23,7 +23,7 @@ func (a *app) reportRhythm(view *listenView, week, month *music.Section, shown b
 		ui.Row().Style(s.Wrap(true), s.Gap(12), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
 			a.reportHeading(T("Listening rhythm"), T("Daily duration"))
 			if week != nil && month != nil {
-				segmented(&view.period, func(i int) {
+				a.browseTabs(&view.period, func(i int) {
 					view.period = i
 					period.Set(i)
 				}, T("This week"), T("This month")).Key("period")

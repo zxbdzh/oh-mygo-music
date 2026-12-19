@@ -161,7 +161,6 @@ func statisticsPeriod(value string) (playStatsPeriod, bool) {
 }
 
 func (a *app) playStatsPage() {
-	c := ui.Current()
 	if !a.statsPage.loaded {
 		events, _ := readPlayStats()
 		a.statsPage.events = events
@@ -237,7 +236,7 @@ func (a *app) playStatsPage() {
 			ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
 				a.statsTabs(libraries, selected)
 				if localSelected {
-					segmented((*int)(&a.statsPage.period), func(i int) {
+					a.browseTabs((*int)(&a.statsPage.period), func(i int) {
 						a.statsPage.period = playStatsPeriod(i)
 						bump(a.pageRev)
 					},
@@ -253,9 +252,6 @@ func (a *app) playStatsPage() {
 				period = platformPeriod
 			}
 			body := ui.Column().Key(statsContentKey{selected, period}).Style(style.Gap(18))
-			if !c.Preferences().ReduceMotion {
-				body.Style(style.Enter(style.Opacity(0.35)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 170 * time.Millisecond}, Colors: true, Pose: true}))
-			}
 			body.Children(func() {
 				switch {
 				case localSelected:
@@ -321,34 +317,34 @@ func (a *app) statsPageHeader(localSelected bool) {
 
 // 来源和时间是两种筛选：来源用下划线导航，周期保留分段控件。
 func (a *app) statsTabs(libraries []*library, selected string) {
-	c := ui.Current()
 	p := a.pal
-	ui.Row().Key("stats-tabs").Style(style.Wrap(true), style.Gap(12)).Children(func() {
-		add := func(id, label string) {
-			active := selected == id
-			b := ui.ButtonBase().Key("stats-tab-"+id).Style(style.Height(32), style.Padding(0, 2, 0, 2), style.Align(style.Center), style.Justify(style.Center)).Label(T("Listening Stats") + " · " + label)
-			ink := p.muted
-			if active {
-				ink = p.text
-			}
-			b.Style(style.TextColor(ink), style.Hover(style.TextColor(p.text)))
-			b.Children(func() {
-				ui.Text(label).Style(style.FontSize(14), style.FontWeight(650))
-				if active {
-					line := ui.Box().Style(style.Position(style.Absolute), style.Bottom(0), style.Left(2), style.Right(2), style.Height(3), style.Radius(2), style.Background(p.accent)).PassThrough(true)
-					if !c.Preferences().ReduceMotion {
-						line.Style(ui.Animate(&ui.Transition{Match: statsTabUnderline{}, Animation: ui.Animation{Duration: 190 * time.Millisecond}}))
-					}
-				}
-			})
-			b.OnClick(func() {
-				a.setStatisticsTab(id)
-			})
+	current := len(libraries)
+	for i, lib := range libraries {
+		if lib.id == selected {
+			current = i
 		}
-		for _, lib := range libraries {
-			add(lib.id, lib.name())
+	}
+	row := ui.Row().Key("stats-tabs").Style(style.Wrap(true), style.Gap(12))
+	a.filterTabs(row, len(libraries)+1, current, func(i int) {
+		id := local.ID
+		if i < len(libraries) {
+			id = libraries[i].id
 		}
-		add(local.ID, T("Local Stats"))
+		a.setStatisticsTab(id)
+	}, func(i int, active func() bool) ui.Element {
+		id, label := local.ID, T("Local Stats")
+		if i < len(libraries) {
+			id, label = libraries[i].id, libraries[i].name()
+		}
+		b := ui.ButtonBase().Key("stats-tab-"+id).Style(style.Height(32), style.Padding(0, 2), style.Align(style.Center), style.Justify(style.Center)).Label(T("Listening Stats") + " · " + label)
+		b.Style(style.TextColor(p.muted), style.Hover(style.TextColor(p.text)), style.Checked(style.TextColor(p.text)))
+		return b.Children(func() {
+			ui.Text(label).Style(style.FontSize(14), style.FontWeight(650))
+			ui.Show(active, func() {
+				ui.Box().Style(style.Position(style.Absolute), style.Bottom(0), style.Left(2), style.Right(2), style.Height(3), style.Radius(2), style.Background(p.accent),
+					ui.Animate(&ui.Transition{Match: statsTabUnderline{}, Animation: contentEase})).PassThrough(true)
+			})
+		})
 	})
 }
 
@@ -446,7 +442,7 @@ func (a *app) remotePeriodSelector(lib *library, data *music.Statistics) bool {
 	for i, period := range available {
 		names[i] = labels[period]
 	}
-	segmented(&index, func(i int) {
+	a.browseTabs(&index, func(i int) {
 		index = i
 		next, _ := statisticsPeriod(available[index])
 		a.statsPage.platformPeriod = next
@@ -561,24 +557,20 @@ func (a *app) statsCardTitleExtra(title, note string, extra func()) {
 
 // 榜单可按时长或次数排；缺失次数的平台数据排到最后。
 func (a *app) statsSortChips() {
-	for i, label := range []string{T("By time"), T("By plays")} {
-		active := (i == 1) == a.statsPage.sortByPlays
-		b := ui.ButtonBase().Key("stats-sort-"+strconv.Itoa(i)).Style(style.Height(24), style.Padding(0, 8, 0, 8), style.Radius(6)).Label(label)
-		if active {
-			b.Style(style.Background(a.pal.press))
-		}
-		color := a.pal.muted
-		if active {
-			color = a.pal.text
-		}
-		b.Children(func() {
-			ui.Text(label).Style(style.FontSize(11), style.TextColor(color))
-		})
-		b.OnClick(func() {
-			a.statsPage.sortByPlays = i == 1
-			bump(a.pageRev)
-		})
+	current := 0
+	if a.statsPage.sortByPlays {
+		current = 1
 	}
+	labels := []string{T("By time"), T("By plays")}
+	a.filterTabs(ui.Row().Style(style.Gap(3)), len(labels), current, func(i int) {
+		a.statsPage.sortByPlays = i == 1
+		bump(a.pageRev)
+	}, func(i int, _ func() bool) ui.Element {
+		return ui.ButtonBase().Key("stats-sort-"+strconv.Itoa(i)).Label(labels[i]).Style(style.Height(24), style.Padding(0, 8), style.Radius(6),
+			style.TextColor(a.pal.muted), style.Hover(style.Background(a.pal.hover)), style.Checked(style.Background(a.pal.press), style.TextColor(a.pal.text))).Children(func() {
+			ui.Text(labels[i]).Style(style.FontSize(11))
+		})
+	})
 }
 
 func sortStatsRows(items []statsRowItem, byPlays bool) []statsRowItem {

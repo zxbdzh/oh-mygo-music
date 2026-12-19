@@ -32,7 +32,7 @@ func (a *app) downloadPageContent() {
 	ui.ScrollView().Key(a.route).TrackScroll(a.pageScroll).Style(s.Grow(1), a.pagePadding(top+pageGap, pagePad, bottom+32)).ScrollbarInsets(s.Pad(top, 0, bottom, 0)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(22), s.MarginBottom(6)).Children(func() {
 			pageTitle(T("Downloads"))
-			segmented(&a.downloads.tab, func(i int) {
+			a.browseTabs(&a.downloads.tab, func(i int) {
 				a.downloads.tab = i
 				bump(a.tasksRev)
 				if i == 1 {
@@ -45,18 +45,20 @@ func (a *app) downloadPageContent() {
 			return
 		}
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Margin(12, 0, 10, 0)).Children(func() {
-			for i, label := range []string{T("All"), T("In progress"), T("Failed"), T("Completed"), T("Canceled")} {
-				color := p.muted
-				if i == a.downloads.filter {
-					color = p.accent
-				}
-				ui.ButtonBase().Key(label).Label(label).Style(s.Padding(5, 3), s.Hover(s.Background(p.hover)), s.Radius(6)).OnClick(func() {
-					a.downloads.filter = i
-					bump(a.tasksRev)
-				}).Children(func() {
-					ui.Text(label).Style(s.FontSize(12.5), s.TextColor(color), s.SingleLine(true))
+			labels := []string{T("All"), T("In progress"), T("Failed"), T("Completed"), T("Canceled")}
+			a.filterTabs(ui.Row().Style(s.Gap(8)), len(labels), a.downloads.filter, func(i int) {
+				a.downloads.filter = i
+				bump(a.tasksRev)
+			}, func(i int, active func() bool) ui.Element {
+				return ui.ButtonBase().Key(labels[i]).Label(labels[i]).Style(s.Padding(5, 3), s.Hover(s.Background(p.hover)), s.Radius(6)).Children(func() {
+					ui.Text(labels[i]).Style(s.FontSize(12.5), s.SingleLine(true), s.TextColor(func() s.Color {
+						if active() {
+							return p.accent
+						}
+						return p.muted
+					}))
 				})
-			}
+			})
 			ui.Spacer()
 			running, paused := false, false
 			for _, d := range a.downloads.tasks {

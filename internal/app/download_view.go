@@ -264,7 +264,7 @@ func (a *app) downloadedPage() {
 	labels := []string{T("All Sources")}
 	all := slices.Concat(a.downloads.archived, a.downloads.tasks)
 	ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Margin(14, 0, 10, 0)).Children(func() {
-		segmented(&a.downloads.groupBy, func(i int) {
+		a.browseTabs(&a.downloads.groupBy, func(i int) {
 			a.downloads.groupBy = i
 			bump(a.tasksRev)
 		}, T("Songs"), T("By playlist"), T("Record shelf"), T("Coverflow")).Key("downloaded-group")

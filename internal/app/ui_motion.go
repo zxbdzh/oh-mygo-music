@@ -1,0 +1,233 @@
+package app
+
+import (
+	"cmp"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+var contentEase = ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
+
+// 动画属于外层窗口分支；数据到达、列表重建都不重新计时，也不保留旧页面。
+type contentMotion struct {
+	x, opacity *ui.Animated
+}
+
+func newContentMotion() contentMotion {
+	return contentMotion{ui.NewAnimated(0, contentEase), ui.NewAnimated(1, contentEase)}
+}
+
+func (m contentMotion) enter(dx float32) {
+	if m.x == nil {
+		return
+	}
+	m.x.Jump(dx)
+	m.x.Set(0)
+	m.opacity.Jump(0.42)
+	m.opacity.Set(1)
+}
+
+func (m contentMotion) switchTab(from, to int) {
+	if from != to {
+		m.enter(9 * float32(cmp.Compare(to, from)))
+	}
+}
+
+func (m contentMotion) apply(e ui.Element) ui.Element {
+	if m.x == nil {
+		return e
+	}
+	return e.Style(ui.LivePose(func() s.Transform { return s.Transform{X: m.x.Get()} }), ui.LiveOpacity(m.opacity))
+}
+
+func (a *app) browseContent() {
+	c := ui.Current()
+	motion := newContentMotion()
+	a.browseMotion = motion
+	pull := ui.NewAnimated(0, contentEase)
+	a.navMove = ui.NewAnimated(1, contentEase)
+	var start ui.Point
+	var edge int
+	// 浏览层可能在播放页展开后卸载，不能继续驱动旧窗口分支的动画。
+	ui.OnCleanup(func() {
+		a.browseMotion = contentMotion{}
+		a.navMove = nil
+		a.navMark = ui.Element{}
+	})
+	ui.Watch(func() route { a.pageRev.Get(); return a.route }, func(_, _ route) {
+		edge = 0
+		pull.Jump(0)
+	})
+	turn := func(dir int) {
+		if a.nowPlaying.Peek() {
+			return
+		}
+		if dir < 0 {
+			a.back()
+		} else if dir > 0 {
+			a.goForward()
+		}
+	}
+	// 横滑由内向外传，卡片翻页和页签先处理自己的手势。
+	body := ui.Column().Key("browse-body").Style(s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip))
+	body.OnScroll(func(ev ui.ScrollEvent) bool {
+		if !ev.Precise || ev.Mods != 0 || abs32(ev.DX) <= abs32(ev.DY)*1.5 {
+			return false
+		}
+		if !ev.Momentum {
+			turn(a.pageSwipe.swipe(ev.DX, 76, c.Now()))
+		}
+		return true
+	})
+	const gutter = pagePad - 12 // 歌曲行已从页边向外延伸 12px。
+	// 只在边缘按下的那一刻接管，平时让滚轮、悬停和滚动条直达列表。
+	// 不能给整个正文挂 OnPointer，否则普通文字也会变成点击目标。
+	armed := 0
+	body.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind != ui.InputPointerDown {
+			return
+		}
+		armed = 0
+		if ev.Button != 0 || ev.Mods != 0 || ev.Y < topBar() || a.inSettings() {
+			return
+		}
+		r := body.Bounds()
+		if ev.Y > r.H-playerBarHeight {
+			return
+		}
+		right := r.W - ev.X
+		switch {
+		case ev.X < gutter && len(a.history) > 0:
+			armed = -1
+		case right < gutter && right >= (ui.ScrollbarStyle{}).Resolve(c.Theme()).TrackWidth && len(a.forward) > 0:
+			armed = 1
+		}
+	})
+	const threshold = 72
+	body.Children(func() {
+		wrap := ui.Column().Style(s.Grow(1), s.MinHeight(0), ui.LiveOpacity(motion.opacity), ui.LivePose(func() s.Transform {
+			if c.Preferences().ReduceMotion {
+				return s.Transform{}
+			}
+			return s.Transform{X: motion.x.Get() + 26*pull.Get()}
+		}))
+		wrap.Children(func() { ui.DynamicOn(a.pageRev.Get, func(int) { a.content() }) })
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).
+			HitTest(func(x, y float32, r ui.Rect) bool { return armed != 0 }).
+			OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress {
+					start, edge, armed = ev.Window, armed, 0
+					return
+				}
+				if edge == 0 {
+					return
+				}
+				dx, dy := ev.Window.X-start.X, ev.Window.Y-start.Y
+				if ev.Kind == ui.PointerCancel || abs32(dy) > max(10, abs32(dx)) {
+					edge = 0
+					pull.Set(0)
+					return
+				}
+				distance := -float32(edge) * dx
+				if ev.Kind == ui.PointerRelease {
+					dir := edge
+					edge = 0
+					if distance >= threshold {
+						pull.Jump(0)
+						turn(dir)
+					} else {
+						pull.Set(0)
+					}
+					return
+				}
+				pull.Jump(-float32(edge) * min(1.25, max(0, distance/threshold)))
+			})
+		for _, dir := range []int{-1, 1} {
+			ui.Show(func() bool { return pull.Get()*float32(dir) < 0 }, func() {
+				icon, side := iconBack, s.Left(10)
+				if dir > 0 {
+					icon, side = iconForward, s.Right(10)
+				}
+				ui.Box().Style(s.Position(s.Absolute), side, s.Top(s.Percent(50)), s.Y(-17), s.Width(34), s.Height(34),
+					s.Align(s.Center), s.Justify(s.Center), s.Radius(17), s.Background(a.pal.accent), s.TextColor(a.pal.onAccent),
+					ui.LiveOpacity(func() float32 { return clamp01(abs32(pull.Get())) })).IgnoreInput(true).Children(func() {
+					ui.Icon(icon).Style(s.Width(18), s.Height(18))
+				})
+			})
+		}
+	})
+}
+
+// 筛选条保留各自的外形；预览不改业务值，松开后由页面重建结果。
+func (a *app) filterTabs(row ui.Element, count, current int, change func(int), render func(int, func() bool) ui.Element) {
+	preview := ui.NewSignal(-1)
+	choose := func(i int) {
+		if i != current {
+			a.browseMotion.switchTab(current, i)
+			change(i)
+		}
+	}
+	buttons := make([]ui.Element, count)
+	row.Children(func() {
+		for i := range buttons {
+			active := func() bool { return preview.Get() == i || preview.Get() < 0 && current == i }
+			buttons[i] = render(i, active).Checked(active).Style(s.Pressed(s.Scale(0.97)), roundBtnTransition).OnClick(func() { choose(i) })
+		}
+	})
+	tabGestures(row, buttons, preview, func() int { return current }, choose, &a.pageSwipe)
+}
+
+// 原按钮保留单击、键盘和无障碍操作；只有拖到别项再松手才代它提交一次。
+func tabGestures(group ui.Element, buttons []ui.Element, preview *ui.Signal[int], current func() int, choose func(int), swipe *pagerGesture) {
+	for i, button := range buttons {
+		button.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Button != 0 {
+				return
+			}
+			target := -1
+			for j, item := range buttons {
+				if item.Bounds().Contains(ev.Window) {
+					target = j
+					break
+				}
+			}
+			switch ev.Kind {
+			case ui.PointerPress, ui.PointerMove:
+				preview.Set(target)
+			case ui.PointerCancel, ui.PointerRelease:
+				preview.Set(-1)
+				if ev.Kind == ui.PointerRelease && target >= 0 && target != i && target != current() {
+					choose(target)
+				}
+			}
+		})
+	}
+	group.OnScroll(func(ev ui.ScrollEvent) bool {
+		if ev.Mods != 0 {
+			return false
+		}
+		if swipe == nil || len(buttons) < 2 || preview.Peek() >= 0 {
+			// 偏好控件不换项，也不把横滑传给正文历史；竖滚仍交给列表。
+			return ev.Precise && abs32(ev.DX) > abs32(ev.DY)
+		}
+		delta := ev.DX
+		if abs32(delta) <= abs32(ev.DY) {
+			if ev.Precise || ev.DY == 0 {
+				return false
+			}
+			delta = ev.DY
+		}
+		if !ev.Momentum {
+			dir := cmp.Compare(delta, 0)
+			if ev.Precise {
+				dir = swipe.swipe(delta, 36, ui.Current().Now())
+			}
+			if to := current() + dir; dir != 0 && to >= 0 && to < len(buttons) {
+				choose(to)
+			}
+		}
+		return true
+	})
+}
