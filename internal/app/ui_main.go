@@ -345,7 +345,7 @@ func (a *app) show(r route) {
 	if r != a.route {
 		// 旧行会跟随页面卸载，只保留选中标记最后显示的矩形。
 		if a.navMove != nil {
-			a.navFrom = a.navMark.Bounds()
+			a.navFrom, a.navMark = a.navMark, ui.Rect{}
 			a.navMove.Jump(0)
 			a.navMove.Set(1)
 		}
@@ -584,25 +584,21 @@ func (a *app) navSelection(b ui.Element) {
 		}
 		return c.Theme().Accent.Mix(p.text, 0.44)
 	}
-	b.Style(s.Background(p.selectedTint()), s.TextColor(ink), s.FontWeight(600)).Children(func() {
-		mark := ui.Box().Ref(&a.navMark).Style(s.Position(s.Absolute), s.Left(0), s.Top(s.Percent(50)), s.MarginTop(-8), s.Width(3), s.Height(16), s.Radius(2), s.Background(ink)).PassThrough(true)
-		// 相邻项沿栏移动，跨度大或刚展开时原地淡入，文字与命中区始终不动。
-		if progress := a.navMove; progress != nil {
-			delta := func() float32 { return a.navFrom.Y - (b.LayoutBounds().Center().Y - 8) }
-			near := func() bool { return a.navFrom.H > 0 && abs32(delta()) <= 112 }
-			mark.Style(ui.LivePose(func() s.Transform {
-				t := progress.Get()
-				if t < 1 && near() {
-					return s.Transform{Y: delta() * (1 - t)}
-				}
-				return s.Transform{}
-			}), ui.LiveOpacity(func() float32 {
-				if t := progress.Get(); t < 1 && !near() {
-					return t
-				}
-				return 1
-			}))
+	b.Style(s.Background(p.selectedTint()), s.TextColor(ink), s.FontWeight(600)).Draw(func(cp *ui.Painter, r ui.Rect) {
+		// 首帧绑定时新行还没有坐标，等布局完成后再算位移；连点从上一帧画出的位置接续。
+		mark := ui.Rect{X: r.X, Y: r.Center().Y - 8, W: 3, H: 16}
+		color := ink()
+		if progress := a.navMove; progress != nil && progress.Peek() < 1 {
+			t := progress.Peek()
+			if from := a.navFrom; from.H > 0 && abs32(from.Y-mark.Y) <= 112 {
+				mark.Y = lerp(from.Y, mark.Y, t)
+			} else {
+				color = color.Alpha(t)
+			}
+			cp.AnimationFrame()
 		}
+		a.navMark = mark
+		cp.Fill(mark, color, 2)
 	})
 }
 

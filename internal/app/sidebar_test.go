@@ -9,6 +9,64 @@ import (
 	"mygo-music/internal/music"
 )
 
+// 切页首帧就要覆盖原来的歌单缩略图；以前侧栏重建后要等一帧才知道它可见。
+func TestSidebarCoverSurvivesNavigation(t *testing.T) {
+	a := newTestApp()
+	a.mine = []music.Playlist{{ID: "one", Name: "通勤", ImageURL: "cover:one", Mine: true}}
+	art := coverImage(lightPalette.text, lightPalette.text)
+	giveCover(a, "cover:one", art)
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	row, ok := tt.Find("通勤")
+	if !ok {
+		t.Fatal("playlist not in sidebar")
+	}
+	x, y := int(row.X)+18, int(row.Center().Y)
+	cover := art.RGBAAt(0, 0)
+	if got := tt.Image().RGBAAt(x, y); got != cover {
+		t.Fatalf("playlist cover missing before navigation: %v", got)
+	}
+	if err := tt.Click(T("Recently Played")); err != nil {
+		t.Fatal(err)
+	}
+	if got := tt.Image().RGBAAt(x, y); a.route.page != pageRecent || got != cover {
+		t.Fatalf("first frame on %v: playlist cover changed from %v to %v", a.route.page, cover, got)
+	}
+}
+
+// 相邻入口之间的竖线原来在新行布局前计算偏移，首帧会跳到两行之外。
+func TestSidebarMarkerStaysBetweenRows(t *testing.T) {
+	a := newTestApp()
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	home := tabPoint(t, tt, T("Home"))
+	recent := tabPoint(t, tt, T("Recently Played"))
+	tt.ClickAt(recent)
+	for range 3 {
+		if y := a.navMark.Center().Y; y < home.Y || y > recent.Y {
+			t.Fatalf("marker jumped outside %v..%v to %v", home.Y, recent.Y, y)
+		}
+		tt.Frame()
+	}
+	// 动画中途反向点击，从屏幕上当前的位置回去，不能先跳到原目标。
+	mid := a.navMark.Center().Y
+	tt.ClickAt(home)
+	if y := a.navMark.Center().Y; y < home.Y || y > mid {
+		t.Fatalf("marker reversed from %v, got %v", mid, y)
+	}
+	tt.SetDark(true)
+	settled(tt)
+	tt.ClickAt(recent)
+	if y := a.navMark.Center().Y; y <= home.Y || y >= recent.Y {
+		t.Fatalf("theme switch lost the slide: %v", y)
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.ClickAt(home)
+	if y := a.navMark.Center().Y; y != home.Y {
+		t.Fatalf("reduced motion did not settle at %v: %v", home.Y, y)
+	}
+}
+
 // 长歌单把常用入口滚出后，吸顶的选择器仍能直接切换音源，不能点穿到下方歌单。
 func TestSidebarStickySource(t *testing.T) {
 	a := editTestApp()

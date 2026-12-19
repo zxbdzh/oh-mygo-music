@@ -484,11 +484,16 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 				b.Style(style.TextColor(p.text), style.Hover(style.Background(p.hover)))
 			}
 			b.Children(func() {
-				// 只预取视口附近的封面，避免切换音源就请求整份收藏。
+				// InView 在首帧画完才更新。切页重建时先用已有封面；未缓存的仍只在视口附近加载。
 				slot := ui.Box().Style(style.Width(22), style.Height(22), style.NoShrink(true))
-				near := slot.InView(ui.InViewOptions{Margin: style.Pad(200, 0, 200, 0)})
 				slot.Children(func() {
-					ui.Show(near.Get, func() { a.cover(pl.ImageURL, 80, 22, 5) })
+					cover := func() { a.cover(pl.ImageURL, 80, 22, 5) }
+					if pl.ImageURL == "" || a.art.art[sized(pl.ImageURL, 80)] != nil {
+						cover()
+						return
+					}
+					near := slot.InView(ui.InViewOptions{Margin: style.Pad(200, 0, 200, 0)})
+					ui.Show(near.Get, cover)
 				})
 				ui.Text(pl.Name).Style(style.FontSize(13), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			})

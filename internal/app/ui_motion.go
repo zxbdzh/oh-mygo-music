@@ -52,9 +52,12 @@ func (a *app) browseContent() {
 	var edge int
 	// 浏览层可能在播放页展开后卸载，不能继续驱动旧窗口分支的动画。
 	ui.OnCleanup(func() {
-		a.browseMotion = contentMotion{}
-		a.navMove = nil
-		a.navMark = ui.Element{}
+		// 主题切换会先挂载新分支，再清理旧分支，不能清掉新分支的动画。
+		if a.browseMotion == motion {
+			a.browseMotion = contentMotion{}
+			a.navMove = nil
+			a.navMark = ui.Rect{}
+		}
 	})
 	ui.Watch(func() route { a.pageRev.Get(); return a.route }, func(_, _ route) {
 		edge = 0

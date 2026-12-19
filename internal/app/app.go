@@ -394,7 +394,7 @@ type app struct {
 
 	browseMotion contentMotion
 	pageSwipe    pagerGesture
-	navMark      ui.Element
+	navMark      ui.Rect
 	navFrom      ui.Rect
 	navMove      *ui.Animated
 
