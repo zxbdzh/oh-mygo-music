@@ -280,7 +280,11 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 						}
 						if playingRow {
 							ui.Spacer()
-							ui.Icon(iconWaveform).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(p.accent))
+							// 只有正在播的那一条有标记：同一首排两次，另一条不动。
+							onLead := ui.NewSignal(false)
+							ui.Box().Style(s.Width(26), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).OnHover(onLead.Set).Children(func() {
+								ui.Dynamic(func() { a.nowPlayingMark(&track, onLead) })
+							})
 						}
 					})
 					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"sort"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -161,5 +162,110 @@ func TestFailedRowRetriesInPlace(t *testing.T) {
 	settled(tt)
 	if _, ok := tt.Find(failed); !ok {
 		t.Fatal("the row lost its mark after the retry failed too")
+	}
+}
+
+// 待播清单里只有正在播的那一条带标记：指针移到它上面才出现暂停键，点它只暂停、不跳条；
+// 同一首排两次时，另一条没有标记。
+func TestQueueMarksOnlyTheEntryPlaying(t *testing.T) {
+	a := newTestApp()
+	tracks := []music.Track{song("1", "甲", "乙"), song("2", "丙", "丁"), song("3", "甲", "乙")}
+	for i := range tracks {
+		tracks[i].Source = "fake"
+	}
+	out := audio.NewPlayer(&silence{})
+	out.SetVolume(0)
+	out.Play()
+	defer out.Close()
+	a.pl.Cue(tracks)
+	a.pl.Attach(out)
+
+	tt := ui.NewTester(a.view, 1180, 780)
+	settled(tt)
+	if err := tt.Click("Queue"); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+
+	// 每行右端是移除键，按它从上到下分出两行同名歌曲。
+	var rows []ui.Rect
+	for _, n := range tt.AccessAll() {
+		if n.Name == Tf("Remove from Queue: %s", "甲") {
+			rows = append(rows, n.Bounds)
+		}
+	}
+	if len(rows) != 2 {
+		t.Fatalf("want two rows of the same song, got %d: %q", len(rows), tt.Texts())
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Y < rows[j].Y })
+
+	// 在一行的右上角来回找暂停键。
+	pause := Tf("Pause: %s", "甲")
+	findPause := func(row ui.Rect) bool {
+		for _, dy := range []float32{-12, -6, 0} {
+			for x := row.X - 2; x > row.X-70; x -= 6 {
+				tt.MoveTo(ui.Point{X: x, Y: row.Y + row.H/2 + dy})
+				settled(tt)
+				if _, ok := tt.Find(pause); ok {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if !findPause(rows[0]) {
+		t.Fatalf("the entry playing has no pause button under the pointer: %q", tt.Texts())
+	}
+	if err := tt.Click(pause); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if a.pl.Playing() || a.pl.Current().ID != "1" || len(a.pl.Queue()) != 3 {
+		t.Fatalf("the pause button did not just pause: playing=%v current=%q queue=%d", a.pl.Playing(), a.pl.Current().ID, len(a.pl.Queue()))
+	}
+	if findPause(rows[1]) {
+		t.Fatal("the other entry of the same song is marked too")
+	}
+}
+
+// 每日推荐的播放键等满 200ms 才转圈，之前不显示任何等待图形。
+func TestDailyButtonSpinsOnlyAfterWaiting(t *testing.T) {
+	a := newTestApp()
+	ch := posts(a)
+	usePostedPlayer(a)
+	release := make(chan struct{})
+	defer close(release)
+	fake(a).stream = func(_, _ string) (*music.Stream, error) {
+		<-release
+		return nil, music.ErrUnavailable
+	}
+	a.home = &music.Browse{Sections: []music.Section{{Title: "For You", Tracks: sourced(song("1", "一", "甲"), song("2", "二", "乙"))}}}
+
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	if err := tt.Click("Play"); err != nil {
+		t.Fatal(err)
+	}
+	until(t, ch, func() bool { return a.ps.loading.Get() })
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
+	tt.Frame()
+	spinning := func() bool {
+		var btn ui.Rect
+		for _, name := range []string{T("Playing"), T("Resume"), T("Pause")} {
+			if r, ok := tt.Find(name); ok {
+				btn = r
+				break
+			}
+		}
+		box, ok := tt.Find(T("Loading"))
+		return ok && btn.W > 0 && box.X >= btn.X && box.X+box.W <= btn.X+btn.W && box.Y >= btn.Y && box.Y+box.H <= btn.Y+btn.H
+	}
+	if spinning() {
+		t.Fatal("the daily button spun before it had waited")
+	}
+	tt.Advance(250 * time.Millisecond)
+	tt.Frame()
+	if !spinning() {
+		t.Fatalf("the daily button did not spin after waiting: %q", tt.Texts())
 	}
 }

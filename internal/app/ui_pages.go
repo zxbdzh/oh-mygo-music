@@ -1005,21 +1005,20 @@ func (a *app) nowPlayingMark(tr *music.Track, onLead *ui.Signal[bool]) {
 		b.OnHover(onLead.Set)
 		b.OnClick(func() { a.pl.TogglePlay() })
 	default:
-		mode, ink := rowBarsMoving, a.pal.accent
-		switch {
-		case !a.ps.playing.Get():
-			mode, ink = rowBarsPaused, p.muted
-		case ui.Current().Preferences().ReduceMotion:
-			mode = rowBarsStill
-		}
-		ui.Box().Style(style.Width(16), style.Height(14)).Draw(func(p *ui.Painter, r ui.Rect) {
-			if mode == rowBarsMoving {
-				lv, live := a.pl.Levels()
-				a.rowBars.step(p.Now(), lv, live)
-			}
-			drawRowBars(p, r, &a.rowBars, ink, mode)
-		})
+		a.nowPlayingBars(rowBarsNow(a.ps.playing.Get()))
 	}
+}
+
+// nowPlayingBars is the three bars of the track playing, in the row's color:
+// moving with the music, or at rest while it is paused.
+func (a *app) nowPlayingBars(mode rowBarsMode) ui.Element {
+	return ui.Box().Style(style.Width(16), style.Height(14)).Draw(func(p *ui.Painter, r ui.Rect) {
+		if mode == rowBarsMoving {
+			lv, live := a.pl.Levels()
+			a.rowBars.step(p.Now(), lv, live)
+		}
+		drawRowBars(p, r, &a.rowBars, a.pal.accent, mode)
+	})
 }
 
 // rowPlaybackFailure marks the row of the track that failed to play: the

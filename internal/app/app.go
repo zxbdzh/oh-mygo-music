@@ -434,7 +434,6 @@ type app struct {
 	aiPrefs        *preferenceStore             // what the AI learned from adopted suggestions
 	deleting       deleteDialog                 // whether to delete a playlist, asked
 	toast          string                       // a message to show once
-	dailyBars      barState                     // the bars on its play button
 	settingText    map[string]*string           // the settings of sources, as being typed
 	settingEdits   map[string]*settingEdit      // pending typed-setting saves, main thread only
 	settingSaves   map[*library]<-chan struct{} // source save order, main thread only

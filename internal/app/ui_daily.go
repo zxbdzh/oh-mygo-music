@@ -11,7 +11,6 @@ import (
 
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/music"
-	"mygo-music/internal/player"
 )
 
 // 续播区已有一张大封面，推荐区只保留选歌、播放和进入详情所需的内容。
@@ -123,7 +122,6 @@ func (a *app) dayCover(songs []music.Track, now time.Time) {
 const (
 	dailyHeight = 124
 	dailyRadius = 9
-	dailyRate   = 30
 )
 
 // dailyPlaying reports whether songs are what plays, and whether they play now
@@ -216,23 +214,24 @@ func (a *app) dailyPlayButton(title string, songs []music.Track, ours, playing *
 	}
 	b.Label(label)
 	b.Children(func() {
-		ui.Show(func() bool { return playing.Get() && !hot.Get() }, func() {
-			accent := a.pal.accent
-			ui.Box().Style(style.Width(14), style.Height(13)).Draw(func(p *ui.Painter, r ui.Rect) {
-				lv, live := a.pl.Levels()
-				a.dailyBars.step(p.Now(), lv, live)
-				drawBars(p, r, &a.dailyBars, 4, accent, 2.5)
-				if live || a.dailyBars.group(0, player.Bands) > 0.01 {
-					p.AnimationFrameRate(dailyRate)
-				}
-			})
-		}, func() {
-			ui.Icon(func() *ui.SVG {
-				if playing.Get() {
-					return iconPause
-				}
-				return iconPlay
-			}).Style(style.Width(14), style.Height(14))
+		// 图标位沿用播放键的位置，状态和其他列表一致：播放时音柱跟着音乐，暂停时是静止短柱，等满 200ms 才转圈。
+		ui.Dynamic(func() {
+			switch {
+			case hot.Get():
+				ui.Icon(func() *ui.SVG {
+					if playing.Get() {
+						return iconPause
+					}
+					return iconPlay
+				}).Style(style.Width(14), style.Height(14))
+			case ours.Get() && a.ps.loading.Get() && a.markWaited.Get():
+				ui.Spinner().Style(style.FontSize(11), style.TextColor(a.pal.accent)).Label(T("Loading"))
+			case ours.Get() && a.ps.loading.Get():
+			case playing.Get(), ours.Get():
+				a.nowPlayingBars(rowBarsNow(playing.Get()))
+			default:
+				ui.Icon(iconPlay).Style(style.Width(14), style.Height(14))
+			}
 		})
 		ui.Text(label).Style(style.FontSize(14), style.FontWeight(650), style.SingleLine(true))
 	})

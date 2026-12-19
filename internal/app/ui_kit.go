@@ -652,7 +652,7 @@ const rowBarsRate = 30
 // rowBarsPose is how tall each of a row's three bars stands, of the height
 // they are drawn in, when they stand still: paused, and playing with less
 // motion asked for.
-var rowBarsPose = [...][]float32{{0.45, 0.75, 0.58}, {0.9, 1, 0.72}}
+var rowBarsPose = [...][]float32{{0.3, 0.52, 0.4}, {0.9, 1, 0.72}}
 
 // rowBarsSway is how each bar rises and falls, out of step with the others,
 // while the music is too quiet to move it.
@@ -670,6 +670,18 @@ const (
 	rowBarsMoving                    // 播放：跟着音乐，安静时也轻微起伏
 )
 
+// rowBarsNow is what a row's bars show now: moving with the music, still
+// under reduced motion, at rest while it is paused.
+func rowBarsNow(playing bool) rowBarsMode {
+	switch {
+	case !playing:
+		return rowBarsPaused
+	case ui.Current().Preferences().ReduceMotion:
+		return rowBarsStill
+	}
+	return rowBarsMoving
+}
+
 // drawRowBars draws the three bars of a playing row in r. Moving, they follow
 // the levels in st and never fall under their sway, so that a row that is
 // playing can't be read as one that waits or is paused.
@@ -685,7 +697,7 @@ func drawRowBars(p *ui.Painter, r ui.Rect, st *barState, color style.Color, mode
 			v := st.group(i*per, (i+1)*per)
 			v = min(1, v*v*1.15)
 			sway := rowBarsSway[i]
-			idle := 0.62 + 0.18*float32(math.Sin(2*math.Pi*float64(t/sway.period)+float64(sway.phase)))
+			idle := 0.70 + 0.16*float32(math.Sin(2*math.Pi*float64(t/sway.period)+float64(sway.phase)))
 			// 安静时也在起伏的底子上再跟着音乐长高：静止的一帧里，播放也比暂停高。
 			h = r.H * min(1, idle+v*(1-idle))
 		} else {
