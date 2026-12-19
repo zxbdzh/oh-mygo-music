@@ -1149,14 +1149,17 @@ func statsPlot(values []int64, labels []string, height float32, at int, strong, 
 				h = max(3, height*float32(value)/float32(maxValue))
 				fill = normal
 			}
-			cell := ui.Column().Key(i).Style(style.Height(height), style.Basis(0), style.Grow(1), style.MinWidth(0), style.Justify(style.End), style.Align(style.Center))
-			cell.OnHover(func(on bool) {
+			// 柱子可聚焦：键盘走到哪根，读数就跟到哪根，不只靠鼠标悬停。
+			cell := ui.ButtonBase().Key(i).Style(style.Direction(style.Vertical), style.Padding(0), style.Height(height), style.Basis(0), style.Grow(1), style.MinWidth(0),
+				style.Justify(style.End), style.Align(style.Center))
+			mark := func(on bool) {
 				if on {
 					hot.Set(i)
 				} else if hot.Peek() == i {
 					hot.Set(-1)
 				}
-			}).Style(style.Radius(4), style.Hover(style.Background(strong.Alpha(0.12))))
+			}
+			cell.OnHover(mark).OnFocus(mark).Style(style.Radius(4), style.Hover(style.Background(strong.Alpha(0.12))), style.FocusVisible(style.Background(strong.Alpha(0.12))))
 			color := func() style.Color {
 				if i == hot.Get() || hot.Get() < 0 && value > 0 && value == maxValue {
 					return strong

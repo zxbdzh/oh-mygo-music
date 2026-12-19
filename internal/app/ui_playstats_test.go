@@ -349,6 +349,31 @@ func TestPlayStatsBarInspection(t *testing.T) {
 	}
 }
 
+// 键盘聚焦柱子时读数同样跟上，没有鼠标也能读到每根柱子的时长。
+func TestPlayStatsBarFocusReadout(t *testing.T) {
+	a := newTestApp()
+	labels := []string{T("Mon"), T("Tue"), T("Wed")}
+	values := []int64{180000, 0, 12000}
+	title := T("Listening Trend")
+	peak := Tf("Peak: %s", statsBarDuration(values[0]))
+	tt := ui.NewTester(func() {
+		a.statsCard("chart", func() { a.statsBars(title, peak, values, labels, 90, -1) })
+	}, 470, 240)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	reading := Tf("%s · %s", labels[2], statsBarDuration(values[2]))
+	cell, ok := tt.Find(reading)
+	if !ok {
+		t.Fatalf("missing sample: %s", reading)
+	}
+	if err := tt.Focus(reading); err != nil {
+		t.Fatal(err)
+	}
+	// 柱子的辅助标签也包含读数；只有标题位置出现它才算预览成功。
+	if note, ok := tt.Find(reading); !ok || note.Y >= cell.Y || tt.HasText(peak) {
+		t.Fatalf("missing header preview for %q: %v", reading, tt.Texts())
+	}
+}
+
 // 平台周期尚在加载时仍能切回今天；迟到的本周响应不能覆盖今天的图表。
 func TestPlayStatsSwitchDuringLoad(t *testing.T) {
 	a := withPlayStatsEvents(t)
