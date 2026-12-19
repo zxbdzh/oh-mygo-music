@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 )
 
@@ -52,5 +53,70 @@ func TestScrubSeeksOnRelease(t *testing.T) {
 	tt.Frame()
 	if pos := a.pl.Position(); pos < 110*time.Second || pos > 130*time.Second {
 		t.Errorf("let go at 60%%, at %v", pos)
+	}
+}
+
+// The lyric preview shows only once the pointer has rested on the bar for a
+// moment: sweeping along it, or leaving it, shows nothing.
+func TestScrubPreviewDwell(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("7", "宝船")})
+	a.pl.SetLyrics(nil)
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	bar, ok := tt.Find("Progress")
+	if !ok {
+		t.Fatal("no progress bar")
+	}
+	y := bar.Y + bar.H/2
+	on := func(f float32) ui.Point { return ui.Point{X: bar.X + bar.W*f, Y: y} }
+
+	tt.MoveTo(on(0.5))
+	tt.Advance(200 * time.Millisecond)
+	if a.barScrub.dwelled.Get() {
+		t.Fatal("preview showed before the pointer rested")
+	}
+	tt.Advance(100 * time.Millisecond)
+	if !a.barScrub.dwelled.Get() {
+		t.Fatal("no preview after the pointer rested")
+	}
+	tt.MoveTo(on(0.55))
+	if a.barScrub.dwelled.Get() {
+		t.Fatal("preview stayed while the pointer moved")
+	}
+	tt.Advance(300 * time.Millisecond)
+	if !a.barScrub.dwelled.Get() {
+		t.Fatal("no preview after the pointer rested again")
+	}
+	tt.MoveTo(ui.Point{X: 4, Y: 4})
+	if a.barScrub.dwelled.Get() {
+		t.Fatal("preview stayed after the pointer left")
+	}
+}
+
+// The preview shows the line sung at a position, and nothing in an interlude
+// or for credits, as the lyrics page does.
+func TestPreviewLyric(t *testing.T) {
+	lines := []lyrics.Line{
+		{At: 0, End: 6 * time.Second, Text: "作词 : ryo"},
+		{At: 10 * time.Second, End: 16 * time.Second, Text: "让风慢慢经过"},
+		{At: 18 * time.Second, End: 24 * time.Second, Text: "这一刻，唱给你听"},
+		{At: 40 * time.Second, End: 46 * time.Second, Text: "我们一起出发"},
+	}
+	for _, c := range []struct {
+		pos  time.Duration
+		want string
+	}{
+		{-time.Second, ""},    // 第一句之前
+		{5 * time.Second, ""}, // 制作名单
+		{12 * time.Second, "让风慢慢经过"},
+		{20 * time.Second, "这一刻，唱给你听"},
+		{24500 * time.Millisecond, "这一刻，唱给你听"}, // 收尾后 1 秒内仍算在唱
+		{28 * time.Second, ""},                 // 间奏：隔 4 秒以上，且已过收尾
+		{50 * time.Second, "我们一起出发"},           // 最后一句
+	} {
+		if got := previewLyric(lines, c.pos); got != c.want {
+			t.Errorf("at %v: got %q, want %q", c.pos, got, c.want)
+		}
 	}
 }

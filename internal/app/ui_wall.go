@@ -1422,11 +1422,11 @@ func (a *app) wallFrame(w, h float32) {
 			ws.followAt = now.Add(wallFollowIdle)
 		}
 	}
-	// 到点且指针一直没动：回到当前播放。拖动中继续顺延，不让镜头从
+	// 到点且指针一直没动：回到当前播放。拖动中或指针停在卡内进度条上时继续顺延（进度条自己监听移动，墙收不到条上的移动），不让镜头从
 	// 手里抢走卡片。
 	if !ws.followAt.IsZero() {
 		switch {
-		case ws.drag != nil:
+		case ws.drag != nil || a.npScrub.over:
 			ws.followAt = now.Add(wallFollowIdle)
 		case now.Before(ws.followAt):
 			ws.schedule(ws.followAt.Sub(now) + 10*time.Millisecond)

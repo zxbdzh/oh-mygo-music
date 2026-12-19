@@ -81,7 +81,9 @@ func (a *app) updateStageControls(root ui.Element) {
 		stop()
 	})
 	// 弹层和进度拖动期间保留控件，离开控制区后重新计算隐藏时间。
-	wake := func() {
+	// 到点的回调里还要用它续期，所以先声明后赋值。
+	var wake func()
+	wake = func() {
 		stop()
 		s.wake = false
 		s.until = c.Now().Add(stageControlsDelay)
@@ -90,7 +92,15 @@ func (a *app) updateStageControls(root ui.Element) {
 		if !s.shown || s.over || popup.Peek() || s.overlay || ensureSignal(&a.barScrub.held).Peek() {
 			return
 		}
-		cancel = c.After(stageControlsDelay, func() { s.shown = false; visible.Set(false) })
+		cancel = c.After(stageControlsDelay, func() {
+			// 进度条自己监听指针移动（预览歌词），舞台根节点收不到条上的移动：停在条上就不收起。
+			if a.barScrub.over {
+				wake()
+				return
+			}
+			s.shown = false
+			visible.Set(false)
+		})
 	}
 	// WebView 自己接收指针，事件不会冒泡到原生根节点。每次移动都须续期。
 	a.stageWeb.onPointer = func() {

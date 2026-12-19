@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
+	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 	"mygo-music/internal/player"
 )
@@ -25,6 +26,13 @@ type scrubState struct {
 	held   *ui.Signal[bool]
 	active bool // dragged since press, to seek once let go
 	level  barState
+	// 预览：指针在条内的位置、它是否已停满停留时间，以及取消还没到点的计时。
+	at      float32
+	over    bool
+	dwelled *ui.Signal[bool]
+	cancel  func()
+	// above 是预览气泡要让开的那一排控件（底栏的播放键），没有就贴着条上方。
+	above ui.Element
 }
 
 func (st *scrubState) init() {
@@ -33,6 +41,25 @@ func (st *scrubState) init() {
 	}
 	if st.held == nil {
 		st.held = ui.NewSignal(false)
+	}
+	if st.dwelled == nil {
+		st.dwelled = ui.NewSignal(false)
+	}
+}
+
+// rest 收起预览并重新计时：指针一动或刚松手，预览都要再停满 scrubDwell 才出现。
+func (st *scrubState) rest() {
+	if st.cancel != nil {
+		st.cancel()
+		st.cancel = nil
+	}
+	st.dwelled.Set(false)
+	if st.over {
+		st.cancel = ui.Current().After(scrubDwell, func() {
+			if st.over && !st.held.Peek() {
+				st.dwelled.Set(true)
+			}
+		})
 	}
 }
 
@@ -63,8 +90,26 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 	})
 
 	s := ui.SliderBase(st.v, 0, durFn).Style(style.Height(height), style.Cursor(style.CursorPointer)).FocusRing(false).Label(T("Progress")).Disabled(func() bool { return a.ps.track.Get() == nil || a.ps.dur.Get() <= 0 })
-	s.OnHover(func(in bool) { hovered.Set(in) })
+	s.OnHover(func(in bool) {
+		hovered.Set(in)
+		st.over = in
+		st.rest()
+	})
+	s.OnPointerMove(func(x, _ float32) {
+		st.at = x
+		st.rest()
+	})
+	// 框架不为已移除的节点补发移出事件：条被拆掉时指针就不在它上面，预览也要收起。
+	ui.OnCleanup(func() {
+		st.over = false
+		if st.cancel != nil {
+			st.cancel()
+			st.cancel = nil
+		}
+		st.dwelled.Set(false)
+	})
 	s.OnPointer(func(ev ui.PointerEvent) {
+		st.at = ev.X
 		switch ev.Kind {
 		case ui.PointerPress:
 			if ev.Button == 0 {
@@ -75,6 +120,7 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 			st.held.Set(false)
 			st.active = false
 			st.v.Set(pl.Position().Seconds())
+			st.rest()
 		case ui.PointerRelease:
 			if st.held.Peek() {
 				st.held.Set(false)
@@ -84,6 +130,7 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 				dur := pl.Duration().Seconds()
 				pl.Seek(secs(min(st.v.Peek(), max(0, dur-1))))
 			}
+			st.rest()
 		}
 	})
 	s.OnChange(func() {
@@ -115,6 +162,13 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		return 0
 	}, ui.Animation{Duration: 600 * time.Millisecond})
 
+	// 预览气泡的出现：停满停留时间或按下拖动时为 1。
+	shown := ui.AnimateTo(func() float32 {
+		if st.dwelled.Get() || st.held.Get() {
+			return 1
+		}
+		return 0
+	}, ui.Animation{Duration: 140 * time.Millisecond, NonMotion: true})
 	// Repaint when animations or playback state change.
 	ui.Effect(func() {
 		thick.Get()
@@ -125,6 +179,9 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		a.ps.dur.Get()
 		a.ps.playing.Get()
 		a.ps.loading.Get()
+		shown.Get()
+		st.dwelled.Get()
+		a.ps.lyricsRev.Get()
 		s.Repaint()
 	})
 
@@ -193,8 +250,76 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 			perPixel := dur / float64(r.W*p.Scale())
 			p.RepaintAfter(max(16*time.Millisecond, secs(perPixel)))
 		}
+		if dur > 0 && r.W > 0 && shown.Peek() > 0.01 {
+			// 拖动时预览跟着拖到的位置，否则跟着指针。
+			aim := float32(st.at / r.W)
+			if st.held.Peek() {
+				aim = float32(st.v.Peek() / dur)
+			}
+			a.scrubPreview(p, r, st, min(max(aim, 0), 1), shown.Peek())
+		}
 	})
 	return s
+}
+
+// scrubDwell 是指针停在条上多久才出预览：扫过不出，按下拖动则立即跟手。
+const scrubDwell = 250 * time.Millisecond
+
+// previewLyric 返回 pos 那一刻在唱的一句，间奏和制作名单为空：和歌词页同一把尺。
+func previewLyric(lines []lyrics.Line, pos time.Duration) string {
+	i := lyrics.Index(lines, pos)
+	if i < 0 {
+		return ""
+	}
+	if i+1 < len(lines) && lines[i+1].At-lines[i].End > 4*time.Second && pos >= lines[i].End+time.Second {
+		return ""
+	}
+	text := strings.TrimSpace(lines[i].Text)
+	if lyrics.IsCredit(text) {
+		return ""
+	}
+	return text
+}
+
+// scrubPreview 画出进度预览：气泡贴着指针停在条的上方，里面是目标时间和那一刻
+// 在唱的一句，间奏或没有歌词时只有时间。它只是画出来的，不动播放和当前歌词。
+func (a *app) scrubPreview(p *ui.Painter, r ui.Rect, st *scrubState, aim, shown float32) {
+	tr := a.pl.Current()
+	at := secs(float64(aim) * a.pl.Duration().Seconds())
+	lines, _ := a.pl.Lyrics()
+	text := previewLyric(a.displayedLyrics(tr, lines), at-a.lyricOffset(tr))
+	const pad, gap, h = 9, 8, 26
+	face := style.FontSize(12.5)
+	clockLay := p.ShapeText(clock(at), style.Of(style.FontSize(11), style.FontWeight(600), style.FontFeatures("tnum")), 0)
+	lay := p.ShapeText("", face, 0)
+	w := pad*2 + clockLay.Width
+	// 气泡不宽过进度条：一句太长只留第一行，句尾加省略号，放不下就只留时间。
+	if room := min(r.W-w-gap, 260); room >= 48 && text != "" {
+		lay = p.ShapeText(text, face, room)
+		if len(lay.Lines) > 1 {
+			// 只留第一行，句尾加省略号；省略号放不下就不加。
+			first := strings.TrimRight(string(lay.Runes[:lay.Lines[0].End]), " ")
+			lay = p.ShapeText(first+"…", face, room)
+			if len(lay.Lines) > 1 {
+				lay = p.ShapeText(first, face, room)
+			}
+		}
+		w += gap + lay.Width
+	}
+	x := min(max(r.X+r.W*aim-w/2, r.X), max(r.X, r.X+r.W-w))
+	top := r.Y
+	if b := st.above.LayoutBounds(); b.H > 0 {
+		top = b.Y
+	}
+	box := ui.Rect{X: x, Y: top - 7 - h, W: w, H: h}
+	c := popoverColors(true)
+	p.Shadow(box, 8, 0, 3, 12, 0, style.RGBA(0, 0, 0, 0.3*shown))
+	p.Fill(box, c.fill.Alpha(shown), 8)
+	p.Border(box, c.edge.Alpha(shown), 1, 8)
+	p.Text(clockLay, box.X+pad, box.Y+(h-clockLay.Height)/2, white.Alpha(0.6*shown))
+	if w > pad*2+clockLay.Width {
+		p.Text(lay, box.X+pad+clockLay.Width+gap, box.Y+(h-lay.Height)/2, white.Alpha(shown))
+	}
 }
 
 // Smoke from the playhead: wisps shed one after another, each drifting
@@ -405,7 +530,7 @@ func barButton(b ui.Element) ui.Element {
 }
 
 // transport is the row of controls: shuffle, previous, play, next, repeat.
-func (a *app) transport(color, dim, on style.Color, size float32, neutral ...style.Color) {
+func (a *app) transport(color, dim, on style.Color, size float32, neutral ...style.Color) ui.Element {
 	pl := a.pl
 	empty := pl.Current() == nil
 	bg, face := lightPalette.accent, white
@@ -428,7 +553,7 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 	if empty {
 		bg, face, dim, color = a.pal.hover, a.pal.faint, a.pal.faint, a.pal.faint
 	}
-	ui.Row().Style(style.Gap(size*0.5), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+	return ui.Row().Style(style.Gap(size*0.5), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 		ui.DynamicOn(a.ps.shuffle.Get, func(enabled bool) {
 			shuffle := dim
 			if enabled {
@@ -641,7 +766,7 @@ func (a *app) playerBar() {
 		centerCluster := func() {
 			// 播放键和进度条用强调色：强调色跟着在播封面走，首页和播放页看到的是同一种颜色。
 			playBG, playInk := p.accent, p.onAccent
-			a.transport(p.text, p.muted, p.accent, 18, playInk, playBG)
+			a.transport(p.text, p.muted, p.accent, 18, playInk, playBG).Ref(&a.barScrub.above)
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				ui.Text(func() string { return clock(a.ps.pos.Get()) }).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(p.muted), style.Width(36), style.TextAlign(style.End))
 				fill := p.accent
