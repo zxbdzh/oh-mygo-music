@@ -67,6 +67,44 @@ func TestSidebarMarkerStaysBetweenRows(t *testing.T) {
 	}
 }
 
+// 普通滚轮曾在停手后继续滑过几行；连滚要跟上，反向时从眼前的位置立即折返。
+func TestSidebarWheelFollowsInput(t *testing.T) {
+	a := editTestApp()
+	for i := range 20 {
+		id := fmt.Sprint(100 + i)
+		a.mine = append(a.mine, music.Playlist{ID: id, Name: id, Mine: true})
+	}
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	p := ui.Point{X: 80, Y: 280}
+	const step float32 = 99 // Windows 默认每格三行。
+	for range 4 {
+		tt.Wheel(p, 0, step, false, 0)
+	}
+	y := a.navScroll.Y()
+	if y < 3*step || y > 4*step {
+		t.Fatalf("four notches left the sidebar at %.1f, want less than one notch of lag", y)
+	}
+	tt.Wheel(p, 0, -step, false, 0)
+	if got := a.navScroll.Y(); got > y-step/2 {
+		t.Fatalf("wheel reversal lagged: %.1f -> %.1f", y, got)
+	}
+	for range 4 {
+		tt.Frame()
+	}
+	if got := a.navScroll.Y(); abs32(got-(y-step)) > 0.01 {
+		t.Fatalf("sidebar kept drifting: got %.1f, want %.1f", got, y-step)
+	}
+
+	// 触控板接管后再滚一格，不能沿用上一次滚轮的目标。
+	tt.Scroll(p, 0, 17)
+	tt.Wheel(p, 0, step, false, 0)
+	settled(tt)
+	if got := a.navScroll.Y(); abs32(got-(y+17)) > 0.01 {
+		t.Fatalf("wheel lost the touchpad offset: got %.1f, want %.1f", got, y+17)
+	}
+}
+
 // 长歌单把常用入口滚出后，吸顶的选择器仍能直接切换音源，不能点穿到下方歌单。
 func TestSidebarStickySource(t *testing.T) {
 	a := editTestApp()

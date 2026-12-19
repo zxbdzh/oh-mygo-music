@@ -517,7 +517,32 @@ func (a *app) sidebar() {
 	scroll := a.navScroll
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.PaddingTop(top), s.PaddingX(sidebarSize(10, 7)), s.PaddingBottom(20), s.Gap(sidebarSize(5, 3))).DragWindow().Children(func() {
 		a.sidebarBrand()
-		ui.ScrollView().Key(a.id).TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Gap(2), s.Margin(0, -6), s.Padding(0, 6)).Children(func() {
+		list := ui.ScrollView().Key(a.id).TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Gap(2), s.Margin(0, -6), s.Padding(0, 6))
+		// 同一帧可能收到多格。只在缓动结束或滚动条、触控板接管后同步实际位置。
+		var target float32
+		ui.Effect(func() {
+			if !scroll.Scrolling() {
+				target = scroll.Y()
+			}
+		})
+		list.OnScroll(func(ev ui.ScrollEvent) bool {
+			if ev.Precise || ev.Mods != 0 || ev.DY == 0 || c.Preferences().ReduceMotion {
+				return false
+			}
+			y := scroll.Y()
+			// 同向累加，反向从眼前的位置折返，不追赶旧目标。
+			if (target-y)*ev.DY < 0 {
+				target = y
+			}
+			target = min(scroll.MaxY(), max(0, target+ev.DY))
+			if target == y {
+				list.ScrollTo(0, y) // 刚好在边界反向时，取消同帧尚未画出的位移。
+				return false
+			}
+			list.ScrollTo(0, target, ui.Animation{Duration: 50 * time.Millisecond, Ease: ui.EaseOut})
+			return true
+		})
+		list.Children(func() {
 			a.navItem(iconHome, a.builtinTitle("home"), route{page: pageHome})
 			a.navItem(iconHistory, T("Recently Played"), route{page: pageRecent})
 			if len(a.roamSources()) > 0 {
