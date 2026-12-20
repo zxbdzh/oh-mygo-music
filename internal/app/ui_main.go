@@ -652,7 +652,8 @@ func (a *app) navSelection(b ui.Element) {
 	// 封面取出的浅青、亮黄直接当浅底字色会看不清；跟着主题变色，不重建列表。
 	ink := func() s.Color {
 		if p.dark {
-			return c.Theme().Accent
+			// 深色主题的强调色本身可能很暗，选中项的字会几乎看不见；提亮到能在侧栏底色上读清。
+			return readableOn(sidebarSurface(c.Theme()), c.Theme().Accent)
 		}
 		return c.Theme().Accent.Mix(p.text, 0.44)
 	}
