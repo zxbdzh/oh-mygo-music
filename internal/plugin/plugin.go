@@ -379,6 +379,7 @@ func (p *Plugin) Close() {
 
 // vm is a running plugin: only its loop's goroutine touches the runtime.
 type vm struct {
+	id          string // whose plugin this is, for the log
 	rt          *moejs.Runtime
 	loop        *eventloop.Loop
 	api         *webapi.API
@@ -404,10 +405,11 @@ func (v *vm) close() {
 // helperBody calls fn, whether it's sync or async, and says how it went
 // through ok or bad. An error's code is read here, as Go only sees its message
 // through the exception of what throws.
+// The stack goes along for the log; the listener only sees the message.
 const helperBody = `
 const fail = (e) => {
   const isObject = e !== null && typeof e === "object";
-  bad(String((isObject && e.code) || ""), isObject ? String(e.message || "") : String(e));
+  bad(String((isObject && e.code) || ""), isObject ? String(e.message || "") : String(e), isObject && e.stack ? String(e.stack) : "");
 };
 const controller = new AbortController();
 if (arg !== null && typeof arg === "object") arg.signal = controller.signal;
@@ -474,7 +476,7 @@ func (p *Plugin) start() (*vm, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &vm{rt: rt, loop: loop, api: api, programs: map[*program]bool{}, diagnostics: &p.diagnostics}
+	v := &vm{id: p.manifest.ID, rt: rt, loop: loop, api: api, programs: map[*program]bool{}, diagnostics: &p.diagnostics}
 	if err := p.installHost(v); err != nil {
 		api.Close()
 		return nil, err
@@ -575,7 +577,12 @@ func (v *vm) ask(method string, params []byte, got func(answer)) moejs.Value {
 		done(answer{json: out, err: err})
 		return moejs.Undefined(), nil
 	})
-	badFn := rt.Function("bad", 2, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+	badFn := rt.Function("bad", 3, func(_ *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+		if stack := moejs.Arg(args, 2).String(); stack != "" {
+			// Only the message reaches the listener; the stack stays in the log,
+			// so the next failure in the field says which line of the plugin threw.
+			log.Printf("plugin %s: %s threw:\n%s", v.id, method, v.diagnostics.redact(stack))
+		}
 		done(answer{err: asError(moejs.Arg(args, 0).String(), v.diagnostics.redact(moejs.Arg(args, 1).String()))})
 		return moejs.Undefined(), nil
 	})
