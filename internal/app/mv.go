@@ -107,11 +107,11 @@ func (a *app) mvQualityOptions() mv.QualityOptions {
 	return mv.QualityOptions{MaxHeight: a.settings.MVQuality, Prefer60FPS: a.settings.MV60FPS}
 }
 
-// mvShown 只在独立 MV 页启用视频，关闭播放页或减少动效时立刻停止加载。
+// mvShown 只在独立 MV 页启用视频，关闭播放页时立刻停止加载。
+// 减少动效只去掉动效，不关 MV：Q18 的口径是不因此额外关闭 MV 和舞台内容。
 func (a *app) mvShown() bool {
-	c := ui.Current()
 	return a.nowPlaying.Get() && a.npPane.Get() == paneMV && a.settings.MVBackground &&
-		a.pl.Current() != nil && a.pl.Current().ShowID == "" && !c.Preferences().ReduceMotion
+		a.pl.Current() != nil && a.pl.Current().ShowID == ""
 }
 
 // mvFailureLabel 是 MV 加载失败时角落提示的文案；只有当前这首仍保留失败状态时显示。

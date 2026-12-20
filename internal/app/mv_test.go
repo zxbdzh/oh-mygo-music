@@ -342,21 +342,34 @@ func TestMVButtonShowsForSongs(t *testing.T) {
 	}
 }
 
-// 减少动态效果时不请求 MV，普通封面继续显示。
-func TestMVReducedMotionDoesNotLoadVideo(t *testing.T) {
+// 减少动效只去掉动效：MV 照常请求。
+func TestMVLoadsUnderReducedMotion(t *testing.T) {
 	a := newTestApp()
-	tr := song("t1", "晴天", "周杰伦")
+	a.settings.MVBackground = true
+	a.settings.MVAutoMatch = false
+	tr := song("t1", "晴天", "Artist")
 	tr.Source = "fake"
 	a.pl.Cue([]music.Track{tr})
 	a.mvStore = newTestMVStore(t, "fake", "t1")
+	// 让解析一直等到关闭，避免真实联网。
+	started := make(chan context.Context, 1)
+	old := mvResolve
+	mvResolve = func(ctx context.Context, _ mv.SourceID, _ string, _ mv.QualityOptions, _ string) (*mv.Resolved, error) {
+		started <- ctx
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	defer func() { mvResolve = old }()
+	defer a.closeMV()
 	a.nowPlaying.Set(true)
 	a.npPane.Set(paneMV)
 	tt := ui.NewTester(a.view, 1180, 780)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
-	if a.mv.loading || a.mv.key != "" {
-		t.Fatalf("video loaded under reduce motion: %+v", a.mv)
+	if a.mv.key != bindingKeyOf(&tr) || !a.mv.loading {
+		t.Fatalf("MV not loading under reduce motion: key=%q loading=%t", a.mv.key, a.mv.loading)
 	}
+	wait(t, started, "MV request")
 }
 
 // 首选 MV 源写入后保留，非法值回落到网易。
@@ -653,7 +666,7 @@ func TestMVBackgroundDragPersistsPosition(t *testing.T) {
 	}
 }
 
-// 隐藏歌词只影响视频画面，减少动态效果时歌词要恢复。
+// 隐藏歌词只影响视频画面，关掉 MV 背景后歌词要恢复。
 func TestMVHiddenLyricsReturnWithoutVideo(t *testing.T) {
 	a := newTestApp()
 	tr := song("mv-lyrics", "Lyrics fallback")
@@ -671,7 +684,8 @@ func TestMVHiddenLyricsReturnWithoutVideo(t *testing.T) {
 	if _, ok := tester.Find(line); ok {
 		t.Fatal("lyrics visible over the video")
 	}
-	tester.SetPreferences(ui.Preferences{ReduceMotion: true})
+	a.settings.MVBackground = false
+	bump(a.settingsRev)
 	settled(tester)
 	if _, ok := tester.Find(line); !ok {
 		t.Fatal("fallback lyrics missing without video")
