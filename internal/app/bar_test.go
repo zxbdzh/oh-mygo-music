@@ -85,3 +85,50 @@ func TestPlayButtonKeepsAccentWhenHoveredOnNowPlaying(t *testing.T) {
 		}
 	}
 }
+
+// 底栏弹层压在深色播放页上时必须是深色的：玻璃底色取的是应用主题，
+// 浅色系统主题下会在深色页面上亮出一块浅灰，图标读不清。
+func TestBarPopoversDarkOverNowPlaying(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("1", "甲", "乙")})
+	a.pl.SetLyrics(nil)
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneLyrics)
+	for _, tc := range []struct {
+		name, label string
+		width       float32
+		dark        bool
+	}{
+		{"options in a light theme", T("More playback options"), 1200, false},
+		{"options in a dark theme", T("More playback options"), 1200, true},
+		{"volume in a light theme", T("Volume"), 760, false},
+		{"volume in a dark theme", T("Volume"), 760, true},
+	} {
+		a.volumeOpen.Set(false)
+		tt := ui.NewTester(a.view, tc.width, 800)
+		tt.SetDark(tc.dark)
+		settled(tt)
+		button, ok := tt.Find(tc.label)
+		if !ok {
+			t.Fatalf("%s: no %s button", tc.name, tc.label)
+		}
+		if err := tt.Click(tc.label); err != nil {
+			t.Fatal(err)
+		}
+		tt.MoveTo(ui.Point{X: 5, Y: 5})
+		settled(tt)
+		// 采样弹层底色：⋯ 弹层取倍率按钮右侧的间隙，音量弹层取喇叭左上方、滑杆之外。
+		x, y := button.Center().X-18, button.Y-14
+		if tc.label == T("More playback options") {
+			speed, ok := tt.Find(T("Playback speed"))
+			if !ok {
+				t.Fatalf("%s: no speed button", tc.name)
+			}
+			x, y = speed.X+speed.W+2, speed.Center().Y
+		}
+		_, g, _, _ := tt.Image().At(int(x), int(y)).RGBA()
+		if g > 0x6000 {
+			t.Errorf("%s: the popover is light over the dark Now Playing page: green 0x%04x", tc.name, g)
+		}
+	}
+}

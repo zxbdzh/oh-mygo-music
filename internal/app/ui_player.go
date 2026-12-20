@@ -376,9 +376,18 @@ func (a *app) volumeButton(color style.Color) {
 		a.volumeOpen.Set(!a.volumeOpen.Peek())
 	})
 	b.OnScroll(a.scrollVolume)
-	pop := popoverColors(a.pal.dark)
+	// 弹层跟着它压着的表面取色：深色播放页上是深色的，文字和滑杆也换成播放页那一档。
+	dark := a.npDarkSurface()
+	p := a.pal
+	if dark {
+		p = a.readingPal()
+	}
+	pop := popoverColors(p.dark)
 	a.popover(b, a.volumeOpen, func(panel ui.Element) {
 		const arrow = 7
+		if dark {
+			a.npDarkGlass(panel)
+		}
 		panel.Style(style.Margin(0, 0, arrow+3, 0), style.Width(52), style.Padding(11, 0, 12, 0),
 			style.Radius(12), style.Background(pop.fill), style.BorderWidth(0.5), style.BorderColor(pop.edge),
 			style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: style.RGBA(0, 0, 0, 0.2)}),
@@ -394,7 +403,7 @@ func (a *app) volumeButton(color style.Color) {
 				QuadTo(cx, foot+arrow, cx+1.2, foot+arrow-1.2).LineTo(cx+arrow+1, foot)
 			p.StrokePath(edge, 0.5, pop.edge)
 		})
-		ui.Text(func() string { return fmt.Sprintf("%d%%", int(v.Get()*100+0.5)) }).Style(style.FontSize(11), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(a.pal.muted))
+		ui.Text(func() string { return fmt.Sprintf("%d%%", int(v.Get()*100+0.5)) }).Style(style.FontSize(11), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(p.muted))
 		a.nativeVolumeSlider(pop)
 		panel.Key("volume-popover")
 	}, popoverPlace(ui.SideTop, style.Center))
@@ -426,6 +435,10 @@ func (a *app) nativeVolumeSlider(pop popover) {
 	s.OnPress(press.Set)
 	ui.Effect(func() { press.Get(); v.Get(); s.Repaint() })
 	accent := a.pal.accent
+	if a.npDarkSurface() {
+		// 深色播放页上的弹层是深色的，强调色跟着播放页走。
+		accent = a.readingPal().accent
+	}
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		v, pressed := float32(v.Peek()), press.Peek()
 		top, foot := r.Y+knob/2, r.Y+r.H-knob/2
@@ -875,6 +888,10 @@ func (a *app) playerOptions(tr *music.Track, p palette) {
 	button := barButton(iconButton(iconMore, 16, p.muted, label)).Key("playback-options").Tooltip(label).OnClick(func() { open.Set(!open.Peek()) })
 	a.popover(button, open, func(panel ui.Element) {
 		panel.Key("player-options").Style(style.Padding(10), style.Gap(4), style.Background(p.subtle), style.Radius(12), style.BorderWidth(1), style.BorderColor(p.hairline))
+		if a.npDarkSurface() {
+			// 压在深色播放页上时玻璃底色也要是深色的，否则浅色系统主题下底色和图标都是浅的。
+			a.npDarkGlass(panel)
+		}
 		ui.OnCleanup(func() {
 			if !open.Peek() {
 				if a.sleep.anchor == "bar" {

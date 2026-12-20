@@ -164,6 +164,12 @@ func (a *app) readingLight() bool {
 // readingPal 返回普通播放页此刻的色板。
 func (a *app) readingPal() palette { return a.settings.readingPalette(!a.readingLight()) }
 
+// npDarkSurface 报告底栏此刻是否压在深色的播放页上：舞台、MV、封面墙和压暗的普通播放页都是，封面墙网格沿用应用主题。
+// 底栏弹层的玻璃底色和文字据此取深色，浅色系统主题下也不会在深色页面上亮出一块浅灰。
+func (a *app) npDarkSurface() bool {
+	return a.nowPlaying.Peek() && a.npPane.Peek() != paneWallGrid && !a.readingLight()
+}
+
 // coverAccent 返回封面 tint 的强调色：深色下提亮到能在深底上读清，浅色下压深到能托住白字。
 // 封面接近灰度时没有可取的颜色，用主题强调色。
 func (a *app) coverAccent(tint style.Color, dark bool) style.Color {
