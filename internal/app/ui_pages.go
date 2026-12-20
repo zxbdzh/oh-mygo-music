@@ -1072,7 +1072,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 		ui.Box().Style(style.Width(32), style.Height(32), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			ui.Show(func() bool { return a.isLiked(tr) || focused.Get() || rested.Get() }, func() {
 				a.likeButton(tr, 15, p.muted).Style(style.Enter(style.Opacity(0)),
-					ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
+					ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.Linear}}))
 			})
 		})
 		if tr.PlayCount > 0 {

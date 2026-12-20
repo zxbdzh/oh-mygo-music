@@ -165,6 +165,22 @@ func (a *app) trackSkeleton(s shimmer, covers bool, header func()) {
 		ui.DynamicOn(func() layout {
 			return layout{max(8, int(s.size.Get().Height/a.trackHeight())), a.showTrackColumns()}
 		}, func(grid layout) {
+			// 列头占位：真实列表分栏时有一行 28px 的列头和一条细线，骨架占同样的高度，载入完成时行不会下跳。
+			if grid.wide {
+				ui.Column().Style(style.Gap(6), style.Padding(0, 12, 0, 12), style.Margin(0, 0, 6, 0)).Children(func() {
+					ui.Row().Style(style.Height(28), style.Gap(trackColumnGap), style.Align(style.Center)).Children(func() {
+						ui.Box().Style(style.Width(26), style.Align(style.Center), style.Justify(style.Center)).Children(func() { s.text(12, 1.3).Style(style.Width(8)) })
+						if covers {
+							ui.Box().Style(style.Width(a.trackCoverSize))
+						}
+						ui.Box().Style(style.Grow(3), style.Basis(0), style.MinWidth(0)).Children(func() { s.text(12, 1.3).Style(style.Width(style.Percent(18))) })
+						ui.Box().Style(style.Grow(2), style.Basis(0), style.MinWidth(0)).Children(func() { s.text(12, 1.3).Style(style.Width(style.Percent(18))) })
+						ui.Box().Style(style.Width(32))
+						ui.Row().Style(style.Width(44), style.Justify(style.End)).Children(func() { s.text(12, 1.3).Style(style.Width(30)) })
+					})
+					ui.Box().Style(style.Height(0.5), style.Background(a.pal.hairline))
+				})
+			}
 			for i := range grid.rows {
 				ui.Row().Key(i).Style(style.Height(a.trackHeight), style.NoShrink(true), style.Padding(0, 12, 0, 12), style.Gap(trackColumnGap), style.Align(style.Center)).Children(func() {
 					ui.Box().Style(style.Width(26), style.Align(style.Center), style.Justify(style.Center)).Children(func() { s.text(13, 1.3).Style(style.Width(12)) })

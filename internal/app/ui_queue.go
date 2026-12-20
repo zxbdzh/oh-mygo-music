@@ -428,6 +428,8 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 		if a.queueOpening[entryID] {
 			// 展开时内容不溢出还没长够的行。
 			row.Style(s.Overflow(s.Clip))
+			// 行还没长够时文字只露半截，改为跟着行长一起显出来。
+			row.Style(s.Opacity(func() float32 { return a.queueGrowK.Get() }))
 		}
 		// 移除后这一行从原来的位置滑上来合拢；集合换了就重读。
 		row.Style(s.Y(func() float32 {
