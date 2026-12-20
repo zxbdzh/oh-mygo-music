@@ -184,7 +184,9 @@ func (a *app) searchPage() {
 			}
 		}
 		if !d.page.loaded && d.page.loading {
-			a.playlistCardsSkeleton(a.pageShimmer(), a.columns(156), 156, false)
+			// 骨架按视口补足行数：只画一行时下方大片空白，载入后整块下移。
+			rows := max(1, int((ui.Current().Size().Get().Height-240)/(156+70)))
+			a.playlistCardsSkeleton(a.pageShimmer(), a.columns(156)*rows, 156, false)
 			return
 		}
 		a.pageFoot(func() paged { return d.page }, more)

@@ -443,6 +443,8 @@ func addFake(a *app, src music.Source) *library {
 func newTestApp() *app {
 	a := &app{signInOver: new(atomic.Pointer[mygo.Window]), settings: defaultSettings(), settingText: map[string]*string{}, lyricAt: -1}
 	a.initViewState()
+	// 只渲染 settingsView 的用例不走 mainView，没有它选中导航项的字色和底色块都是空的。
+	a.pal = appPalette
 	a.aiPrefs = newPreferenceStore("")
 	a.library = addFake(a, newFakeSource("fake"))
 	a.route = route{page: pageHome, src: "fake"}
