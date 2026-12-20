@@ -166,11 +166,11 @@ func (a *app) sourceDiagnosisView() {
 				})
 			})
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-				pillButton(nil, T("Copy diagnostics"), p.hover.Over(p.bg), p.text).Key("copy").OnClick(func() {
+				a.pillDoneButton("copy", T("Copy diagnostics"), p.hover.Over(p.bg), p.text).OnClick(func() {
 					if err := copyText(a.sourceDiagnostics(lib)); err != nil {
 						a.toast = T("Could not copy diagnostics")
 					} else {
-						a.toast = T("Copied diagnostics")
+						a.markDone("copy")
 					}
 				})
 				pillButton(nil, T("Close"), p.hover.Over(p.bg), p.text).Key("close").OnClick(func() {

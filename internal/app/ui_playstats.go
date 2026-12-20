@@ -304,12 +304,16 @@ func (a *app) statsPageHeader(localSelected bool) {
 				a.openStatsRecap(a.statsPage.period)
 			})
 			label = T("Save Share Card")
-			iconButton(iconCopyImage, 17, p.text, label).Key("stats-share").Tooltip(label).OnClick(func() {
-				a.shareLocalStatistics()
+			a.doneIconButton("stats-share", iconCopyImage, 17, p.text, label).Key("stats-share").Tooltip(label).OnClick(func() {
+				if a.shareLocalStatistics() {
+					a.markDone("stats-share")
+				}
 			})
 			label = T("Export")
-			iconButton(iconDownload, 17, p.text, label).Key("stats-export").Tooltip(label).OnClick(func() {
-				a.exportPlayStatsFor(a.statsPage.period)
+			a.doneIconButton("stats-export", iconDownload, 17, p.text, label).Key("stats-export").Tooltip(label).OnClick(func() {
+				if a.exportPlayStatsFor(a.statsPage.period) {
+					a.markDone("stats-export")
+				}
 			})
 		})
 	})
@@ -349,9 +353,9 @@ func (a *app) statsTabs(libraries []*library, selected string) {
 }
 
 // 统计页直接出图：用当前周期和已加载的记录，不必先进回顾页。
-func (a *app) shareLocalStatistics() {
+func (a *app) shareLocalStatistics() bool {
 	from, to := playStatsRange(a.statsPage.period, time.Now())
-	a.saveStatsShareCard(a.statsPage.period, buildStatsRecap(a.statsPage.events, from, to))
+	return a.saveStatsShareCard(a.statsPage.period, buildStatsRecap(a.statsPage.events, from, to))
 }
 
 func (a *app) localStatisticsContent(sum playStatsSum, now time.Time, period playStatsPeriod) {

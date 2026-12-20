@@ -120,7 +120,7 @@ func (a *app) playbackSwitchView() {
 										a.toast = T("Couldn't play the selected source.")
 									}
 								}) {
-									a.toast = T("Switching source…")
+									a.playNotice(T("Switching source…"))
 									open.Set(false)
 								}
 							})

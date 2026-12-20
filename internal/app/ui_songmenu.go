@@ -75,7 +75,7 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 				next.Source = lib.id
 			}
 			a.pl.PlayNext(next)
-			a.toast = T("Playing next")
+			a.queueNotice(T("Playing next"))
 		})
 		m.Item(T("Add to Queue")).Icon(menuIcon(iconQueue)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
 			queued := *tr
@@ -83,7 +83,7 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 				queued.Source = lib.id
 			}
 			a.pl.EnqueueAll([]music.Track{queued})
-			a.toast = T("Added to the queue")
+			a.queueNotice(T("Added to the queue"))
 		})
 		// 灰显曲目不能直接点播，仍可从菜单选择来源提供的其他版本。
 		if tr.Unavailable {

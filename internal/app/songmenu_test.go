@@ -312,7 +312,7 @@ func TestSongMenuDownloads(t *testing.T) {
 	until(t, ch, func() bool { return sameDownloadPath(a.downloadPrompt.folder, dir) })
 	a.downloadPrompt.fileName = "picked"
 	clickDownloadUI(t, tt, "Download")
-	until(t, ch, func() bool { return strings.HasPrefix(a.toast, "Downloaded") })
+	until(t, ch, func() bool { return downloadDone(a, "Back in Black") })
 	if b, _ := os.ReadFile(filepath.Join(dir, "picked.mp3")); string(b) != "the song" {
 		t.Errorf("saved %q", b)
 	}

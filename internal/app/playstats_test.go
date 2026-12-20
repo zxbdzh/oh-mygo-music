@@ -83,8 +83,7 @@ func TestExportPlayStats(t *testing.T) {
 	t.Cleanup(func() { savePlayStatsAs = old })
 
 	a := &app{}
-	a.exportPlayStats()
-	if a.toast != T("Listening history exported") {
+	if !a.exportPlayStats() {
 		t.Fatalf("toast %q", a.toast)
 	}
 	b, err := os.ReadFile(path)

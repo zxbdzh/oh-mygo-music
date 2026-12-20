@@ -345,19 +345,20 @@ func TestLikeEpisodeRow(t *testing.T) {
 	}
 }
 
-// ⌘D likes the song playing, and again unlikes it, saying so in a toast.
+// ⌘D likes the song playing, and again unlikes it, saying so in the hint above the play button.
 func TestLikeCurrent(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("7", "宝船")})
 	a.account = &music.Account{ID: "1"}
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
 	a.likeCurrent()
-	liking := a.toast
-	if !a.liked["7"] || liking == "" {
-		t.Fatalf("liked %v, toast %q", a.liked["7"], liking)
+	if !a.liked["7"] || a.barHint == nil || a.barHint.title != T("Added to Liked Songs") || a.toast != "" {
+		t.Fatalf("liked %v, hint %v, toast %q", a.liked["7"], a.barHint, a.toast)
 	}
 	a.likeCurrent()
-	if a.liked["7"] || a.toast == "" || a.toast == liking {
-		t.Fatalf("unliked: liked %v, toast %q", a.liked["7"], a.toast)
+	if a.liked["7"] || a.barHint == nil || a.barHint.title != T("Removed from Liked Songs") {
+		t.Fatalf("unliked: liked %v, hint %v", a.liked["7"], a.barHint)
 	}
 }
 

@@ -250,9 +250,9 @@ func (a *app) likeCurrent() {
 	case lib.signedOut():
 		return // asked to sign in
 	case !a.isLiked(tr):
-		a.toast = T("Removed from Liked Songs")
+		a.playNotice(T("Removed from Liked Songs"))
 	default:
-		a.toast = T("Added to Liked Songs")
+		a.playNotice(T("Added to Liked Songs"))
 	}
 }
 

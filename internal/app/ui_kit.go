@@ -496,7 +496,9 @@ func pillButtonWith(icon func(), label string, bg, fg style.Color) ui.Element {
 		if icon != nil {
 			icon()
 		}
-		ui.Text(label).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
+		if label != "" {
+			ui.Text(label).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
+		}
 	})
 	return b
 }

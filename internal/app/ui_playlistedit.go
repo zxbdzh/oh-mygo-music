@@ -86,11 +86,7 @@ func (a *app) toggleSaved(pl music.Playlist) {
 				return
 			}
 			a.sourceResult(lib, "Save Playlist", nil)
-			if save {
-				a.toast = T("Saved")
-			} else {
-				a.toast = T("Removed from Saved")
-			}
+			// 成功只由按钮上的「已收藏」状态说明，不再弹提示。
 		})
 	}()
 }

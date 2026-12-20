@@ -120,7 +120,7 @@ func (a *app) exitRadio() {
 		return
 	}
 	a.pl.EndRadio()
-	a.toast = Tf("Left %s", radioLabel(name))
+	a.playNotice(Tf("Left %s", radioLabel(name)))
 }
 
 // loadStations loads a source's stations, once.

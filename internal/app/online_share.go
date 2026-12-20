@@ -618,23 +618,25 @@ func encodeShareCover(cover image.Image) ([]byte, error) {
 	return data.Bytes(), nil
 }
 
-func (a *app) copyOnlineShareLink(draft *shareDraft) {
+// copyOnlineShareLink 复制已发布的收听链接；链接还没准备好时交给后台任务，成功返回 false。
+func (a *app) copyOnlineShareLink(draft *shareDraft) bool {
 	if a.prepareOnlineCardOutput(draft, shareOutputCopyLink) {
-		return
+		return false
 	}
-	a.copyPublishedShareLink(draft)
+	return a.copyPublishedShareLink(draft)
 }
 
-func (a *app) copyPublishedShareLink(draft *shareDraft) {
+// copyPublishedShareLink 复制已发布的收听链接，成功返回 true；后台任务里的那份只更新任务行。
+func (a *app) copyPublishedShareLink(draft *shareDraft) bool {
 	if err := copyText(draft.onlineURL); err != nil {
 		a.toast = T("Could not copy link")
 		if draft.backgroundTask != nil {
 			draft.backgroundTask.status = a.toast
 		}
-		return
+		return false
 	}
-	a.toast = T("Link copied")
 	if draft.backgroundTask != nil {
-		draft.backgroundTask.status = a.toast
+		draft.backgroundTask.status = T("Link copied")
 	}
+	return true
 }

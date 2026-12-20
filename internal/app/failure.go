@@ -87,7 +87,7 @@ func (a *app) failureView() {
 				a.failure = nil
 				a.redraw()
 			})
-			ui.Button(T("Copy Details")).Key("failure-copy").OnClick(func() {
+			a.doneButton("failure-copy", T("Copy Details")).OnClick(func() {
 				details := ""
 				if f != nil {
 					details = f.details(a.logPath)
@@ -95,7 +95,7 @@ func (a *app) failureView() {
 				if err := copyText(details); err != nil {
 					a.toast = T("Could not copy details")
 				} else {
-					a.toast = T("Copied details")
+					a.markDone("failure-copy")
 				}
 			})
 			ui.Button(T("Open Logs")).Key("failure-logs").OnClick(func() {

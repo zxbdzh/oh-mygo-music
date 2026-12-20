@@ -234,9 +234,9 @@ func (a *app) otherAgents(p palette) {
 				ui.Text(T("Other Agents")).Style(style.FontSize(13.5), style.FontWeight(500))
 				ui.Text(T("Add a server over stdio that runs this command, or paste the JSON into the agent's MCP settings")).Style(style.FontSize(12), style.TextColor(p.muted), style.LineHeight(1.4))
 			})
-			ui.Button(T("Copy JSON")).Key("copy-json").OnClick(func() {
+			a.doneButton("copy-json", T("Copy JSON")).OnClick(func() {
 				copyText(agentServerConfig())
-				a.toast = T("Copied")
+				a.markDone("copy-json")
 			})
 		})
 		ui.Text(shellQuote(exe, args)).Key("agent-command").Selectable().Style(

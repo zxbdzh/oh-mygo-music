@@ -426,21 +426,21 @@ var savePlayStatsCSVAs = func(a *app, name, directory string) (string, error) {
 }
 
 // CSV 是逐次播放明细，交给表格或别的脚本；汇总仍在 JSON 里。
-func (a *app) exportPlayStatsCSV() {
+func (a *app) exportPlayStatsCSV() bool {
 	events, err := readPlayStats()
 	if err != nil {
 		a.toast = T("Could not read the listening history")
-		return
+		return false
 	}
 	if len(events) == 0 {
 		a.toast = T("No listening history yet")
-		return
+		return false
 	}
 	directory, _ := mygo.App.Path(mygo.PathDownloads)
 	name := "mygo-music-listening-" + time.Now().Format("2006-01-02") + ".csv"
 	path, err := savePlayStatsCSVAs(a, name, directory)
 	if err != nil || path == "" {
-		return
+		return false
 	}
 	var out bytes.Buffer
 	writer := csv.NewWriter(&out)
@@ -455,21 +455,22 @@ func (a *app) exportPlayStatsCSV() {
 	writer.Flush()
 	if err := writer.Error(); err != nil {
 		a.toast = T("Could not export the listening history")
-		return
+		return false
 	}
 	if err := os.WriteFile(path, out.Bytes(), 0o600); err != nil {
 		a.toast = T("Could not export the listening history")
-		return
+		return false
 	}
-	a.toast = T("Listening history exported")
+	return true
 }
 
-func (a *app) copyStatsPrompt() {
+// copyStatsPrompt 复制给 AI 的年度回顾提示词，成功返回 true，由触发它的按钮显示对勾。
+func (a *app) copyStatsPrompt() bool {
 	if err := copyText(statsAIPrompt); err != nil {
 		a.toast = T("Could not copy the prompt")
-		return
+		return false
 	}
-	a.toast = T("AI prompt copied")
+	return true
 }
 
 // 清空后连内存缓存一起丢，统计页不会再把已删的记录画出来。
@@ -487,8 +488,8 @@ func (a *app) clearPlayStats() {
 	a.redraw()
 }
 
-func (a *app) exportPlayStats() {
-	a.exportPlayStatsFor(playStatsAll)
+func (a *app) exportPlayStats() bool {
+	return a.exportPlayStatsFor(playStatsAll)
 }
 
 func statsPeriodSlug(period playStatsPeriod) string {
@@ -506,23 +507,24 @@ func statsPeriodSlug(period playStatsPeriod) string {
 	}
 }
 
-func (a *app) exportPlayStatsFor(period playStatsPeriod) {
+// exportPlayStatsFor 把一个周期的记录写成 JSON，成功返回 true，由触发它的按钮显示对勾。
+func (a *app) exportPlayStatsFor(period playStatsPeriod) bool {
 	events, err := readPlayStats()
 	if err != nil {
 		a.toast = T("Could not read the listening history")
-		return
+		return false
 	}
 	from, to := playStatsRange(period, time.Now())
 	events = filterPlayStats(events, from, to)
 	if len(events) == 0 {
 		a.toast = T("No listening history yet")
-		return
+		return false
 	}
 	directory, _ := mygo.App.Path(mygo.PathDownloads)
 	name := "mygo-music-listening-" + statsPeriodSlug(period) + "-" + time.Now().Format("2006-01-02") + ".json"
 	path, err := savePlayStatsAs(a, name, directory)
 	if err != nil || path == "" {
-		return
+		return false
 	}
 	out := playStatsExport{
 		App:        "mygo-music",
@@ -534,11 +536,11 @@ func (a *app) exportPlayStatsFor(period playStatsPeriod) {
 	b, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
 		a.toast = T("Could not export the listening history")
-		return
+		return false
 	}
 	if err := os.WriteFile(path, b, 0o600); err != nil {
 		a.toast = T("Could not export the listening history")
-		return
+		return false
 	}
-	a.toast = T("Listening history exported")
+	return true
 }

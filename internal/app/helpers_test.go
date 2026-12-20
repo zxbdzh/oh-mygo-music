@@ -502,6 +502,16 @@ func until(t *testing.T, ch chan func(), cond func() bool) {
 	}
 }
 
+// downloadDone 报告某首歌的下载任务行是否已完成：单曲下载完成只由任务行说明。
+func downloadDone(a *app, name string) bool {
+	for _, task := range a.backgroundTasks {
+		if task.title == name && task.state == backgroundTaskSucceeded {
+			return true
+		}
+	}
+	return false
+}
+
 // wait returns the next value of ch, which something on its way sends.
 func wait[T any](t *testing.T, ch chan T, what string) T {
 	t.Helper()

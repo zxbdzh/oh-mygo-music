@@ -187,8 +187,7 @@ func TestShareFromStatsPage(t *testing.T) {
 	old := saveCardAs
 	saveCardAs = func(*app, string, string) (string, error) { return path, nil }
 	defer func() { saveCardAs = old }()
-	a.shareLocalStatistics()
-	if a.toast != T("Share card saved") {
+	if !a.shareLocalStatistics() {
 		t.Fatalf("toast %q", a.toast)
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -213,8 +212,7 @@ func TestSaveStatsShareCard(t *testing.T) {
 	old := saveCardAs
 	saveCardAs = func(*app, string, string) (string, error) { return path, nil }
 	defer func() { saveCardAs = old }()
-	a.saveStatsShareCard(a.statsRecap.period, a.statsRecap.data)
-	if a.toast != T("Share card saved") {
+	if !a.saveStatsShareCard(a.statsRecap.period, a.statsRecap.data) {
 		t.Fatalf("toast %q", a.toast)
 	}
 	if _, err := os.Stat(path); err != nil {
@@ -236,11 +234,10 @@ func TestCopyStatsShareCard(t *testing.T) {
 	var copied []byte
 	copyImage = func(data []byte) error { copied = data; return nil }
 	defer func() { copyImage = old }()
-	a.copyStatsShareCard(a.statsRecap.period, a.statsRecap.data)
+	if !a.copyStatsShareCard(a.statsRecap.period, a.statsRecap.data) {
+		t.Fatalf("toast %q", a.toast)
+	}
 	if len(copied) == 0 {
 		t.Fatal("nothing copied")
-	}
-	if a.toast != T("Share card copied") {
-		t.Fatalf("toast %q", a.toast)
 	}
 }

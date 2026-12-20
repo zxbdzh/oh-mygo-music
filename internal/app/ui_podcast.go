@@ -209,11 +209,9 @@ func (a *app) toggleSubscribe(lib *library, d *showData) {
 			d.show.Subscribed = sub
 			a.sourceResult(lib, "Subscribe Podcast", nil)
 			lib.subscribed = slices.DeleteFunc(lib.subscribed, func(s music.Show) bool { return s.ID == id })
+			// 成功只由按钮上的「已订阅」状态说明，不再弹提示。
 			if sub {
 				lib.subscribed = append([]music.Show{*d.show}, lib.subscribed...)
-				a.toast = T("Subscribed")
-			} else {
-				a.toast = T("Unsubscribed")
 			}
 		})
 	}()

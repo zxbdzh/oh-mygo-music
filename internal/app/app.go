@@ -448,6 +448,8 @@ type app struct {
 	queueCloseK  *ui.Animated
 	queueNudge   *ui.Animated
 
+	queueTold bool // queueEdited 刚刚回应过（原地表现或图标轻跳），queueNotice 据此不弹提示
+
 	accountOpen *ui.Signal[bool] // the dropdown of the account row shows
 	signIn      signInDialog     // signing in to a source
 	// signInPages are the windows of plugins' sign-in pages showing, by
@@ -655,9 +657,14 @@ type app struct {
 	barSkip               int                  // 刚按下的上一首或下一首方向，换歌时取走
 	barHint               *barHint             // 主播放键上方的那条播放提示
 	barHintRev            *ui.Signal[int]      // 播放提示变了就加一，驱动它重画
-	quiet                 quietState           // the quiet parts of the song playing, for its top comments
-	sig                   playerSig
-	quitting              bool
+	winCtx                *ui.Context          // 主窗口视图的上下文：菜单栏、托盘和后台回调不在窗口的处理里，提示的计时靠它
+
+	// 复制、保存按钮的对勾：markDone 记下每个按钮最近一次成功的时刻，doneFace 据此显示对勾。
+	doneRev  *ui.Signal[int]
+	doneAt   map[string]time.Time
+	quiet    quietState // the quiet parts of the song playing, for its top comments
+	sig      playerSig
+	quitting bool
 
 	settings        settings
 	cacheUsed       int64 // the bytes the song cache takes, -1 until measured

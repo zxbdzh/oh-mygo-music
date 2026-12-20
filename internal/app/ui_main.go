@@ -26,6 +26,7 @@ func navWidth(w float32) float32 {
 
 func (a *app) view() {
 	c := ui.Current()
+	a.winCtx = c
 	// 提示条的外观要在第一条出现之前登记。
 	a.toastViewport()
 	a.watchStale()

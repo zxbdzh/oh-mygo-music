@@ -160,8 +160,10 @@ func (a *app) shareDialog() {
 					ui.Row().Style(style.Wrap(true), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 						ui.Row().Key("share-exports").Style(style.Gap(4)).Children(func() {
 							imageDisabled := len(draft.png) == 0 || draft.exporting || draft.onlinePublishing
-							a.shareAction(T("Copy Lyrics"), nil, len(a.shareFragment(draft)) == 0, false).OnClick(func() {
-								a.copyShareLyrics(draft)
+							a.shareDoneAction("share-copy-lyrics", T("Copy Lyrics"), nil, len(a.shareFragment(draft)) == 0, false).OnClick(func() {
+								if a.copyShareLyrics(draft) {
+									a.markDone("share-copy-lyrics")
+								}
 							})
 							a.shareAction(T("Copy Image"), nil, imageDisabled, false).OnClick(func() {
 								a.copyShareImage(draft)
@@ -172,8 +174,10 @@ func (a *app) shareDialog() {
 						})
 						ui.Row().Key("share-link-actions").Style(style.Gap(6)).Children(func() {
 							linkDisabled := draft.onlinePublishing || draft.loading || draft.coverLoading || draft.exporting
-							a.shareAction(T("Copy Listen Link"), iconCopy, linkDisabled, false).OnClick(func() {
-								a.copyOnlineShareLink(draft)
+							a.shareDoneAction("share-copy-link", T("Copy Listen Link"), iconCopy, linkDisabled, false).OnClick(func() {
+								if a.copyOnlineShareLink(draft) {
+									a.markDone("share-copy-link")
+								}
 							})
 							a.shareAction(T("Create Listen Link"), iconLink, linkDisabled || draft.rendering, true).OnClick(func() {
 								a.publishOnlineShare(draft)
@@ -346,6 +350,17 @@ func shareClipTime(at time.Duration) string {
 }
 
 func (a *app) shareAction(label string, icon *ui.SVG, disabled, primary bool) ui.Element {
+	return a.shareActionFace(label, icon, disabled, primary, nil)
+}
+
+// shareDoneAction 是成功后在原地短暂显示对勾的 shareAction。
+func (a *app) shareDoneAction(key, label string, icon *ui.SVG, disabled, primary bool) ui.Element {
+	return a.shareActionFace(label, icon, disabled, primary, func() {
+		a.doneFace(key, label, style.FontSize(13), style.FontWeight(600))
+	})
+}
+
+func (a *app) shareActionFace(label string, icon *ui.SVG, disabled, primary bool, face func()) ui.Element {
 	palette := a.pal
 	button := ui.ButtonBase().Label(label).Style(style.Height(34), style.Padding(0, 12, 0, 12), style.Gap(7), style.Radius(8)).
 		Disabled(disabled).FocusRingColor(palette.accent)
@@ -357,6 +372,10 @@ func (a *app) shareAction(label string, icon *ui.SVG, disabled, primary bool) ui
 	}
 	shareButtonFace(button, base, hover, pressed)
 	button.Style(style.TextColor(text)).Children(func() {
+		if face != nil {
+			face()
+			return
+		}
 		if icon != nil {
 			ui.Icon(icon).Style(style.Width(15), style.Height(15))
 		}

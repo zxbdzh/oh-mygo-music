@@ -89,9 +89,9 @@ func (a *app) holdBarHint(h *barHint) {
 		}
 		return
 	}
-	if h.cancel == nil {
+	if h.cancel == nil && a.winCtx != nil {
 		h.since = time.Now()
-		h.cancel = ui.Current().After(h.left, a.hideBarHint)
+		h.cancel = a.winCtx.After(h.left, a.hideBarHint)
 	}
 }
 
@@ -166,4 +166,74 @@ func (a *app) barHintView() {
 			}).OnClick(a.hideBarHint)
 		})
 	})
+}
+
+// playNotice 显示一条播放类短提示：底栏在时在主播放键上方，否则退回顶部提示条。
+// 菜单栏和托盘的回调不在窗口的处理里，提示的计时靠 a.winCtx；还没有主窗口时也退回提示条。
+func (a *app) playNotice(title string) {
+	if a.barHidden() || a.winCtx == nil {
+		a.toast = title
+		return
+	}
+	a.showBarHint(title, "", nil)
+}
+
+// queueNotice 是一条待播增删的提示：清单里那一行或底栏的队列图标回应过就不再弹，否则用顶部提示条。
+func (a *app) queueNotice(title string) {
+	if !a.queueTold {
+		a.toast = title
+	}
+}
+
+// doneTime 是按钮上的对勾停留多久。
+const doneTime = 1400 * time.Millisecond
+
+// markDone 记下 key 这个按钮刚刚成功：复制、保存就在触发处反馈，不再弹顶部提示。
+func (a *app) markDone(key string) {
+	c := ui.Current()
+	rev := ensureSignal(&a.doneRev)
+	if a.doneAt == nil {
+		a.doneAt = map[string]time.Time{}
+	}
+	a.doneAt[key] = c.Now()
+	bump(rev)
+	c.After(doneTime, func() { bump(rev) })
+}
+
+// doneFace 是复制、保存按钮的脸：刚成功的一小段时间里只有对勾，其余时候是文字。
+func (a *app) doneFace(key, label string, text ...s.Attr) {
+	ui.Dynamic(func() {
+		ensureSignal(&a.doneRev).Get()
+		if at, ok := a.doneAt[key]; ok && ui.Current().Now().Sub(at) < doneTime {
+			ui.Icon(iconCheck).Style(s.Width(15), s.Height(15))
+			return
+		}
+		ui.Text(label).Style(append([]s.Attr{s.SingleLine(true)}, text...)...)
+	})
+}
+
+// doneButton 是成功后在原地短暂显示对勾的 ui.Button。
+func (a *app) doneButton(key, label string) ui.Element {
+	return ui.Button("").Key(key).Label(label).Children(func() { a.doneFace(key, label) })
+}
+
+// pillDoneButton 是成功后在原地短暂显示对勾的 pillButton。
+func (a *app) pillDoneButton(key, label string, bg, fg s.Color) ui.Element {
+	return pillButtonWith(nil, "", bg, fg).Label(label).Children(func() {
+		a.doneFace(key, label, s.FontSize(14), s.FontWeight(600))
+	})
+}
+
+// doneIconButton 是成功后在原地短暂显示对勾的 iconButton。
+func (a *app) doneIconButton(key string, icon *ui.SVG, size float32, color s.Color, label string) ui.Element {
+	return iconButtonWith(func() {
+		ui.Dynamic(func() {
+			ensureSignal(&a.doneRev).Get()
+			shown := icon
+			if at, ok := a.doneAt[key]; ok && ui.Current().Now().Sub(at) < doneTime {
+				shown = iconCheck
+			}
+			ui.Icon(shown).Style(s.Width(size), s.Height(size))
+		})
+	}, size, color, label)
 }

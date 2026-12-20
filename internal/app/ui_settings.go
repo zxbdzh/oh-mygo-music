@@ -1050,14 +1050,20 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		})
 		row(T("Export Listening Stats"), T("Save every play as JSON or CSV, or copy a prompt for an AI annual report."), func() {
 			ui.Row().Style(mygostyle.Gap(8)).Children(func() {
-				ui.Button(T("JSON")).Key("export-play-stats").OnClick(func() {
-					a.exportPlayStats()
+				a.doneButton("export-play-stats", T("JSON")).OnClick(func() {
+					if a.exportPlayStats() {
+						a.markDone("export-play-stats")
+					}
 				})
-				ui.Button(T("CSV")).Key("export-play-stats-csv").OnClick(func() {
-					a.exportPlayStatsCSV()
+				a.doneButton("export-play-stats-csv", T("CSV")).OnClick(func() {
+					if a.exportPlayStatsCSV() {
+						a.markDone("export-play-stats-csv")
+					}
 				})
-				ui.Button(T("Copy AI Prompt")).Key("copy-play-stats-prompt").OnClick(func() {
-					a.copyStatsPrompt()
+				a.doneButton("copy-play-stats-prompt", T("Copy AI Prompt")).OnClick(func() {
+					if a.copyStatsPrompt() {
+						a.markDone("copy-play-stats-prompt")
+					}
 				})
 			})
 		})

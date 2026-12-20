@@ -150,11 +150,7 @@ func (a *app) toggleFollow(lib *library, d *artistData) {
 				return
 			}
 			a.sourceResult(lib, "Follow Artist", nil)
-			if follow {
-				a.toast = T("Following")
-			} else {
-				a.toast = T("Unfollowed")
-			}
+			// 成功只由按钮上的「已关注」状态说明，不再弹提示。
 		})
 	}()
 }

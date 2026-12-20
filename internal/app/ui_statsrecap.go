@@ -374,17 +374,21 @@ func (a *app) recapNight(t statsRecapTheme, track *playStatsNight) {
 func (a *app) recapActions(t statsRecapTheme, d playStatsRecap) {
 	ui.Column().Style(s.Gap(10), s.Margin(2, 0, 0, 0)).Children(func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(10)).Children(func() {
-			a.recapButton("recap-share", T("Save Share Card"), t, true).OnClick(func() {
-				a.saveStatsShareCard(a.statsRecap.period, d)
+			a.recapDoneButton("recap-share", T("Save Share Card"), t, true).OnClick(func() {
+				if a.saveStatsShareCard(a.statsRecap.period, d) {
+					a.markDone("recap-share")
+				}
 			})
-			a.recapButton("recap-copy-image", T("Copy Share Card"), t, false).OnClick(func() {
-				a.copyStatsShareCard(a.statsRecap.period, d)
+			a.recapDoneButton("recap-copy-image", T("Copy Share Card"), t, false).OnClick(func() {
+				if a.copyStatsShareCard(a.statsRecap.period, d) {
+					a.markDone("recap-copy-image")
+				}
 			})
-			a.recapButton("recap-copy", T("Copy Share Text"), t, false).OnClick(func() {
+			a.recapDoneButton("recap-copy", T("Copy Share Text"), t, false).OnClick(func() {
 				if err := copyText(a.statsShareText(a.statsRecap.period, d)); err != nil {
 					a.toast = T("Could not copy the share text")
 				} else {
-					a.toast = T("Share text copied")
+					a.markDone("recap-copy")
 				}
 			})
 		})
@@ -470,35 +474,44 @@ func (a *app) statsShareCardPNG(period playStatsPeriod, d playStatsRecap) ([]byt
 	return sharecard.RenderStats(card)
 }
 
-func (a *app) saveStatsShareCard(period playStatsPeriod, d playStatsRecap) {
+// saveStatsShareCard 把分享图存到用户选的位置，成功返回 true，由触发它的按钮显示对勾。
+func (a *app) saveStatsShareCard(period playStatsPeriod, d playStatsRecap) bool {
 	data, err := a.statsShareCardPNG(period, d)
 	if err != nil {
 		a.toast = T("Could not save the share card")
-		return
+		return false
 	}
 	directory, _ := mygo.App.Path(mygo.PathDownloads)
 	path, err := saveCardAs(a, "mygo-music-recap-"+time.Now().Format("2006-01-02")+".png", directory)
 	if err != nil || path == "" {
-		return
+		return false
 	}
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		a.toast = T("Could not save the share card")
-		return
+		return false
 	}
-	a.toast = T("Share card saved")
+	return true
 }
 
-func (a *app) copyStatsShareCard(period playStatsPeriod, d playStatsRecap) {
+// copyStatsShareCard 把分享图复制到剪贴板，成功返回 true，由触发它的按钮显示对勾。
+func (a *app) copyStatsShareCard(period playStatsPeriod, d playStatsRecap) bool {
 	data, err := a.statsShareCardPNG(period, d)
 	if err != nil {
 		a.toast = T("Could not copy the share card")
-		return
+		return false
 	}
 	if err := copyImage(data); err != nil {
 		a.toast = T("Could not copy the share card")
-		return
+		return false
 	}
-	a.toast = T("Share card copied")
+	return true
+}
+
+// recapDoneButton 是成功后在原地短暂显示对勾的 recapButton。
+func (a *app) recapDoneButton(key, label string, t statsRecapTheme, primary bool) ui.Element {
+	return a.recapButton(key, "", t, primary).Label(label).Children(func() {
+		a.doneFace(key, label, s.FontSize(13.5), s.FontWeight(650))
+	})
 }
 
 // 人格文案由听歌高峰、连续天数、最爱歌手占比决定，数据不够时给中性结论。

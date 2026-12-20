@@ -952,14 +952,8 @@ func (a *app) startNextDownload() {
 				case err == nil:
 					d.lyricsNotSaved = lyricsNotSaved
 					d.actualQuality = actualQuality
-					if card.update(deleteGeneration, backgroundTaskSucceeded, downloadCompletedStatus(lyricsNotSaved)) {
-						if d.batchID == "" {
-							a.toast = Tf("Downloaded %s", d.track.Name)
-							if lyricsNotSaved {
-								a.toast = Tf("Downloaded %s, lyrics not saved", d.track.Name)
-							}
-						}
-					}
+					// 单曲下载完成只由任务行说明，不再弹提示；整批结束时才有一次汇总。
+					card.update(deleteGeneration, backgroundTaskSucceeded, downloadCompletedStatus(lyricsNotSaved))
 				case ctx.Err() != nil && errors.Is(err, context.Canceled):
 					card.update(deleteGeneration, backgroundTaskCanceled, T("Canceled"))
 				default:

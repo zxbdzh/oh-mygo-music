@@ -87,11 +87,11 @@ func (a *app) onlineShareSettings(p palette, row settingsRow, block settingsBloc
 						ui.Text(detail).Style(s.FontSize(11.5), s.TextColor(p.muted), s.SingleLine(true))
 					})
 					if item.URL != "" {
-						ui.Button(T("Copy Link")).Key("copy").OnClick(func() {
+						a.doneButton("copy:"+item.ID, T("Copy Link")).OnClick(func() {
 							if err := copyText(item.URL); err != nil {
 								a.toast = T("Could not copy link")
 							} else {
-								a.toast = T("Link copied")
+								a.markDone("copy:" + item.ID)
 							}
 						})
 					}

@@ -127,6 +127,7 @@ func queueDrawerWidth(w float32) float32 {
 // 清单开着且那一行在视野里时，新行在原位展开并短亮，被移除行下面的行合拢；否则只有底栏的队列图标回应。
 // 换队列、整批替换和电台补歌都不算。
 func (a *app) queueEdited(prev, now []uint64) {
+	a.queueTold = false
 	if prev == nil || len(prev) == 0 || len(now) == 0 || !a.motionOK || a.queueGrowK == nil {
 		return
 	}
@@ -175,6 +176,7 @@ func (a *app) queueEdited(prev, now []uint64) {
 			a.queueGrowK.Set(1)
 			a.queueFlashK.Set(1)
 			bump(a.queueFXRev)
+			a.queueTold = true
 			return
 		}
 	case gone >= 0 && a.queueSeen(gone):
@@ -186,6 +188,7 @@ func (a *app) queueEdited(prev, now []uint64) {
 		a.queueCloseK.Jump(0)
 		a.queueCloseK.Set(1)
 		bump(a.queueFXRev)
+		a.queueTold = true
 		return
 	case gone < 0:
 		return
@@ -193,6 +196,7 @@ func (a *app) queueEdited(prev, now []uint64) {
 	if n := a.queueNudge; n != nil && !a.barHidden() {
 		n.Jump(0)
 		n.Set(1)
+		a.queueTold = true
 	}
 }
 

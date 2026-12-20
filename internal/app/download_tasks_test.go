@@ -76,7 +76,7 @@ func TestDownloadTaskCompletesFromSongMenu(t *testing.T) {
 	}
 	tt := downloadTestView(a, song("one", "First song", "Artist"))
 	chooseDownload(t, tt, "First song")
-	until(t, ch, func() bool { return a.toast == "Downloaded First song" })
+	until(t, ch, func() bool { return downloadDone(a, "First song") })
 	openDownloadTasks(t, tt)
 	if _, ok := tt.Find("Show in Folder: First song"); !ok {
 		t.Fatal("completed download cannot be opened from the downloads page")
@@ -177,7 +177,7 @@ func TestDownloadTaskRemoveHistoryKeepsFile(t *testing.T) {
 	}
 	tt := downloadTestView(a, song("one", "First song"))
 	chooseDownload(t, tt, "First song")
-	until(t, ch, func() bool { return a.toast == "Downloaded First song" })
+	until(t, ch, func() bool { return downloadDone(a, "First song") })
 	openDownloadTasks(t, tt)
 	clickDownloadUI(t, tt, "Remove download: First song")
 	b := newTestApp()
@@ -400,7 +400,7 @@ func TestDownloadTaskOpensSavedFile(t *testing.T) {
 	}
 	tt := downloadTestView(a, song("one", "First song"))
 	chooseDownload(t, tt, "First song")
-	until(t, ch, func() bool { return a.toast == "Downloaded First song" })
+	until(t, ch, func() bool { return downloadDone(a, "First song") })
 	openDownloadTasks(t, tt)
 	clickDownloadUI(t, tt, "Show in Folder: First song")
 	if !sameDownloadPath(opened, path) {
@@ -663,7 +663,7 @@ func TestDownloadTaskCancelsWaitingSong(t *testing.T) {
 	openDownloadTasks(t, tt)
 	clickDownloadUI(t, tt, "Cancel download: Second song")
 	close(release)
-	until(t, ch, func() bool { return a.toast == "Downloaded First song" })
+	until(t, ch, func() bool { return downloadDone(a, "First song") })
 	tt.Frame()
 	if _, ok := tt.Find("Retry download: Second song"); !ok {
 		t.Fatal("the canceled download cannot be retried")

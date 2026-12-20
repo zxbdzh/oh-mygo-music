@@ -178,7 +178,6 @@ func (a *app) listeningResult(r listening.Result) {
 	bump(v.rev)
 }
 
-
 // 另一台设备重听了也跟随：同章直接定位，换章按新落点重建队列；没在播这本书就只记下进度。
 func (a *app) followListening(f listening.Follow) {
 	cur := a.pl.Current()
@@ -190,7 +189,7 @@ func (a *app) followListening(f listening.Follow) {
 	} else {
 		a.resumeBookFollow(*cur)
 	}
-	a.toast = T("Followed the latest position")
+	a.playNotice(T("Followed the latest position"))
 }
 func (a *app) bookCheckpoint(track music.Track, pos, duration time.Duration, reason string) {
 	v := &a.books

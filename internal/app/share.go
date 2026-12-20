@@ -237,16 +237,17 @@ func (a *app) shareFragment(draft *shareDraft) []sharecard.Line {
 	return sharecard.Select(a.shareLines(draft), draft.selected, !a.sharePresentation(draft).hideTranslation)
 }
 
-func (a *app) copyShareLyrics(draft *shareDraft) {
+// copyShareLyrics 复制歌词文本，成功返回 true，由触发它的按钮显示对勾。
+func (a *app) copyShareLyrics(draft *shareDraft) bool {
 	text := sharecard.Text(a.shareFragment(draft))
 	if text == "" {
-		return
+		return false
 	}
 	if err := copyText(text); err != nil {
 		a.toast = T("Could not copy lyrics")
-		return
+		return false
 	}
-	a.toast = T("Lyrics copied")
+	return true
 }
 
 func (a *app) loadShareCover(draft *shareDraft) {
