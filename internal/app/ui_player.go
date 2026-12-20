@@ -285,6 +285,12 @@ func previewLyric(lines []lyrics.Line, pos time.Duration) string {
 	return text
 }
 
+// 进度预览气泡的高度和它离进度条顶边的间隙；展开的灵动岛按这两个值给标题行留位置。
+const (
+	scrubPreviewH    = 26
+	scrubPreviewLift = 7
+)
+
 // scrubPreview 画出进度预览：气泡贴着指针停在条的上方，里面是目标时间和那一刻
 // 在唱的一句，间奏或没有歌词时只有时间。它只是画出来的，不动播放和当前歌词。
 func (a *app) scrubPreview(p *ui.Painter, r ui.Rect, st *scrubState, aim, shown float32) {
@@ -292,7 +298,7 @@ func (a *app) scrubPreview(p *ui.Painter, r ui.Rect, st *scrubState, aim, shown 
 	at := secs(float64(aim) * a.pl.Duration().Seconds())
 	lines, _ := a.pl.Lyrics()
 	text := previewLyric(a.displayedLyrics(tr, lines), at-a.lyricOffset(tr))
-	const pad, gap, h = 9, 8, 26
+	const pad, gap, h = 9, 8, scrubPreviewH
 	face := style.FontSize(12.5)
 	clockLay := p.ShapeText(clock(at), style.Of(style.FontSize(11), style.FontWeight(600), style.FontFeatures("tnum")), 0)
 	lay := p.ShapeText("", face, 0)
@@ -315,7 +321,7 @@ func (a *app) scrubPreview(p *ui.Painter, r ui.Rect, st *scrubState, aim, shown 
 	if b := st.above.LayoutBounds(); b.H > 0 {
 		top = b.Y
 	}
-	box := ui.Rect{X: x, Y: top - 7 - h, W: w, H: h}
+	box := ui.Rect{X: x, Y: top - scrubPreviewLift - h, W: w, H: h}
 	c := popoverColors(true)
 	p.Shadow(box, 8, 0, 3, 12, 0, style.RGBA(0, 0, 0, 0.3*shown))
 	p.Fill(box, c.fill.Alpha(shown), 8)

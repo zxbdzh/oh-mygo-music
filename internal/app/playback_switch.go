@@ -75,7 +75,7 @@ func (a *app) playbackSwitchView() {
 			// 压在深色播放页上，卡片也要是深色的，否则浅色主题下它是周围唯一一块白。
 			p = darkPalette
 		}
-		a.dialog(open, func(backdrop, panel ui.Element) {
+		a.dialogWith(open, p, func(backdrop, panel ui.Element) {
 			backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
 			panel.Style(s.Width(func() float32 { return min(480, c.Size().Get().Width-24) }), s.Height(func() float32 { return min(380, c.Size().Get().Height-24) }), s.Padding(16), s.Gap(10), s.Radius(12), s.Background(p.bg), s.TextColor(p.text), s.BorderWidth(1), s.BorderColor(p.hairline)).Label(T("Switch source"))
 			panel.Children(func() {

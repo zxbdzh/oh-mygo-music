@@ -102,6 +102,36 @@ func TestSongMenuCopies(t *testing.T) {
 	}
 }
 
+// 底栏 ⋯ 在窗口右端，它的菜单与按钮右对齐，落在下方的底栏按钮上，不盖住歌名和右侧胶囊。
+func TestSongMenuFromTheBarLinesUpWithItsButton(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("1859", "宝船", "DOUDOU")})
+	a.pl.SetLyrics(nil)
+	a.nowPlaying.Set(true)
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if err := tt.Click("More playback options"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("More"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	more, ok := tt.Find("More")
+	if !ok {
+		t.Fatal("no ⋯ button")
+	}
+	item, ok := tt.Find("Copy Title")
+	if !ok {
+		t.Fatalf("the menu shows %q", menuItems(tt))
+	}
+	if item.X+item.W > more.X+more.W+1 {
+		t.Fatalf("the menu runs past its button: item %+v, button %+v", item, more)
+	}
+}
+
 // 曲目行的三点入口弹和右键一致的菜单，歌单动作作用于那一首曲目。
 func TestSongMoreFromPlaylist(t *testing.T) {
 	a := editTestApp()

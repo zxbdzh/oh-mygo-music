@@ -49,14 +49,18 @@ func (a *app) copyTrackList(tracks []music.Track) {
 }
 
 func (a *app) songMenu(tr *music.Track, size float32, color s.Color) ui.Element {
-	return a.songMoreButton(tr, "", size, color, T("More"))
+	// 底栏 ⋯ 在窗口右端：菜单与按钮右对齐，落在它下方的底栏按钮上，不再盖住歌曲名和右侧胶囊。
+	return a.songMoreButton(tr, "", size, color, T("More"), true)
 }
 
-// songMoreButton 的三点入口和曲目的右键一致，弹原生菜单，不打开侧栏。
-func (a *app) songMoreButton(tr *music.Track, pid string, size float32, color s.Color, label string) ui.Element {
+// songMoreButton 的三点入口和曲目的右键一致，弹菜单，不打开侧栏；alignEnd 让菜单与按钮右对齐。
+func (a *app) songMoreButton(tr *music.Track, pid string, size float32, color s.Color, label string, alignEnd bool) ui.Element {
 	button := iconButton(iconMore, size, color, label)
 	if a.nowPlaying.Peek() && a.npPane.Peek() == paneStage {
 		return a.stageControlMenu(button, a.songItems(tr, pid))
+	}
+	if alignEnd {
+		return button.PopoverMenuButton(a.songItems(tr, pid), ui.PopoverMenuButtonOptions{Placement: ui.Placement{Align: s.End}})
 	}
 	return button.Menu(a.songItems(tr, pid))
 }

@@ -152,12 +152,16 @@ func TestPlaybackSwitchSelectsCandidate(t *testing.T) {
 	addFake(a, alternate)
 	a.pl.Restore(player.Session{Queue: []music.Track{original}, Order: []int{0}, Position: 42000})
 	until(t, ch, func() bool { return a.pl.Err() != "" })
+	// 换源弹层压在深色播放页上：只画底栏和弹层，播放页状态让弹层走深色分支。
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneLyrics)
 	tt := ui.NewTester(func() {
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
 		a.playerBar()
 		a.playbackSwitchView()
 	}, 920, 480)
+	tt.SetDark(true)
 	click := func(label string) {
 		t.Helper()
 		if err := tt.Click(label); err != nil {

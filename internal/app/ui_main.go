@@ -793,8 +793,18 @@ func (a *app) popover(anchor ui.Element, open *ui.Signal[bool], fn func(panel ui
 	ui.PopoverBase(anchor, open, func(panel ui.Element) { fn(a.glassPanel(panel)) }, place...)
 }
 
+// dialogWith 的玻璃跟内容色板走；压在深色播放页上的弹层内容是深色的，玻璃也要是深色的，否则浅色主题下是白字压浅玻璃。
+func (a *app) dialogWith(open *ui.Signal[bool], p palette, fn func(backdrop, panel ui.Element)) {
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		if a.glassOn(ui.Current()) {
+			panel.Material(glass.Glass{Tint: p.bg.Alpha(0.88)})
+		}
+		fn(backdrop, panel)
+	})
+}
+
 func (a *app) dialog(open *ui.Signal[bool], fn func(backdrop, panel ui.Element)) {
-	ui.DialogBase(open, func(backdrop, panel ui.Element) { fn(backdrop, a.glassPanel(panel)) })
+	a.dialogWith(open, a.pal, fn)
 }
 
 // 顶栏在滚动区之上独占一行，窗口按钮保留自己的可点击区域。

@@ -531,7 +531,8 @@ func (n *notch) expanded(tr *music.Track, openAnim *ui.Animated, wFn func() floa
 		ui.LivePose(func() style.Transform { return style.Transform{Y: (1 - openAnim.Get()) * -10} }),
 	)
 	col.Children(func() {
-		ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
+		// 列间距 12 加这段 24，预览气泡（高 scrubPreviewH、离条 scrubPreviewLift）正好落在标题行与进度条之间，歌手名不再被盖住。
+		ui.Row().Key("notch-title").Style(style.Gap(14), style.Align(style.Center), style.Margin(0, 0, 24, 0)).Children(func() {
 			hovered := ui.NewSignal(false)
 			lift := ui.AnimateTo(func() float32 {
 				if hovered.Get() {

@@ -121,3 +121,33 @@ func macOnly(t *testing.T) {
 		t.Skip("the notch greets only on macOS")
 	}
 }
+
+// 展开后进度预览气泡落在标题行与进度条之间，不盖住歌名和歌手。
+func TestNotchScrubPreviewClearsTheTitle(t *testing.T) {
+	a := newTestApp()
+	n := &notch{a: a, real: true, w0: 185, h0: 32, winW: notchOpenW + 60, winH: 240}
+	a.notch = n
+	a.pl.Cue([]music.Track{{ID: "7", Name: "宝船", Artists: []music.Artist{{Name: "DOUDOU"}}, Duration: 193877}})
+	n.open = true
+	tt := ui.NewTester(n.view, n.winW, n.winH)
+	tt.Advance(time.Second)
+	tt.Frame()
+	bar, ok := tt.Find("Progress")
+	if !ok {
+		t.Fatal("no progress bar")
+	}
+	// 指针停在进度条左端，气泡正好在歌手名上方。
+	tt.MoveTo(ui.Point{X: bar.X + 12, Y: bar.Y + bar.H/2})
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	if !n.scrub.dwelled.Get() {
+		t.Fatal("no preview after the pointer rested on the bar")
+	}
+	artist, ok := tt.Find("DOUDOU")
+	if !ok {
+		t.Fatal("no artist line")
+	}
+	if bottom := artist.Y + artist.H; bottom > bar.Y-scrubPreviewLift+0.5 {
+		t.Fatalf("the preview bubble, from %.1f to %.1f, covers the artist line ending at %.1f", bar.Y-scrubPreviewLift-scrubPreviewH, bar.Y-scrubPreviewLift, bottom)
+	}
+}
