@@ -196,7 +196,7 @@ func (a *app) stageView(tr *music.Track, accent mygostyle.Color, tick *ui.Signal
 				if lines[cur].Translation != "" || cur+1 < len(lines) {
 					// 66：译文一行加下一句一行的高度，再留 16px。
 					room = 24 + 66
-					if ensureSignal(&a.controlsVisible).Get() {
+					if ensureSignal(&a.controlsVisible).Peek() {
 						room += playerBarHeight
 					}
 				}
