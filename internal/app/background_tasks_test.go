@@ -435,24 +435,29 @@ func TestBackgroundTaskFrame(t *testing.T) {
 	running.state = backgroundTaskFailed
 	tester.Frame()
 	saveFrame(t, dir, "background-task-collapsed-failed.png", tester.Image())
-	for index := range 4 {
-		extra := a.newBackgroundTask(T("Share Card"), fmt.Sprintf("分享任务 %d · The Polar Lights", index+3))
+	// 溢出布局另起一个应用：面板的动效值绑定创建它的窗口，同一个应用换窗口重画会报错。
+	wide := newTestApp()
+	wide.account = a.account
+	wide.pl.Cue(tracks)
+	wide.pl.Hold(10 * time.Second)
+	for index := range 6 {
+		extra := wide.newBackgroundTask(T("Share Card"), fmt.Sprintf("分享任务 %d · The Polar Lights", index+1))
 		extra.kind = backgroundTaskShare
 		extra.update(extra.generation, backgroundTaskSucceeded, T("Online link ready"))
 		extra.open = func() {}
 	}
-	// 收起期间新增任务不会自己撑开，验收溢出布局前手动展开一次。
-	a.nowPlaying.Set(false)
-	a.npPane.Set(paneStage)
-	tester = ui.NewTester(a.view, 760, 640)
-	tester.SetDark(true)
-	tester.Advance(2 * time.Second)
-	tester.Frame()
-	if err := tester.Click(fmt.Sprintf("%s (%d)", T("Background Tasks"), len(a.backgroundTasks))); err != nil {
+	wide.backgroundTasksOpen = false // 新任务会自己展开面板，这里先收起再手动展开
+	wide.nowPlaying.Set(false)
+	wide.npPane.Set(paneStage)
+	overflow := ui.NewTester(wide.view, 760, 640)
+	overflow.SetDark(true)
+	overflow.Advance(2 * time.Second)
+	overflow.Frame()
+	if err := overflow.Click(fmt.Sprintf("%s (%d)", T("Background Tasks"), len(wide.backgroundTasks))); err != nil {
 		t.Fatal(err)
 	}
-	tester.Frame()
-	saveFrame(t, dir, "background-task-overflow.png", tester.Image())
+	overflow.Frame()
+	saveFrame(t, dir, "background-task-overflow.png", overflow.Image())
 }
 
 // 舞台模式不画底栏，后台任务胶囊贴底；普通页面仍让开底栏。
