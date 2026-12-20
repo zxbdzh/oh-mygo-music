@@ -188,6 +188,10 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		dur := pl.Duration().Seconds()
 		thick, knob, smoking := thick.Peek(), knob.Peek(), smoking.Peek()
+		// 主题色（播放页的强调色）不能直接混色：框架把主题色按黑色混，彗尾会变成一条黑。
+		// 先解析成此刻主题下的实色，已播放的那段才是强调色。
+		theme := p.Theme()
+		fill, smoke = theme.Resolve(fill), theme.Resolve(smoke)
 		mixProgress, mixRemaining, mixing := pl.Mixing()
 		at := st.v.Peek()
 		if !st.active {

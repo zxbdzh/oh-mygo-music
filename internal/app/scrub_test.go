@@ -120,3 +120,38 @@ func TestPreviewLyric(t *testing.T) {
 		}
 	}
 }
+
+// The played part of the bar takes the accent, lighter than the track ahead
+// of it: mixing a theme color once drew it as a black streak under the glow.
+func TestScrubPlayedPartTakesAccent(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("1", "甲")})
+	a.pl.SetLyrics(nil)
+	out := audio.NewPlayer(&silence{})
+	out.SetVolume(0)
+	out.Play()
+	a.pl.Attach(out)
+	defer out.Close()
+	a.pl.Seek(50 * time.Second)
+	a.settings.Smoke = true
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneLyrics)
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.SetDark(true)
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	settled(tt)
+	bar, ok := tt.Find(T("Progress"))
+	if !ok {
+		t.Fatal("no progress bar")
+	}
+	y := int(bar.Y + bar.H/2)
+	lum := func(x float32) float64 {
+		r, g, b, _ := tt.Image().At(int(x), y).RGBA()
+		return 0.2126*float64(r) + 0.7152*float64(g) + 0.0722*float64(b)
+	}
+	played, ahead := lum(bar.X+bar.W*0.1), lum(bar.X+bar.W*0.6)
+	if played <= ahead {
+		t.Errorf("the played part is darker than the track ahead: played %d, ahead %d", int(played/257), int(ahead/257))
+	}
+}
