@@ -142,7 +142,10 @@ func (a *app) playlistPickView() {
 		ui.DynamicOn(input.Get, func(value string) {
 			query := strings.ToLower(strings.TrimSpace(value))
 			shown := 0
-			ui.ScrollView().Key("playlists").Style(s.Height(func() float32 { return min(520, max(1, c.Size().Get().Height-240)) })).Children(func() {
+			ui.ScrollView().Key("playlists").Style(s.Height(func() float32 {
+				// 行高 56：高度取整行数，最后一行才不会被切成半截。
+				return max(56, float32(int(min(520, max(1, c.Size().Get().Height-240))/56))*56)
+			})).Children(func() {
 				if lib.can("createPlaylist") && lib == a.library && len(d.tracks) == 1 &&
 					(query == "" || playlistMatch(query, T("New Playlist…"))) {
 					shown++

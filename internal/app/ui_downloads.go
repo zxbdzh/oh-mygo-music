@@ -277,7 +277,7 @@ func (a *app) downloadPromptDialog() {
 							name = track.Name + " · " + a.name()
 						}
 						if next == len(d.items) || d.items[next].position != i {
-							ui.Text(name+" · "+T("unavailable")).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true))
+							downloadPromptNote(name+" · "+T("unavailable"), p.muted)
 							continue
 						}
 						item := &d.items[next]
@@ -287,7 +287,7 @@ func (a *app) downloadPromptDialog() {
 								a.downloadPromptCheckbox(fmt.Sprintf("pick-%d", i), name, &item.included, p)
 								continue
 							}
-							ui.Text(name+" · "+T("Reuse saved file")).Style(s.FontSize(12), s.TextColor(p.accent), s.SingleLine(true))
+							downloadPromptNote(name+" · "+T("Reuse saved file"), p.accent)
 							continue
 						}
 						a.downloadPromptCheckbox(fmt.Sprintf("pick-%d", i), name, &item.included, p)
@@ -365,6 +365,14 @@ func (a *app) downloadPromptDialog() {
 		})
 	})
 
+}
+
+// downloadPromptNote 是不带勾选框的说明行（不可用、复用已有文件）：左边留出勾选框的位置，文字和带勾选框的行对齐。
+func downloadPromptNote(text string, color s.Color) ui.Element {
+	return ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Padding(2, 0)).Children(func() {
+		ui.Box().Style(s.Width(16), s.Height(16), s.NoShrink(true))
+		ui.Text(text).Style(s.FontSize(12), s.TextColor(color), s.SingleLine(true))
+	})
 }
 
 func (a *app) downloadPromptCheckbox(key, label string, checked *bool, p palette) {
