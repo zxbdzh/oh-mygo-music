@@ -314,7 +314,7 @@ func (a *app) playlistPage() {
 	}, func(split bool) {
 		header := func() {
 			if !split {
-				a.playlistHeader(pl, *results.Get(), false)
+				a.playlistHeader(pl, *results.Peek(), false)
 			}
 			a.localRecordSwitch(pl)
 		}

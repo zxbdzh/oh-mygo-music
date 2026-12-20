@@ -315,9 +315,11 @@ func (a *app) likeButton(tr *music.Track, size float32, color s.Color, likedInk 
 		}
 	})
 	// 只有点下这次喜欢的那个心形轻弹一次；已取消、换了歌或行被复用后都不补播。
-	ui.Effect(func() {
+	ui.Watch(func() bool {
 		pop := ensureSignal(&a.likePop).Get()
-		if asked == 0 || pop.version != asked || pop.id != tr.ID || pop.lib != lib {
+		return asked != 0 && pop.version == asked && pop.id == tr.ID && pop.lib == lib
+	}, func(again, _ bool) {
+		if !again {
 			return
 		}
 		asked = 0
