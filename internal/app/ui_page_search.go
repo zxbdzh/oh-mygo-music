@@ -249,7 +249,8 @@ func (a *app) playlistTools(pl *music.Playlist, s *localSearchState, results *ui
 	open := ensureSignal(&s.open)
 	ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(10), style.Margin(0, 12, 10, 12)).Children(func() {
 		// 状态随结果更新；查找框只在展开、收起时更换，输入时留在原控件上。
-		ui.DynamicOn(s.results.Get, func(matches int) { a.playlistSearchStatus(pl, s, matches) })
+		// results 的值是刷新次数，不是匹配数；匹配数取这份筛选结果。
+		ui.Dynamic(func() { a.playlistSearchStatus(pl, s, len(*results.Get())) })
 		ui.Spacer()
 		ui.DynamicOn(open.Get, func(bool) {
 			if open.Peek() {

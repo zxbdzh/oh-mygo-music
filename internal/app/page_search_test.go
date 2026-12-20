@@ -93,6 +93,34 @@ func TestPlaylistSearchFiltersAndPlaysFiltered(t *testing.T) {
 	}
 }
 
+// 状态栏的匹配数是真正匹配的歌数，不是查找栏刷新的次数。
+func TestPlaylistSearchStatusCountsMatches(t *testing.T) {
+	a := editTestApp()
+	a.playlists["10"].Tracks = []music.Track{
+		song("1", "晴天", "周杰伦"),
+		song("2", "雨天", "孙燕姿"),
+		song("3", "晴天娃娃", "某人"),
+	}
+	checked := len(a.playlists["10"].Tracks)
+	total := max(checked, a.playlists["10"].TrackCount)
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	if err := tt.Click(T("Search Songs")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	tt.Type("qingtian")
+	settled(tt)
+	if !tt.HasText(Tf("Checked %d / %d · %d matches", checked, total, 2)) {
+		t.Errorf("status does not count the two matches: %v", tt.Texts())
+	}
+	tt.Type("yequ")
+	settled(tt)
+	if !tt.HasText(Tf("Checked %d / %d · %d matches", checked, total, 0)) {
+		t.Errorf("status does not count zero matches: %v", tt.Texts())
+	}
+}
+
 // 展开查找栏就地替换「在歌单中查找」，歌曲列表不被往下推。
 func TestPlaylistSearchKeepsRowsInPlace(t *testing.T) {
 	a := editTestApp()
