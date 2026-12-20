@@ -2375,7 +2375,7 @@ func (a *app) wallSettings(w float32, slide *ui.Animated) {
 	ui.Overlay(func() {
 		ui.Box().Key("wall-settings-scrim").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Background(style.RGBA(0, 0, 0, 0.4)), ui.LiveOpacity(slide.Get)).OnClick(a.wallCloseSettings)
 		width := min(float32(520), w-48)
-		panel := ui.Column().Key("wall-settings").Style(style.Position(style.Absolute), style.Left((w-width)/2), style.Bottom(24), style.Width(width), style.Padding(20), style.Gap(14), style.Radius(20), style.Background(style.Hex("#14181d")), style.BorderWidth(1), style.BorderColor(white.Alpha(0.10)), style.Shadow(style.BoxShadow{X: 0, Y: 24, Blur: 60, Spread: -16, Color: style.RGBA(0, 0, 0, 0.60)}), ui.LiveOpacity(slide.Get), ui.LivePose(func() style.Transform {
+		panel := ui.Column().Key("wall-settings").Style(style.Position(style.Absolute), style.Left((w-width)/2), style.Bottom(playerBarHeight+12), style.Width(width), style.Padding(20), style.Gap(14), style.Radius(20), style.Background(style.Hex("#14181d")), style.BorderWidth(1), style.BorderColor(white.Alpha(0.10)), style.Shadow(style.BoxShadow{X: 0, Y: 24, Blur: 60, Spread: -16, Color: style.RGBA(0, 0, 0, 0.60)}), ui.LiveOpacity(slide.Get), ui.LivePose(func() style.Transform {
 			return style.Transform{Y: 36 * (1 - slide.Get())}
 		}))
 		panel.Children(func() {

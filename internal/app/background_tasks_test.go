@@ -454,3 +454,36 @@ func TestBackgroundTaskFrame(t *testing.T) {
 	tester.Frame()
 	saveFrame(t, dir, "background-task-overflow.png", tester.Image())
 }
+
+// 舞台模式不画底栏，后台任务胶囊贴底；普通页面仍让开底栏。
+func TestBackgroundTaskPillSitsOnTheStage(t *testing.T) {
+	a := newTestApp()
+	task := a.newBackgroundTask("北方的夜", T("Online Sharing"))
+	task.kind = backgroundTaskShare
+	task.open = func() {}
+	task.state = backgroundTaskSucceeded
+	// 新任务会自己展开面板，这里收起成胶囊来量位置。
+	a.backgroundTasksOpen = false
+	a.pl.Cue([]music.Track{song("1", "晴天")})
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneStage)
+	tester := ui.NewTester(a.view, 1200, 800)
+	settled(tester)
+	label := fmt.Sprintf("%s (1)", T("Background Tasks"))
+	pill, ok := tester.Find(label)
+	if !ok {
+		t.Fatal("no pill on the stage")
+	}
+	if pill.Y+pill.H < 800-40 {
+		t.Fatalf("the pill floats on the stage: bottom %.1f", pill.Y+pill.H)
+	}
+	a.nowPlaying.Set(false)
+	settled(tester)
+	pill, ok = tester.Find(label)
+	if !ok {
+		t.Fatal("no pill on the page")
+	}
+	if pill.Y+pill.H > 800-playerBarHeight {
+		t.Fatalf("the pill overlaps the bar: bottom %.1f", pill.Y+pill.H)
+	}
+}

@@ -291,10 +291,14 @@ func (a *app) backgroundTasksView(inPreview bool) {
 	}
 	sz := ui.Current().Size().Get()
 	panelWidth := min(float32(360), max(1, sz.Width-32))
-	bottom := float32(playerBarHeight + 18)
-	if a.nowPlaying.Get() {
-		// 播放页的浮动控制栏含内外留白，需要比普通页面多留出垂直空间。
-		bottom += 36
+	// 没有底栏可让（舞台不画播控）时贴底，否则悬在半空。
+	bottom := float32(18)
+	if a.usesPlayerBar() {
+		bottom = playerBarHeight + 18
+		if a.nowPlaying.Get() {
+			// 播放页的浮动控制栏含内外留白，需要比普通页面多留出垂直空间。
+			bottom += 36
+		}
 	}
 	available := max(float32(44), sz.Height-bottom-topBar()-14)
 	label := fmt.Sprintf("%s (%d)", T("Background Tasks"), total)
