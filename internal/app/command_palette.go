@@ -3,6 +3,7 @@ package app
 import (
 	"runtime"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -47,6 +48,11 @@ func (a *app) closeCommandPalette() {
 	st := &a.commandPalette
 	ensureSignal(&st.open).Set(false)
 	st.matches, st.focus = nil, false
+}
+
+// paletteFade 让命令面板淡入淡出，开合不再是一帧跳出。
+func paletteFade(e ui.Element) {
+	e.Style(s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)), ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
 }
 
 // paletteCommands 是面板里的命令，随当前状态变化（没有歌就不列播控）。
@@ -174,14 +180,25 @@ func (a *app) commandPaletteView() {
 	query := ui.NewSignal(st.query)
 	selection := ui.NewSignal(0)
 	// 遮罩吃掉指针，点空白处关闭面板。
-	ui.Box().Key("command-overlay").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Background(s.RGBA(0, 0, 0, 0.45))).
-		OnPointer(func(ev ui.PointerEvent) {
-			if ev.Kind == ui.PointerPress {
-				a.closeCommandPalette()
-			}
-		})
+	overlay := ui.Box().Key("command-overlay").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Background(s.RGBA(0, 0, 0, 0.45)))
+	paletteFade(overlay)
+	overlay.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress {
+			a.closeCommandPalette()
+		}
+	})
 	panelW := func() float32 { return min(560, size.Get().Width-80) }
-	panel := ui.Column().Key("command-panel").Style(s.Position(s.Absolute), s.Top(func() float32 { return min(96, size.Get().Height*0.14) }), s.Left(func() float32 { return (size.Get().Width - panelW()) / 2 }), s.Width(panelW), s.Radius(14), s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline), s.Shadow(s.BoxShadow{X: 0, Y: 18, Blur: 48, Spread: -8, Color: s.RGBA(0, 0, 0, 0.45)}), s.Overflow(s.Clip)).OnPointer(func(ui.PointerEvent) {})
+	// 面板对齐内容区中轴：有侧栏时让开侧栏，播放页、设置这类整窗页面按整窗居中。
+	left := func() float32 {
+		w := size.Get().Width
+		side := float32(0)
+		if !a.nowPlaying.Get() && !a.inSettings() && a.route.page != pageVideoEditor && a.route.page != pageVideoPublish {
+			side = navWidth(w)
+		}
+		return side + (w-side-panelW())/2
+	}
+	panel := ui.Column().Key("command-panel").Style(s.Position(s.Absolute), s.Top(func() float32 { return min(96, size.Get().Height*0.14) }), s.Left(left), s.Width(panelW), s.Radius(14), s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline), s.Shadow(s.BoxShadow{X: 0, Y: 18, Blur: 48, Spread: -8, Color: s.RGBA(0, 0, 0, 0.45)}), s.Overflow(s.Clip)).OnPointer(func(ui.PointerEvent) {})
+	paletteFade(panel)
 	panel.ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind != ui.InputKeyDown {
 			return

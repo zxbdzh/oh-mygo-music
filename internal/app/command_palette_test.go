@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -69,5 +70,31 @@ func TestCommandPaletteFindsQueueSong(t *testing.T) {
 	}
 	if cur := a.pl.Current(); cur == nil || cur.ID != "2" {
 		t.Fatalf("Enter played %v, want the queued song", cur)
+	}
+}
+
+// 命令面板对齐内容区中轴：有侧栏时让开侧栏，播放页盖住侧栏时按整窗居中。
+func TestCommandPaletteCentersOnContent(t *testing.T) {
+	a := newTestApp()
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyK)
+	settled(tt)
+	row, ok := tt.Find(T("Settings…"))
+	if !ok {
+		t.Fatal("the palette has no Settings row")
+	}
+	const panelW = float32(560)
+	side := navWidth(1200)
+	if want := side + (1200-side-panelW)/2; math.Abs(float64(row.X-want)) > 1 {
+		t.Fatalf("with the sidebar the palette starts at %.1f, want %.1f", row.X, want)
+	}
+	a.nowPlaying.Set(true)
+	settled(tt)
+	if row, ok = tt.Find(T("Settings…")); !ok {
+		t.Fatal("the palette went away with Now Playing")
+	}
+	if want := (1200 - panelW) / 2; math.Abs(float64(row.X-want)) > 1 {
+		t.Fatalf("over Now Playing the palette starts at %.1f, want %.1f", row.X, want)
 	}
 }
