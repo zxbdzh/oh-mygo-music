@@ -513,6 +513,22 @@ func readableOn(bg, fg mygostyle.Color) mygostyle.Color {
 	}
 }
 
+// minInkAlpha 给出 fg 以该透明度压在 bg 上时对 bg 的对比度：够 ratio 就原样返回，否则往 1 抬到刚好够。
+func minInkAlpha(bg, fg mygostyle.Color, ratio float64) float32 {
+	lo, hi := float32(0), float32(1)
+	l := stageLuminance(bg)
+	for range 18 {
+		mid := (lo + hi) / 2
+		f := stageLuminance(fg.Alpha(mid).Over(bg))
+		if (max(l, f)+0.05)/(min(l, f)+0.05) >= ratio {
+			hi = mid
+		} else {
+			lo = mid
+		}
+	}
+	return hi
+}
+
 func stageThemeInk(key stageWebKey, entry songStagePalette) (stageInk, ai.StagePalette) {
 	p := entry.Colors
 	if entry.Theme.Valid() {

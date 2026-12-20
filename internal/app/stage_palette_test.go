@@ -157,3 +157,24 @@ func TestStageSongChoicesSurviveTrackChangesAndColors(t *testing.T) {
 	a.pl.Cue([]music.Track{second})
 	assertChoice("partita", "sora")
 }
+
+// 律动舞台的暗行墨色：透明度够对比度就原样返回，不够才往上抬。
+func TestMinInkAlphaReachesTheRatio(t *testing.T) {
+	bg, ink := mygostyle.Hex("#152333"), mygostyle.Hex("#fff5da")
+	ratio := func(alpha float32) float64 {
+		l, f := stageLuminance(bg), stageLuminance(ink.Alpha(alpha).Over(bg))
+		return (max(l, f) + 0.05) / (min(l, f) + 0.05)
+	}
+	// 默舞台的实测底色上，这个墨色 0.36 已过 3:1、0.52 已过 4.5:1，不该再抬。
+	for _, c := range []struct {
+		ratio float64
+		alpha float32
+	}{{3, 0.37}, {4.5, 0.53}} {
+		if got := minInkAlpha(bg, ink, c.ratio); got > c.alpha || ratio(got) < c.ratio {
+			t.Errorf("%.1f:1 took alpha %.3f, which is %.2f:1", c.ratio, got, ratio(got))
+		}
+	}
+	if got := minInkAlpha(bg, ink, 20); got != 1 {
+		t.Errorf("a ratio nothing reaches took alpha %.3f", got)
+	}
+}

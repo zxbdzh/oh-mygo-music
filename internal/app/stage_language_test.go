@@ -305,6 +305,7 @@ func TestStageLanguageFrames(t *testing.T) {
 	settled(tester)
 	for _, language := range []string{"original", "translation", ""} {
 		a.settings.StageLanguage = language
+		bump(a.settingsRev) // 舞台只随信号重建，直接改设置不会换句
 		tester.Frame()
 		name := language
 		if name == "" {
@@ -315,6 +316,7 @@ func TestStageLanguageFrames(t *testing.T) {
 	a.settings.StageLanguage = "translation"
 	for _, style := range []string{"partita", "cadenza", "fume"} {
 		a.settings.StageStyle = style
+		bump(a.settingsRev)
 		tester.Frame()
 		saveFrame(t, directory, "stage-translation-"+style+".png", tester.Image())
 	}
@@ -325,4 +327,27 @@ func TestStageLanguageFrames(t *testing.T) {
 	compact.MoveTo(ui.Point{X: 450, Y: 320})
 	settled(compact)
 	saveFrame(t, directory, "stage-language-compact.png", compact.Image())
+}
+
+// 译文模式下律动舞台自己把下一句画成暗行，底部叠层不再重复同一句；别的样式仍靠叠层预告下一句。
+func TestFumeStageDoesNotRepeatTheNextLine(t *testing.T) {
+	a, tester, _ := playingApp()
+	a.pl.SetLyrics(lyrics.Build("[00:01]風が通り過ぎる\n[00:09]次の景色", "[00:01]让风慢慢经过\n[00:09]我们一起出发"))
+	a.pl.Hold(4 * time.Second)
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneStage)
+	a.settings.StageLanguage = "translation"
+	tester.MoveTo(ui.Point{X: 600, Y: 400})
+	settled(tester)
+	for _, c := range []struct {
+		style string
+		shown bool
+	}{{"fume", false}, {"cadenza", true}} {
+		a.settings.StageStyle = c.style
+		bump(a.settingsRev)
+		tester.Frame()
+		if shown := tester.HasText("我们一起出发"); shown != c.shown {
+			t.Errorf("%s: the overlay's next line shows %v", c.style, shown)
+		}
+	}
 }

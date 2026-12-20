@@ -229,7 +229,8 @@ func (a *app) stageView(tr *music.Track, accent mygostyle.Color, tick *ui.Signal
 				if cur >= 0 && lines[cur].Translation != "" {
 					ui.Text(lines[cur].Translation).Key("translation").Lang(c.Locale()).Style(mygostyle.FontSize(18), mygostyle.FontWeight(600), mygostyle.TextColor(a.stagePalette.ink.secondary), mygostyle.TextAlign(mygostyle.Center))
 				}
-				if cur+1 < len(lines) {
+				// 律动舞台自己把下一句画成暗行，底部不再重复同一句。
+				if cur+1 < len(lines) && style != "fume" {
 					color := a.stagePalette.ink.secondary
 					if a.stagePalette.ink.bg.A == 0 {
 						color = white.Alpha(0.5)

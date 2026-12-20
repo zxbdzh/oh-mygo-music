@@ -217,17 +217,23 @@ func (a *app) fumeStage(lines []lyrics.Line, cur int, pos time.Duration, w, h, f
 			}
 			t := page.typeFor(i, &lines[i], lang)
 			p.Transform(ui.Scaling(scale, scale).Around(x, y), func() {
-				paper := float32(0.19)
+				// 暗行按大字 3:1、唱过的行淡到 4.5:1 取墨：默舞台的底是深色渐变，用实测值；有配色的舞台按它的底色算。
+				ink := a.stagePalette.ink
+				dim, past := float32(0.36), float32(0.52)
+				if ink.bg.A != 0 {
+					dim, past = minInkAlpha(ink.bg, ink.primary, 3), minInkAlpha(ink.bg, ink.primary, 4.5)
+				}
+				paper := dim
 				if i < cur {
 					// 唱过的句子先保留浓墨，再随媒体时间淡为纸面上的余痕。
-					paper = lerp(0.78, 0.39, easeOutCubic(float32((pos-lines[i].End).Seconds()/2)))
+					paper = lerp(max(0.78, past), past, easeOutCubic(float32((pos-lines[i].End).Seconds()/2)))
 				}
 				if i == cur {
 					paper = 0.57
 				}
-				body := a.stagePalette.ink.primary.Alpha(paper)
-				if i == cur && a.stagePalette.ink.bg.A != 0 {
-					body = a.stagePalette.ink.secondary
+				body := ink.primary.Alpha(paper)
+				if i == cur && ink.bg.A != 0 {
+					body = ink.secondary
 				}
 				t.draw(p, x, y, body)
 				if i != cur {

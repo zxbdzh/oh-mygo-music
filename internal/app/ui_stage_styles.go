@@ -326,7 +326,7 @@ func (a *app) partitaLine(l *lyrics.Line, pos time.Duration, f, w, h, fade float
 
 			pad := f * (row.scale*1.4 - 1) / 2
 			// 中文字形的墨迹比行矩形低约 0.2 个字号：引导线原先画在矩形底边下 8px，会横穿字形底部；改到墨迹之下，下一行也留出同样的间距。
-			under := 0.24*f + 2
+			under := 0.24*f + 5 // 再下移 3px：+2 时线正好压在墨迹最后一行上（实测）。
 			ui.Row().Key(ri).Style(style.Align(style.Center), style.Padding(3, 8), style.Margin(max(0, pad), 0, max(0, pad)+10+under, 0), style.Opacity(opacity)).Style(style.Translate(x*motion, row.y*motion), style.Scale(1+(scale-1)*motion)).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					if guide <= 0 {
