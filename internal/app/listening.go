@@ -215,7 +215,7 @@ func (a *app) bookCheckpoint(track music.Track, pos, duration time.Duration, rea
 				return
 			}
 			if r.Fallback && sameTrack(a.pl.Current(), &track) {
-				a.toast = T("Last voice unavailable, using the default one and an estimated position")
+				a.say(T("Last voice unavailable, using the default one and an estimated position"))
 				if r.Position != pos.Milliseconds() {
 					a.pl.Seek(time.Duration(r.Position) * time.Millisecond)
 				}
@@ -311,11 +311,11 @@ func (a *app) resumeBookAt(track music.Track, local func(), force bool) bool {
 				a.listeningResult(r)
 			}
 			if r.Missing {
-				a.toast = T("Chapter not found in the catalog, please pick another")
+				a.say(T("Chapter not found in the catalog, please pick another"))
 				return
 			}
 			if offline {
-				a.toast = T("Using the local position until the sync is back")
+				a.say(T("Using the local position until the sync is back"))
 				a.syncListening(true)
 			}
 			s.Playing(track.ShowID)
@@ -335,7 +335,7 @@ func (a *app) resumeBookAt(track music.Track, local func(), force bool) bool {
 			key := toneKey(track.ShowID)
 			if lib.src.Setting(key) != value {
 				if err := lib.src.SetSetting(key, value); err != nil {
-					a.toast = T("Could not switch the voice, try again")
+					a.say(T("Could not switch the voice, try again"))
 					return
 				}
 				a.pl.InvalidateSource(lib.id)

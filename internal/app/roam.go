@@ -103,7 +103,7 @@ func (a *app) startRoam() {
 			}
 			// 一路没有能播的歌：回到未开始，错误已留在各轨道行上。
 			a.roam.starting = false
-			a.toast = T("No playable recommendations right now")
+			a.say(T("No playable recommendations right now"))
 		})
 	}()
 }
@@ -340,11 +340,11 @@ func (a *app) refreshRoam() bool {
 		}
 		tracks := a.roamMixKnown(picks, keep)
 		if len(tracks) == 0 {
-			a.toast = T("No playable recommendations right now")
+			a.say(T("No playable recommendations right now"))
 			return
 		}
 		a.pl.ReplaceRadioPending(tracks)
-		a.toast = Tf("%d songs refreshed", len(tracks))
+		a.say(Tf("%d songs refreshed", len(tracks)))
 	})
 	return true
 }

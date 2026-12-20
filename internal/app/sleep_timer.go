@@ -171,7 +171,7 @@ func (a *app) triggerSleepPause() {
 		return
 	}
 	a.pl.PauseForSleep(func(error) {
-		a.toast = T("Could not pause remote playback for sleep timer")
+		a.say(T("Could not pause remote playback for sleep timer"))
 		a.redraw()
 	})
 }

@@ -31,7 +31,7 @@ func (a *app) setPlaybackSpeed(v float64) {
 	}
 	a.settings.PlaybackSpeed = v
 	if err := a.settings.save(); err != nil {
-		a.toast = err.Error()
+		a.say(err.Error())
 	}
 	if a.pl != nil {
 		a.pl.SetSpeed(v)

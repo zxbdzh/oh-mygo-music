@@ -28,7 +28,7 @@ func (a *app) uploadCard(u *videoUpload) {
 	ui.Row().Style(s.Height(28), s.PaddingStart(38), s.Gap(6), s.Align(s.Center)).Children(func() {
 		ui.Button(T("Open")).Key("open-video").Style(s.FontSize(12), s.Padding(4, 10)).OnClick(func() {
 			if err := mygo.Shell.OpenPath(u.video); err != nil {
-				a.toast = T("Could not open the video")
+				a.say(T("Could not open the video"))
 			}
 		})
 		ui.Box().Style(s.Grow(1))
@@ -138,7 +138,7 @@ func (a *app) resolveUpload(u *videoUpload, id string, found bool) {
 	task.state = backgroundTaskRunning
 	a.setUploadOutcome(u)
 	if !a.saveUploadState(u) {
-		a.toast = T("Cannot save progress · check disk space")
+		a.say(T("Cannot save progress · check disk space"))
 	}
 }
 

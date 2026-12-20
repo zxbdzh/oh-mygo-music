@@ -967,7 +967,7 @@ func (a *app) openStatsArtist(item statsRowItem) {
 					}
 				}
 			}
-			a.toast = T("Couldn't find this artist")
+			a.say(T("Couldn't find this artist"))
 		})
 	}()
 }
@@ -995,7 +995,7 @@ func (a *app) openStatsAlbum(item statsRowItem) {
 					}
 				}
 			}
-			a.toast = T("Couldn't find this album")
+			a.say(T("Couldn't find this album"))
 		})
 	}()
 }

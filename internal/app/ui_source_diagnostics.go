@@ -168,7 +168,7 @@ func (a *app) sourceDiagnosisView() {
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				a.pillDoneButton("copy", T("Copy diagnostics"), p.hover.Over(p.bg), p.text).OnClick(func() {
 					if err := copyText(a.sourceDiagnostics(lib)); err != nil {
-						a.toast = T("Could not copy diagnostics")
+						a.say(T("Could not copy diagnostics"))
 					} else {
 						a.markDone("copy")
 					}

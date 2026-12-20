@@ -89,7 +89,7 @@ func (a *app) onlineShareSettings(p palette, row settingsRow, block settingsBloc
 					if item.URL != "" {
 						a.doneButton("copy:"+item.ID, T("Copy Link")).OnClick(func() {
 							if err := copyText(item.URL); err != nil {
-								a.toast = T("Could not copy link")
+								a.say(T("Could not copy link"))
 							} else {
 								a.markDone("copy:" + item.ID)
 							}

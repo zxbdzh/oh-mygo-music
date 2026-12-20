@@ -365,17 +365,17 @@ func (a *app) enqueuePromptItems(items []downloadPromptItem, skipped int, batch 
 	switch {
 	case reused > 0:
 		a.exitTrackSelect()
-		a.toast = Tf("Queued %d · Reused %d · Unavailable %d", added, reused, skipped)
+		a.say(Tf("Queued %d · Reused %d · Unavailable %d", added, reused, skipped))
 	case batch && added > 0 && skipped > 0:
 		a.exitTrackSelect()
-		a.toast = Tf("Queued %d songs (%d skipped)", added, skipped)
+		a.say(Tf("Queued %d songs (%d skipped)", added, skipped))
 	case batch && added > 0:
 		a.exitTrackSelect()
-		a.toast = Tf("Queued %d songs for download", added)
+		a.say(Tf("Queued %d songs for download", added))
 	case changed && added == 0:
-		a.toast = T("Download source changed; choose Download again")
+		a.say(T("Download source changed; choose Download again"))
 	case duplicate && added == 0:
-		a.toast = T("Another download is using this file")
+		a.say(T("Another download is using this file"))
 	}
 	return added
 }
@@ -387,7 +387,7 @@ func (a *app) download(tr music.Track) {
 	}
 	items, _ := a.collectDownloadPromptItems([]music.Track{tr})
 	if len(items) == 0 {
-		a.toast = T("Download source is unavailable")
+		a.say(T("Download source is unavailable"))
 		return
 	}
 	if a.settings.PromptDownload {
@@ -396,7 +396,7 @@ func (a *app) download(tr music.Track) {
 	}
 	dir, err := a.resolveAndEnsureDownloadDir(a.downloadFolder(), strings.TrimSpace(a.settings.DownloadDirectory) == "")
 	if err != nil {
-		a.toast = T("Check the download location")
+		a.say(T("Check the download location"))
 		return
 	}
 	a.enqueuePromptItems(items, 0, false, dir, a.downloadQuality(), a.settings.DownloadName, "", "")
@@ -409,7 +409,7 @@ func (a *app) downloadBatch(tracks []music.Track) {
 	}
 	items, skipped := a.collectDownloadPromptItems(tracks)
 	if len(items) == 0 {
-		a.toast = T("No downloadable songs")
+		a.say(T("No downloadable songs"))
 		return
 	}
 	a.openDownloadPrompt(items, skipped, true)

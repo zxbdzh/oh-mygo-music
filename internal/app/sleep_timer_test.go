@@ -209,10 +209,10 @@ func TestSleepTimerSharedPanelInNowPlayingAndRemoteMode(t *testing.T) {
 	a.checkSleepTimer()
 	tt.Frame()
 	<-remoteSrc.pauses
-	until(t, ch, func() bool { return a.toast != "" })
-	if a.toast != "Could not pause remote playback for sleep timer" {
-		t.Fatalf("unexpected toast: %q", a.toast)
-	}
+	until(t, ch, func() bool {
+		tt.Frame()
+		return tt.HasText("Could not pause remote playback for sleep timer")
+	})
 }
 
 // Sleep timer expiry controls only the main player and does not touch an active

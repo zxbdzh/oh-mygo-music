@@ -216,7 +216,7 @@ func (a *app) downloadPromptDialog() {
 		a.confirmDownloadPrompt()
 		if a.toast != "" {
 			ui.Current().Toast(a.toast)
-			a.toast = ""
+			a.say("")
 		}
 	}
 	a.dialog(ensureSignal(&d.open), func(backdrop, panel ui.Element) {

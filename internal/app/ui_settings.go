@@ -61,7 +61,7 @@ func (a *app) saveSlider(slider ui.Element, apply func()) {
 		}
 		dirty = false
 		if err := a.settings.save(); err != nil {
-			a.toast = T("Could not save display preferences")
+			a.say(T("Could not save display preferences"))
 		}
 	}
 	slider.OnPress(func(pressed bool) { down = pressed; save() }).OnChange(func() {
@@ -564,7 +564,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 								return
 							}
 							if err != nil {
-								a.toast = T("Check the download location")
+								a.say(T("Check the download location"))
 								return
 							}
 							s.DownloadDirectory = dir
@@ -1353,7 +1353,7 @@ func (a *app) saveSetting(lib *library, key, value string, done func(error)) {
 				done(err)
 			}
 			if err != nil {
-				a.toast = Tf("Couldn't keep the setting: %s", err.Error())
+				a.say(Tf("Couldn't keep the setting: %s", err.Error()))
 				return
 			}
 			wasNeedsSetup := lib.needsSetup

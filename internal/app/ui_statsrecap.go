@@ -386,7 +386,7 @@ func (a *app) recapActions(t statsRecapTheme, d playStatsRecap) {
 			})
 			a.recapDoneButton("recap-copy", T("Copy Share Text"), t, false).OnClick(func() {
 				if err := copyText(a.statsShareText(a.statsRecap.period, d)); err != nil {
-					a.toast = T("Could not copy the share text")
+					a.say(T("Could not copy the share text"))
 				} else {
 					a.markDone("recap-copy")
 				}
@@ -478,7 +478,7 @@ func (a *app) statsShareCardPNG(period playStatsPeriod, d playStatsRecap) ([]byt
 func (a *app) saveStatsShareCard(period playStatsPeriod, d playStatsRecap) bool {
 	data, err := a.statsShareCardPNG(period, d)
 	if err != nil {
-		a.toast = T("Could not save the share card")
+		a.say(T("Could not save the share card"))
 		return false
 	}
 	directory, _ := mygo.App.Path(mygo.PathDownloads)
@@ -487,7 +487,7 @@ func (a *app) saveStatsShareCard(period playStatsPeriod, d playStatsRecap) bool 
 		return false
 	}
 	if err := os.WriteFile(path, data, 0o600); err != nil {
-		a.toast = T("Could not save the share card")
+		a.say(T("Could not save the share card"))
 		return false
 	}
 	return true
@@ -497,11 +497,11 @@ func (a *app) saveStatsShareCard(period playStatsPeriod, d playStatsRecap) bool 
 func (a *app) copyStatsShareCard(period playStatsPeriod, d playStatsRecap) bool {
 	data, err := a.statsShareCardPNG(period, d)
 	if err != nil {
-		a.toast = T("Could not copy the share card")
+		a.say(T("Could not copy the share card"))
 		return false
 	}
 	if err := copyImage(data); err != nil {
-		a.toast = T("Could not copy the share card")
+		a.say(T("Could not copy the share card"))
 		return false
 	}
 	return true

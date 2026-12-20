@@ -77,24 +77,24 @@ func (a *app) stageVideoDraftFor(tr music.Track, followStage bool) stageVideoDra
 func (a *app) exportStageVideoNow() {
 	tr := a.pl.Current()
 	if tr == nil || tr.ShowID != "" {
-		a.toast = T("No song to export")
+		a.say(T("No song to export"))
 		return
 	}
 	if a.stageVideo != nil || a.stageVideoDownload != nil {
-		a.toast = T("A stage video is already exporting")
+		a.say(T("A stage video is already exporting"))
 		return
 	}
 	d := a.stageVideoDraftFor(*tr, true)
 	output, err := a.pickStageVideoOutput(*tr, "")
 	if err != nil {
-		a.toast = T("Could not choose where to save")
+		a.say(T("Could not choose where to save"))
 		return
 	}
 	if output == "" {
 		return
 	}
 	if a.videoPathBusy(output) {
-		a.toast = T("Choose a different file for each version")
+		a.say(T("Choose a different file for each version"))
 		return
 	}
 	// 快速导出只保存本地，既不读取旧平台，也不改制作页的语言偏好。
@@ -154,7 +154,7 @@ func (a *app) exportStageVideoDraft(d stageVideoDraft, previousOutput string) {
 	}
 	output, err := a.pickStageVideoOutput(d.track, "")
 	if err != nil {
-		a.toast = T("Could not choose where to save")
+		a.say(T("Could not choose where to save"))
 		return
 	}
 	if output == "" {
@@ -222,7 +222,7 @@ func (a *app) startPendingVideo(item stageVideoPending) {
 	info, err := os.Lstat(item.output)
 	if !os.IsNotExist(err) && (err != nil || item.previous == nil || !info.Mode().IsRegular() || !os.SameFile(info, item.previous) || info.Size() != item.previous.Size() || info.ModTime() != item.previous.ModTime()) {
 		a.cancelPendingVideo(item)
-		a.toast = T("The output file changed. Export again.")
+		a.say(T("The output file changed. Export again."))
 		return
 	}
 	a.beginStageVideoTask(item.draft, item.output)
@@ -249,7 +249,7 @@ func (a *app) stageVideoFFmpegReady() bool {
 func (a *app) beginStageVideoTask(d stageVideoDraft, output string) {
 	defer bump(a.tasksRev)
 	if a.stageVideo != nil {
-		a.toast = T("A stage video is already exporting")
+		a.say(T("A stage video is already exporting"))
 		return
 	}
 	task := d.retryTask
@@ -268,7 +268,7 @@ func (a *app) beginStageVideoTask(d stageVideoDraft, output string) {
 	job, err := startStageVideoFunc(a, d.track, output, stageVideoOptionsOf(d))
 	if err != nil {
 		a.failStageVideoTask(d, output, T("Could not start the export"))
-		a.toast = T("Could not start the export")
+		a.say(T("Could not start the export"))
 		return
 	}
 	a.stageVideo = job
@@ -317,7 +317,7 @@ func (a *app) updateStageVideoTask(job *stageVideoJob) {
 		if v.HasCover && a.videoWorkPath != "" {
 			if err := atomicWrite(a.videoCoverPath(w, job.options.portrait), job.cover); err != nil {
 				v.HasCover = false
-				a.toast = T("Could not save cover")
+				a.say(T("Could not save cover"))
 			}
 		}
 		a.saveVideoWorks()
@@ -346,7 +346,7 @@ func (a *app) failStageVideoTask(d stageVideoDraft, output, status string) {
 		if d.work != nil {
 			v := &d.work.Versions[videoVersionIndex(d.portrait)]
 			if v.task != task || d.work.busy() {
-				a.toast = T("Export again from Video Projects")
+				a.say(T("Export again from Video Projects"))
 				return
 			}
 		}

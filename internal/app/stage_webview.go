@@ -262,7 +262,7 @@ func (a *app) stageWebAction(action string, epoch uint64, value json.RawMessage)
 	case "events":
 		a.saveStageEvents(epoch, value)
 	case "analysis-unavailable":
-		a.toast = T("Audio analysis unavailable for this track or device")
+		a.say(T("Audio analysis unavailable for this track or device"))
 	case "settings-close":
 		s.settingsOpen = false
 		bump(a.webStageRev)
@@ -305,7 +305,7 @@ func (a *app) webStageFailure() {
 	a.leaveWebStage()
 	a.stageWeb.failed = true
 	bump(a.webStageRev)
-	a.toast = T("Full lyric stage unavailable. Using native lyrics.")
+	a.say(T("Full lyric stage unavailable. Using native lyrics."))
 }
 
 func (a *app) leaveWebStage() {
@@ -638,7 +638,7 @@ func (a *app) setStageBackgroundURL(raw string) {
 	} else {
 		u, err := url.Parse(address)
 		if err != nil || len(address) > 2048 || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
-			a.toast = T("Use a valid HTTPS webpage address")
+			a.say(T("Use a valid HTTPS webpage address"))
 			return
 		}
 		a.stageTrial.look.Background = "url"

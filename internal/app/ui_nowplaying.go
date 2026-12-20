@@ -715,7 +715,7 @@ func (a *app) mvLayer(tr *music.Track, w, h float32) {
 				if panX != a.settings.MVPanX || panY != a.settings.MVPanY {
 					a.settings.MVPanX, a.settings.MVPanY = panX, panY
 					if err := a.settings.save(); err != nil {
-						a.toast = T("Could not save display preferences")
+						a.say(T("Could not save display preferences"))
 					}
 				}
 			}})

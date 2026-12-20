@@ -246,7 +246,7 @@ func (a *app) refreshDownloadedFiles() {
 			}
 			dc.localFiles = files
 			if err != nil {
-				a.toast = T("Couldn't save local library")
+				a.say(T("Couldn't save local library"))
 			}
 			bump(a.tasksRev)
 			if dc.localDirty {

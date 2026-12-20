@@ -215,9 +215,9 @@ func (a *app) saveMVLogin(cookie string, account mv.Account) {
 		a.settings.save()
 	}
 	if err := credential.Set(mv.CookieTarget, cookie); err != nil {
-		a.toast = T("Signed in for this session only.")
+		a.say(T("Signed in for this session only."))
 	} else if account.Name != "" {
-		a.toast = Tf("Signed in as %s", account.Name)
+		a.say(Tf("Signed in as %s", account.Name))
 	}
 	a.closeMV()
 }
@@ -245,16 +245,16 @@ func (a *app) signOutMV() {
 		a.settings.MVUsePluginLogin = false
 		a.settings.save()
 		a.closeMV()
-		a.toast = T("Stopped using the plugin's Bilibili sign-in.")
+		a.say(T("Stopped using the plugin's Bilibili sign-in."))
 		return
 	}
 	a.mvCredential, a.mvAccount = "", ""
 	err := credential.Remove(mv.CookieTarget)
 	a.closeMV()
 	if err != nil {
-		a.toast = T("Signed out for this session; the saved login could not be removed.")
+		a.say(T("Signed out for this session; the saved login could not be removed."))
 	} else {
-		a.toast = T("Signed out of Bilibili.")
+		a.say(T("Signed out of Bilibili."))
 	}
 }
 

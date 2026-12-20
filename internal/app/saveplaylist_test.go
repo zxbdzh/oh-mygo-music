@@ -46,6 +46,7 @@ func TestSavePlaylistGoesBack(t *testing.T) {
 	a.route = route{page: pagePlaylist, src: "fake", id: "30"}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
+	toastSaid(tt) // forget anything announced before saving
 	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
 	}
@@ -53,8 +54,9 @@ func TestSavePlaylistGoesBack(t *testing.T) {
 		t.Fatal("not saved at once")
 	}
 	runPost(t, ch)
-	if a.isSaved(a.playlists["30"]) || len(a.saved) != 1 || a.toast == "" {
-		t.Errorf("saved playlists are %+v, toast %q", a.saved, a.toast)
+	said := toastSaid(tt)
+	if a.isSaved(a.playlists["30"]) || len(a.saved) != 1 || len(said) == 0 {
+		t.Errorf("saved playlists are %+v, toast %q", a.saved, said)
 	}
 }
 

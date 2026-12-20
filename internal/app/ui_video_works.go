@@ -115,7 +115,7 @@ func (a *app) videoWorksPage() {
 			pillButton(iconPlus, T("Create Video"), p.text, p.bg).Key("video-new").OnClick(func() {
 				tr := a.pl.Current()
 				if tr == nil || tr.ShowID != "" {
-					a.toast = T("No song to export")
+					a.say(T("No song to export"))
 					return
 				}
 				a.openStageVideoExport(*tr)
@@ -201,11 +201,11 @@ func (a *app) videoWorksPage() {
 
 func (a *app) openVideoFile(v videoWorkVersion) {
 	if !v.fileReady() {
-		a.toast = uploadProblem(errUploadFile, "")
+		a.say(uploadProblem(errUploadFile, ""))
 		return
 	}
 	if err := mygo.Shell.OpenPath(v.Output); err != nil {
-		a.toast = T("Could not open the video")
+		a.say(T("Could not open the video"))
 	}
 }
 
@@ -624,12 +624,12 @@ func (a *app) videoPublishPage() {
 				pillButton(nil, label+" · "+T(platform.name), bg, fg).Key("confirm").Disabled(w.busy() || !ready || tooLong).OnClick(func() {
 					if strings.TrimSpace(post.Title) == "" {
 						titleInput.Focus()
-						a.toast = T("Enter a post title")
+						a.say(T("Enter a post title"))
 						return
 					}
 					if platform.id == "bilibili" && len(uploadPresetTags(post.Tags)) == 0 {
 						tagsInput.Focus()
-						a.toast = T("Add at least one tag")
+						a.say(T("Add at least one tag"))
 						return
 					}
 					a.confirmVideoWorkUpload(w, platform)

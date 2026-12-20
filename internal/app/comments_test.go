@@ -178,6 +178,7 @@ func TestLikeComment(t *testing.T) {
 func TestLikeCommentGoesBack(t *testing.T) {
 	a, tt, ch := commentsApp()
 	fake(a).likeComment = func(string, string, bool) error { return errors.New("offline") }
+	toastSaid(tt) // forget anything announced before the click
 	if err := tt.Click("Like"); err != nil {
 		t.Fatal(err)
 	}
@@ -185,8 +186,9 @@ func TestLikeCommentGoesBack(t *testing.T) {
 		t.Fatal("not liked at once")
 	}
 	runPost(t, ch)
-	if cm := a.comments.list[0]; cm.Liked || cm.Likes != 41 || a.toast == "" {
-		t.Errorf("liked %v by %d, toast %q", cm.Liked, cm.Likes, a.toast)
+	said := toastSaid(tt)
+	if cm := a.comments.list[0]; cm.Liked || cm.Likes != 41 || len(said) == 0 {
+		t.Errorf("liked %v by %d, toast %q", cm.Liked, cm.Likes, said)
 	}
 }
 
@@ -210,14 +212,16 @@ func TestPostComment(t *testing.T) {
 	}
 
 	answer = errors.New("offline")
+	toastSaid(tt) // forget anything announced before the post
 	tt.Type("  真好听  ")
 	tt.Key(0, ui.KeyEnter)
 	if c := wait(t, calls, "the comment"); c != (call{"2", "真好听"}) {
 		t.Fatalf("posted %+v", c)
 	}
 	runPost(t, ch)
-	if len(a.comments.list) != 1 || a.comments.draft == "" || a.toast == "" {
-		t.Fatalf("refused: listed %+v, draft %q, toast %q", a.comments.list, a.comments.draft, a.toast)
+	said := toastSaid(tt)
+	if len(a.comments.list) != 1 || a.comments.draft == "" || len(said) == 0 {
+		t.Fatalf("refused: listed %+v, draft %q, toast %q", a.comments.list, a.comments.draft, said)
 	}
 	tt.Frame()
 

@@ -195,7 +195,7 @@ func (a *app) saveVideoWorks() bool {
 	}
 	if err != nil {
 		log.Printf("video works: saving: %v", err)
-		a.toast = T("Cannot save progress · check disk space")
+		a.say(T("Cannot save progress · check disk space"))
 		return false
 	}
 	return true
@@ -271,7 +271,7 @@ func (a *app) saveVideoEditorDraft(d *stageVideoDraft) {
 func (a *app) exportVideoWork(d *stageVideoDraft, version int) {
 	w := d.work
 	if w.busy() || a.stageVideoDownload != nil {
-		a.toast = T("A stage video is already exporting")
+		a.say(T("A stage video is already exporting"))
 		return
 	}
 	a.saveVideoEditorDraft(d)
@@ -283,12 +283,12 @@ func (a *app) exportVideoWork(d *stageVideoDraft, version int) {
 		}
 		draft := w.draft(i == 1)
 		if draft.bg == "url" && draft.snapshot.url == "" {
-			a.toast = T("Select the web background again before exporting")
+			a.say(T("Select the web background again before exporting"))
 			return
 		}
 		path, err := a.pickStageVideoOutput(d.track, videoShape(i == 1))
 		if err != nil {
-			a.toast = T("Could not choose where to save")
+			a.say(T("Could not choose where to save"))
 			return
 		}
 		if path == "" {
@@ -296,7 +296,7 @@ func (a *app) exportVideoWork(d *stageVideoDraft, version int) {
 		}
 		other := w.Versions[1-i]
 		if (len(batch) > 0 && strings.EqualFold(filepath.Clean(path), filepath.Clean(batch[0].output))) || (other.State == videoReady && strings.EqualFold(filepath.Clean(path), filepath.Clean(other.Output))) || a.videoPathBusy(path) {
-			a.toast = T("Choose a different file for each version")
+			a.say(T("Choose a different file for each version"))
 			return
 		}
 		batch = append(batch, stageVideoPending{draft: draft, output: path})
@@ -414,12 +414,12 @@ func (a *app) confirmVideoWorkUpload(w *videoWork, p uploadPlatform) {
 		return
 	}
 	if !v.fileReady() || a.videoPathBusy(v.Output) {
-		a.toast = uploadProblem(errUploadFile, "")
+		a.say(uploadProblem(errUploadFile, ""))
 		return
 	}
 	cover := a.videoWorkCover(w, post.Portrait)
 	if p.id == "bilibili" && v.Cover != "" && len(cover) == 0 {
-		a.toast = T("The cover is missing. Export the video again.")
+		a.say(T("The cover is missing. Export the video again."))
 		return
 	}
 	coverLabel := videoCoverLabel(v)
@@ -432,7 +432,7 @@ func (a *app) confirmVideoWorkUpload(w *videoWork, p uploadPlatform) {
 			return
 		}
 		if !v.fileReady() || a.videoPathBusy(v.Output) {
-			a.toast = uploadProblem(errUploadFile, "")
+			a.say(uploadProblem(errUploadFile, ""))
 			return
 		}
 		task := a.newBackgroundTask(w.Track.Name, T("Stage video"))

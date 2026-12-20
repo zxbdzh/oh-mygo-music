@@ -126,7 +126,7 @@ func (a *app) setLyricOffset(track *music.Track, value int, global, reset bool) 
 func (a *app) saveLyricTiming(next settings) bool {
 	// 沿用设置的原子写入，失败时保留原值，避免界面显示已保存但重启丢失。
 	if err := next.save(); err != nil {
-		a.toast = T("Could not save lyric timing")
+		a.say(T("Could not save lyric timing"))
 		return false
 	}
 	a.settings = next

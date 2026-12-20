@@ -132,7 +132,7 @@ func (a *app) savePreparedShareImage(draft *shareDraft) {
 			if err == nil && path != "" {
 				a.settings.CardDirectory = filepath.Dir(path)
 				if saveErr := a.settings.save(); saveErr != nil {
-					a.toast = T("Could not save display preferences")
+					a.say(T("Could not save display preferences"))
 				}
 			}
 			if a.sharing != draft && draft.backgroundTask == nil {

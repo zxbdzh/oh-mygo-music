@@ -285,7 +285,7 @@ func (a *app) saveStageTrial(trial *stageTrialState) {
 		}
 	}
 	if err := a.storeStagePalette(trial.song, entry); err != nil {
-		a.toast = T("Could not save display preferences")
+		a.say(T("Could not save display preferences"))
 	}
 }
 

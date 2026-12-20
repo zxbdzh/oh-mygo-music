@@ -120,10 +120,10 @@ func (a *app) prepareStageModels(download bool) {
 				if download && !a.quitting {
 					a.settings.StageBeatMode = "on"
 					a.settings.save()
-					a.toast = T("Beat analysis enabled")
+					a.say(T("Beat analysis enabled"))
 				}
 			} else if download {
-				a.toast = T("Could not download or verify beat models")
+				a.say(T("Could not download or verify beat models"))
 			}
 		})
 	}()

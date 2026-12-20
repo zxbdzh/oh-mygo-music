@@ -166,7 +166,7 @@ func (a *app) openCreatorPage(p uploadPlatform, url string) {
 		Title: Tf("%s Creator Center", T(p.name)), URL: url, Width: 1180, Height: 900,
 		Page: mygo.PageOptions{Untrusted: true, BackgroundThrottling: webViewThrottling()},
 	}) == nil {
-		a.toast = T("Could not open Creator Center")
+		a.say(T("Could not open Creator Center"))
 	}
 }
 
@@ -215,7 +215,7 @@ func (a *app) uploadSettings(p palette, row settingsRow, block settingsBlock) {
 						save := func() {
 							*field.value = value.Peek()
 							if err := a.settings.save(); err != nil {
-								a.toast = T("Could not save display preferences")
+								a.say(T("Could not save display preferences"))
 							}
 							bump(a.exportRev)
 						}

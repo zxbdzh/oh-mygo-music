@@ -451,7 +451,7 @@ func (a *app) switchRecognitionSource(source recSource) {
 func (a *app) searchRecognitionCandidate(cand recognition.Candidate) {
 	src := a.recognitionSearchSource()
 	if src == "" {
-		a.toast = T("No source can search for songs. Add or enable one first.")
+		a.say(T("No source can search for songs. Add or enable one first."))
 		return
 	}
 	query := strings.TrimSpace(cand.Name + " " + strings.Join(cand.Artists, " "))

@@ -502,6 +502,12 @@ func until(t *testing.T, ch chan func(), cond func() bool) {
 	}
 }
 
+// toastSaid 报告界面自上次询问以来弹出的提示条：提示条出现时读屏会读出它的内容，不依赖具体文案。
+func toastSaid(tt *ui.Tester) []string {
+	tt.Frame()
+	return tt.Announcements()
+}
+
 // downloadDone 报告某首歌的下载任务行是否已完成：单曲下载完成只由任务行说明。
 func downloadDone(a *app, name string) bool {
 	for _, task := range a.backgroundTasks {

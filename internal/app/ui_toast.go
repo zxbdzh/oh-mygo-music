@@ -169,10 +169,16 @@ func (a *app) barHintView() {
 }
 
 // playNotice 显示一条播放类短提示：底栏在时在主播放键上方，否则退回顶部提示条。
+// say 记下提示并让提示条立刻出现：只写 a.toast 不会让主视图重跑，失败提示会等到下次主题或设置变化。
+func (a *app) say(text string) {
+	a.toast = text
+	bump(a.toastRev)
+}
+
 // 菜单栏和托盘的回调不在窗口的处理里，提示的计时靠 a.winCtx；还没有主窗口时也退回提示条。
 func (a *app) playNotice(title string) {
 	if a.barHidden() || a.winCtx == nil {
-		a.toast = title
+		a.say(title)
 		return
 	}
 	a.showBarHint(title, "", nil)
@@ -181,7 +187,7 @@ func (a *app) playNotice(title string) {
 // queueNotice 是一条待播增删的提示：清单里那一行或底栏的队列图标回应过就不再弹，否则用顶部提示条。
 func (a *app) queueNotice(title string) {
 	if !a.queueTold {
-		a.toast = title
+		a.say(title)
 	}
 }
 

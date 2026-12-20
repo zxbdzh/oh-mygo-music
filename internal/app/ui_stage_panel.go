@@ -35,7 +35,7 @@ func (a *app) saveStageDisplay() {
 	a.stagePalette.picks = nil
 	bump(a.webStageRev)
 	if err := a.settings.save(); err != nil {
-		a.toast = T("Could not save display preferences")
+		a.say(T("Could not save display preferences"))
 	}
 }
 

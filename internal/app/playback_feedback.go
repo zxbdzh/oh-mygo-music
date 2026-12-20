@@ -537,7 +537,7 @@ func (a *app) playbackDetailsPopover(panel ui.Element, tr *music.Track, fb playe
 		ui.Button(T("Copy playback diagnostics")).Key("copy-diagnostics").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
 			copyText(a.playbackDiagnostics(fb, tr))
 			open.Set(false)
-			a.toast = T("Copied playback diagnostics")
+			a.say(T("Copied playback diagnostics"))
 		})
 	})
 	_ = time.Second

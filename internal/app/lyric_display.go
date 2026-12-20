@@ -60,7 +60,7 @@ func hasTranslation(lines []lyrics.Line) bool {
 
 func (a *app) saveLyricChoices() {
 	if err := a.settings.save(); err != nil {
-		a.toast = T("Could not save display preferences")
+		a.say(T("Could not save display preferences"))
 	}
 	a.requestShareRender()
 	a.redraw()

@@ -69,13 +69,13 @@ func (a *app) addAgent(ag agentApp) {
 			switch {
 			case errors.Is(err, errNoCLI):
 				copyText(agentAddCommand(ag))
-				a.toast = Tf("%s isn't installed here: its command is copied, to run in a terminal", ag.name)
+				a.say(Tf("%s isn't installed here: its command is copied, to run in a terminal", ag.name))
 			case err != nil:
-				a.toast = Tf("Couldn't add MyGo Music to %s: %s", ag.name, firstLine(err.Error()))
+				a.say(Tf("Couldn't add MyGo Music to %s: %s", ag.name, firstLine(err.Error())))
 			case ag.link != nil:
-				a.toast = Tf("Confirm in %s to finish", ag.name)
+				a.say(Tf("Confirm in %s to finish", ag.name))
 			default:
-				a.toast = Tf("Added to %s: start a new session to use it", ag.name)
+				a.say(Tf("Added to %s: start a new session to use it", ag.name))
 			}
 			a.refreshAgentSetups()
 		})

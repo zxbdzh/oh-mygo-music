@@ -152,7 +152,7 @@ func (a *app) mvButton(tr *music.Track, video bool) {
 		}{{"Delay video by 100 ms", -100}, {"Advance video by 100 ms", 100}} {
 			menu.Item(T(offset.label)).OnClick(func() {
 				if err := a.mvStore.ChangeOffset(tr.Source, tr.ID, binding.MVSource, offset.delta); err != nil {
-					a.toast = T("Couldn't save the MV.")
+					a.say(T("Couldn't save the MV."))
 				} else {
 					a.mv.forceSync = true
 				}
@@ -161,7 +161,7 @@ func (a *app) mvButton(tr *music.Track, video bool) {
 		menu.Separator()
 		menu.Item(T("Remove")).OnClick(func() {
 			if err := a.mvStore.DeleteBinding(tr.Source, tr.ID, binding.MVSource); err != nil {
-				a.toast = T("Couldn't save the MV.")
+				a.say(T("Couldn't save the MV."))
 			} else {
 				a.closeMV()
 			}
@@ -169,9 +169,9 @@ func (a *app) mvButton(tr *music.Track, video bool) {
 		menu.Separator()
 		menu.Item(T("Copy MV diagnostics")).OnClick(func() {
 			if err := copyText(a.mvDiagnostics()); err != nil {
-				a.toast = T("Could not copy MV diagnostics")
+				a.say(T("Could not copy MV diagnostics"))
 			} else {
-				a.toast = T("Copied MV diagnostics")
+				a.say(T("Copied MV diagnostics"))
 			}
 		})
 	})

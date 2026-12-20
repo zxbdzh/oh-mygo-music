@@ -110,7 +110,7 @@ func (a *app) agentDid(who, what string) {
 		a.agents.activity = a.agents.activity[:agentActivityKept]
 	}
 	bump(a.agents.rev)
-	a.toast = Tf("%s: %s", who, what)
+	a.say(Tf("%s: %s", who, what))
 }
 
 // agentName is what the listener knows an agent as, by what its client says

@@ -149,8 +149,9 @@ func TestDownloadTaskReportsHistoryFailure(t *testing.T) {
 	until(t, ch, func() bool {
 		return len(a.backgroundTasks) == 1 && a.backgroundTasks[0].state == backgroundTaskSucceeded
 	})
-	if a.toast != "Couldn't save download history" {
-		t.Fatalf("history failure was hidden: %q", a.toast)
+	tt.Frame()
+	if !tt.HasText("Couldn't save download history") {
+		t.Fatalf("history failure was hidden: %v", tt.Texts())
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != "audio" {
 		t.Fatalf("history failure stopped the audio save: %q, %v", data, err)

@@ -139,17 +139,17 @@ func (a *app) saveDownloads() {
 	}
 	data, err := json.Marshal(records)
 	if err != nil {
-		a.toast = T("Couldn't save download history")
+		a.say(T("Couldn't save download history"))
 		return
 	}
 	path := downloadHistoryPath()
 	if os.MkdirAll(filepath.Dir(path), 0700) != nil {
-		a.toast = T("Couldn't save download history")
+		a.say(T("Couldn't save download history"))
 		return
 	}
 	file, err := os.CreateTemp(filepath.Dir(path), ".downloads-*.tmp")
 	if err != nil {
-		a.toast = T("Couldn't save download history")
+		a.say(T("Couldn't save download history"))
 		return
 	}
 	defer os.Remove(file.Name())
@@ -161,7 +161,7 @@ func (a *app) saveDownloads() {
 		err = os.Rename(file.Name(), path)
 	}
 	if err != nil {
-		a.toast = T("Couldn't save download history")
+		a.say(T("Couldn't save download history"))
 	}
 }
 
@@ -468,7 +468,7 @@ func (a *app) addDownload(track music.Track, lib *library, quality, fileType, pa
 		return
 	}
 	if a.downloadTargetInUse(nil, path) {
-		a.toast = T("Another download is using this file")
+		a.say(T("Another download is using this file"))
 		return
 	}
 	track.Source = lib.id
@@ -554,11 +554,11 @@ func (a *app) downloadStartFailed(lib *library, err error) {
 		lib.needsSetup, lib.setupReason = true, music.Reason(err)
 		a.openPluginDetails(lib)
 	case errors.Is(err, music.ErrUnavailable):
-		a.toast = T("Song unavailable from this source")
+		a.say(T("Song unavailable from this source"))
 	case errors.Is(err, context.DeadlineExceeded):
-		a.toast = T("Download timed out; check your network and retry")
+		a.say(T("Download timed out; check your network and retry"))
 	default:
-		a.toast = T("Couldn't download this song")
+		a.say(T("Couldn't download this song"))
 	}
 }
 
@@ -602,7 +602,7 @@ func (a *app) enqueueDownload(d *downloadTask) {
 		return
 	}
 	if a.downloadTargetInUse(d, d.path) {
-		a.toast = T("Another download is using this file")
+		a.say(T("Another download is using this file"))
 		return
 	}
 	d.paused = false
@@ -979,7 +979,7 @@ func (a *app) startNextDownload() {
 							}
 						}
 					}
-					a.toast = d.batchName + " · " + Tf("Saved %d / %d songs", saved, total)
+					a.say(d.batchName + " · " + Tf("Saved %d / %d songs", saved, total))
 					if a.downloads.tab != 1 && saved > 0 {
 						a.refreshDownloadedFiles()
 					}

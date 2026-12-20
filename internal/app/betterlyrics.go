@@ -90,7 +90,7 @@ func (a *app) clearBetterLyricsOverride() {
 		return
 	}
 	if err := a.betterLyricsOverrides.Delete(a.betterLyricsSongKey(*a.pl.Current())); err != nil {
-		a.toast = T("Could not restore source lyrics")
+		a.say(T("Could not restore source lyrics"))
 		return
 	}
 	if a.betterLyricsServer != nil {

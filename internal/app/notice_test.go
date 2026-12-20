@@ -44,8 +44,9 @@ func TestPlayNoticeFallsBackToToastWithoutBar(t *testing.T) {
 	a.nowPlaying.Set(true)
 	a.npPane.Set(paneStage)
 	a.likeCurrent()
-	if a.barHint != nil || a.toast != T("Added to Liked Songs") {
-		t.Fatalf("hint %v, toast %q", a.barHint, a.toast)
+	tt.Frame()
+	if a.barHint != nil || !tt.HasText(T("Added to Liked Songs")) {
+		t.Fatalf("hint %v, texts %v", a.barHint, tt.Texts())
 	}
 }
 
@@ -69,14 +70,30 @@ func TestQueueNoticeOnlyWhenNothingResponded(t *testing.T) {
 			tt.Advance(180 * time.Millisecond)
 			grown := find(t, tt, "Queue").W
 			if reduce {
-				if a.toast != T("Playing next") || grown > icon.W+2 {
-					t.Fatalf("toast %q, icon %v → %v", a.toast, icon.W, grown)
+				if !tt.HasText(T("Playing next")) || grown > icon.W+2 {
+					t.Fatalf("toast shown %v, icon %v → %v", tt.HasText(T("Playing next")), icon.W, grown)
 				}
 				return
 			}
-			if a.toast != "" || grown <= icon.W+2 {
-				t.Fatalf("toast %q, icon %v → %v", a.toast, icon.W, grown)
+			if tt.HasText(T("Playing next")) || grown <= icon.W+2 {
+				t.Fatalf("toast shown %v, icon %v → %v", tt.HasText(T("Playing next")), icon.W, grown)
 			}
 		})
+	}
+}
+
+// 失败提示要立刻出现：保存没有封面的歌时，提示不能等下一次主题或设置变化。
+func TestFailureToastShowsWithoutRootRerun(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("1", "First", "Artist")})
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	if tt.HasText(T("This song has no cover")) {
+		t.Fatal("a toast shows before anything failed")
+	}
+	a.saveCover(a.pl.Current())
+	tt.Frame()
+	if !tt.HasText(T("This song has no cover")) {
+		t.Fatal("the failure toast waits for the root view to run again")
 	}
 }

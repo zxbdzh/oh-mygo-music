@@ -205,6 +205,7 @@ func (a *app) initViewState() {
 	a.mvRev, a.webStageRev = ui.NewSignal(0), ui.NewSignal(0)
 	a.settingEditsRev = ui.NewSignal(0)
 	a.updaterRev = ui.NewSignal(0)
+	a.toastRev = ui.NewSignal(0)
 	a.sleep.rev = ui.NewSignal(0)
 	a.agents.rev = ui.NewSignal(0)
 	a.agentSetups.rev = ui.NewSignal(0)
@@ -371,6 +372,7 @@ type app struct {
 	mvRev, webStageRev      *ui.Signal[int]
 	settingEditsRev         *ui.Signal[int]
 	updaterRev              *ui.Signal[int]
+	toastRev                *ui.Signal[int]
 	// releaseNotes 是随应用发布的更新日志；whatsNew 是升级后要弹的变化。
 	releaseNotes     []changelogVersion
 	releaseNotesOpen map[string]bool

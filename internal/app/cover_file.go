@@ -119,7 +119,7 @@ var saveCoverAs = func(a *app, name, ext, directory string) (string, error) {
 // 所以先下到内存，再回主线程弹系统对话框。
 func (a *app) saveCover(tr *music.Track) {
 	if tr == nil || tr.Album.ImageURL == "" {
-		a.toast = T("This song has no cover")
+		a.say(T("This song has no cover"))
 		return
 	}
 	var fromLocal bool
@@ -134,7 +134,7 @@ func (a *app) saveCover(tr *music.Track) {
 				return
 			}
 			if ext == "" {
-				a.toast = T("Could not get the cover")
+				a.say(T("Could not get the cover"))
 				return
 			}
 			dir, _ := mygo.App.Path(mygo.PathDownloads)
@@ -147,10 +147,10 @@ func (a *app) saveCover(tr *music.Track) {
 				return
 			}
 			if err := os.WriteFile(path, data, 0o644); err != nil {
-				a.toast = T("Could not save the cover")
+				a.say(T("Could not save the cover"))
 				return
 			}
-			a.toast = T("Cover saved")
+			a.say(T("Cover saved"))
 		})
 	}()
 }

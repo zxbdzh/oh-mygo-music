@@ -93,7 +93,7 @@ func (a *app) failureView() {
 					details = f.details(a.logPath)
 				}
 				if err := copyText(details); err != nil {
-					a.toast = T("Could not copy details")
+					a.say(T("Could not copy details"))
 				} else {
 					a.markDone("failure-copy")
 				}

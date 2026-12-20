@@ -70,7 +70,7 @@ func (a *app) useMVPluginLogin() {
 	cookie := mvPluginCookie()
 	if cookie == "" {
 		a.mvPluginAvailable = false
-		a.toast = T("The Bilibili plugin is not signed in anymore.")
+		a.say(T("The Bilibili plugin is not signed in anymore."))
 		return
 	}
 	a.mvCredential, a.mvFromPlugin = cookie, true

@@ -99,8 +99,9 @@ func TestTrackSelectionBatchPlaylist(t *testing.T) {
 						t.Fatalf("remaining tracks %+v", remaining)
 					}
 				}
-				if a.toast != message || a.trackSelectActive() || len(a.pl.Queue()) != 2 {
-					t.Fatalf("toast %q, selection %v, queue %v", a.toast, a.trackSelectActive(), a.pl.Queue())
+				tt.Frame()
+				if !tt.HasText(message) || a.trackSelectActive() || len(a.pl.Queue()) != 2 {
+					t.Fatalf("toast %q, selection %v, queue %v", message, a.trackSelectActive(), a.pl.Queue())
 				}
 			})
 		}
@@ -460,6 +461,7 @@ func TestMoveSongGoesBack(t *testing.T) {
 	without(a, "isLiked")
 	fake(a).move = func(string, int, int) error { return errors.New("offline") }
 	tt := ui.NewTester(a.view, 1200, 800)
+	toastSaid(tt) // forget anything announced before the move
 	tt.Frame()
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
@@ -471,8 +473,9 @@ func TestMoveSongGoesBack(t *testing.T) {
 		t.Fatal("not moved at once")
 	}
 	runPost(t, ch)
-	if a.playlists["10"].Tracks[0].ID != "1" || a.toast == "" {
-		t.Errorf("the first is %s, toast %q", a.playlists["10"].Tracks[0].ID, a.toast)
+	said := toastSaid(tt)
+	if a.playlists["10"].Tracks[0].ID != "1" || len(said) == 0 {
+		t.Errorf("the first is %s, toast %q", a.playlists["10"].Tracks[0].ID, said)
 	}
 }
 

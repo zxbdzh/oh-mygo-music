@@ -289,7 +289,7 @@ func (a *app) deleteChosen() {
 			}
 			a.sourceResult(lib, "Delete Playlist", err)
 			delete(lib.playlists, id)
-			a.toast = T("Playlist deleted")
+			a.say(T("Playlist deleted"))
 		})
 	}()
 }
@@ -325,7 +325,7 @@ func (a *app) addToThen(lib *library, pid string, tr *music.Track, done func(err
 			}
 			a.sourceResult(lib, "Add to Playlist", err)
 			if done == nil {
-				a.toast = T("Added to the playlist")
+				a.say(T("Added to the playlist"))
 			}
 			a.playlistChanged(lib, pid)
 		})
@@ -420,7 +420,7 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 			if firstErr != nil && current {
 				a.problem(lib, firstErr, message)
 			}
-			a.toast = message
+			a.say(message)
 			return
 		}
 		tr := tracks[at]

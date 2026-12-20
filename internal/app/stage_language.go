@@ -161,7 +161,7 @@ func (a *app) stageLanguageButton(narrow bool) {
 				} else if entry := a.songStagePalette(song); entry.Language != nil {
 					entry.Language = &option.id
 					if err := a.storeStagePalette(song, entry); err != nil {
-						a.toast = T("Could not save display preferences")
+						a.say(T("Could not save display preferences"))
 					}
 				} else {
 					a.settings.StageLanguage = option.id

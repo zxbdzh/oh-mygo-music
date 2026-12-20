@@ -115,9 +115,9 @@ func (a *app) playbackSwitchView() {
 							row.OnClick(func() {
 								if open.Peek() && a.pl.SwitchSource(d.failure, track, func(err error) {
 									if errors.Is(err, player.ErrSourceSwitchRemoteNotStopped) {
-										a.toast = T("Couldn't confirm the original source stopped. Pause it and try switching again.")
+										a.say(T("Couldn't confirm the original source stopped. Pause it and try switching again."))
 									} else {
-										a.toast = T("Couldn't play the selected source.")
+										a.say(T("Couldn't play the selected source."))
 									}
 								}) {
 									a.playNotice(T("Switching source…"))

@@ -145,7 +145,7 @@ func (a *app) stagePaletteMenu(menu *ui.Menu) {
 		if exists && !entry.Cover {
 			entry.Cover = true
 			if a.storeStagePalette(song, entry) != nil {
-				a.toast = T("Colors applied for this session; could not save")
+				a.say(T("Colors applied for this session; could not save"))
 			}
 		}
 	})
@@ -159,7 +159,7 @@ func (a *app) stagePaletteMenu(menu *ui.Menu) {
 			}
 			entry.Cover = false
 			if a.storeStagePalette(song, entry) != nil {
-				a.toast = T("Colors applied for this session; could not save")
+				a.say(T("Colors applied for this session; could not save"))
 			}
 		})
 		if !entry.Cover {
@@ -255,7 +255,7 @@ func (a *app) generateStagePalette(tr *music.Track) {
 	trial := a.stageTrial
 	job := &stagePaletteJob{useWhenReady: true}
 	a.stagePalette.jobs[song] = job
-	a.toast = T("Generating Colors…")
+	a.say(T("Generating Colors…"))
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -272,7 +272,7 @@ func (a *app) generateStagePalette(tr *music.Track) {
 			current := song == a.stageSong(a.pl.Current())
 			if err != nil {
 				if current {
-					a.toast = stagePaletteError(err)
+					a.say(stagePaletteError(err))
 				}
 				return
 			}
@@ -285,13 +285,13 @@ func (a *app) generateStagePalette(tr *music.Track) {
 			}
 			switch {
 			case saveErr != nil && !job.useWhenReady:
-				a.toast = T("Song colors are available for this session only")
+				a.say(T("Song colors are available for this session only"))
 			case saveErr != nil:
-				a.toast = T("Colors applied for this session; could not save")
+				a.say(T("Colors applied for this session; could not save"))
 			case !job.useWhenReady:
-				a.toast = T("Song colors saved")
+				a.say(T("Song colors saved"))
 			default:
-				a.toast = T("Song colors applied")
+				a.say(T("Song colors applied"))
 			}
 		})
 	}()

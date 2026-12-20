@@ -654,7 +654,7 @@ func (a *app) setQueueWallMode(immersive bool) {
 	if a.settings.WallMode != immersive {
 		a.settings.WallMode = immersive
 		if err := a.settings.save(); err != nil {
-			a.toast = T("Could not save display preferences")
+			a.say(T("Could not save display preferences"))
 		}
 	}
 	a.closeNowPlayingDrawer()
@@ -892,7 +892,7 @@ func (a *app) wallPane(tr *music.Track, w, h float32, pointerIn *ui.Signal[bool]
 					on.Set(!enabled)
 					a.settings.WallReshuffle = !enabled
 					if err := a.settings.save(); err != nil {
-						a.toast = T("Could not save display preferences")
+						a.say(T("Could not save display preferences"))
 					}
 				})
 			})
@@ -2076,7 +2076,7 @@ func (a *app) wallBigPreview(tr *music.Track, pos int, entry uint64, r wallRect,
 			})
 			play.OnClick(func() {
 				a.wallPlayID(entry)
-				a.toast = Tf("Playing %s", tr.Name)
+				a.say(Tf("Playing %s", tr.Name))
 			})
 			next := ui.ButtonBase().Key("wall-card-next").Style(style.Width(nextW), style.Height(h), style.Radius(h/2), style.Background(pal.deep), style.Align(style.Center), style.Justify(style.Center)).Label(T("Play Next")).FocusRing(false)
 			wallButtonFace(next, pal.deep)
@@ -2088,7 +2088,7 @@ func (a *app) wallBigPreview(tr *music.Track, pos int, entry uint64, r wallRect,
 				// 选完下一首不立刻换卡：指针静置一会儿再回到当前播放，
 				// 期间一动就顺延。
 				a.wallState.followAt = ui.Current().Now().Add(wallFollowIdle)
-				a.toast = Tf("Queued %s to play next", tr.Name)
+				a.say(Tf("Queued %s to play next", tr.Name))
 			})
 			more := ui.ButtonBase().Key("wall-card-more").Style(style.Width(moreW), style.Height(h), style.Radius(h/2), style.Background(pal.chip.Alpha(0.9)), style.Align(style.Center), style.Justify(style.Center)).Label(T("More")).FocusRing(false)
 			wallButtonFace(more, pal.chip.Alpha(0.9))

@@ -203,6 +203,7 @@ func TestLikeGoesBack(t *testing.T) {
 	a.pl.SetLyrics(nil)
 	tt := ui.NewTester(a.view, 1200, 800)
 	settled(tt)
+	toastSaid(tt) // forget anything announced before the click
 	if err := tt.Click("Like"); err != nil {
 		t.Fatal(err)
 	}
@@ -210,8 +211,9 @@ func TestLikeGoesBack(t *testing.T) {
 		t.Fatal("the heart did not fill at once")
 	}
 	runPost(t, ch)
-	if a.liked["7"] || a.toast == "" {
-		t.Errorf("liked %v, toast %q", a.liked["7"], a.toast)
+	said := toastSaid(tt)
+	if a.liked["7"] || len(said) == 0 {
+		t.Errorf("liked %v, toast %q", a.liked["7"], said)
 	}
 	if pop := ensureSignal(&a.likePop).Peek(); pop != (likePop{}) {
 		t.Error("a refused like bounced")

@@ -127,7 +127,7 @@ func (a *app) afterAccount(lib *library) {
 // asks in. A source that has no accounts has nothing to ask.
 func (a *app) promptSignIn(lib *library) {
 	if !lib.can("signIn") {
-		a.toast = Tf("%s isn't available right now", lib.name())
+		a.say(Tf("%s isn't available right now", lib.name()))
 		return
 	}
 	a.showMain()

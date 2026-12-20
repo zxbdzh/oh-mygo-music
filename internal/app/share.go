@@ -244,7 +244,7 @@ func (a *app) copyShareLyrics(draft *shareDraft) bool {
 		return false
 	}
 	if err := copyText(text); err != nil {
-		a.toast = T("Could not copy lyrics")
+		a.say(T("Could not copy lyrics"))
 		return false
 	}
 	return true

@@ -345,7 +345,7 @@ func (a *app) actionFailed(lib *library, err error, msg string, operations ...st
 		lib.needsSetup, lib.setupReason = true, music.Reason(err)
 		a.openPluginDetails(lib)
 	default:
-		a.toast = msg
+		a.say(msg)
 	}
 }
 

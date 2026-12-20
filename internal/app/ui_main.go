@@ -209,10 +209,14 @@ func (a *app) mainView() {
 		c.AddToast(*a.aiToast)
 		a.aiToast = nil
 	}
-	if a.toast != "" {
-		c.Toast(a.toast)
-		a.toast = ""
-	}
+	// 提示条自己订阅 toastRev：失败提示不必等主视图下次重跑才出现。
+	ui.Dynamic(func() {
+		a.toastRev.Get()
+		if a.toast != "" {
+			c.Toast(a.toast)
+			a.toast = ""
+		}
+	})
 	a.askLikes()
 	a.syncWindows()
 }

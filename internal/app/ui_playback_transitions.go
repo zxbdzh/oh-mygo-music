@@ -11,8 +11,8 @@ import (
 func (a *app) savePlaybackTransitions() {
 	a.playbackSettingsError = ""
 	if err := a.settings.save(); err != nil {
-		a.toast = T("Could not save playback settings")
-		a.playbackSettingsError = a.toast
+		a.say(T("Could not save playback settings"))
+		a.playbackSettingsError = T("Could not save playback settings")
 	}
 	if a.pl != nil {
 		a.pl.RefreshTransitions()

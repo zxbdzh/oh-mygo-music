@@ -629,9 +629,9 @@ func (a *app) copyOnlineShareLink(draft *shareDraft) bool {
 // copyPublishedShareLink 复制已发布的收听链接，成功返回 true；后台任务里的那份只更新任务行。
 func (a *app) copyPublishedShareLink(draft *shareDraft) bool {
 	if err := copyText(draft.onlineURL); err != nil {
-		a.toast = T("Could not copy link")
+		a.say(T("Could not copy link"))
 		if draft.backgroundTask != nil {
-			draft.backgroundTask.status = a.toast
+			draft.backgroundTask.status = T("Could not copy link")
 		}
 		return false
 	}
