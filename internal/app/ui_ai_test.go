@@ -562,6 +562,31 @@ func TestAIFrames(t *testing.T) {
 	saveFrame(t, dir, "ai-bar-on-now-playing.png", npView.Image())
 }
 
+// With a suggestion showing over Now Playing, the suggestion stays above the
+// player bar: its buttons never reach the play button.
+func TestSuggestionBarStaysAbovePlayerBar(t *testing.T) {
+	np := newTestApp()
+	np.pl.Cue([]music.Track{song("1", "夜曲", "Artist")})
+	ensureSignal(&np.nowPlaying).Set(true)
+	np.aiBar = aiBarState{open: ui.NewSignal(true), stage: aiBarDone, lib: np.library,
+		track: song("1", "夜曲", "Artist"), pick: ai.Suggestion{
+			PlaylistID: "10", Confidence: 0.9, Reason: "适合通勤",
+		}, name: "通勤"}
+	tt := ui.NewTester(np.view, 1200, 800)
+	settled(tt)
+	adjust, ok := tt.Find(T("Adjust"))
+	if !ok {
+		t.Fatal("no Adjust button on the suggestion bar")
+	}
+	play, ok := tt.Find(T("Play/Pause"))
+	if !ok {
+		t.Fatal("no play button on the player bar")
+	}
+	if bottom := adjust.Y + adjust.H; bottom > play.Y {
+		t.Errorf("the suggestion reaches y=%v, the play button starts at y=%v", bottom, play.Y)
+	}
+}
+
 // Manual suggestions show the search stage, the actual query and the pages
 // behind the pick, before the listener confirms it.
 func TestManualSuggestionShowsStageQueryAndEvidence(t *testing.T) {

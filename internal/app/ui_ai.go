@@ -830,8 +830,8 @@ func (a *app) closeSuggestion() {
 }
 
 // aiSuggestOverlay draws the suggestion and its evidence above everything,
-// including Now Playing, which hides the whole browse page. 封面页没有侧边栏
-// 也没有播放条，两者都贴窗口边。
+// including Now Playing, which hides the whole browse page. 没有侧边栏时贴左边；
+// 底栏不画时才贴窗口底边，底栏在的时候要让开它，否则播控会被盖住。
 func (a *app) aiSuggestOverlay(onNowPlaying bool) {
 	a.aiRev.Get()
 	if !ensureSignal(&a.aiBar.open).Get() {
@@ -840,7 +840,10 @@ func (a *app) aiSuggestOverlay(onNowPlaying bool) {
 	left := navWidth(ui.Current().Size().Get().Width) + 16
 	bottom := float32(playerBarHeight + 4)
 	if onNowPlaying {
-		left, bottom = 16, 24
+		left = 16
+		if !a.usesPlayerBar() {
+			bottom = 24
+		}
 	}
 	a.evidencePanel(a.pal, left, bottom)
 	a.suggestionBar(a.pal, left, bottom)
@@ -1223,7 +1226,7 @@ func (a *app) adoptRefined() {
 		if a.aiPrefs != nil && preference.Text != "" {
 			a.aiPrefs.add(preference)
 		}
-		a.toast = T("Added to the playlist")
+		a.say(T("Added to the playlist"))
 	})
 }
 
