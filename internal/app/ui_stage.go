@@ -223,7 +223,7 @@ func (a *app) stageView(tr *music.Track, accent mygostyle.Color, tick *ui.Signal
 				if cur+1 < len(lines) {
 					color := a.stagePalette.ink.secondary
 					if a.stagePalette.ink.bg.A == 0 {
-						color = white.Alpha(0.32)
+						color = white.Alpha(0.5)
 					}
 					ui.Text(lines[cur+1].Text).Key("next").Style(mygostyle.FontSize(14), mygostyle.TextColor(color), mygostyle.TextAlign(mygostyle.Center), mygostyle.SingleLine(true))
 				}

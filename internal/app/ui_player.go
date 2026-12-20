@@ -655,7 +655,8 @@ func (a *app) playerBar() {
 	pane := a.npPane.Get()
 	immersive := open && pane == paneWall
 	grid := open && pane == paneWallGrid
-	if open && !grid {
+	// 浅色舞台（网页舞台跟随应用明暗）上沿用应用色板，否则深色玻璃压在浅底上白字读不清。
+	if open && !grid && !a.stageChromeLight() {
 		p = a.readingPal()
 	}
 	onReading := open && regularPlayingPane(pane) && tr != nil
@@ -708,7 +709,7 @@ func (a *app) playerBar() {
 		e.Children(children)
 	}
 	var bar ui.Element = ui.Row()
-	if glassy && open && !grid {
+	if glassy && open && !grid && !a.stageChromeLight() {
 		// 播放页是深色的：底栏跟着用深色主题的玻璃，浅色模式下白字才读得清。
 		bar = ui.Themed(func() *ui.Theme { ensureSignal(&a.themesRev).Get(); return a.themes[1] }).Style(style.Background(style.Transparent), style.Direction(style.Horizontal), style.Align(style.Center))
 	}
