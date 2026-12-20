@@ -325,19 +325,21 @@ func (a *app) partitaLine(l *lyrics.Line, pos time.Duration, f, w, h, fade float
 			shapes := layout.shapes[row.from:row.to]
 
 			pad := f * (row.scale*1.4 - 1) / 2
-			ui.Row().Key(ri).Style(style.Align(style.Center), style.Padding(3, 8), style.Margin(max(0, pad), 0, max(0, pad)+10, 0), style.Opacity(opacity)).Style(style.Translate(x*motion, row.y*motion), style.Scale(1+(scale-1)*motion)).
+			// 中文字形的墨迹比行矩形低约 0.2 个字号：引导线原先画在矩形底边下 8px，会横穿字形底部；改到墨迹之下，下一行也留出同样的间距。
+			under := 0.24*f + 2
+			ui.Row().Key(ri).Style(style.Align(style.Center), style.Padding(3, 8), style.Margin(max(0, pad), 0, max(0, pad)+10+under, 0), style.Opacity(opacity)).Style(style.Translate(x*motion, row.y*motion), style.Scale(1+(scale-1)*motion)).
 				Draw(func(p *ui.Painter, r ui.Rect) {
 					if guide <= 0 {
 						return
 					}
 					c := color.Alpha(alpha * guide)
-					bottom := r.Y + r.H
+					y := r.Y + r.H + under
 					if row.left {
-						p.Line(r.X-8, bottom+16, r.X-8, bottom+16-32*guide, 1, c)
-						p.Line(r.X-16, bottom+8, r.X-16+(r.W+36)*guide, bottom+8, 1, c)
+						p.Line(r.X-8, y, r.X-8, y-32*guide, 1, c)
+						p.Line(r.X-16, y, r.X-16+(r.W+36)*guide, y, 1, c)
 					} else {
-						p.Line(r.X+r.W+8, bottom+16, r.X+r.W+8, bottom+16-32*guide, 1, c)
-						p.Line(r.X+r.W+16, bottom+8, r.X+r.W+16-(r.W+36)*guide, bottom+8, 1, c)
+						p.Line(r.X+r.W+8, y, r.X+r.W+8, y-32*guide, 1, c)
+						p.Line(r.X+r.W+16, y, r.X+r.W+16-(r.W+36)*guide, y, 1, c)
 					}
 				}).
 				Children(func() {

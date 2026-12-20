@@ -58,8 +58,25 @@ func (a *app) stagePreviewExpanded() bool {
 	return a.stageTrial != nil && a.stageTrial.expanded
 }
 
+// stagePanelPalette 让样式面板跟着舞台的明暗走：舞台有配色时看配色底色，没有配色时跟随应用主题。
+func (a *app) stagePanelPalette() palette {
+	bg := a.stagePalette.ink.bg
+	c := ui.Current()
+	light := !c.Theme().Dark
+	if bg.A != 0 {
+		light = stageLuminance(bg) > 0.179
+	}
+	if light {
+		if c.Theme().Dark {
+			return lightPalette
+		}
+		return a.pal
+	}
+	return a.settings.playingPalette()
+}
+
 func (a *app) stagePanel() {
-	c, p := ui.Current(), a.pal
+	c, p := ui.Current(), a.stagePanelPalette()
 	previous := ui.NewSignal[*stageTrialState](nil)
 	ui.Watch(func() stageSong {
 		if !a.stagePanelOpen.Get() || !a.nowPlaying.Get() || a.npPane.Get() != paneStage {
@@ -249,7 +266,7 @@ func (a *app) stagePanel() {
 }
 
 func (a *app) stageOption(label string, selected func() bool) ui.Element {
-	p := a.pal
+	p := a.stagePanelPalette()
 	button := ui.ButtonBase().Label(label).Checked(selected).Style(s.Padding(7, 8), s.Radius(7), s.TextColor(p.text), s.Background(p.sidebar),
 		s.Hover(s.Background(p.hover)), s.Checked(s.Background(p.selectedTint())))
 	button.Children(func() {
@@ -259,7 +276,7 @@ func (a *app) stageOption(label string, selected func() bool) ui.Element {
 }
 
 func (a *app) stageBackgroundOptions() {
-	p, c := a.pal, ui.Current()
+	p, c := a.stagePanelPalette(), ui.Current()
 	ui.ScrollView().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Gap(10)).Children(func() {
 		ui.Box().Style(s.Columns(s.Repeat(2, s.Fr(1))), s.Gap(8)).Children(func() {
 			for _, item := range stageBackgrounds {
@@ -280,7 +297,7 @@ func (a *app) stageBackgroundOptions() {
 }
 
 func (a *app) stageTrialAdjustments() {
-	p := a.pal
+	p := a.stagePanelPalette()
 	ui.ScrollView().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Gap(6), s.Padding(1, 4, 4, 1)).Children(func() {
 		ui.Dynamic(func() {
 			a.stageTrialRev.Get()
@@ -343,7 +360,7 @@ func (a *app) stageTrialAdjustments() {
 }
 
 func (a *app) stageSavedLooks(query string, catalog *ui.Signal[int]) {
-	p := a.pal
+	p := a.stagePanelPalette()
 	ui.ScrollView().Key("stage-saved-looks").Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Gap(8)).Children(func() {
 		found := false
 		for i, look := range a.settings.StageLooks {
@@ -399,7 +416,7 @@ func (a *app) stageQuickTuning() {
 	default:
 		return
 	}
-	p := a.pal
+	p := a.stagePanelPalette()
 	pillButton(nil, T(caption), p.sidebar, p.text).Key("stage-quick-tuning").OnClick(func() {
 		tuning[key] = value
 		if encoded, err := json.Marshal(tuning); err == nil {
@@ -428,7 +445,7 @@ func (a *app) stageStyleGrid(key string, wide bool, selected string, keyboard *u
 		}
 		return selected
 	}
-	p := a.pal
+	p := a.stagePanelPalette()
 	cols := 1
 	if wide {
 		cols = 2
