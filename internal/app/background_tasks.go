@@ -55,6 +55,8 @@ type backgroundTaskAction struct {
 	icon     *ui.SVG
 	run      func()
 	disabled func() bool
+	// accent 把这个操作画成实心强调色按钮，和别处同一功能的按钮一个样子。
+	accent bool
 }
 
 // 任务数据只在主线程更新，工作协程通过 app.post 发布，组件不持有业务草稿或 UI Context。
@@ -549,6 +551,9 @@ func (a *app) backgroundTaskCardActions(task *backgroundTask) {
 	}
 	if primary != nil {
 		button := ui.Button(primary.label).Key("primary").Style(s.FontSize(12), s.Padding(4, 10))
+		if primary.accent {
+			button.Style(s.Background(a.pal.accent), s.TextColor(a.pal.onAccent))
+		}
 		if primaryLabel == "" && primary.label == T("Retry") {
 			// 与分享编辑页等处的“Retry”区分，辅助技术和无头测试都能定位到这张卡。
 			primaryLabel = Tf("Retry task: %s", task.title)

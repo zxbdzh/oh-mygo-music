@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/ai"
+	"mygo-music/internal/i18n"
 	"mygo-music/internal/music"
 	"mygo-music/internal/websearch"
 )
@@ -644,7 +645,7 @@ func TestManualSuggestionShowsStageQueryAndEvidence(t *testing.T) {
 	if !strings.Contains(texts, "通勤") || !strings.Contains(texts, "适合通勤") {
 		t.Fatalf("dialog texts = %q", texts)
 	}
-	if err := tt.Click(Tf("Evidence · %d pages", 1)); err != nil {
+	if err := tt.Click(Tf("Evidence · %s", i18n.Pages(1))); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -906,10 +907,10 @@ func TestLikingShowsSearchThenEvidence(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if !strings.Contains(strings.Join(tt.Texts(), "\n"), T("Searched 1 pages")) {
+	if !strings.Contains(strings.Join(tt.Texts(), "\n"), Tf("Searched %s", i18n.Pages(1))) {
 		t.Fatalf("texts = %q", tt.Texts())
 	}
-	if err := tt.Click(T("Searched 1 pages")); err != nil {
+	if err := tt.Click(Tf("Searched %s", i18n.Pages(1))); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

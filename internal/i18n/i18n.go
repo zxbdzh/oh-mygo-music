@@ -143,6 +143,14 @@ func Songs(n int) string {
 	return Tf("%d songs", n)
 }
 
+// Pages says how many pages were read.
+func Pages(n int) string {
+	if n == 1 {
+		return T("1 page")
+	}
+	return Tf("%d pages", n)
+}
+
 // Count says a count shortly, as people read it in the language.
 func Count(n int) string {
 	if Language() == Chinese {

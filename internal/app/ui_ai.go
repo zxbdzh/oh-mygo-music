@@ -207,7 +207,7 @@ func (a *app) finishAISuggestion(request context.Context, pick ai.Suggestion, na
 		task.cancel = nil
 		if ok {
 			task.state, task.status = backgroundTaskSucceeded, Tf("Suggests %s", name)
-			task.actions = []backgroundTaskAction{{label: T("Add"), run: func() {
+			task.actions = []backgroundTaskAction{{label: T("Add"), accent: true, run: func() {
 				ensureSignal(&d.open).Set(false)
 				a.addTo(d.lib, pick.PlaylistID, &d.track)
 				a.removeBackgroundTask(task)
@@ -845,8 +845,13 @@ func (a *app) aiSuggestOverlay(onNowPlaying bool) {
 			bottom = 24
 		}
 	}
-	a.evidencePanel(a.pal, left, bottom)
-	a.suggestionBar(a.pal, left, bottom)
+	p := a.pal
+	if a.npDarkSurface() {
+		// 压在深色播放页上，条和依据面板也用深色：浅色玻璃上的浅蓝主操作只剩色相差异。
+		p = darkPalette
+	}
+	a.evidencePanel(p, left, bottom)
+	a.suggestionBar(p, left, bottom)
 }
 
 // evidencePanel is the expandable source list above the bar: each hit is a
@@ -857,7 +862,8 @@ func (a *app) evidencePanel(p palette, left, bottom float32) {
 		return
 	}
 	g := shellGlass(p.dark, 0.48, 0.52)
-	panel := ui.Column().Key("ai-evidence").Style(style.Position(style.Absolute), style.Left(left), style.Right(16), style.Bottom(bottom+64), style.Padding(14), style.Gap(6), style.Radius(16), style.BorderWidth(1), style.BorderColor(g.border), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: -6, Color: g.shade})).Material(glass.Glass{Style: glass.Regular, Clarity: 0.88, Tint: g.tint})
+	panel := ui.Column().Key("ai-evidence").Style(style.Position(style.Absolute), style.Left(left), style.Right(16), style.Bottom(bottom+64), style.Padding(14), style.Gap(6), style.Radius(16), style.BorderWidth(1), style.BorderColor(g.border), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: -6, Color: g.shade}))
+	a.aiGlass(panel, g.tint)
 
 	panel.Children(func() {
 		ui.Text(T("Evidence")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
@@ -871,7 +877,7 @@ func (a *app) evidencePanel(p palette, left, bottom float32) {
 			link := ui.ButtonBase().Key(fmt.Sprint("ai-evidence-", i)).
 				Style(style.Height(24), style.Justify(style.Start)).Role(ui.RoleLink).Label(src.Title)
 			link.Children(func() {
-				ui.Text(src.Title).Style(style.FontSize(11.5), style.TextColor(p.text), style.Shrink(1), style.MinWidth(0))
+				ui.Text(src.Title).Style(style.FontSize(11.5), style.TextColor(p.accent), style.Shrink(1), style.MinWidth(0))
 			})
 			link.OnClick(func() {
 				mygo.Shell.OpenExternal(src.URL)
@@ -892,7 +898,8 @@ func (a *app) suggestionBar(p palette, left, bottom float32) {
 	}
 	// 与底部播放胶囊同款玻璃：推荐条悬浮在内容之上，实心底色会在封面氛围下突兀。
 	g := shellGlass(p.dark, 0.48, 0.52)
-	bar := ui.Row().Key("ai-suggestion-bar").Style(style.Position(style.Absolute), style.Left(left), style.Right(16), style.Bottom(bottom), style.Height(56), style.Padding(0, 16, 0, 16), style.Gap(12), style.Align(style.Center), style.Radius(20), style.BorderWidth(1), style.BorderColor(g.border), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: -6, Color: g.shade})).Material(glass.Glass{Style: glass.Regular, Clarity: 0.88, Tint: g.tint})
+	bar := ui.Row().Key("ai-suggestion-bar").Style(style.Position(style.Absolute), style.Left(left), style.Right(16), style.Bottom(bottom), style.Height(56), style.Padding(0, 16, 0, 16), style.Gap(12), style.Align(style.Center), style.Radius(20), style.BorderWidth(1), style.BorderColor(g.border), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: -6, Color: g.shade}))
+	a.aiGlass(bar, g.tint)
 
 	bar.Children(func() {
 		// AI 标记：歌名前的小星形提示这是模型的判断，不是系统通知。
@@ -925,7 +932,7 @@ func (a *app) suggestionBar(p palette, left, bottom float32) {
 		if b.settled() && !b.busy && !b.failed {
 			// 依据按钮：展开后能看到模型读过的网页。
 			if len(b.sources) > 0 {
-				label := Tf("Searched %d pages", len(b.sources))
+				label := Tf("Searched %s", i18n.Pages(len(b.sources)))
 				pillButton(nil, label, p.hover.Over(p.bg), p.text).Key("ai-bar-evidence").OnClick(func() {
 					b.evidenceOpen = !b.evidenceOpen
 					bump(a.aiRev)
@@ -943,6 +950,18 @@ func (a *app) suggestionBar(p palette, left, bottom float32) {
 			a.closeSuggestion()
 		})
 	})
+}
+
+// aiGlass 给建议条和依据面板上材质：压在深色播放页上时用深色玻璃，
+// 否则沿用与播放胶囊同款的玻璃。
+func (a *app) aiGlass(e ui.Element, tint style.Color) {
+	if a.npDarkSurface() {
+		// 深色玻璃配浅色主题时继承来的字色是深色的，标题会看不见。
+		e.Style(style.Background(style.RGBA(18, 18, 22, 0.92)), style.TextColor(darkPalette.text))
+		a.npDarkGlass(e)
+		return
+	}
+	e.Material(glass.Glass{Style: glass.Regular, Clarity: 0.88, Tint: tint})
 }
 
 // aiSampleCount 把设置里的样本数限制在滑块范围内，手改设置文件也不会失控。
@@ -1025,7 +1044,7 @@ func (a *app) aiSuggestionDialog() {
 						ui.Text(Tf("%d percent confident", int(d.pick.Confidence*100))).Style(style.FontSize(11), style.TextColor(p.faint))
 						if d.query != "" || len(d.sources) > 0 {
 							pillButton(nil,
-								Tf("Evidence · %d pages", len(d.sources)), p.hover.Over(p.bg), p.text).Key("ai-dialog-evidence").OnClick(func() {
+								Tf("Evidence · %s", i18n.Pages(len(d.sources))), p.hover.Over(p.bg), p.text).Key("ai-dialog-evidence").OnClick(func() {
 								d.evidenceOpen = !d.evidenceOpen
 								bump(a.aiRev)
 							})
@@ -1085,7 +1104,7 @@ func (a *app) aiSuggestionEvidence(p palette) {
 				mygo.Shell.OpenExternal(src.URL)
 			})
 			link.Children(func() {
-				ui.Text(src.Title).Style(style.FontSize(11.5), style.TextColor(p.text), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				ui.Text(src.Title).Style(style.FontSize(11.5), style.TextColor(p.accent), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			})
 		}
 	})
@@ -1305,7 +1324,13 @@ func (a *app) aiRefineDialog() {
 						if d.busy {
 							action = T("Thinking…")
 						}
-						pillButton(nil, action, p.accent, p.onAccent).Key("ai-refine-send").Disabled(d.busy || len(d.candidates) == 0 || strings.TrimSpace(draft.Get()) == "").OnClick(func() {
+						disabled := d.busy || len(d.candidates) == 0 || strings.TrimSpace(draft.Get()) == ""
+						fill, ink := p.accent, p.onAccent
+						if disabled {
+							// 禁用态不能比旁边可点的次操作更抢眼。
+							fill, ink = p.hover.Over(p.bg), p.muted
+						}
+						pillButton(nil, action, fill, ink).Key("ai-refine-send").Disabled(disabled).OnClick(func() {
 							a.refineSuggestion()
 						})
 						// 采用是新建议明确后才出现的主操作，按钮比 Send 更醒目。
