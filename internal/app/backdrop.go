@@ -423,6 +423,15 @@ func lumaOf(img *image.RGBA) float32 {
 	return float32(sum / 255 / float64(len(img.Pix)/4))
 }
 
+// peakOf 返回 img 里最亮的灰度，0 到 255。
+func peakOf(img *image.RGBA) uint8 {
+	var peak float64
+	for i := 0; i < len(img.Pix); i += 4 {
+		peak = max(peak, 0.299*float64(img.Pix[i])+0.587*float64(img.Pix[i+1])+0.114*float64(img.Pix[i+2]))
+	}
+	return uint8(peak)
+}
+
 // step moves the drift and the pulse on to now, and reports whether
 // either still moves.
 func (bd *backdropCache) step(now time.Time, playing bool, lv [player.Bands]float32, live bool) bool {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"os"
 	"path/filepath"
 	"testing"
@@ -185,6 +186,12 @@ func TestPlaybackSwitchSelectsCandidate(t *testing.T) {
 	}
 	if dir := os.Getenv("MM_FRAMES"); dir != "" {
 		saveFrame(t, dir, "playback-switch.png", tt.Image())
+	}
+	// 面板玻璃跟着深色播放页走深色：退回按窗口主题取色时这三处是浅色。
+	for _, pt := range []image.Point{{460, 320}, {240, 400}, {680, 400}} {
+		if r, g, b, _ := tt.Image().At(pt.X, pt.Y).RGBA(); (r+g+b)/3 > 60<<8 {
+			t.Errorf("panel at %v is light (%d, %d, %d)", pt, r>>8, g>>8, b>>8)
+		}
 	}
 	click(option)
 	if got := wait(t, requested, "chosen stream"); got != candidate.ID {

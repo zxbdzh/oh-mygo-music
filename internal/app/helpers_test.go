@@ -621,6 +621,7 @@ func giveCover(a *app, url string, img *image.RGBA) {
 	blurred := blurImage(img)
 	bd.backdrop = ui.NewBitmap(blurred)
 	bd.luma = lumaOf(blurred)
+	bd.peak = peakOf(blurred)
 	a.art.art[sized(url, 600)+"#backdrop"] = &bd
 }
 

@@ -178,3 +178,29 @@ func TestMinInkAlphaReachesTheRatio(t *testing.T) {
 		t.Errorf("a ratio nothing reaches took alpha %.3f", got)
 	}
 }
+
+// 亮封面的默舞台：洗色后的底比纯色底亮，暗行按它取墨才够 3:1 / 4.5:1。
+func TestStageBackdropKeepsDimRowsReadable(t *testing.T) {
+	s := settings{CoverBackdrop: true, CoverBackdropStyle: defaultCoverBackdropStyle()}
+	ratio := func(bg mygostyle.Color, alpha float32) float64 {
+		l, f := stageLuminance(bg), stageLuminance(white.Alpha(alpha).Over(bg))
+		return (max(l, f) + 0.05) / (min(l, f) + 0.05)
+	}
+	bright := stageBackdrop(white, &artwork{peak: 255, tint: white}, s)
+	for _, want := range []struct {
+		ratio float64
+		fixed float32
+	}{{3, 0.36}, {4.5, 0.52}} {
+		if ratio(bright, want.fixed) >= want.ratio {
+			t.Errorf("a white cover did not need more than alpha %.2f at %.1f:1", want.fixed, want.ratio)
+		}
+		if got := minInkAlpha(bright, white, want.ratio); ratio(bright, got) < want.ratio {
+			t.Errorf("alpha %.3f on a white cover is %.2f:1, want %.1f:1", got, ratio(bright, got), want.ratio)
+		}
+	}
+	// 暗封面还是纯色底：只抬到刚好够，不把暗行整体提亮。
+	dark := stageBackdrop(white, &artwork{peak: 0, tint: white}, s)
+	if got := minInkAlpha(dark, white, 3); got > 0.38 || ratio(dark, 0.36) >= 3 {
+		t.Errorf("a dark cover took alpha %.3f", got)
+	}
+}

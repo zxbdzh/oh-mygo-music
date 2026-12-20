@@ -196,6 +196,17 @@ func (a *app) fumeStage(lines []lyrics.Line, cur int, pos time.Duration, w, h, f
 			focus.X, focus.Y = lerp(focus.X, page.extent.W/2, k), lerp(focus.Y, page.extent.H/2, k)
 		}
 	}
+	// 暗行按大字 3:1、唱过的行淡到 4.5:1 取墨：有配色的舞台按它的底色算，默舞台按封面洗色后的底算。
+	ink := a.stagePalette.ink
+	backdrop := ink.bg
+	if ink.bg.A == 0 {
+		tint := s.RGB(120, 120, 130)
+		if a.npArt != nil {
+			tint = a.npArt.tint
+		}
+		backdrop = stageBackdrop(tint, a.npArt, a.settings)
+	}
+	dim, past := minInkAlpha(backdrop, ink.primary, 3), minInkAlpha(backdrop, ink.primary, 4.5)
 	layer := ui.Box().Key("fume-page").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(room), s.Overflow(s.Clip)).Label(lines[cur].Text).PassThrough(true)
 	layer.Draw(func(p *ui.Painter, r ui.Rect) {
 		ox, oy := r.X+r.W/2-focus.X*scale, r.Y+r.H/2-focus.Y*scale
@@ -217,12 +228,6 @@ func (a *app) fumeStage(lines []lyrics.Line, cur int, pos time.Duration, w, h, f
 			}
 			t := page.typeFor(i, &lines[i], lang)
 			p.Transform(ui.Scaling(scale, scale).Around(x, y), func() {
-				// 暗行按大字 3:1、唱过的行淡到 4.5:1 取墨：默舞台的底是深色渐变，用实测值；有配色的舞台按它的底色算。
-				ink := a.stagePalette.ink
-				dim, past := float32(0.36), float32(0.52)
-				if ink.bg.A != 0 {
-					dim, past = minInkAlpha(ink.bg, ink.primary, 3), minInkAlpha(ink.bg, ink.primary, 4.5)
-				}
 				paper := dim
 				if i < cur {
 					// 唱过的句子先保留浓墨，再随媒体时间淡为纸面上的余痕。

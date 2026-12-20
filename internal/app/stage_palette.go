@@ -529,6 +529,22 @@ func minInkAlpha(bg, fg mygostyle.Color, ratio float64) float32 {
 	return hi
 }
 
+// stageBackdrop 给出默舞台（无歌曲配色）在歌词下的底色上限：纯色底上叠着按洗色系数压暗的封面，
+// 取两者里最亮的一档。亮封面的洗色比纯色底亮，固定透明度会让暗行掉到 3:1 以下。
+// 雾效的亮度随主色和节拍变化，不在这里的保证范围内。
+func stageBackdrop(tint mygostyle.Color, art *artwork, s settings) mygostyle.Color {
+	peak := tint.Mix(mygostyle.Hex("#141618"), 0.84)
+	if s.Fog || !s.CoverBackdrop || art == nil || art.failed {
+		return peak
+	}
+	level := 255 * (0.50 - 0.24*clamp01(float32(s.CoverBackdropStyle.Shade/100)))
+	gray := uint8(float32(art.peak) * level / 255)
+	if wash := mygostyle.RGB(gray, gray, gray); stageLuminance(wash) > stageLuminance(peak) {
+		return wash
+	}
+	return peak
+}
+
 func stageThemeInk(key stageWebKey, entry songStagePalette) (stageInk, ai.StagePalette) {
 	p := entry.Colors
 	if entry.Theme.Valid() {

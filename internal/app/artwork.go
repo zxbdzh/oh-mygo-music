@@ -36,6 +36,7 @@ type artwork struct {
 	backdrop  *ui.Bitmap
 	tint      style.Color // the cover's most vivid color
 	luma      float32     // how bright the cover is, 0 to 1
+	peak      uint8       // its brightest gray once blurred: the most its wash can lift the stage backdrop
 	failed    bool
 	used      time.Time // when it was last asked for
 	size      int       // the bytes it keeps: its data, and the backdrop's pixels
@@ -191,6 +192,7 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 				a.backdrop = ui.NewBitmap(blurred)
 				a.luma = lumaOf(blurred)
 				a.size += len(blurred.Pix)
+				a.peak = peakOf(blurred)
 			}
 			c.add(key, a)
 			// Shown by the frame post draws, the cover drops its pixels,
