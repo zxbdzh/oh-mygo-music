@@ -269,7 +269,6 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 				a.queueButton.Focus()
 			})
 		})
-		ui.Box().Style(s.Height(1), s.Background(ink.Alpha(0.10)))
 		content := ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Gap(8))
 		a.paneMotion(a.npDrawer).apply(content).Children(func() {
 			ui.DynamicOn(pane, func(p int) {
