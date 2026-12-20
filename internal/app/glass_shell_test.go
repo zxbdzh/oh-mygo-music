@@ -382,7 +382,7 @@ func TestGlassShellAndImmersiveContrastFrames(t *testing.T) {
 	saveFrame(t, dir, "glass-stage-pills.png", tt.Image())
 }
 
-// 顶栏的滚动软边缘只盖主区；侧栏留白里若还是没压暗的封面氛围色，面板右上角旁会露出一道竖直的色阶。
+// 顶栏的滚动硬边缘只盖主区；侧栏留白里若还是没压暗的封面氛围色，面板右上角旁会露出一道竖直的色阶。
 func TestSidebarGapFollowsTheTopEdgeFade(t *testing.T) {
 	for _, dark := range []bool{true, false} {
 		a := newTestApp()
@@ -394,7 +394,16 @@ func TestSidebarGapFollowsTheTopEdgeFade(t *testing.T) {
 		img := tt.Image()
 		edge := int(navWidth(1242))
 		for _, y := range []int{4, 20, 44} {
-			if gap, main := img.RGBAAt(edge-4, y), img.RGBAAt(edge+3, y); gap != main {
+			gap, main := img.RGBAAt(edge-4, y), img.RGBAAt(edge+3, y)
+			// 硬边缘会把下面的内容模糊进来，两侧差 1 以内只是取整，不是色阶。
+			far := func(a, b uint8) int {
+				d := int(a) - int(b)
+				if d < 0 {
+					d = -d
+				}
+				return d
+			}
+			if max(far(gap.R, main.R), far(gap.G, main.G), far(gap.B, main.B)) > 1 {
 				t.Errorf("dark=%v, y=%d: the sidebar gap shows %v beside the top bar's %v: the edge fade stops at the main area", dark, y, gap, main)
 			}
 		}

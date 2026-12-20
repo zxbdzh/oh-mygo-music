@@ -138,12 +138,12 @@ func (a *app) mainView() {
 							a.pageRev.Get()
 							return !a.inSettings() && a.route.page != pageVideoEditor && a.route.page != pageVideoPublish
 						}, func() {
-							// 顶栏的软边缘延伸到面板周围，避免 8px 留白露出另一档封面色。
+							// 顶栏的硬边缘延伸到面板周围，避免 8px 留白露出另一档封面色；面板自己盖住它，栏底的细线只落在留白里。
 							width := func() float32 { return navWidth(c.Size().Get().Width) }
 							if a.glassOn(c) {
 								top, _ := a.insets()
-								ui.Box().Key("side-gap-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(width), s.Height(top+10)).
-									PassThrough(true).Material(glass.ScrollEdge{Background: s.Palette.Background})
+								ui.Box().Key("side-gap-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(width), s.Height(top)).
+									PassThrough(true).Material(glass.ScrollEdge{Hard: true, Background: s.Palette.Background})
 							}
 							// 留白计入原栏宽；面板、工具和吸顶行都不延伸到播放条背后。
 							ui.Column().Key("sidebar").Style(s.Width(func() float32 { return width() - 16 }), s.Margin(8, 8, playerBarHeight, 8),
@@ -818,9 +818,10 @@ func (a *app) pageTop() {
 	}
 	bar.DragWindow().Children(func() {
 		if glassy {
-			// 软边缘：内容滚到顶栏下面时渐隐成页面底色，胶囊浮在它上面。
-			ui.Box().Key("top-edge-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(-10)).PassThrough(true).
-				Material(glass.ScrollEdge{Background: s.Palette.Background})
+			// 硬边缘：内容滚到顶栏下面时被霜化到看不清，胶囊浮在它上面。
+			// 软边缘在栏底几乎不遮，吸顶行上方和按钮被搜索框压住一半都能看见。
+			ui.Box().Key("top-edge-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0)).PassThrough(true).
+				Material(glass.ScrollEdge{Hard: true, Background: s.Palette.Background})
 		}
 		group(func() {
 			ui.DynamicOn(a.pageRev.Get, func(int) {
