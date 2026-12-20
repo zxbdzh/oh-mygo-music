@@ -167,6 +167,7 @@ func TestCoverStaysWithoutArtOrReadyPageOrMotion(t *testing.T) {
 		{"no cover", func(a *app) { a.mine[0].ImageURL, a.playlists["p1"].ImageURL = "", "" }, false},
 		{"not loaded", func(a *app) { delete(a.playlists, "p1") }, false},
 		{"less motion", nil, true},
+		{"app asks for less motion", func(a *app) { a.settings.ReduceMotion = true }, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -190,5 +191,31 @@ func TestCoverStaysWithoutArtOrReadyPageOrMotion(t *testing.T) {
 				t.Fatal("cover flew")
 			}
 		})
+	}
+}
+
+// 设置里中途打开「精简动效」后，点卡片不再飞；关掉后恢复飞行。
+func TestCoverFollowsMotionSettingChangedLater(t *testing.T) {
+	a := flyApp()
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	a.settings.ReduceMotion = true
+	bump(a.settingsRev)
+	tt.ClickAt(flyCardRect(t, tt, a).Center())
+	tt.Frame()
+	if a.route.page != pagePlaylist {
+		t.Fatal("card did not open the playlist")
+	}
+	if _, ok := tt.Find("cover-flight"); ok {
+		t.Fatal("cover flew with less motion on")
+	}
+	a.back()
+	settled(tt)
+	a.settings.ReduceMotion = false
+	bump(a.settingsRev)
+	tt.ClickAt(flyCardRect(t, tt, a).Center())
+	tt.Frame()
+	if _, ok := tt.Find("cover-flight"); !ok {
+		t.Fatal("cover did not fly again after less motion was turned off")
 	}
 }

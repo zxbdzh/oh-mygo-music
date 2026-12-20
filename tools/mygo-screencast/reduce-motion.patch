@@ -1,0 +1,77 @@
+--- a/ui/engine.go
++++ b/ui/engine.go
+@@ -332,6 +332,9 @@ type engine struct {
+ 	// which the next takes up.
+ 	spareMoving  []movingRef
+ 	reduceMotion bool
++	// desktopReduceMotion is the desktop's own setting and appReduceMotion
++	// the app's (Context.SetReduceMotion): either asks for less motion.
++	desktopReduceMotion, appReduceMotion bool
+ 	// hasExit says at least one node in the engine has been styled with an
+ 	// Exit transition, so depart/For must check leave instead of retiring
+ 	// directly.
+--- a/ui/material.go
++++ b/ui/material.go
+@@ -86,23 +86,45 @@ func (e *engine) preferences() Preferences {
+ // setPreferences follows the desktop's settings: what they change of the
+ // window's looks paints again.
+ func (e *engine) setPreferences(pr Preferences) {
+-	if pr == e.preferences() {
++	desktop := pr.ReduceMotion
++	pr.ReduceMotion = false
++	if pr == e.prefs && desktop == e.desktopReduceMotion {
+ 		return
+ 	}
+-	motion := e.reduceMotion != pr.ReduceMotion
+-	e.reduceMotion = pr.ReduceMotion
+-	pr.ReduceMotion = false
++	e.desktopReduceMotion = desktop
+ 	if pr != e.prefs {
+ 		e.prefs = pr
+ 		e.markAll(dirtyPaint)
+ 		e.systemTheme()
+ 	}
+-	if motion && e.reduceChanged != nil {
+-		e.reduceChanged()
++	if reduce := desktop || e.appReduceMotion; reduce != e.reduceMotion {
++		e.reduceMotion = reduce
++		if e.reduceChanged != nil {
++			e.reduceChanged()
++		}
+ 	}
+ 	e.changed(e.prefsSig)
+ }
+ 
++// SetReduceMotion says whether the app asks for less motion in its window,
++// as Preferences.ReduceMotion does for the desktop, which still wins: the
++// window reduces its motion when either asks. Call it from a handler or an
++// effect, not while a view is built.
++func (c *Context) SetReduceMotion(on bool) {
++	e := c.e
++	if e.appReduceMotion == on {
++		return
++	}
++	e.appReduceMotion = on
++	if reduce := e.desktopReduceMotion || on; reduce != e.reduceMotion {
++		e.reduceMotion = reduce
++		if e.reduceChanged != nil {
++			e.reduceChanged()
++		}
++		e.changed(e.prefsSig)
++	}
++}
++
+ // SetPreferences sets the desktop's settings the window follows, as a
+ // change of the system's does: the default themes follow them, and the
+ // next frame paints with them.
+--- a/ui/tester_more.go
++++ b/ui/tester_more.go
+@@ -46,7 +46,7 @@ func NewTesterWith(view func(), width, height float32, o TesterOptions) *Tester
+ 	if o.Dark {
+ 		e.setTheme(darkTheme)
+ 	}
+-	e.reduceMotion = o.ReduceMotion
++	e.desktopReduceMotion, e.reduceMotion = o.ReduceMotion, o.ReduceMotion
+ 	mountTester(e, view)
+ 	t.Frame()
+ 	return t

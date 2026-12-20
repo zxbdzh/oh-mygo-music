@@ -629,6 +629,11 @@ func (a *app) settingsSections(p palette) []settingsSection {
 				a.changed()
 			}, T("On"), T("Follow System"), T("Off")).Key("liquid-glass")
 		})
+		row(T("Reduce Motion"), T("No sliding, bouncing or pulsing effects"), func() {
+			switchSetting(&s.ReduceMotion, "", func() {
+				a.changed()
+			}).Label(T("Reduce Motion")).Key("reduce-motion")
+		})
 		row(T("Accent Color"), T(s.accentPreset().label), func() {
 			ui.Row().Style(mygostyle.Gap(10)).Children(func() {
 				for _, option := range accentPresets {

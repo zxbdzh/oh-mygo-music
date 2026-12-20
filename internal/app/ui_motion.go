@@ -76,6 +76,8 @@ func (a *app) browseContent() {
 	// 横滑由内向外传，卡片翻页和页签先处理自己的手势。
 	body := ui.Column().Key("browse-body").Style(s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip))
 	a.flyBody, a.flyTop, a.motionOK = body, topBar(), !c.Preferences().ReduceMotion
+	// 动效偏好中途会变（设置里的开关、系统的设置），别让飞行和队列反馈用着构建时的旧值。
+	ui.Watch(func() bool { return !c.Preferences().ReduceMotion }, func(ok, _ bool) { a.motionOK = ok })
 	body.OnScroll(func(ev ui.ScrollEvent) bool {
 		if !ev.Precise || ev.Mods != 0 || abs32(ev.DX) <= abs32(ev.DY)*1.5 {
 			return false

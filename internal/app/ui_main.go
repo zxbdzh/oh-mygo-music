@@ -42,6 +42,8 @@ func (a *app) view() {
 	}
 	presentMenus()
 	ui.Watch(func() bool { a.settingsRev.Get(); return a.glassOn(c) }, func(_, _ bool) { presentMenus() })
+	// 「精简动效」跟着设置走；系统要求减少动效时框架自己已经处理，这里只补上应用内的选择。
+	ui.Watch(func() bool { a.settingsRev.Get(); return a.settings.ReduceMotion }, func(on, _ bool) { c.SetReduceMotion(on) })
 	// 控件文字和主题色在创建时确定，其他设置变化不应打断正在进行的输入。
 	// 主题跟着在播封面走；改了强调色预设就重新推一次。
 	pushThemes := a.followAccent(c)

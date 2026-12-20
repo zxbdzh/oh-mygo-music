@@ -370,6 +370,8 @@ func (n *notch) view() {
 	a.followAccent(c)
 	c.Root().Style(style.Background(style.Transparent))
 	a.watchPlaybackClock()
+	// 灵动岛是另一个窗口，也要跟着应用内的「精简动效」走。
+	ui.Watch(func() bool { a.settingsRev.Get(); return a.settings.ReduceMotion }, func(on, _ bool) { c.SetReduceMotion(on) })
 
 	type notchTarget struct {
 		w, h  float32

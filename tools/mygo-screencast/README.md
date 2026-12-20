@@ -16,13 +16,17 @@ bash tools/mygo-screencast/patch.sh
 脚本会：
 
 1. 按 `go.mod` 里的版本复制一份 mygo 模块到 `.cache/mygo-<version>`；
-2. 应用 `screencast.patch` 和 `ui-row-height.patch`；
+2. 应用本目录下的全部补丁（`screencast`、`ui-row-height`、`glass-force`、`menu-material`、`reduce-motion`）；
 3. 生成 `go.work` 指向这份副本。
 
 `ui-row-height.patch` 修的是虚拟列表的行高：`full` 原先按行自己的
 max-content 宽度量高，`Fr(1)` 分列的网格行因此量得过矮（1240 宽下实测少 60 余像素），
 下一段标题和上一行的卡片说明叠在一起。行本来总是按视图宽度排布，所以改成按
 `rowWidth()` 量高。
+
+`reduce-motion.patch` 加了 `Context.SetReduceMotion`：应用自己要求少动时，窗口把它和
+系统的「减少动效」合在一起判断，任一开启就少动，设置里的「精简动效」开关靠它。
+升级 mygo 时确认 `ui/material.go` 的 `setPreferences` 仍是唯一写「少动」的地方。
 
 `go.work`、`go.work.sum` 和 `.cache/` 都是本机构建产物，不提交。
 GitHub Actions 的 test/release 工作流已经在前一步调用同一个脚本。
