@@ -191,7 +191,16 @@ func (a *app) stageView(tr *music.Track, accent mygostyle.Color, tick *ui.Signal
 				// A long break before the next line.
 				a.interlude(tr, accent, pos, lines[cur].End, lines[cur+1].At)
 			case style == "fume":
-				a.fumeStage(lines, cur, pos, w, max(1, h-84), look.FontScale, accent)
+				// 底栏上方还有译文与下一句叠层，镜头区要让出这段，否则下一句的第二行会贴到译文上。
+				room := float32(84)
+				if lines[cur].Translation != "" || cur+1 < len(lines) {
+					// 66：译文一行加下一句一行的高度，再留 16px。
+					room = 24 + 66
+					if ensureSignal(&a.controlsVisible).Get() {
+						room += playerBarHeight
+					}
+				}
+				a.fumeStage(lines, cur, pos, w, max(1, h-84), look.FontScale, accent, room)
 			default:
 				if pl.Playing() && style == "cadenza" && cur > 0 && pos < lines[cur].At+220*time.Millisecond && !c.Preferences().ReduceMotion {
 					// 旧字群向上远离并先淡出，当前句保持在焦点位置。

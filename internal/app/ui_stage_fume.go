@@ -154,7 +154,7 @@ func (t *fumeType) reading(pos time.Duration) (int, ui.Point) {
 	return end, ui.Point{X: x, Y: y}
 }
 
-func (a *app) fumeStage(lines []lyrics.Line, cur int, pos time.Duration, w, h, fontScale float32, accent s.Color) {
+func (a *app) fumeStage(lines []lyrics.Line, cur int, pos time.Duration, w, h, fontScale float32, accent s.Color, room float32) {
 	c := ui.Current()
 	page := &a.fumePage
 	if page.first != &lines[0] || page.w != w || page.h != h || page.zoom != c.Zoom() || page.fontScale != fontScale {
@@ -196,7 +196,7 @@ func (a *app) fumeStage(lines []lyrics.Line, cur int, pos time.Duration, w, h, f
 			focus.X, focus.Y = lerp(focus.X, page.extent.W/2, k), lerp(focus.Y, page.extent.H/2, k)
 		}
 	}
-	layer := ui.Box().Key("fume-page").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(84), s.Overflow(s.Clip)).Label(lines[cur].Text).PassThrough(true)
+	layer := ui.Box().Key("fume-page").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(room), s.Overflow(s.Clip)).Label(lines[cur].Text).PassThrough(true)
 	layer.Draw(func(p *ui.Painter, r ui.Rect) {
 		ox, oy := r.X+r.W/2-focus.X*scale, r.Y+r.H/2-focus.Y*scale
 		top, bottom := (r.Y-oy)/scale, (r.Y+r.H-oy)/scale
