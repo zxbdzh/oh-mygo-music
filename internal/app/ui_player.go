@@ -675,13 +675,19 @@ func (a *app) playerBar() {
 	}
 	// 两侧胶囊等宽，中间那块才留在窗口正中、左右空隙才相等。
 	// 宽度按右侧胶囊的四个控件算：歌词 30、队列 32、音量、更多 32，加间距 12 和内边距 16。
-	sideW := float32(0)
+	sideW, tag := float32(0), true
 	if tr != nil && !recovery {
 		volume := float32(32)
 		if w >= 820 {
 			volume = 36 + min(78, w*0.072)
 		}
 		sideW = 122 + volume
+		if w < 820 {
+			// 右侧收成四个按钮的窄窗里，左侧跟着等宽会把文字列压到 40px，版本标签会把歌名挤没；
+			// 左侧用上行内的空位，标签留到音量滑块出现时再拆出来。
+			sideW = max(sideW, (w-2*pad-2*gap-controlsWidth)/2)
+			tag = false
+		}
 	}
 	fill := p.subtle
 	if open {
@@ -773,7 +779,7 @@ func (a *app) playerBar() {
 					})
 				})
 				ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-					playbackTitleRow(tr.Name, 14, 1, p.text, p)
+					playbackTitleRow(tr.Name, 14, 1, p.text, p, tag)
 					ui.Row().Style(style.Align(style.Center), style.Gap(4)).Children(func() {
 						if sub, isErr := a.playbackStatusText(fb); sub != "" {
 							ink := p.muted
@@ -943,8 +949,12 @@ func playbackTitle(name string) (string, string) {
 	return name, ""
 }
 
-func playbackTitleRow(title string, size float32, lines int, ink style.Color, p palette) {
-	name, version := playbackTitle(title)
+// 不传 tag 时照旧拆出版本后缀；传 false 时整串歌名一起省略，留给歌名的位置不够时标签会把它挤没。
+func playbackTitleRow(title string, size float32, lines int, ink style.Color, p palette, tag ...bool) {
+	name, version := title, ""
+	if len(tag) == 0 || tag[0] {
+		name, version = playbackTitle(title)
+	}
 	ui.Row().Style(style.Align(style.Center), style.Gap(4), style.MinWidth(0)).Children(func() {
 		label := ui.Text(name).Style(style.FontSize(size), style.FontWeight(600), style.TextColor(ink), style.SingleLine(lines == 1), style.MaxLines(lines), style.MinWidth(0), style.Shrink(1)).TooltipTruncated()
 		if lines > 1 {

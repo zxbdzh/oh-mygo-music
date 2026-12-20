@@ -132,3 +132,27 @@ func TestBarPopoversDarkOverNowPlaying(t *testing.T) {
 		}
 	}
 }
+
+// 右侧收成四个按钮的窄窗里，版本标签不能把歌名挤没：左侧胶囊用上行内的空位，整串歌名一起省略。
+func TestBarTitleSurvivesTheVersionTagAtNarrowWidth(t *testing.T) {
+	a := newTestApp()
+	// 首页的续播卡也显示歌名，会先被 Find 命中；设置页上只有底栏有它。
+	a.route = route{page: pageSettings}
+	tr := song("1", "那些你很冒险的梦 (Live)", "林俊杰")
+	a.pl.Cue([]music.Track{tr})
+	tt := ui.NewTester(a.view, 760, 600)
+	settled(tt)
+	title, ok := tt.Find(tr.Name)
+	if !ok {
+		t.Fatal("the bar does not show the title whole")
+	}
+	if title.W < 60 {
+		t.Errorf("the version tag squeezed the title to %v", title)
+	}
+	// 音量滑块出现后左侧有地方了，标签照旧拆出来。
+	tt.Resize(1200, 600)
+	settled(tt)
+	if _, ok := tt.Find("Live"); !ok {
+		t.Error("the version tag is missing at a wide width")
+	}
+}
