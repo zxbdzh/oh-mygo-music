@@ -740,7 +740,7 @@ func topBar() float32 {
 		// centers on their glyphs.
 		return buttonsHeight
 	}
-	return max(c.TitleBar().Get().Height, topBarHeight)
+	return max(c.TitleBar().Peek().Height, topBarHeight)
 }
 
 // topBarHeight is the least height of the strip along the top.
