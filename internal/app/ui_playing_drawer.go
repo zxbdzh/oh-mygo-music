@@ -162,6 +162,12 @@ func (a *app) similarPane(seed *music.Track) {
 	id := seed.ID
 	d := lib.similarFor(*seed)
 	a.loadSimilar(lib, id)
+	// 右栏可能是深色，即使主窗口用浅色主题。
+	preset := a.settings.accentPreset()
+	link := preset.dark
+	if a.readingLight() {
+		link = preset.light
+	}
 	queueHeading(Tf("Songs like %s", seed.Name), a.readingInk().Alpha(0.8))
 	ui.DynamicOn(a.pageRev.Get, func(int) {
 		switch {
@@ -188,7 +194,7 @@ func (a *app) similarPane(seed *music.Track) {
 						playbackTitleRow(tr.Name, 13, 1, a.readingInk(), a.readingPal())
 						ui.Text(tr.ArtistNames()).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(a.readingInk().Alpha(0.65)))
 					})
-					ui.Text(T("Play Next")).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(s.LightDark(a.settings.accentPreset().light, a.settings.accentPreset().dark)))
+					ui.Text(T("Play Next")).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(link))
 				})
 				b.OnClick(func() { a.pl.PlayNext(tr) })
 			}).Key(d).Style(s.Grow(1), s.MinHeight(0))
