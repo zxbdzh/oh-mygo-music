@@ -544,6 +544,7 @@ type app struct {
 	lyricReadActivity              *ui.Signal[int]
 
 	lyricAt         int
+	lyricDrawerSeen int // 上次跟随当前句时右栏停在哪个面板，用来只在切换的过渡里逐帧对齐。
 	lyricTrack      string
 	lyricDisplay    lyricDisplayCache
 	stageDisplay    stageLyricCache

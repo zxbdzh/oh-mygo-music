@@ -1630,9 +1630,33 @@ type linesStyle struct {
 // 只有当前句跟随右栏宽度变化。手动翻词时移除定位点，保留阅读位置。
 func (a *app) followTimedLine(scroll, line ui.Element, index int, h float32) {
 	const fraction = 0.355
-	ui.DynamicOn(func() bool { return a.npDrawer.Get() != 0 }, func(bool) {
+	ui.DynamicOn(func() int { return a.npDrawer.Get() }, func(drawer int) {
 		smooth := a.lyricAt >= 0 && a.lyricAt != index
 		a.lyricAt = index
+		// 右栏开合或换面板时封面列有 200ms 过渡，歌词可用宽度逐帧变化：只在切换后的过渡里逐帧按实际视口高度对齐，稳定后不再请求帧。
+		moved := a.lyricDrawerSeen != drawer
+		a.lyricDrawerSeen = drawer
+		if moved {
+			lastW, lastH, still := float32(-1), float32(-1), 0
+			follow := ui.OnFrame(func(ui.Frame) bool {
+				box, lb := scroll.LayoutBounds(), line.LayoutBounds()
+				if box.H <= 0 || lb.H <= 0 {
+					return true
+				}
+				first := lastW < 0
+				if first || box.W != lastW || lb.H != lastH {
+					lastW, lastH, still = box.W, lb.H, 0
+					// 平滑换句的首帧交给锚点做动画；其余情况直接对齐，锚点高度与视口不一致时也不会把当前句推到边缘。
+					if !smooth || !first {
+						a.lyricScroll.ScrollTo(0, lb.Y+lb.H/2-box.Y+a.lyricScroll.Y()-box.H*fraction)
+					}
+				} else if still++; still > 3 {
+					return false
+				}
+				return true
+			})
+			ui.OnCleanup(follow.Stop)
+		}
 		// 入场时 ScrollIntoView 会算上整页的位移，改用首帧排版后不含动画的坐标。
 		if !ui.Untrack(func() bool { return a.npAtRest(true) }) || a.npPane.Peek() == paneMV {
 			loop := ui.OnFrame(func(ui.Frame) bool {
