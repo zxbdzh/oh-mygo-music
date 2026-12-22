@@ -206,22 +206,20 @@ func (a *app) viewAccent() string {
 	return a.settings.Accent
 }
 
-// 底色和控件面兑进封面色调的比例：浅色兑同一色相的粉彩才干净，深色直接兑强调色。
+// 保留强调色的明度与辨识度，大面积背景只取同色相的低饱和色。
 const (
-	tintBgLight      = 0.46
-	tintSurfaceLight = 0.30
-	tintBgDark       = 0.14
-	tintSurfaceDark  = 0.14
+	tintBgLight      = 0.32
+	tintSurfaceLight = 0.24
+	tintBgDark       = 0.10
+	tintSurfaceDark  = 0.10
 )
 
-// coverWash 返回把底色染向封面色调用的颜色：浅色下强调色本身太深，兑进白底只剩灰，
-// 改用同一色相的粉彩；深色下强调色已经提亮，直接兑。
 func coverWash(accent style.Color, dark bool) style.Color {
+	h, sat, value := hsv(float64(accent.R)/255, float64(accent.G)/255, float64(accent.B)/255)
 	if dark {
-		return accent
+		return hsvColor(h, min(sat*0.56, 0.42), value)
 	}
-	h, _, _ := hsv(float64(accent.R)/255, float64(accent.G)/255, float64(accent.B)/255)
-	return hsvColor(h, 0.30, 1)
+	return hsvColor(h, min(sat*0.32, 0.22), 1)
 }
 
 // themesWith returns the window's themes, each with the accent given; tint is how much of
@@ -817,7 +815,8 @@ func sizedSegments(value *int, onChange func(int), swipe *pagerGesture, width fl
 						return segDivider
 					})).PassThrough(true)
 				}
-				ui.Text(l).Style(style.FontSize(13), style.TextColor(style.Palette.Text), style.MaxWidth(width-12), style.SingleLine(true)).TooltipTruncated()
+				ui.Text(l).Style(style.FontSize(13), style.TextColor(appPalette.muted), style.MaxWidth(width-12), style.SingleLine(true),
+					style.When(func() bool { return i == at() }, style.TextColor(style.Palette.Text), style.FontWeight(600))).TooltipTruncated()
 			})
 		}
 	})

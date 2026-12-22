@@ -345,7 +345,13 @@ func (a *app) accountRow() {
 	acc := lib.account
 	b := ui.ButtonBase().Key("account").Label(acc.Name).Tooltip(acc.Name).Expanded(a.accountOpen.Peek()).
 		Style(style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.Hover(style.Background(p.hover)))
-	b.Children(func() { a.avatar(acc.ImageURL, 28, p.press) })
+	b.Children(func() {
+		if acc.ImageURL == "" {
+			ui.Icon(iconUser).Style(style.Width(16), style.Height(16), style.TextColor(p.text))
+			return
+		}
+		a.avatar(acc.ImageURL, 28, p.press)
+	})
 	b.OnClick(func() { a.accountOpen.Set(!a.accountOpen.Peek()) })
 	a.accountMenu(b)
 }
@@ -469,7 +475,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 		for i := range lists {
 			pl := &lists[i]
 			selected := a.route.page == pagePlaylist && a.route.id == pl.ID
-			b := ui.ButtonBase().Key(pl.ID).Style(style.Height(sidebarSize(34, 30)), style.PaddingX(sidebarSize(8, 7)), style.Gap(sidebarSize(8, 7)), style.Radius(7), style.Align(style.Center), style.Justify(style.Start)).Label(pl.Name).TooltipTruncated()
+			b := ui.ButtonBase().Key(pl.ID).Style(style.Height(sidebarSize(38, 34)), style.PaddingX(sidebarSize(8, 7)), style.Gap(sidebarSize(8, 7)), style.Radius(7), style.Align(style.Center), style.Justify(style.Start)).Label(pl.Name).TooltipTruncated()
 			b.Style(style.Pressed(style.Scale(0.987)), roundBtnTransition)
 			if selected {
 				a.navSelection(b)
@@ -485,9 +491,9 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 			}
 			b.Children(func() {
 				// InView 在首帧画完才更新。切页重建时先用已有封面；未缓存的仍只在视口附近加载。
-				slot := ui.Box().Style(style.Width(22), style.Height(22), style.NoShrink(true))
+				slot := ui.Box().Style(style.Width(26), style.Height(26), style.NoShrink(true))
 				slot.Children(func() {
-					cover := func() { a.cover(pl.ImageURL, 80, 22, 5) }
+					cover := func() { a.cover(pl.ImageURL, 80, 26, 5) }
 					if pl.ImageURL == "" || a.art.art[sized(pl.ImageURL, 80)] != nil {
 						cover()
 						return

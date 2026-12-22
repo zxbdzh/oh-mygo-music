@@ -41,8 +41,12 @@ func (a *app) downloadIndicator() {
 		}
 	}
 	if value != "" {
-		ui.Spacer()
-		ui.Text(value).Style(s.FontSize(11), s.TextColor(a.pal.accent), s.MinWidth(0), s.SingleLine(true))
+		ui.ButtonBase().Label(T("Downloads")+" · "+value).OnClick(func() { a.open(route{page: pageDownloads}) }).
+			Style(s.Height(26), s.Align(s.Center), s.Gap(6), s.Radius(6), s.PaddingX(8), s.Hover(s.Background(a.pal.hover))).Children(func() {
+			ui.Text(T("Downloads")).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.SingleLine(true))
+			ui.Spacer()
+			ui.Text(value).Style(s.FontSize(12), s.TextColor(a.pal.accent), s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
+		})
 	}
 }
 

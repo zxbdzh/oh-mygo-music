@@ -37,7 +37,7 @@ func TestHomeQuickRecentAfterSwitch(t *testing.T) {
 	}
 }
 
-// 最近播放一排里右键插播的是卡上那首；窗口高度要够让这一排落在大卡下面。
+// 最近播放右键插播的是所选行，不是当前播放的歌。
 func TestHomeRecentCardQueuesSong(t *testing.T) {
 	a := newTestApp()
 	without(a, "isLiked", "signIn")
@@ -51,6 +51,21 @@ func TestHomeRecentCardQueuesSong(t *testing.T) {
 	settled(tt)
 	queueSongNext(t, tt, songs[1].Name)
 	assertUpcomingIDs(t, a, []string{"1", "2", "3"})
+}
+
+// 首页主封面打开当前曲的歌词，不应重新起播或更换队列。
+func TestHomeCoverOpensCurrentTrack(t *testing.T) {
+	a := newTestApp()
+	tracks := framesTracks(a)
+	a.pl.Cue(tracks)
+	a.pl.Hold(24 * time.Second)
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	clickShortcut(t, tt, T("Now Playing")+" · "+tracks[0].Name)
+	settled(tt)
+	if !a.nowPlaying.Peek() || a.npPane.Peek() != paneLyrics || a.pl.Current().ID != tracks[0].ID || a.ps.pos.Peek() != 24*time.Second || len(a.pl.Queue()) != len(tracks) {
+		t.Fatalf("opening the cover changed playback: track=%v, position=%v", a.pl.Current(), a.ps.pos.Peek())
+	}
 }
 
 // 高窗快捷卡和紧凑窗口的电台按钮都从本平台开播，且不离开首页。

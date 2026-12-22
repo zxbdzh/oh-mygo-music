@@ -25,13 +25,13 @@ func (m contentMotion) enter(dx float32) {
 	}
 	m.x.Jump(dx)
 	m.x.Set(0)
-	m.opacity.Jump(0.42)
+	m.opacity.Jump(0.72)
 	m.opacity.Set(1)
 }
 
 func (m contentMotion) switchTab(from, to int) {
 	if from != to {
-		m.enter(9 * float32(cmp.Compare(to, from)))
+		m.enter(6 * float32(cmp.Compare(to, from)))
 	}
 }
 

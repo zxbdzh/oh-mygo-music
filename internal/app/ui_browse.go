@@ -531,7 +531,7 @@ func (a *app) inputRow(pageID string, section int, in *music.Input) {
 // browseTitle is a section's title, with the pages of it, or a way to all of
 // it, if there's more.
 func (a *app) browseTitle(pageID string, section, capacity int, sec *music.Section, first bool) {
-	margin := float32(34)
+	margin := float32(32)
 	if first {
 		margin = 0
 	}
@@ -543,12 +543,12 @@ func (a *app) browseTitle(pageID string, section, capacity int, sec *music.Secti
 }
 
 func (a *app) browseHeading(sec *music.Section, margin float32, controls func()) {
-	// 首页的分区标题沿用上面封面排的字号、间距和「更多」入口，其余页面不变。
-	size, weight, bottom, moreText := float32(19), 700, float32(14), T("See All")
+	// 音源自己的分区与首页上移的分区保持同一层级。
+	size, weight, bottom, moreText := float32(20), 700, float32(12), T("See All")
 	if a.route.page == pageHome {
-		size, weight, bottom, moreText = 24, 600, 16, T("More")
+		size, weight, bottom, moreText = 19, 600, 10, T("More")
 		if margin > 0 {
-			margin = 32
+			margin = 20
 		} else {
 			margin = 16
 		}

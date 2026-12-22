@@ -475,7 +475,7 @@ func TestHomeSourceLinkOpensSource(t *testing.T) {
 	}
 }
 
-// 首页最近播放一排里点第六首，队列保留它后面的歌。
+// 最小窗口也要能直接点到第六首并续播下一首，不能让大封面把歌名推到底栏后面。
 func TestHomeRecentKeepsTail(t *testing.T) {
 	a := newTestApp()
 	without(a, "isLiked")
@@ -485,9 +485,16 @@ func TestHomeRecentKeepsTail(t *testing.T) {
 		tr.Source = a.id
 		a.recentTracks = append(a.recentTracks, tr)
 	}
-	tt := ui.NewTester(a.view, 1500, 900)
+	a.home = &music.Browse{Sections: []music.Section{{Title: "Mix", Tracks: a.recentTracks[:2]}}}
+	a.stations = []music.Station{{ID: "station", Name: "Radio One"}}
+	a.pl.Cue(a.recentTracks)
+	tt := ui.NewTester(a.view, 880, 580)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled(tt)
+	last, ok := tt.Find("F")
+	if !ok || last.Y+last.H > 580-playerBarHeight {
+		t.Fatalf("sixth song is below the controls: %+v", last)
+	}
 	clickShortcut(t, tt, "F")
 	if next, ok := a.pl.UpNext(); !ok || next.ID != "G" || a.playSource.r.page != pageRecent {
 		t.Fatalf("lost the end of recent history: %+v", a.pl.Queue())

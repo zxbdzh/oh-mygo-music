@@ -153,7 +153,7 @@ func (a *app) sourceLink(ink s.Color, playingPage, iconOnly bool) {
 		title := src.title
 		if playingPage {
 			if iconOnly {
-				ui.Icon(iconQueue).Style(s.Width(16), s.Height(16))
+				ui.Icon(iconHistory).Style(s.Width(16), s.Height(16))
 				return
 			}
 			title = label

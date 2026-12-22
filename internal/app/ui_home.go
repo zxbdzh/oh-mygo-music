@@ -24,7 +24,7 @@ func (a *app) homePage() {
 		first := &page.Sections[0]
 		if len(first.Tracks) > 0 {
 			feature = &lib.home.Sections[0]
-			// 本地源的最近播放已由大卡和封面排展示，不再重复成主卡。
+			// 本地源的最近播放已由大卡和历史列表展示，不再重复成主卡。
 			if lib.id == local.ID && feature.MorePage == "" && len(recent) > 0 {
 				first.Tracks, first.Title, first.MorePage = nil, "", ""
 				feature = nil
@@ -93,7 +93,7 @@ func (a *app) homeLists(limit int) []music.Playlist {
 	return lists
 }
 
-// 首页自上而下：入口、继续听大卡，最近播放、专辑、电台、歌单各一排封面，最后是音源自己的分区。
+// 首页先给续播和可直接点选的历史，再展示收藏与音源推荐。
 func (a *app) homeOverview(feature, albums *music.Section, lists []music.Playlist, recent []music.Track) {
 	ui.DynamicOn(a.ps.track.Get, func(tr *music.Track) {
 		if tr != nil && tr.Source != "" && tr.Source != a.id {
@@ -183,28 +183,56 @@ func (a *app) loadHomeAlbums(lib *library) {
 	}()
 }
 
-// 最近播放的一排封面：点一首就顺着整段历史往下听，右键是单曲菜单。
+// 最近播放按行从左到右排，截断只影响展示，不裁掉后续队列。
 func (a *app) homeRecent(recent []music.Track) {
 	if len(recent) == 0 {
 		return
 	}
-	a.homeShelf(T("Recently Played"), func() { a.open(route{page: pageRecent}) }, len(recent), func(n int) {
-		for i := range n {
+	a.homeHeading(T("Recently Played"), func() { a.open(route{page: pageRecent}) })
+	cols := min(6, a.columns(260))
+	rows := 2
+	if cols == 2 {
+		rows = 3
+	}
+	ui.Box().Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.GapX(16), s.GapY(4)).Children(func() {
+		for i := range min(len(recent), cols*rows, 12) {
 			tr := &recent[i]
 			play := func() {
 				a.playSource = &playSource{title: T("Recently Played"), r: route{page: pageRecent, src: a.id}, row: i}
 				a.pl.PlayTrack(recent, i)
 			}
-			a.coverCardWith(tr.Name, tr.Album.ImageURL, iconNote, tr.ArtistNames(), play).
-				Key(trackKey{tr.Source, tr.ID}).OnClick(play).ContextMenu(a.songItems(tr, ""))
+			hot := ui.NewSignal(false)
+			b := ui.ButtonBase().Key(trackKey{tr.Source, tr.ID}).Label(tr.Name).OnHover(hot.Set).OnClick(play).ContextMenu(a.songItems(tr, ""))
+			b.Style(s.MinWidth(0), s.Height(52), s.Gap(12), s.Padding(4), s.Align(s.Center), s.Justify(s.Start), s.Radius(8)).Children(func() {
+				followLayer(a.pal.hover, hot.Get, 8)
+				ui.Box().Style(s.Width(44), s.Height(44), s.NoShrink(true)).Children(func() {
+					a.coverFill(tr.Album.ImageURL, 120, 6)
+					ui.Show(hot, func() {
+						ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0), s.Right(0), s.Align(s.Center), s.Justify(s.Center), s.Radius(6), s.Background(s.RGBA(0, 0, 0, 0.48))).PassThrough(true).Children(func() {
+							ui.Icon(iconPlay).Style(s.Width(16), s.Height(16), s.TextColor(white))
+						})
+					})
+				})
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(3)).Children(func() {
+					ui.Text(tr.Name).Style(s.FontSize(14), s.FontWeight(600), s.SingleLine(true)).TooltipTruncated()
+					if artist := tr.ArtistNames(); artist != "" {
+						ui.Text(artist).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.SingleLine(true)).TooltipTruncated()
+					}
+				})
+				if sameTrack(a.ps.track.Peek(), tr) {
+					ui.Dynamic(func() { a.nowPlayingBars(rowBarsNow(a.ps.playing.Get())) })
+				} else if tr.Length() > 0 {
+					ui.Text(clock(tr.Length())).Style(s.FontSize(12), s.TextColor(a.pal.faint), s.FontFeatures("tnum"))
+				}
+			})
 		}
 	})
 }
 
 // homeHeading 是一排封面的标题；open 非空时，右边给出查看全部的入口。
 func (a *app) homeHeading(title string, open func()) {
-	ui.Row().Style(s.Align(s.Baseline), s.Margin(32, 0, 16, 0)).Children(func() {
-		ui.Text(title).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(24), s.FontWeight(600), s.SingleLine(true), s.LetterSpacing(-0.3))
+	ui.Row().Style(s.Align(s.Baseline), s.Margin(20, 0, 10, 0)).Children(func() {
+		ui.Text(title).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(19), s.FontWeight(600), s.SingleLine(true), s.LetterSpacing(-0.3))
 		if open == nil {
 			return
 		}
@@ -257,7 +285,7 @@ func (a *app) welcome() {
 	}
 	ui.Column().Key("welcome").Style(s.Height(210), s.Background(p.subtle), s.Radius(12), s.Padding(0, 28), s.Align(s.Start), s.Justify(s.Center), s.Gap(10)).Children(func() {
 		ui.Text(title).Style(s.FontSize(30), s.FontWeight(600), s.SingleLine(true))
-		ui.Text(sub).Style(s.FontSize(13), s.TextColor(p.muted), s.SingleLine(true))
+		ui.Text(sub).Style(s.FontSize(14), s.TextColor(p.muted), s.SingleLine(true))
 		ui.Row().Style(s.Gap(12), s.Margin(6, 0, 0, 0)).Children(func() {
 			if lib.id == local.ID && a.local != nil {
 				pillButton(iconFolder, T("Add Local Music"), p.text, p.bg).Label(T("Add a Music Folder")).OnClick(a.addMusicFolder)

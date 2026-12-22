@@ -73,7 +73,7 @@ func (a *app) mainView() {
 	a.watchMarkStall()
 	a.watchBarHint()
 	// 底栏小封面换歌的进度：每次换歌翻转目标，从当前位置接上，连续切歌不排队。
-	a.barCoverK = ui.AnimateTo(func() float32 { return float32(a.barCoverSwap.Get()) }, ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.EaseOut})
+	a.barCoverK = ui.AnimateTo(func() float32 { return float32(a.barCoverSwap.Get()) }, ui.Animation{Duration: 190 * time.Millisecond, Ease: ui.EaseOut})
 	a.flyK = ui.NewAnimated(1, coverFlyEase)
 	a.queueGrowK, a.queueFlashK, a.queueCloseK = ui.NewAnimated(1, queueGrowEase), ui.NewAnimated(1, queueFlashEase), ui.NewAnimated(1, queueCloseEase)
 	a.queueNudge = ui.NewAnimated(1, queueNudgeEase)
@@ -148,7 +148,7 @@ func (a *app) mainView() {
 							// 留白计入原栏宽；面板、工具和吸顶行都不延伸到播放条背后。
 							ui.Column().Key("sidebar").Style(s.Width(func() float32 { return width() - 16 }), s.Margin(8, 8, playerBarHeight, 8),
 								s.NoShrink(true), s.Radius(12), s.Overflow(s.Clip), s.Background(func() s.Color { return sidebarSurface(c.Theme()) }),
-								s.BorderWidth(0, 1, 0, 0), s.BorderColor(p.text.Alpha(0.15))).Children(func() {
+								s.BorderWidth(0, 1, 0, 0), s.BorderColor(p.hairline)).Children(func() {
 								ui.Dynamic(func() { a.pageRev.Get(); a.sidebar() })
 							})
 						})
@@ -520,9 +520,9 @@ func (a *app) sourceIcon(lib *library, color s.Color) {
 // 清空队列会同步改变主题，样式重算时不一定处于窗口回调中。
 func sidebarSurface(t *ui.Theme) s.Color {
 	if t.Dark {
-		return t.Background.Mix(s.RGB(0, 0, 0), 0.22)
+		return t.Background.Mix(s.RGB(0, 0, 0), 0.16)
 	}
-	return t.Background.Mix(s.RGB(0, 0, 0), 0.055)
+	return t.Background.Mix(s.RGB(0, 0, 0), 0.042)
 }
 
 // sidebarCompact reports whether the sidebar is at its compact size.
@@ -530,7 +530,7 @@ func sidebarCompact() func() bool {
 	size := ui.Current().Size()
 	return func() bool {
 		r := size.Get()
-		return r.Height < 680 || navWidth(r.Width) < 210
+		return r.Height < 724 || navWidth(r.Width) < 210
 	}
 }
 
@@ -553,9 +553,9 @@ func (a *app) sidebar() {
 		return 9
 	}
 	scroll := a.navScroll
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.PaddingTop(top), s.PaddingX(sidebarSize(10, 7)), s.PaddingBottom(20), s.Gap(sidebarSize(5, 3))).DragWindow().Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.PaddingTop(top), s.PaddingX(sidebarSize(10, 7)), s.PaddingBottom(sidebarSize(10, 6)), s.Gap(sidebarSize(5, 2))).DragWindow().Children(func() {
 		a.sidebarBrand()
-		list := ui.ScrollView().Key(a.id).TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Gap(2), s.Margin(0, -6), s.Padding(0, 6))
+		list := ui.ScrollView().Key(a.id).TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Gap(sidebarSize(2, 1)), s.Margin(0, -6), s.Padding(0, 6))
 		// 同一帧可能收到多格。只在缓动结束或滚动条、触控板接管后同步实际位置。
 		var target float32
 		ui.Effect(func() {
@@ -588,7 +588,7 @@ func (a *app) sidebar() {
 			}
 			// 常用入口随歌单滚走，只有当前音源停在品牌下方。
 			ui.Column().Style(s.Position(s.Sticky), s.Top(0), s.NoShrink(true), s.Background(func() s.Color { return sidebarSurface(c.Theme()) }),
-				s.MarginTop(sidebarSize(8, 3)), s.PaddingTop(2), s.PaddingBottom(sidebarSize(6, 3))).Children(a.sourceSwitcher)
+				s.MarginTop(sidebarSize(8, 1)), s.PaddingTop(2), s.PaddingBottom(sidebarSize(6, 1))).Children(a.sourceSwitcher)
 			for _, n := range a.sidebarItems() {
 				if n.route.page != pageHome {
 					a.navItem(n.icon, n.label, n.route)
@@ -599,41 +599,33 @@ func (a *app) sidebar() {
 				a.myPlaylists(T("Saved Playlists"), a.saved, false, &a.savedCollapsed)
 			}
 		})
-		ui.Column().Style(s.NoShrink(true), s.Gap(sidebarSize(2, 1)), s.PaddingTop(sidebarSize(7, 5)), s.BorderWidth(1, 0, 0, 0), s.BorderColor(p.text.Alpha(0.15))).Children(func() {
-			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(-21), s.Height(17), s.Opacity(func() float32 {
+		ui.Column().Style(s.NoShrink(true), s.Gap(sidebarSize(2, 1)), s.PaddingTop(sidebarSize(7, 5)), s.BorderWidth(1, 0, 0, 0), s.BorderColor(p.hairline)).Children(func() {
+			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(-23), s.Height(22), s.Opacity(func() float32 {
 				if scroll.Y() < scroll.MaxY() {
 					return 1
 				}
 				return 0
 			})).PassThrough(true).Draw(func(cp *ui.Painter, r ui.Rect) {
 				bg := sidebarSurface(cp.Theme())
-				cp.FillGradient(r, ui.LinearGradient{Angle: 180, From: bg.Alpha(0), To: bg}, 0)
+				cp.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+					{Color: bg.Alpha(0), At: 0}, {Color: bg, At: 0.7},
+				}}, 0)
 			})
-			a.navButton(iconDownload, T("Downloads"), a.route.page == pageDownloads).
-				OnClick(func() { a.open(route{page: pageDownloads}) }).
-				Children(func() { ui.Dynamic(a.downloadIndicator) })
-			a.navItem(iconVideo, T("Video Projects"), route{page: pageVideoWorks})
-			a.navButton(iconSettings, T("Settings"), false).OnClick(a.openSettings)
-			ui.Row().Style(s.Gap(2)).Children(func() {
-				// 窄栏放不下两个名字：插件只留图标，添加音源保留全名。
-				compact := sidebarCompact()
-				tool := func(icon *ui.SVG, label, tab string, weight, compactGrow, compactBasis float32) {
-					b := ui.ButtonBase().Label(label).TooltipTruncated().Tooltip(func() string {
-						if compact() {
-							return label
-						}
-						return ""
-					}).Style(s.Grow(sidebarSize(weight, compactGrow)), s.Basis(sidebarSize(0, compactBasis)), s.MinWidth(0), s.Height(sidebarSize(34, 29)),
-						s.PaddingX(sidebarSize(7, 4)), s.Gap(sidebarSize(6, 3)), s.Align(s.Center), s.Justify(s.Start), s.Radius(7), s.TextColor(p.muted), s.Hover(s.Background(p.hover)), s.Pressed(s.Scale(0.98)), roundBtnTransition)
-					b.OnClick(func() { a.open(route{page: pagePlugins, id: tab}) }).Children(func() {
-						ui.Icon(icon).Style(s.Width(16), s.Height(16), s.NoShrink(true))
-						ui.Show(func() bool { return !compact() || compactGrow > 0 }, func() {
-							ui.Text(label).Style(s.FontSize(sidebarSize(13, 12)), s.MinWidth(0), s.Shrink(1), s.SingleLine(true))
-						})
-					})
+			// 空闲时工具共用一行，下载中的进度独立显示，不能压掉歌单或缩窄命中区。
+			ui.Dynamic(a.downloadIndicator)
+			ui.Row().Style(s.Align(s.Center)).Children(func() {
+				tool := func(icon *ui.SVG, label string, selected bool, open func()) {
+					b := iconButton(icon, 16, p.muted, label).Tooltip(label).OnClick(open)
+					b.Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(34), s.Radius(7))
+					if selected {
+						b.Style(s.Background(p.selectedTint()), s.TextColor(p.text))
+					}
 				}
-				tool(iconPlug, T("Plugins"), "", 0.85, 0, 24)
-				tool(iconPlus, T("Add Source"), communityTab, 1.15, 1, 0)
+				tool(iconDownload, T("Downloads"), a.route.page == pageDownloads, func() { a.open(route{page: pageDownloads}) })
+				tool(iconVideo, T("Video Projects"), a.route.page == pageVideoWorks, func() { a.open(route{page: pageVideoWorks}) })
+				tool(iconPlug, T("Plugins"), false, func() { a.open(route{page: pagePlugins}) })
+				tool(iconPlus, T("Add Source"), false, func() { a.open(route{page: pagePlugins, id: communityTab}) })
+				tool(iconSettings, T("Settings"), false, a.openSettings)
 			})
 		})
 	})
@@ -641,9 +633,6 @@ func (a *app) sidebar() {
 
 func (a *app) navItem(icon *ui.SVG, label string, r route) {
 	selected := a.route.page == r.page && a.route.id == r.id
-	if r.page == pageVideoWorks && (a.route.page == pageVideoEditor || a.route.page == pageVideoPublish) {
-		selected = true
-	}
 	a.navButton(icon, label, selected).OnClick(func() { a.open(r) })
 }
 
@@ -1250,7 +1239,10 @@ func (a *app) sourceSwitcher() {
 	chosen := ui.NewSignal(a.id)
 	sel := ui.SelectBase(chosen)
 	b := sel.Trigger.Key("source").Label(T("Switch Music Source")).Disabled(len(a.libs) < 2).
-		Style(s.Height(sidebarSize(34, 30)), s.NoShrink(true), s.PaddingX(sidebarSize(10, 7)), s.Gap(sidebarSize(10, 7)), s.Radius(7), s.Align(s.Center), s.Background(p.hover), s.Hover(s.Background(p.press)), s.Pressed(s.Scale(0.987)), roundBtnTransition)
+		Style(s.Height(sidebarSize(34, 30)), s.NoShrink(true), s.PaddingX(sidebarSize(10, 7)), s.Gap(sidebarSize(10, 7)), s.Radius(7), s.Align(s.Center))
+	if len(a.libs) > 1 {
+		b.Style(s.BorderWidth(1), s.BorderColor(p.hairline), s.Hover(s.Background(p.hover)), s.Pressed(s.Scale(0.987)), roundBtnTransition)
+	}
 	b.Children(func() {
 		label(a.library)
 		if len(a.libs) > 1 {
