@@ -359,6 +359,12 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
 			ui.Icon(iconQueue).Style(s.Width(30), s.Height(30), s.TextColor(ink.Alpha(0.35)))
 			ui.Text(T("The queue is empty")).Style(s.FontSize(13), s.TextColor(ink.Alpha(0.6)))
+			pillButton(iconSearch, T("Search Songs"), ink.Alpha(0.08), ink).Key("queue-empty-search").OnClick(func() {
+				a.queueOpen.Set(false)
+				a.closeNowPlayingDrawer()
+				a.nowPlaying.Set(false)
+				a.searchBox.Focus()
+			})
 		})
 		return
 	}
