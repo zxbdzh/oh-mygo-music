@@ -241,13 +241,13 @@ func (a *app) artistHeader(d *artistData) {
 	songs := d.page.Tracks
 	lib := a.library
 	size := collectionArtSize
-	ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(10, 18), style.Radius(20), style.TextColor(p.text), style.Background(a.detailColor(ar.ImageURL)), hoverColor120).Children(func() {
+	ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Padding(12, 16), style.When(compactCollection, style.PaddingY(6)), style.Radius(16), style.TextColor(p.text), style.Background(a.detailColor(ar.ImageURL)), hoverColor120).Children(func() {
 		ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(999), style.Shadow(style.BoxShadow{Y: 9, Blur: 24, Spread: -6, Color: p.cardShade})).Children(func() {
 			a.coverFillWith(ar.ImageURL, 600, 999, iconUser)
 		})
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Text(lib.name()+" · "+T("Artist")).Style(style.FontSize(12), style.TextColor(p.muted), style.FontWeight(600), style.SingleLine(true))
-			ui.Text(ar.Name).Style(style.FontSize(func() float32 { return min(44, size()*.21+5) }), style.FontWeight(700), style.LetterSpacing(-0.6), style.SingleLine(true)).TooltipTruncated()
+			ui.Text(ar.Name).Style(style.Font(titleFont), style.FontSize(func() float32 { return min(30, max(26, size()*.21+5)) }), style.FontWeight(600), style.LetterSpacing(-0.6), style.SingleLine(true)).TooltipTruncated()
 			var meta []string
 			if len(songs) > 0 {
 				meta = append(meta, i18n.Songs(len(songs)))
@@ -282,8 +282,9 @@ func (a *app) artistHeader(d *artistData) {
 	if d.tab == artistAlbums || len(songs) == 0 {
 		title = T("Albums")
 	}
-	ui.Row().Style(style.Align(style.Center), style.Margin(10, 0, 6, 0)).Children(func() {
-		ui.Text(title).Style(style.FontSize(19), style.FontWeight(700), style.LetterSpacing(-0.3))
+	// 矮窗让页头和分区间距先收紧，第五首仍完整留在底栏渐隐区上方。
+	ui.Row().Style(style.Align(style.Center), style.Margin(16, 0, 8, 0), style.When(compactCollection, style.Margin(10, 0, 6, 0))).Children(func() {
+		ui.Text(title).Style(style.FontSize(19), style.FontWeight(600), style.LetterSpacing(-0.3))
 		ui.Spacer()
 		if len(songs) > 0 && len(d.page.Albums) > 0 {
 			a.browseTabs(&d.tab, func(i int) {
@@ -295,7 +296,7 @@ func (a *app) artistHeader(d *artistData) {
 }
 
 func (a *app) artistHeaderSkeleton(s shimmer) {
-	ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(10, 18)).Children(func() {
+	ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Padding(12, 16), style.When(compactCollection, style.PaddingY(6))).Children(func() {
 		s.bone(999).Style(style.Width(collectionArtSize), style.Height(collectionArtSize))
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(4)).Children(func() {
 			s.text(12, 1.3).Style(style.Width(24))

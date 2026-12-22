@@ -200,9 +200,10 @@ func (a *app) crossSourceChips(cs *crossSearch) {
 			lib := cs.groups[i-1].lib
 			id, label = lib.id, lib.name()
 		}
-		chip := ui.ButtonBase().Key("cross-filter:"+id).Label(label).Style(s.Height(30), s.Padding(0, 7), s.Radius(5),
+		chip := ui.ButtonBase().Key("cross-filter:"+id).Label(label).Style(s.Height(32), s.Padding(0, 12), s.Radius(6),
 			s.Align(s.Center), s.TextColor(a.pal.muted), s.Hover(s.Background(a.pal.hover)),
-			s.Checked(s.TextColor(a.pal.text), s.Background(a.pal.selectedTint())))
+			// 选中的来源用强调色实底，整排只有一枚，一眼看出当前筛的是谁。
+			s.Checked(s.TextColor(a.pal.onAccent), s.Background(a.pal.accent)))
 		chip.Children(func() {
 			ui.Text(label).Style(s.FontSize(13), s.SingleLine(true), s.MaxWidth(150)).Tooltip(label)
 		})
@@ -212,7 +213,6 @@ func (a *app) crossSourceChips(cs *crossSearch) {
 		return chip
 	})
 }
-
 
 // searchScopeControl switches between the active source and every source.
 // 跨源首版只搜歌曲，切过去时从别的分类回到歌曲。
@@ -240,7 +240,7 @@ func (a *app) searchScopeControl() {
 
 func (a *app) crossGroupStatus(g *crossGroup) {
 	p := a.pal
-	line := ui.Row().Key("search-status:"+g.lib.id).Style(s.Align(s.Center), s.Gap(10), s.Margin(10, 12, 8, 12), s.Padding(6, 10), s.Radius(8), s.Background(p.hover))
+	line := ui.Row().Key("search-status:"+g.lib.id).Style(s.Align(s.Center), s.Gap(12), s.Margin(8, 12, 8, 12), s.Padding(8, 12), s.Radius(8), s.Background(p.hover))
 	line.Children(func() {
 		ui.Text(g.lib.name()).Style(s.FontSize(12.5), s.FontWeight(650), s.SingleLine(true), s.MaxWidth(160))
 		if g.page.loading {
@@ -252,6 +252,6 @@ func (a *app) crossGroupStatus(g *crossGroup) {
 			label, detail = T("Retry"), g.page.err
 		}
 		ui.Text(detail).Style(s.FontSize(12.5), s.TextColor(p.muted), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(detail)
-		ui.Button(label).Style(s.Height(26), s.Padding(0, 10), s.NoShrink(true)).OnClick(func() { a.moreCrossGroup(g) })
+		ui.Button(label).Style(s.Height(28), s.Padding(0, 12), s.NoShrink(true)).OnClick(func() { a.moreCrossGroup(g) })
 	})
 }

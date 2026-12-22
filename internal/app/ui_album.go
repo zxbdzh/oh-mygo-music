@@ -125,7 +125,7 @@ func (a *app) albumHeader(d *albumData, split bool) {
 		a.flyHeader(cover, al.ImageURL, 9)
 		cover.Style(style.NoShrink(true), style.Shadow(style.BoxShadow{Y: 6, Blur: 16, Spread: -4, Color: p.cardShade}))
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
-			ui.Text(al.Name).Style(style.FontSize(24), style.FontWeight(700), style.LetterSpacing(-0.4), style.SingleLine(true)).TooltipTruncated()
+			ui.Text(al.Name).Style(style.Font(titleFont), style.FontSize(26), style.FontWeight(600), style.LetterSpacing(-0.4), style.SingleLine(true)).TooltipTruncated()
 			info()
 			ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center), style.MarginTop(2)).Children(actions)
 		})

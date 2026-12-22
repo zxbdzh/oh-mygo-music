@@ -17,6 +17,7 @@ import (
 const pagePad = 32
 
 const (
+	trackColumnsMin   = 752
 	artistColumnWidth = 132
 	trackRowHeight    = 48
 	trackArtSize      = 35
@@ -62,7 +63,7 @@ func wideTrackLayout() bool {
 
 func (a *app) showTrackColumns() bool {
 	if a.route.page == pagePlaylist {
-		return a.listWidth() >= 752
+		return a.listWidth() >= trackColumnsMin
 	}
 	return a.route.page != pageAlbum && wideTrackLayout()
 }
@@ -134,7 +135,7 @@ func (a *app) heading(title, sub string) {
 }
 
 func (a *app) section(title string) ui.Element {
-	return ui.Text(title).Style(style.FontSize(19), style.FontWeight(700), style.LetterSpacing(-0.3), style.Margin(34, 0, 14, 0))
+	return ui.Text(title).Style(style.FontSize(19), style.FontWeight(600), style.LetterSpacing(-0.3), style.Margin(24, 0, 12, 0))
 }
 
 // pickFolders asks the listener for folders with a native dialog, on a
@@ -402,16 +403,16 @@ func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, split boo
 	if compact {
 		title, pad, margin = 21, 5, 8
 	}
-	ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.Padding(pad, 14), style.Margin(0, 12, margin, 12),
+	ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.Padding(pad, 16), style.Margin(0, 12, margin, 12),
 		style.Radius(16), style.TextColor(p.text), style.Background(a.detailColor(pl.ImageURL)), hoverColor120).Children(func() {
 		cover := a.cover(pl.ImageURL, 600, size, 8)
 		a.flyHeader(cover, pl.ImageURL, 8)
 		cover.Style(style.NoShrink(true), style.Shadow(style.BoxShadow{Y: 5, Blur: 14, Spread: -4, Color: p.cardShade}))
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
-			ui.Text(pl.Name).Style(style.FontSize(title), style.FontWeight(700), style.LetterSpacing(-0.4), style.SingleLine(true)).TooltipTruncated()
+			ui.Text(pl.Name).Style(style.Font(titleFont), style.FontSize(title), style.FontWeight(600), style.LetterSpacing(-0.4), style.SingleLine(true)).TooltipTruncated()
 			info := strings.Join(meta, " · ")
 			ui.Text(info).Style(style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
-			if d := strings.TrimSpace(pl.Description); d != "" && !compact {
+			if d := strings.TrimSpace(pl.Description); d != "" {
 				ui.Text(strings.ReplaceAll(d, "\n", " ")).Style(style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
 			}
 			ui.Row().Style(style.Wrap(true), style.Gap(5), style.Align(style.Center), style.Margin(2, 0, 0, 0)).Children(actions)
@@ -874,8 +875,8 @@ func (a *app) trackRowsOf(fixed bool, pin func(), tracks func() []music.Track, f
 				}
 				return 0
 			}, ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut})
-			ui.Column().Style(style.Position(style.Relative), style.Background(a.pal.bg), style.Shadow(func() style.BoxShadow {
-				return style.BoxShadow{Y: 10, Blur: 20, Spread: -10, Color: style.RGBA(0, 0, 0, 0.4*under.Get())}
+			ui.Column().Style(style.Position(style.Relative), style.Background(style.Palette.Background), style.Shadow(func() style.BoxShadow {
+				return style.BoxShadow{Y: 8, Blur: 16, Spread: -8, Color: style.RGBA(0, 0, 0, 0.18*under.Get())}
 			})).Children(func() {
 				pin()
 				ui.DynamicOn(version.Get, func(int) {
@@ -893,7 +894,7 @@ func (a *app) trackRowsOf(fixed bool, pin func(), tracks func() []music.Track, f
 				}))
 				// 栏底再向下渐隐一小段：滑进去的歌在栏下淡出，不被硬切。
 				ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(-14), style.Height(14),
-					ui.GradientFill(ui.LinearGradient{Angle: 180, From: a.pal.bg, To: a.pal.bg.Alpha(0)}),
+					ui.GradientFill(ui.LinearGradient{Angle: 180, From: style.Palette.Background, To: style.Palette.Background.Alpha(0)}),
 					style.Opacity(func() float32 { return under.Get() })).PassThrough(true)
 			})
 		case i >= lead+len(cur):

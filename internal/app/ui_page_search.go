@@ -279,7 +279,7 @@ func (a *app) playlistSearchStatus(pl *music.Playlist, s *localSearchState, matc
 	p := a.pal
 	checked := len(pl.Tracks)
 	if strings.TrimSpace(s.query) == "" {
-		ui.Text(T("Songs")).Style(style.FontSize(17), style.FontWeight(600))
+		ui.Text(T("Songs")).Style(style.FontSize(20), style.FontWeight(700), style.LetterSpacing(-0.3))
 	} else {
 		count := ui.Text(Tf("Checked %d / %d · %d matches", checked, max(checked, pl.TrackCount), matches)).Style(style.FontSize(12.5), style.FontWeight(600))
 		if matches > 0 {

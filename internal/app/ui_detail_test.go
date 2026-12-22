@@ -93,9 +93,13 @@ func TestDetailArtistAfterResize(t *testing.T) {
 	a.artists[artist.ID] = &artistData{page: &music.ArtistPage{Artist: artist}}
 	tt := ui.NewTester(a.view, 880, 580)
 	settled(tt)
-	for _, w := range []float32{1240, 1600, 1320, 2560} {
+	for _, w := range []float32{1180, 1240, 1600, 1320, 2560} {
 		tt.Resize(w, 800)
 		settled(tt)
+		// 旧分栏阈值在 1192，加宽后反而没法按歌手列点进详情。
+		if _, ok := tt.Find(T("Artist")); !ok {
+			t.Fatalf("artist column lost at %.0f", w)
+		}
 	}
 	column, ok := tt.Find(T("Artist"))
 	row, visible := tt.AccessByRole(ui.RoleGroup, pl.Tracks[1].Name)

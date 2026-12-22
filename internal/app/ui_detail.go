@@ -26,7 +26,8 @@ func detailDuration(count int, tracks []music.Track) string {
 
 func (a *app) splitDetail() bool {
 	size := ui.Current().Size().Get()
-	if size.Width-sidebarWidth < 960 || size.Height < 580 {
+	// 加宽窗口不能反而丢掉歌手列；以扣除面板和三处页边距后的净宽为准。
+	if size.Width-sidebarWidth-3*pagePad-detailPanelWidth() < trackColumnsMin || size.Height < 680 {
 		return false
 	}
 	switch a.route.page {
@@ -141,7 +142,7 @@ func (a *app) detailPanel(url, kind, title string, info, actions func()) {
 	font := func() float32 { return min(35, detailPanelWidth()*0.085+3, height()*0.055+2) }
 	// 卡片按内容收尾。简介溢出时仅滚动上半部，操作始终留在卡内。
 	ui.Column().Style(style.Width(detailPanelWidth), style.MaxHeight(height), style.AlignSelf(style.Start), style.NoShrink(true),
-		style.Margin(top+pageGap, 0, bottom+pageGap, pagePad), style.Radius(22), style.TextColor(p.text), style.Background(a.detailColor(url)),
+		style.Margin(top+pageGap, 0, bottom+pageGap, pagePad), style.Radius(16), style.TextColor(p.text), style.Background(a.detailColor(url)),
 		ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 220 * time.Millisecond}})).Children(func() {
 		ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), style.Padding(18, 18, 0, 18)).Children(func() {
 			// 矮窗仍容得下两行标题、创建者、时长和一行简介。
@@ -157,7 +158,7 @@ func (a *app) detailPanel(url, kind, title string, info, actions func()) {
 				art.Children(func() { a.coverFill(url, 600, 13) })
 			})
 			ui.Text(kind).Style(style.Margin(21, 0, 6, 0), style.FontSize(12), style.FontWeight(600), style.TextColor(p.muted), style.SingleLine(true))
-			ui.Text(title).Style(style.FontSize(font), style.FontWeight(700), style.LetterSpacing(-0.6), style.LineHeight(1.2), style.MaxLines(2)).TooltipTruncated()
+			ui.Text(title).Style(style.Font(titleFont), style.FontSize(font), style.FontWeight(600), style.LetterSpacing(-0.6), style.LineHeight(1.2), style.MaxLines(2)).TooltipTruncated()
 			ui.Column().Style(style.Margin(12, 0, 0, 0), style.Gap(8), style.FontSize(13)).Children(info)
 		})
 		ui.Row().Style(style.NoShrink(true), style.Wrap(true), style.Align(style.Center), style.Padding(18), style.Gap(6)).Children(actions)

@@ -201,14 +201,17 @@ func (a *app) searchEmpty(d *searchData) {
 }
 
 func (a *app) searchHeading(sub string, hasSongs bool) {
-	ui.Row().Style(style.Align(style.Center), style.Gap(14), style.Margin(0, 12, 12, 12)).Children(func() {
-		ui.Text(a.route.query).Style(style.Font(titleFont), style.FontSize(func() float32 {
-			if wideTrackLayout() {
-				return 38
-			}
-			return 30
-		}), style.FontWeight(600), style.MaxWidth(300), style.SingleLine(true), style.MinWidth(0), style.Shrink(1)).Tooltip(a.route.query)
-		ui.Text(sub).Style(style.FontSize(12.5), style.TextColor(a.pal.muted), style.SingleLine(true), style.MaxWidth(148), style.NoShrink(true)).Tooltip(sub)
+	// 标题在上、来源与数量在下：主标题和说明不再挤在一行，窄窗也留得住范围控件。
+	ui.Row().Style(style.Align(style.Center), style.Gap(16), style.Margin(0, 12, 12, 12)).Children(func() {
+		ui.Column().Style(style.Gap(4), style.Shrink(1), style.MinWidth(0)).Children(func() {
+			ui.Text(a.route.query).Style(style.Font(titleFont), style.FontSize(func() float32 {
+				if wideTrackLayout() {
+					return 30
+				}
+				return 26
+			}), style.FontWeight(600), style.MaxWidth(300), style.SingleLine(true), style.MinWidth(0), style.Shrink(1)).Tooltip(a.route.query)
+			ui.Text(sub).Style(style.FontSize(12.5), style.TextColor(a.pal.muted), style.SingleLine(true), style.MaxWidth(148), style.NoShrink(true)).Tooltip(sub)
+		})
 		if hasSongs && !a.trackSelectActive() {
 			ui.DynamicOn(a.searchPlayHint, func(hint string) {
 				ui.Text(hint).Style(style.FontSize(12), style.TextColor(a.pal.muted), style.SingleLine(true), style.Grow(1), style.Basis(0), style.MinWidth(122)).Tooltip(hint)
