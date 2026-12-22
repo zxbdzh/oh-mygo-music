@@ -294,7 +294,7 @@ func (a *app) statsPluginHint() {
 func (a *app) statsPageHeader(localSelected bool) {
 	p := a.pal
 	ui.Row().Style(style.Wrap(true), style.Gap(12), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
-		ui.Text(T("Listening Stats")).Style(style.FontSize(32), style.FontWeight(750), style.LetterSpacing(-1))
+		pageTitle(T("Listening Stats"))
 		if !localSelected {
 			return
 		}
@@ -869,9 +869,9 @@ func (a *app) statsSongRow(key string, index int, item statsRowItem) {
 		ui.Text(Tf("%02d", index+1)).Style(style.Width(24), style.FontSize(15), style.FontWeight(700), style.FontFeatures("tnum"), style.TextColor(rank))
 		a.cover(item.Cover, 80, 36, 6)
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(1)).Children(func() {
-			ui.Text(item.Name).Style(style.FontSize(15), style.FontWeight(650), style.SingleLine(true))
+			ui.Text(item.Name).Style(style.FontSize(14), style.FontWeight(650), style.SingleLine(true))
 			if item.Artist != "" {
-				ui.Text(item.Artist).Style(style.FontSize(11.5), style.TextColor(p.muted), style.SingleLine(true))
+				ui.Text(item.Artist).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true))
 			}
 		})
 		if item.Plays > 0 {

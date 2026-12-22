@@ -151,18 +151,21 @@ func (a *app) stagePanel() {
 					iconButton(iconX, 16, p.muted, T("Discard trial")).Tooltip(T("Discard trial")).OnClick(func() { a.stagePanelOpen.Set(false) })
 				})
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					ui.Text(func() string {
+					ui.Dynamic(func() {
 						a.stageTrialRev.Get()
 						tr := a.stageTrial
 						if tr == nil {
-							return ""
+							return
 						}
+						// 换过样式的试用用正文字色，一眼区分「已改」和「还没改」。
+						color := p.muted
 						name := T(stageStyleChoice(tr.look.Style).label)
 						if tr.look.Style != tr.original {
-							return Tf("Trying %s · was %s", name, T(stageStyleChoice(tr.original).label))
+							color = p.text
+							name = Tf("Trying %s · was %s", name, T(stageStyleChoice(tr.original).label))
 						}
-						return name
-					}).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+						ui.Text(name).Style(s.FontSize(13), s.TextColor(color), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+					})
 					iconButton(iconShuffle, 15, p.text, T("Try another style")).Tooltip(T("Try another style")).OnClick(a.nextStageTrial)
 					ui.Button(T("Expand preview")).Style(s.FontSize(12)).OnClick(func() {
 						a.stageTrial.expanded = true

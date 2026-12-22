@@ -151,7 +151,7 @@ func (a *app) reportChart(bars []music.Bar, shown bool) {
 		}
 		ui.Row().Style(s.Align(s.Baseline), s.Gap(9)).Children(func() {
 			ui.Text(func() string { return shown().Label }).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(a.pal.muted))
-			ui.Text(shownText).Style(s.FontSize(16), s.FontWeight(650), s.FontFeatures("tnum"))
+			ui.Text(shownText).Style(s.FontSize(20), s.FontWeight(700), s.FontFeatures("tnum"))
 		})
 	})
 }

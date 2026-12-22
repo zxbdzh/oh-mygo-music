@@ -145,32 +145,53 @@ func (a *app) videoWorksPage() {
 									expanded.Set(w.ID)
 								}
 							}).Children(func() {
-								ui.Text(w.Track.Name).Style(s.FontSize(16), s.FontWeight(650), s.SingleLine(true), s.MinWidth(0))
+								ui.Text(w.Track.Name).Style(s.FontSize(16), s.FontWeight(650), s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).TooltipTruncated()
 								ui.Icon(iconDown).Style(s.Width(13), s.Height(13), s.TextColor(p.muted))
 							})
 							ui.Text(w.Track.ArtistNames()+" · "+T(stageStyleChoice(w.Versions[0].Style).label)).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true))
-							var meta []string
-							for i, v := range w.Versions {
-								state := T(v.State)
-								if v.State == videoRunning && v.task != nil {
-									state = v.task.status
+							ui.Row().Style(s.Gap(12), s.Wrap(true)).Children(func() {
+								for i, v := range w.Versions {
+									state := T(v.State)
+									if v.State == videoRunning && v.task != nil {
+										state = v.task.status
+									}
+									// 状态用语义色：失败和中断要一眼看出来，草稿与已取消保持次要。
+									color := p.muted
+									switch v.State {
+									case videoFailed, videoInterrupted:
+										color = alertInk
+									case videoRunning, videoQueued:
+										color = p.accent
+									case videoReady:
+										color = p.text
+									}
+									ui.Text(videoShape(i == 1)+" · "+state).Style(s.FontSize(12), s.TextColor(color), s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).TooltipTruncated()
 								}
-								meta = append(meta, videoShape(i == 1)+" · "+state)
-							}
-							ui.Text(strings.Join(meta, "　")).Style(s.FontSize(12), s.TextColor(p.muted), s.MaxLines(2))
+							})
 							for _, platform := range uploadPlatforms {
 								if r := w.Results[platform.id]; r != nil {
-									ui.Text(T(platform.name)+" · "+videoResultLabel(r)).Style(s.FontSize(12), s.TextColor(p.accent))
+									// 待核对和失败用告警色，已提交回到正文色，不再一律用强调色。
+									color := p.accent
+									switch r.State {
+									case uploadUncertain, uploadFailed:
+										color = alertInk
+									case uploadConfirmed:
+										color = p.text
+									case uploadCanceled:
+										color = p.muted
+									}
+									ui.Text(T(platform.name)+" · "+videoResultLabel(r)).Style(s.FontSize(12), s.TextColor(color))
 								}
 							}
 						})
 						pillButton(nil, T("Continue Editing"), s.Transparent, p.muted).Style(s.Padding(0, 6)).Key("edit").OnClick(func() { a.editVideoWork(w, false) })
 						target, review := w.publishTarget()
-						label := T("Post Preview")
+						label, bg, fg := T("Post Preview"), p.hover.Over(p.bg), p.text
 						if review {
-							label = T("Check submission")
+							// 结果待核对时突出动作文字，实心主按钮留给页头的制作入口。
+							label, fg = T("Check submission"), p.accent
 						}
-						pillButton(nil, label, s.Transparent, p.text).Style(s.Padding(0, 6)).Key("publish").OnClick(func() {
+						pillButton(nil, label, bg, fg).Key("publish").OnClick(func() {
 							a.openVideoPost(w, target.id)
 							if review {
 								a.reviewVideoWorkUpload(w, target)
