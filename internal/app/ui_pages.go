@@ -125,6 +125,11 @@ func (a *app) cardGrid(count int, minWidth float32) style.Attr {
 func pageTitle(title string) ui.Element {
 	return ui.Text(title).Style(style.Font(titleFont), style.FontSize(30), style.FontWeight(600), style.LetterSpacing(-0.4))
 }
+
+// 工具页的标题用系统黑体，衬线只留给内容页的大标题。
+func toolPageTitle(title string) ui.Element {
+	return ui.Text(title).Style(style.FontSize(30), style.FontWeight(600), style.LetterSpacing(-0.4))
+}
 func (a *app) heading(title, sub string) {
 	ui.Column().Style(style.Gap(4), style.Margin(0, 0, 18, 0)).Children(func() {
 		if sub != "" {
@@ -1042,8 +1047,8 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 		ui.Show(a.showTrackColumns, func() {
 			a.artistCredits(tr, p.muted, p.text, words).Style(style.Width(a.trackArtistWidth), style.FontSize(13), style.SingleLine(true)).TooltipTruncated()
 		})
-		// 歌单在窄窗仍有专辑列。搜索把这里的空间留给音源，专辑跟在歌手后面。
-		ui.Show(func() bool { return a.route.page == pagePlaylist || a.route.page == pageLiked || a.showTrackColumns() }, func() {
+		// 专辑列与歌手列同进退：窄窗只留标题和歌手，避免同一行出现两套层级。
+		ui.Show(a.showTrackColumns, func() {
 			if tr.Album.ID == "" || !a.trackLib(tr).can("album") {
 				a.markedText(tr.Album.Name, words).Style(style.Grow(2), style.Basis(0), style.MinWidth(0), style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true))
 			} else {

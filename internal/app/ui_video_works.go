@@ -111,7 +111,7 @@ func (a *app) videoWorksPage() {
 	filter, expanded := ui.NewSignal(0), ui.NewSignal(uint64(0))
 	a.scrollPage(func() {
 		ui.Row().Style(s.Align(s.Center), s.Margin(0, 0, 18, 0)).Children(func() {
-			pageTitle(T("Video Projects")).Style(s.Grow(1))
+			toolPageTitle(T("Video Projects")).Style(s.Grow(1))
 			pillButton(iconPlus, T("Create Video"), p.text, p.bg).Key("video-new").OnClick(func() {
 				tr := a.pl.Current()
 				if tr == nil || tr.ShowID != "" {

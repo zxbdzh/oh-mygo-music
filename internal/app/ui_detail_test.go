@@ -212,3 +212,21 @@ func TestDetailFrames(t *testing.T) {
 		}
 	}
 }
+
+// 窄窗歌单不显示专辑列：与歌手列同进退，同一行不再出现两套层级。
+func TestNarrowPlaylistDropsTheAlbumColumn(t *testing.T) {
+	a := editTestApp()
+	tr := song("1", "一张相片", "林宥嘉")
+	tr.Album = music.Album{ID: "9", Name: "迷跡波"}
+	a.playlists["10"].Tracks = []music.Track{tr}
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	if r, ok := tt.Find(tr.Album.Name); ok {
+		t.Fatalf("880 wide: the album column is still shown at %+v", r)
+	}
+	tt.Resize(1600, 580)
+	settled(tt)
+	if _, ok := tt.Find(tr.Album.Name); !ok {
+		t.Fatal("1600 wide: the album column is gone")
+	}
+}

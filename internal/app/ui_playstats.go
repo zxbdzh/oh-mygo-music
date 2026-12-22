@@ -294,7 +294,7 @@ func (a *app) statsPluginHint() {
 func (a *app) statsPageHeader(localSelected bool) {
 	p := a.pal
 	ui.Row().Style(style.Wrap(true), style.Gap(12), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
-		pageTitle(T("Listening Stats"))
+		toolPageTitle(T("Listening Stats"))
 		if !localSelected {
 			return
 		}

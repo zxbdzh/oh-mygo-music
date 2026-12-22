@@ -141,7 +141,7 @@ func (a *app) pluginsPage() {
 					title = detail.name()
 				}
 				ui.Row().Style(style.Align(style.Center), style.Wrap(true), style.Gap(12), style.MarginBottom(12)).Children(func() {
-					pageTitle(title).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.FontSize(26))
+					toolPageTitle(title).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.FontSize(26))
 					if adding {
 						ui.Button(T("Installed")).OnClick(a.openPlugins)
 					} else if detail == nil {

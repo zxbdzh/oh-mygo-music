@@ -313,7 +313,7 @@ func (a *app) settingsContent(p palette) {
 					title = T("Search Results")
 				}
 				// 主内容标题上限 26，与设置各分区层级拉开差距即可。
-				pageTitle(title).Style(mygostyle.FontSize(26), mygostyle.MarginBottom(12))
+				toolPageTitle(title).Style(mygostyle.FontSize(26), mygostyle.MarginBottom(12))
 				if query == "" {
 					a.settingsGroup(p, current, "", "")
 					return

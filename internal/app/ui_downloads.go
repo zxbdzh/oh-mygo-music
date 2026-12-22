@@ -31,7 +31,7 @@ func (a *app) downloadPageContent() {
 	top, bottom := a.insets()
 	ui.ScrollView().Key(a.route).TrackScroll(a.pageScroll).Style(s.Grow(1), a.pagePadding(top+pageGap, pagePad, bottom+32)).ScrollbarInsets(s.Pad(top, 0, bottom, 0)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(22), s.MarginBottom(6)).Children(func() {
-			pageTitle(T("Downloads")).Style(s.FontSize(26))
+			toolPageTitle(T("Downloads")).Style(s.FontSize(26))
 			a.browseTabs(&a.downloads.tab, func(i int) {
 				a.downloads.tab = i
 				bump(a.tasksRev)
