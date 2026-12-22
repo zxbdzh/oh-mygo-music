@@ -76,10 +76,10 @@ func (a *app) typedSourceSetting(lib *library, st music.Setting, p palette) bool
 					a.keepTypedSetting(lib, st.Key, d)
 				})
 				// Label is accessibility metadata, not the switch's visible text.
-				ui.Text(st.Label).Style(s.FontSize(12.5), s.FontWeight(500))
+				ui.Text(st.Label).Style(s.FontSize(13), s.FontWeight(500))
 			})
 		case "select":
-			ui.Text(st.Label).Style(s.FontSize(12.5), s.FontWeight(500))
+			ui.Text(st.Label).Style(s.FontSize(13), s.FontWeight(500))
 			buildOptions := func(val string) ([]string, string) {
 				names := make([]string, 0, len(st.Options)+1)
 				chosen := ""
@@ -127,7 +127,7 @@ func (a *app) typedSourceSetting(lib *library, st music.Setting, p palette) bool
 				}
 			})
 		case "password":
-			ui.Text(st.Label).Style(s.FontSize(12.5), s.FontWeight(500))
+			ui.Text(st.Label).Style(s.FontSize(13), s.FontWeight(500))
 			pwSig := ui.NewSignal(draft.value)
 			ui.Watch(func() string {
 				a.settingEditsRev.Get()
@@ -174,7 +174,7 @@ func (a *app) typedSourceSetting(lib *library, st music.Setting, p palette) bool
 			})
 		})
 		if st.Help != "" {
-			ui.Text(st.Help).Style(s.FontSize(11.5), s.TextColor(p.muted), s.LineHeight(1.4))
+			ui.Text(st.Help).Style(s.FontSize(12.5), s.TextColor(p.muted), s.LineHeight(1.4))
 		}
 		if st.Link != "" {
 			ui.RichText(func() { ui.Link(st.Link, st.Link) }).Style(s.FontSize(11.5))

@@ -141,7 +141,7 @@ func (a *app) pluginsPage() {
 					title = detail.name()
 				}
 				ui.Row().Style(style.Align(style.Center), style.Wrap(true), style.Gap(12), style.MarginBottom(12)).Children(func() {
-					pageTitle(title).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0))
+					pageTitle(title).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.FontSize(26))
 					if adding {
 						ui.Button(T("Installed")).OnClick(a.openPlugins)
 					} else if detail == nil {
@@ -339,7 +339,7 @@ func (a *app) installedSourceRows(p palette) {
 					continue
 				}
 				if !shown {
-					ui.Text(title).Style(style.FontSize(15), style.FontWeight(600), style.TextColor(p.text), style.Margin(16, 0, 8, 0))
+					ui.Text(title).Style(style.FontSize(16), style.FontWeight(600), style.TextColor(p.text), style.Margin(16, 0, 8, 0))
 					shown = true
 				}
 				ui.Box().Key(lib.id).Children(func() {
@@ -371,29 +371,32 @@ func (a *app) sourceRow(lib *library, p palette) {
 		}
 	}
 	row.Children(func() {
-		ui.Row().Style(style.Padding(14, 0), style.Gap(14), style.Align(style.Center), style.Wrap(true), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.hairline)).Children(func() {
+		ui.Row().Style(style.Padding(12, 0), style.Gap(14), style.Align(style.Center), style.Wrap(true), style.BorderWidth(0, 0, 1, 0), style.BorderColor(p.hairline)).Children(func() {
 			a.pluginTile(lib)
 			ui.Column().Style(style.Grow(1), style.Basis(180), style.MinWidth(0), style.Gap(4)).Children(func() {
 				ui.Text(lib.name()).Style(style.FontSize(14), style.FontWeight(600))
 				if enabled && lib.account != nil {
-					ui.Text(lib.account.Name).Style(style.FontSize(12), style.TextColor(p.muted))
+					ui.Text(lib.account.Name).Style(style.FontSize(13), style.TextColor(p.muted))
 				}
 				a.sourceStatusSummary(lib, enabled, p)
 				a.sourceHealthSummary(lib, p)
 			})
-			if version := a.settings.PluginUpdates[lib.id]; version != "" {
-				ui.Text(Tf("New version %s", version)).Style(style.FontSize(12), style.TextColor(p.muted))
-			}
-			if enabled && lib.accountFailed && !lib.needsSignIn && !lib.needsSetup {
-				ui.Button(T("Retry")).Key("retry-account").Disabled(lib.accountBusy).OnClick(func() { a.loadAccount(lib) })
-			} else if !enabled {
-				ui.Button(T("Enable")).Label(Tf("Enable %s", lib.name())).OnClick(func() { a.setPluginEnabled(lib, true) })
-			}
-			label := T("Manage")
-			if lib.needsSetup {
-				label = T("Configure")
-			}
-			ui.Button(label).Label(Tf("Manage %s", lib.name())).OnClick(func() { a.openPluginDetails(lib) })
+			// 版本提示和操作合成一组，放不下时整组换行，不会把「管理」单独甩到下一行。
+			ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+				if version := a.settings.PluginUpdates[lib.id]; version != "" {
+					ui.Text(Tf("New version %s", version)).Style(style.FontSize(12), style.TextColor(p.muted), style.MaxWidth(144), style.SingleLine(true)).TooltipTruncated()
+				}
+				if enabled && lib.accountFailed && !lib.needsSignIn && !lib.needsSetup {
+					ui.Button(T("Retry")).Key("retry-account").Disabled(lib.accountBusy).OnClick(func() { a.loadAccount(lib) })
+				} else if !enabled {
+					ui.Button(T("Enable")).Label(Tf("Enable %s", lib.name())).OnClick(func() { a.setPluginEnabled(lib, true) })
+				}
+				label := T("Manage")
+				if lib.needsSetup {
+					label = T("Configure")
+				}
+				ui.Button(label).Label(Tf("Manage %s", lib.name())).OnClick(func() { a.openPluginDetails(lib) })
+			})
 		})
 		if enabled && lib.needsSetup {
 			notice(p, setupNotice(lib, lib.src.Info()))

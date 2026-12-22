@@ -150,7 +150,8 @@ func (a *app) sourceDiagnosisView() {
 			if lib == nil {
 				return
 			}
-			ui.Text(T("Source diagnostics")+" · "+lib.name()).Style(s.FontSize(17), s.FontWeight(700), s.SingleLine(true))
+			// 插件名很长时标题折成两行，不再被截断在弹窗边上。
+			ui.Text(T("Source diagnostics")+" · "+lib.name()).Style(s.FontSize(18), s.FontWeight(700), s.MaxLines(2), s.LineHeight(1.25))
 			ui.ScrollView().Key("steps").Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 				ui.Column().Style(s.Gap(14)).Children(func() {
 					for i, step := range a.sourceDiagnosticSteps(lib) {
@@ -159,8 +160,8 @@ func (a *app) sourceDiagnosisView() {
 							color = p.accent
 						}
 						ui.Column().Key(i).Style(s.Gap(4)).Children(func() {
-							ui.Text(step.label).Style(s.FontSize(12.5), s.FontWeight(600), s.TextColor(color))
-							ui.Text(step.detail).Style(s.FontSize(12), s.TextColor(color), s.LineHeight(1.4))
+							ui.Text(step.label).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(color))
+							ui.Text(step.detail).Style(s.FontSize(13), s.TextColor(color), s.LineHeight(1.4))
 						})
 					}
 				})

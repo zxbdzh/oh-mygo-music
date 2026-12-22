@@ -312,7 +312,8 @@ func (a *app) settingsContent(p palette) {
 				if query != "" {
 					title = T("Search Results")
 				}
-				pageTitle(title).Style(mygostyle.MarginBottom(12))
+				// 主内容标题上限 26，与设置各分区层级拉开差距即可。
+				pageTitle(title).Style(mygostyle.FontSize(26), mygostyle.MarginBottom(12))
 				if query == "" {
 					a.settingsGroup(p, current, "", "")
 					return
@@ -437,23 +438,23 @@ func settingsHeading(block settingsBlock, title string, glyph *ui.SVG) {
 		colors := appPalette
 		ui.Row().Style(mygostyle.Padding(16, 0, 8, 0), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 			ui.Icon(glyph).Style(mygostyle.Width(16), mygostyle.Height(16), mygostyle.TextColor(colors.muted)).IgnoreInput(true)
-			ui.Text(title).Style(mygostyle.FontSize(15), mygostyle.FontWeight(600), mygostyle.TextColor(colors.text))
+			ui.Text(title).Style(mygostyle.FontSize(17), mygostyle.FontWeight(600), mygostyle.TextColor(colors.text))
 		})
 	})
 }
 
-// settingsRowView is a row of the settings: what it is, said under it, and its
-// control at the end.
+// 只改排列方向，缩放时不重建输入控件所在的容器。
 func settingsRowView(p palette, label, desc string, control func()) {
-	padding := float32(12)
-	if ui.Current().Size().Get().Height <= 705 {
-		padding = 6
-	}
-	ui.Row().Style(mygostyle.Padding(padding, 0), mygostyle.Gap(16), mygostyle.Align(mygostyle.Center), mygostyle.MinHeight(48)).Children(func() {
-		ui.Column().Style(mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.MinWidth(0), mygostyle.Gap(3)).Children(func() {
+	size := ui.Current().Size()
+	narrow := func() bool { return size.Get().Width-settingsNavWidth() < 520 }
+	row := ui.Row().Style(mygostyle.PaddingY(12), mygostyle.Gap(16), mygostyle.Align(mygostyle.Center), mygostyle.MinHeight(48),
+		mygostyle.When(func() bool { return size.Get().Height <= 705 }, mygostyle.PaddingY(6)),
+		mygostyle.When(narrow, mygostyle.Direction(mygostyle.Vertical), mygostyle.Gap(8), mygostyle.Align(mygostyle.Start)))
+	row.Children(func() {
+		ui.Column().Style(mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.MinWidth(0), mygostyle.Gap(4)).Children(func() {
 			ui.Text(label).Style(mygostyle.FontSize(13.5), mygostyle.FontWeight(500))
 			if desc != "" {
-				ui.Text(desc).Style(mygostyle.FontSize(12), mygostyle.TextColor(p.muted), mygostyle.LineHeight(1.4))
+				ui.Text(desc).Style(mygostyle.FontSize(13), mygostyle.TextColor(p.muted), mygostyle.LineHeight(1.4))
 			}
 		})
 		control()
@@ -1281,7 +1282,7 @@ func (a *app) sourceSetting(lib *library, st music.Setting, p palette) {
 		a.settingText[key] = text
 	}
 	ui.Column().Style(mygostyle.Gap(4)).Children(func() {
-		ui.Text(st.Label).Style(mygostyle.FontSize(12.5), mygostyle.FontWeight(500))
+		ui.Text(st.Label).Style(mygostyle.FontSize(13), mygostyle.FontWeight(500))
 		in := draftInput(text)
 		in.Key("value").Style(mygostyle.AlignSelf(mygostyle.Start), mygostyle.Width(320), mygostyle.MaxWidth(mygostyle.Percent(100)), mygostyle.FontSize(13)).Label(st.Label)
 		in.OnSubmit(func() { a.keepSetting(lib, st.Key, *text) })
@@ -1291,7 +1292,7 @@ func (a *app) sourceSetting(lib *library, st music.Setting, p palette) {
 			}
 		})
 		if st.Help != "" {
-			ui.Text(st.Help).Style(mygostyle.FontSize(11.5), mygostyle.TextColor(p.muted), mygostyle.LineHeight(1.4))
+			ui.Text(st.Help).Style(mygostyle.FontSize(12.5), mygostyle.TextColor(p.muted), mygostyle.LineHeight(1.4))
 		}
 		if st.Link != "" {
 			ui.RichText(func() { ui.Link(st.Link, st.Link) }).Style(mygostyle.FontSize(11.5))
