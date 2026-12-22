@@ -588,7 +588,21 @@ func (a *app) sidebar() {
 			}
 			// 常用入口随歌单滚走，只有当前音源停在品牌下方。
 			ui.Column().Style(s.Position(s.Sticky), s.Top(0), s.NoShrink(true), s.Background(func() s.Color { return sidebarSurface(c.Theme()) }),
-				s.MarginTop(sidebarSize(8, 1)), s.PaddingTop(2), s.PaddingBottom(sidebarSize(6, 1))).Children(a.sourceSwitcher)
+				s.MarginTop(sidebarSize(8, 1)), s.PaddingTop(2), s.PaddingBottom(sidebarSize(6, 1))).Children(func() {
+				a.sourceSwitcher()
+				// 吸顶音源下方给一层渐隐：歌单滚上来时不硬切在音源行下面。
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(-14), s.Height(14), s.Opacity(func() float32 {
+					if scroll.Y() > 0 {
+						return 1
+					}
+					return 0
+				})).PassThrough(true).Draw(func(cp *ui.Painter, r ui.Rect) {
+					bg := sidebarSurface(cp.Theme())
+					cp.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+						{Color: bg, At: 0}, {Color: bg.Alpha(0), At: 1},
+					}}, 0)
+				})
+			})
 			for _, n := range a.sidebarItems() {
 				if n.route.page != pageHome {
 					a.navItem(n.icon, n.label, n.route)
@@ -1238,7 +1252,8 @@ func (a *app) sourceSwitcher() {
 	}
 	chosen := ui.NewSignal(a.id)
 	sel := ui.SelectBase(chosen)
-	b := sel.Trigger.Key("source").Label(T("Switch Music Source")).Disabled(len(a.libs) < 2).
+	// 只有一个音源时也保持可点：点开只看到带勾的那一行，不做成一眼像坏了的禁用态。
+	b := sel.Trigger.Key("source").Label(T("Switch Music Source")).
 		Style(s.Height(sidebarSize(34, 30)), s.NoShrink(true), s.PaddingX(sidebarSize(10, 7)), s.Gap(sidebarSize(10, 7)), s.Radius(7), s.Align(s.Center))
 	if len(a.libs) > 1 {
 		b.Style(s.BorderWidth(1), s.BorderColor(p.hairline), s.Hover(s.Background(p.hover)), s.Pressed(s.Scale(0.987)), roundBtnTransition)
