@@ -204,3 +204,12 @@ func TestStageBackdropKeepsDimRowsReadable(t *testing.T) {
 		t.Errorf("a dark cover took alpha %.3f", got)
 	}
 }
+
+// 舞台没有封面配色时，试调面板必须和舞台一样保持深色；跟应用主题走会变成白卡片压在深色舞台上。
+func TestStagePanelStaysDarkWithoutCoverColors(t *testing.T) {
+	a := newTestApp()
+	a.stagePalette = stagePaletteState{}
+	if p := a.stagePanelPalette(); !p.dark {
+		t.Fatal("no cover colors made the stage panel follow the light app theme")
+	}
+}

@@ -58,16 +58,10 @@ func (a *app) stagePreviewExpanded() bool {
 	return a.stageTrial != nil && a.stageTrial.expanded
 }
 
-// stagePanelPalette 让样式面板跟着舞台的明暗走：舞台有配色时看配色底色，没有配色时跟随应用主题。
+// stagePanelPalette 让样式面板和舞台顶栏用同一套明暗判据：舞台是浅色配色时面板跟着浅，否则保持深色。
 func (a *app) stagePanelPalette() palette {
-	bg := a.stagePalette.ink.bg
-	c := ui.Current()
-	light := !c.Theme().Dark
-	if bg.A != 0 {
-		light = stageLuminance(bg) > 0.179
-	}
-	if light {
-		if c.Theme().Dark {
+	if a.stageChromeLightPeek() {
+		if ui.Current().Theme().Dark {
 			return lightPalette
 		}
 		return a.pal

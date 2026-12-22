@@ -639,3 +639,49 @@ func TestUpNextModesRoundTrip(t *testing.T) {
 		t.Fatal("leaving the wall changed the queue or current song")
 	}
 }
+
+// 打开和合上右栏时封面列都要经过中间大小，而不是在一帧内消失或出现。
+func TestDrawerFadesTheCoverOut(t *testing.T) {
+	a, tt, _ := playingApp()
+	// 宽度在 720 与 1100 之间：右栏展开时封面要让位给歌词。
+	tt.Resize(1000, 700)
+	a.nowPlaying.Set(true)
+	settled(tt)
+	before, ok := tt.Find("Album Cover")
+	if !ok {
+		t.Fatal("no cover before the drawer opens")
+	}
+	// 右栏里也有一张小封面，只认左侧那一列。
+	inPlace := func(r ui.Rect) bool { return r.X <= before.X+before.W }
+	// 一帧一帧往前走，看封面有没有停在中间大小的那一帧。
+	inBetween := func() bool {
+		for i := 0; i < 8; i++ {
+			tt.Advance(20 * time.Millisecond)
+			tt.Frame()
+			if r, ok := tt.Find("Album Cover"); ok && inPlace(r) && r.W < before.W-8 && r.W > before.W/4 {
+				return true
+			}
+		}
+		return false
+	}
+	a.setNowPlayingDrawer(paneQueue)
+	tt.Frame()
+	if !inBetween() {
+		t.Fatal("the cover went from full size to gone without an in-between frame")
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	if r, ok := tt.Find("Album Cover"); ok && inPlace(r) && r.W > before.W/2 {
+		t.Fatalf("the cover is still there with the drawer open: %+v", r)
+	}
+	a.setNowPlayingDrawer(0)
+	tt.Frame()
+	if !inBetween() {
+		t.Fatal("the cover came back at full size without an in-between frame")
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	if r, ok := tt.Find("Album Cover"); !ok || !inPlace(r) || r.W < before.W-2 || r.W > before.W+2 {
+		t.Fatalf("the cover did not come back to its size: %+v, was %+v", r, before)
+	}
+}

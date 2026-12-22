@@ -938,6 +938,19 @@ func (a *app) nowPlayingMore(tr *music.Track, pane int, video bool, fg mygostyle
 func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent mygostyle.Color, w, h float32) {
 	// 窄窗展开右栏时优先留足歌词空间。
 	coverVisible := func(drawer bool) bool { return w >= 720 && h >= 310 && (!drawer || w >= 1100) }
+	// 右栏开合用 200ms 过渡：封面列收窄淡出、歌词左缘跟着滑，不在一帧内重排。
+	drawerMix := ui.AnimateTo(func() float32 {
+		if a.npDrawer.Get() != 0 {
+			return 1
+		}
+		return 0
+	}, ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut})
+	coverMix := ui.AnimateTo(func() float32 {
+		if coverVisible(a.npDrawer.Get() != 0) {
+			return 1
+		}
+		return 0
+	}, ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut})
 	top := a.playingToolsHeight()
 	bodyPane := pane
 	if drawerPane(pane) {
@@ -952,39 +965,37 @@ func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent my
 		})
 		type coverLayout struct{ drawer, record bool }
 		ui.DynamicOn(func() coverLayout { return coverLayout{a.npDrawer.Get() != 0, recordOnly.Get()} }, func(layout coverLayout) {
-			drawer := layout.drawer
-			if !coverVisible(drawer) {
-				return
-			}
-			pad := max(w*0.08, (w-npMaxWidth)/2)
-			coverSize := min(w*0.304, (h-top)*0.61, 454)
+			// 封面列始终留着、收窄到 0 就让位：过渡期间不重建分支，里面的信号读取都在跟踪范围内。
+			padClosed := max(w*0.08, (w-npMaxWidth)/2)
+			sizeClosed := min(w*0.304, (h-top)*0.61, 454)
 			if layout.record {
-				coverSize = min(w*0.37, (h-top)*0.8, 512)
+				sizeClosed = min(w*0.37, (h-top)*0.8, 512)
 			}
-			if drawer {
-				pad = max(w*0.045, (w-queueDrawerWidth(w)-npMaxWidth)/2)
-				coverSize = min(coverSize, (w-queueDrawerWidth(w))*0.34)
-			}
-			ui.Column().Key("np-cover-column").Style(mygostyle.Width(coverSize+pad), mygostyle.NoShrink(true), mygostyle.Padding(0, 0, 20, pad), mygostyle.Justify(mygostyle.Center)).PassThrough(true).Children(func() {
-				a.npMorph(ui.Box().Key("cover-morph").Style(mygostyle.Width(coverSize), mygostyle.Height(coverSize))).Children(func() {
-					a.npCover(func() *artwork { return art }, func() float32 { return coverSize }, func() mygostyle.Color { return accent })
+			padOpen := max(w*0.045, (w-queueDrawerWidth(w)-npMaxWidth)/2)
+			sizeOpen := min(sizeClosed, (w-queueDrawerWidth(w))*0.34)
+			pad := func() float32 { return lerp(padClosed, padOpen, drawerMix.Get()) }
+			coverSize := func() float32 { return lerp(sizeClosed, sizeOpen, drawerMix.Get()) }
+			ui.Column().Key("np-cover-column").Style(mygostyle.Width(func() float32 { return (coverSize() + pad()) * coverMix.Get() }), mygostyle.NoShrink(true), mygostyle.Padding(0, 0, 20, 0), mygostyle.PaddingLeft(func() float32 { return pad() * coverMix.Get() }), mygostyle.Justify(mygostyle.Center), ui.LiveOpacity(coverMix)).PassThrough(true).Children(func() {
+				a.npMorph(ui.Box().Key("cover-morph").Style(mygostyle.Width(func() float32 { return coverSize() * coverMix.Get() }), mygostyle.Height(func() float32 { return coverSize() * coverMix.Get() }))).Children(func() {
+					a.npCover(func() *artwork { return art }, func() float32 { return coverSize() * coverMix.Get() }, func() mygostyle.Color { return accent })
 				})
 				if !layout.record {
-					a.npRise(ui.Column().Key("np-credit").Style(mygostyle.Width(coverSize), mygostyle.Gap(4), mygostyle.Margin(20, 0, 0, 0)), 1).Children(func() {
-						a.playingCredits(tr, min(28, coverSize/11), accent)
+					// 收窄时曲目信息保持原宽、被外层裁掉，不在窄列里重新折行。
+					a.npRise(ui.Box().Key("np-credit-clip").Style(mygostyle.Width(func() float32 { return coverSize() * coverMix.Get() }), mygostyle.Overflow(mygostyle.Clip)), 1).Children(func() {
+						ui.Column().Key("np-credit").Style(mygostyle.Width(func() float32 { return coverSize() }), mygostyle.Gap(4), mygostyle.Margin(20, 0, 0, 0)).Children(func() {
+							a.playingCredits(tr, min(28, coverSize()/11), accent)
+						})
 					})
 				}
 			})
 		})
 		content := ui.Column().Key("pane").Style(mygostyle.Grow(1), mygostyle.Basis(0), mygostyle.MinWidth(0), mygostyle.Overflow(mygostyle.Clip), mygostyle.Padding(0, 16, 0, 0), mygostyle.PaddingLeft(func() float32 {
-			drawer := a.npDrawer.Get() != 0
-			if coverVisible(drawer) {
-				if drawer {
-					return min(100, max(46, w*0.042))
-				}
-				return min(112, w*0.072)
+			// 封面列淡出淡入时歌词左缘跟着滑，不在一帧内重排。
+			with := min(112, w*0.072)
+			if a.npDrawer.Get() != 0 {
+				with = min(100, max(46, w*0.042))
 			}
-			return 20
+			return lerp(20, with, coverMix.Get())
 		}))
 		a.npRise(content, 2).Children(func() {
 			ui.Show(func() bool { return !recordOnly.Get() && !coverVisible(a.npDrawer.Get() != 0) }, func() {
@@ -1177,6 +1188,12 @@ func (a *app) npGlassControlDark(e ui.Element) ui.Element {
 func (a *app) stageChromeLight() bool {
 	bg := a.stagePalette.ink.bg
 	return a.npPane.Get() == paneStage && bg.A != 0 && stageLuminance(bg) > 0.179
+}
+
+// stageChromeLightPeek 与 stageChromeLight 同一判据，但在构建体里读当前值，不留下信号依赖。
+func (a *app) stageChromeLightPeek() bool {
+	bg := a.stagePalette.ink.bg
+	return a.npPane.Peek() == paneStage && bg.A != 0 && stageLuminance(bg) > 0.179
 }
 
 func (a *app) npStageGlassControl(e ui.Element) ui.Element {
@@ -1744,16 +1761,23 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 						mygostyle.Align(mygostyle.Start), mygostyle.Gap(6),
 						ui.LiveOpacity(alpha),
 					)
+					// 相邻句始终清晰，翻词、暂停或悬停时可以直接读远处的行；远处只给主句一点模糊，译文字号小，保持清晰。
+					var soft *ui.Animated
 					if st.lyricTiming {
-						// 相邻句始终清晰，翻词、暂停或悬停时可以直接读远处的行。
-						soft := ui.AnimateTo(func() float32 {
+						soft = ui.AnimateTo(func() float32 {
 							cur := curFn()
 							if cur < 0 || hovered.Get() || !a.ps.playing.Get() || (st.reading != nil && st.reading.Get()) {
 								return 0
 							}
-							return min(2, max(0, abs32(float32(i-cur))-1)*0.8)
+							return min(0.8, max(0, abs32(float32(i-cur))-1)*0.4)
 						}, ui.Animation{Duration: 220 * time.Millisecond, NonMotion: true})
-						text.Style(mygostyle.Blur(func() float32 { return soft.Get() }))
+					}
+					// 只给主句加模糊，译文不加。
+					soften := func(e ui.Element) ui.Element {
+						if soft != nil {
+							e.Style(mygostyle.Blur(func() float32 { return soft.Get() }))
+						}
+						return e
 					}
 					if st.shadow {
 						text.Style(ui.TextShadow(0, 1, 4, mygostyle.RGBA(0, 0, 0, 0.65)))
@@ -1801,7 +1825,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 								// 文字阴影不能跟着时间变，长音强调时按辉光档位重建整行词。
 								ui.Dynamic(func() {
 									glowKey.Get()
-									ui.RichText(func() {
+									soften(ui.RichText(func() {
 										for wi, wd := range l.Words {
 											w, e := wd, emphas[wi]
 											step := ui.NewMemo(func() int {
@@ -1820,13 +1844,13 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 											}
 											ui.Text(w.Text).Key(wi).Style(attrs...)
 										}
-									}).Key("words").Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4))
+									}).Key("words").Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4)))
 								})
 							}, func() {
-								ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk()))
+								soften(ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk())))
 							})
 						} else {
-							ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk()))
+							soften(ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk())))
 						}
 						if l.Translation != "" {
 							ui.Text(l.Translation).Style(mygostyle.FontSize(17), mygostyle.FontWeight(600), mygostyle.TextColor(a.readingInk().Alpha(0.7)))
