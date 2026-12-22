@@ -688,6 +688,7 @@ func (a *app) playerBar() {
 	// 歌词、待播、静音、更多和留白共 158。失败时只缩进度条，不移动音量滑块。
 	volumeWidth := sideW - 158
 	infoWidth := float32(0)
+	// 失败时左侧胶囊最多 300；恢复入口放到标题下面一行，并排会把歌名挤到只剩几个字。
 	if recovery {
 		sideW = min(300, (available-minControls)/2)
 		if !tag {
@@ -796,6 +797,15 @@ func (a *app) playerBar() {
 				ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 					playbackTitleRow(tr.Name, 14, 1, p.text, p, tag)
 					ui.Row().Style(style.Align(style.Center), style.Gap(4)).Children(func() {
+						if recovery {
+							// 失败态：详情、换源和其他版本放在标题下面一行，歌名占满整列；状态文字让位。
+							if fb.Failure != "" {
+								a.playbackDetailsTrigger("bar", tr, fb, p.accent, p.hover, "", true, p.dark, false)
+							}
+							a.playbackSwitchButton(tr, fb, p.accent, p.hover)
+							a.alternativeButton(tr, fb, p.accent, p.hover)
+							return
+						}
 						if sub, isErr := a.playbackStatusText(fb); sub != "" {
 							ink := p.muted
 							if isErr {
@@ -809,7 +819,13 @@ func (a *app) playerBar() {
 							if tr.ArtistNames() != "" || fb.Stage != "" {
 								ui.Text("·").Style(style.FontSize(12), style.TextColor(p.muted))
 							}
-							ui.Text(source).Tooltip(source).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(124), style.Shrink(0))
+							// 窄窗先让位给歌手：来源名跟着缩并截断，不再锁死 124 的宽度。
+							ui.Text(source).Tooltip(source).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(func() float32 {
+								if w < 1000 {
+									return 84
+								}
+								return 124
+							}), style.Shrink(1), style.MinWidth(0))
 						}
 					})
 				})
@@ -822,17 +838,7 @@ func (a *app) playerBar() {
 			})
 			// 失败时直接保留详情和换源入口，不能藏到二级菜单里。
 			a.syncPlaybackDetailsState(tr, fb)
-			if recovery {
-				ui.Column().Style(style.Gap(3), style.NoShrink(true)).Children(func() {
-					ui.Row().Style(style.Gap(3)).Children(func() {
-						if fb.Failure != "" {
-							a.playbackDetailsTrigger("bar", tr, fb, p.accent, p.hover, "", true, p.dark, false)
-						}
-						a.playbackSwitchButton(tr, fb, p.accent, p.hover)
-					})
-					a.alternativeButton(tr, fb, p.accent, p.hover)
-				})
-			} else if w >= 720 {
+			if w >= 720 && !recovery {
 				heart := p.muted
 				if onReading {
 					heart = p.accent
