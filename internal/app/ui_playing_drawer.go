@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/i18n"
 	"mygo-music/internal/music"
 )
 
@@ -39,21 +40,26 @@ func (a *app) drawerTabs(tr *music.Track) []npTab {
 	return tabs
 }
 
-// paneIcon 是播放页视图切换用的图标。
-func paneIcon(pane int) *ui.SVG {
+// 两处歌词入口共用同一标志，避免和相邻的待播清单混淆。
+func paneGlyph(pane int, size float32) {
+	icon := iconNote
 	switch pane {
 	case paneLyrics:
-		return iconLyrics
+		if i18n.Language() == i18n.Chinese {
+			ui.Text(T("Lyrics symbol")).Style(s.FontSize(size-1), s.FontWeight(550))
+			return
+		}
+		icon = iconLyrics
 	case paneStage:
-		return iconWaveform
+		icon = iconWaveform
 	case paneMV:
-		return iconVideo
+		icon = iconVideo
 	case paneShow:
-		return iconPodcast
+		icon = iconPodcast
 	case paneCaptions:
-		return iconCaptions
+		icon = iconCaptions
 	}
-	return iconNote
+	ui.Icon(icon).Style(s.Width(size), s.Height(size))
 }
 
 func drawerIcon(pane int) *ui.SVG {
@@ -138,7 +144,8 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int]) {
 						}
 					})
 				} else {
-					buttons[i] = iconButtonDyn(func() *ui.SVG { return paneIcon(tab.pane) }, 19, ink, func() string { return tab.label }).Tooltip(tab.label)
+					buttons[i] = iconButtonWith(func() { paneGlyph(tab.pane, 19) }, 19, fg, tab.label).
+						Style(s.TextColor(ink)).Tooltip(tab.label)
 				}
 				buttons[i].OnClick(func() { choose(i) })
 				ui.Box().Style(width, s.Height(2)).PassThrough(true).Children(func() {

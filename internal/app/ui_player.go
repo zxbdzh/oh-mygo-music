@@ -11,7 +11,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/i18n"
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 	"mygo-music/internal/player"
@@ -99,14 +98,18 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		st.at = x
 		st.rest()
 	})
-	// 框架不为已移除的节点补发移出事件：条被拆掉时指针就不在它上面，预览也要收起。
+	cancelDrag := func() {
+		if st.active || st.held.Peek() {
+			st.active = false
+			st.held.Set(false)
+			st.v.Set(pl.Position().Seconds())
+		}
+		st.rest()
+	}
+	// 缩放会重建进度条，旧控件收不到松手事件；卸载时取消预览，不提交跳播。
 	ui.OnCleanup(func() {
 		st.over = false
-		if st.cancel != nil {
-			st.cancel()
-			st.cancel = nil
-		}
-		st.dwelled.Set(false)
+		cancelDrag()
 	})
 	s.OnPointer(func(ev ui.PointerEvent) {
 		st.at = ev.X
@@ -117,10 +120,7 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 				st.active = true
 			}
 		case ui.PointerCancel:
-			st.held.Set(false)
-			st.active = false
-			st.v.Set(pl.Position().Seconds())
-			st.rest()
+			cancelDrag()
 		case ui.PointerRelease:
 			if st.held.Peek() {
 				st.held.Set(false)
@@ -537,7 +537,9 @@ func (a *app) volumeSlider(color, track style.Color, width float32) {
 			thick, v := thick.Peek(), float32(v.Peek())
 			y := r.Y + (r.H-thick)/2
 			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, track, thick/2)
-			p.Fill(ui.Rect{X: r.X, Y: y, W: max(thick, r.W*v), H: thick}, color, thick/2)
+			if v > 0 {
+				p.Fill(ui.Rect{X: r.X, Y: y, W: max(thick, r.W*v), H: thick}, color, thick/2)
+			}
 		})
 	})
 }
@@ -673,34 +675,34 @@ func (a *app) playerBar() {
 	}
 	fb := pl.Feedback()
 	recovery := tr != nil && (fb.Failure != "" || tr.Unavailable)
-	// 进度条优先收窄，两侧各留出封面、八字歌名、版本和喜欢按钮所需的宽度。
-	infoWidth, controlsWidth := float32(0), min(450, w*0.47, max(300, w-2*(pad+gap+244)))
+	// 中间胶囊左右各 12；给两翼预留等宽，八字歌名和版本标签不用互相挤压。
+	const centerPadding, minControls, maxControls = 24, 210, 450
+	tag := w >= 820
+	sideW := float32(196)
+	if tag {
+		sideW = 268
+	}
+	pad = max(pad, (w-maxControls-centerPadding)/2-sideW-gap)
+	available := w - 2*(pad+gap) - centerPadding
+	sideW = min(sideW, (available-minControls)/2)
+	// 歌词、待播、静音、更多和留白共 158。失败时只缩进度条，不移动音量滑块。
+	volumeWidth := sideW - 158
+	infoWidth := float32(0)
 	if recovery {
-		// 窄窗下收短进度条，给错误摘要、恢复按钮和右侧音量控件留位。
-		infoWidth = min(300, w*0.42)
-		controlsWidth = min(controlsWidth, max(210, w-2*(pad+gap)-infoWidth-210))
-	}
-	// 两侧胶囊等宽，中间那块才留在窗口正中、左右空隙才相等。
-	// 宽度按右侧胶囊的四个控件算：歌词 30、队列 32、音量、更多 32，加间距 12 和内边距 16。
-	sideW, tag := float32(0), true
-	if tr != nil && !recovery {
-		volume := float32(32)
-		if w >= 820 {
-			volume = 36 + min(78, w*0.072)
+		sideW = min(300, (available-minControls)/2)
+		if !tag {
+			// 折叠音量后右侧只需 154，余量优先给换源与错误详情。
+			sideW = min(300, available-minControls-154)
 		}
-		sideW = 122 + volume
-		if w < 820 {
-			// 右侧收成四个按钮的窄窗里，左侧跟着等宽会把文字列压到 40px，版本标签会把歌名挤没；
-			// 左侧用上行内的空位，标签留到音量滑块出现时再拆出来。
-			sideW = max(sideW, (w-2*pad-2*gap-controlsWidth)/2)
-			tag = false
-		}
+		infoWidth = sideW
 	}
-	fill := p.subtle
+	controlsWidth := min(maxControls, max(minControls, available-2*sideW))
+	if tr == nil {
+		sideW = 0
+	}
+	fill := style.Palette.Background
 	if open {
 		fill = p.bg
-	} else if !p.dark {
-		fill = white
 	}
 	glassy := a.glassOn(c)
 	// 玻璃胶囊：底栏上的三组控件各占一块；玻璃关掉时只是同样的内边距，没有材质。
@@ -730,7 +732,7 @@ func (a *app) playerBar() {
 	bar.Children(func() {
 		if glassy && !open {
 			// 只让浏览内容渐隐；舞台和 MV 铺满窗口，不能在侧栏右侧叠一层页面底色。
-			ui.Box().Key("bar-edge").Style(style.Position(style.Absolute), style.Top(-10), style.Left(func() float32 {
+			ui.Box().Key("bar-edge").Style(style.Position(style.Absolute), style.Top(-24), style.Left(func() float32 {
 				// 软边缘只盖主区：侧栏面板占着左边那一列，盖上去会把面板下沿也抹掉。
 				a.pageRev.Get()
 				if a.inSettings() || a.route.page == pageVideoEditor || a.route.page == pageVideoPublish {
@@ -738,7 +740,13 @@ func (a *app) playerBar() {
 				}
 				return navWidth(c.Size().Get().Width)
 			}), style.Right(0), style.Bottom(0)).PassThrough(true).
-				Material(glass.ScrollEdge{Bottom: true, Background: style.Palette.Background})
+				Draw(func(cp *ui.Painter, r ui.Rect) {
+					// 先在播控上方淡出滚动内容，避免玻璃间隙中露出半行歌名。
+					bg := cp.Theme().Background
+					cp.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+						{Color: bg.Alpha(0), At: 0}, {Color: bg, At: 0.19},
+					}}, 0)
+				})
 		} else if !glassy {
 			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(1), style.Background(p.hairline)).PassThrough(true)
 		}
@@ -856,21 +864,13 @@ func (a *app) playerBar() {
 			if open && regularPlayingPane(pane) {
 				ink = p.accent
 			}
-			label := T("Lyrics")
+			label, glyph := T("Lyrics"), paneLyrics
 			if tr != nil && tr.ShowID != "" {
-				label = T("About This Episode")
+				label, glyph = T("About This Episode"), paneShow
 			}
 			button := ui.ButtonBase().Key("lyrics").Label(label).Tooltip(label).Disabled(tr == nil).Style(style.Width(30), style.Height(30), style.Align(style.Center), style.Justify(style.Center), style.Radius(6), style.TextColor(ink), style.Hover(style.Background(p.hover)))
 			barButton(button)
-			button.Children(func() {
-				if tr != nil && tr.ShowID != "" {
-					ui.Icon(iconPodcast).Style(style.Width(16), style.Height(16))
-				} else if i18n.Language() == i18n.Chinese {
-					ui.Text(T("Lyrics symbol")).Style(style.FontSize(15), style.FontWeight(550))
-				} else {
-					ui.Icon(iconLyrics).Style(style.Width(16), style.Height(16))
-				}
-			})
+			button.Children(func() { paneGlyph(glyph, 16) })
 			button.OnClick(func() {
 				if a.nowPlaying.Peek() && regularPlayingPane(a.npPane.Peek()) {
 					a.nowPlaying.Set(false)
@@ -881,12 +881,12 @@ func (a *app) playerBar() {
 				a.nowPlaying.Set(true)
 			})
 			a.queueDrawerButton(p)
-			if w >= 820 {
+			if tag {
 				vol := p.text
 				if onReading {
 					vol = p.accent
 				}
-				a.volumeSlider(vol, p.press, min(78, w*0.072))
+				a.volumeSlider(vol, p.press, volumeWidth)
 			} else {
 				a.volumeButton(p.text)
 			}

@@ -13,6 +13,38 @@ import (
 	"mygo-music/internal/player"
 )
 
+// 宽窗播放失败时，恢复操作曾挤走播放、待播和音量按钮，导致原位点击落空。
+func TestBarFailureKeepsControlsInPlace(t *testing.T) {
+	a := newTestApp()
+	ch := posts(a)
+	usePostedPlayer(a)
+	fake(a).stream = func(_, _ string) (*music.Stream, error) { return nil, music.ErrUnavailable }
+	tr := song("a", "Track A")
+	tr.Source = a.id
+	a.pl.Cue([]music.Track{tr})
+	tt := ui.NewTester(a.view, 2560, 800)
+	settled(tt)
+	center := func(label string) ui.Point {
+		t.Helper()
+		r, ok := tt.Find(T(label))
+		if !ok {
+			t.Fatalf("missing %s", label)
+		}
+		return r.Center()
+	}
+	play, queue, volume := center("Play/Pause"), center("Queue"), center("Volume")
+	a.pl.PlayTrack([]music.Track{tr}, 0)
+	until(t, ch, func() bool { return a.pl.Err() != "" })
+	settled(tt)
+	if abs32(center("Play/Pause").X-play.X) > 1 || abs32(center("Queue").X-queue.X) > 1 || abs32(center("Volume").X-volume.X) > 1 {
+		t.Fatal("recovery moved the play, queue or volume control")
+	}
+	clickShortcut(t, tt, T("Switch source"))
+	if a.playbackSwitch == nil {
+		t.Fatal("switch source action is unreachable")
+	}
+}
+
 type remoteSwitchFailure struct{ *remoteSleepSource }
 
 func (s remoteSwitchFailure) RemotePlay([]string, int, int64) error { return music.ErrUnavailable }

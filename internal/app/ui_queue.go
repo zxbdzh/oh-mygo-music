@@ -97,7 +97,7 @@ func (a *app) queueDrawerButton(p palette) {
 			s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 28, Spread: -4, Color: s.RGBA(0, 0, 0, 0.18)}),
 			s.TextColor(p.text), s.Padding(12), s.Gap(8))
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Text(T("Up Next")).Style(s.FontSize(16), s.FontWeight(650), s.NoShrink(true), s.SingleLine(true))
+			ui.Text(T("Up Next")).Style(s.FontSize(18), s.FontWeight(600), s.NoShrink(true), s.SingleLine(true))
 			ui.Spacer()
 			a.queueSourceLink(p.muted)
 			close := iconButton(iconX, 16, p.muted, T("Close Queue")).Key("close-queue").AutoFocus()
@@ -243,8 +243,10 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 		}
 	}
 	drawer := ui.Column().Key("np-drawer").Style(s.NoShrink(true), s.MinHeight(0), s.Overflow(s.Clip),
-		s.Background(bg), s.Padding(10, 14), s.Gap(8), s.TextColor(a.readingInk()))
-	drawer.Style(s.Enter(s.X(8)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Smooth}))
+		s.Background(bg), s.Padding(12), s.Gap(8), s.TextColor(a.readingInk()))
+	if !ui.Current().Preferences().ReduceMotion {
+		drawer.Style(s.Enter(s.X(12)), ui.Animate(&ui.Transition{Pose: true, Animation: queueCloseEase}))
+	}
 	drawer.Style(s.Width(queueDrawerWidth(w)))
 	if mode := a.npPane.Peek(); mode == paneStage || mode == paneMV {
 		drawer.Style(s.Position(s.Absolute), s.Top(a.playingToolsHeight()), s.Bottom(playerBarHeight), s.Right(0))
@@ -506,6 +508,8 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 	})
 	list.Key("queue").
 		Style(s.Grow(1), s.MinHeight(0), s.Padding(4, 0, 12, 0), s.Gap(2))
+	// 只柔化滚动时被截断的下沿，末行仍能滚到 12px 底部留白之上。
+	list.Mask(ui.Mask{Image: ui.LinearGradient{Angle: 180, From: s.RGB(0, 0, 0), To: s.Transparent, Start: 0.98, End: 1}})
 	if state.shown == 0 && state.topID == 0 {
 		state.following, state.topID = true, 0
 		list.ScrollTo(max(at, 0), s.Start)

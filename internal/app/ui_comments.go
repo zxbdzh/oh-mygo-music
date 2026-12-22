@@ -290,7 +290,7 @@ func (a *app) postComment(cs *commentState) {
 // commentRow is a comment: who wrote it, what, when, and how many liked it,
 // with a thumb to like it too.
 func (a *app) commentRow(cs *commentState, cm *music.Comment, now time.Time) {
-	text, muted := a.readingInk().Alpha(0.92), a.readingInk().Alpha(0.6)
+	text, muted := a.readingInk().Alpha(0.92), a.readingInk().Alpha(0.72)
 	if cs.kind != "" {
 		text, muted = a.pal.text, a.pal.muted
 	}
@@ -306,7 +306,7 @@ func (a *app) commentRow(cs *commentState, cm *music.Comment, now time.Time) {
 			})
 			ui.Text(cm.Text).Style(style.FontSize(15), style.LineHeight(1.55), style.TextColor(text))
 			if cm.Time > 0 {
-				ui.Text(i18n.Ago(time.UnixMilli(cm.Time), now)).Style(style.FontSize(11.5), style.TextColor(muted.Alpha(0.7)))
+				ui.Text(i18n.Ago(time.UnixMilli(cm.Time), now)).Style(style.FontSize(12), style.TextColor(muted))
 			}
 		})
 	})

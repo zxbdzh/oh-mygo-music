@@ -149,10 +149,15 @@ func TestBarTitleSurvivesTheVersionTagAtNarrowWidth(t *testing.T) {
 	if title.W < 60 {
 		t.Errorf("the version tag squeezed the title to %v", title)
 	}
-	// 音量滑块出现后左侧有地方了，标签照旧拆出来。
-	tt.Resize(1200, 600)
-	settled(tt)
-	if _, ok := tt.Find("Live"); !ok {
-		t.Error("the version tag is missing at a wide width")
+	// 之前音量条展开后版本标签虽然还在，八字歌名却只剩四个字。
+	name, version := playbackTitle(tr.Name)
+	for _, w := range []float32{880, 1200} {
+		tt.Resize(w, 600)
+		settled(tt)
+		title, ok := tt.Find(name)
+		badge, found := tt.Find(version)
+		if !ok || !found || title.W < 110 || title.X+title.W > badge.X {
+			t.Errorf("width %v: title %+v is squeezed by version %+v", w, title, badge)
+		}
 	}
 }

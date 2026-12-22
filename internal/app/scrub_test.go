@@ -56,6 +56,46 @@ func TestScrubSeeksOnRelease(t *testing.T) {
 	}
 }
 
+// 缩放会重建进度条，旧条收不到松手时不能卡在拖动预览，也不能误跳到旧位置。
+func TestResizeDuringProgressDrag(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("7", "宝船")})
+	a.pl.SetLyrics(nil)
+	out := audio.NewPlayer(&silence{})
+	out.SetVolume(0)
+	out.Play()
+	a.pl.Attach(out)
+	defer out.Close()
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	progress := func() ui.Point {
+		t.Helper()
+		bar, ok := tt.Find(T("Progress"))
+		if !ok {
+			t.Fatal("no progress bar")
+		}
+		return bar.Center()
+	}
+	tt.Press(progress(), 0)
+	tt.Frame()
+	if !a.barScrub.held.Peek() {
+		t.Fatal("progress drag did not start")
+	}
+	tt.Resize(880, 580)
+	tt.Release(ui.Point{X: 4, Y: 4})
+	settled(tt)
+	if a.barScrub.held.Peek() || a.barScrub.active || a.pl.Position() > 10*time.Second {
+		t.Fatalf("interrupted drag: held=%v active=%v position=%v", a.barScrub.held.Peek(), a.barScrub.active, a.pl.Position())
+	}
+	p := progress()
+	tt.Press(p, 0)
+	tt.Release(p)
+	settled(tt)
+	if pos := a.pl.Position(); pos < 95*time.Second || pos > 105*time.Second {
+		t.Fatalf("click after resize sought to %v, want halfway", pos)
+	}
+}
+
 // The lyric preview shows only once the pointer has rested on the bar for a
 // moment: sweeping along it, or leaving it, shows nothing.
 func TestScrubPreviewDwell(t *testing.T) {

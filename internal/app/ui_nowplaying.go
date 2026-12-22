@@ -28,7 +28,7 @@ func (a *app) readingInk() mygostyle.Color {
 // npSpring is how Now Playing comes and goes, sliding or growing out of the
 // player bar's cover and shrinking back into it, and how it springs back
 // from a pull too short to close it.
-var npSpring = ui.SpringOptions{Duration: 340 * time.Millisecond}
+var npSpring = ui.SpringOptions{Duration: 320 * time.Millisecond}
 
 // npFade is how Now Playing comes and goes while the desktop asks for less
 // motion: it fades, in place.
@@ -1691,16 +1691,9 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 				hovered := ui.NewSignal(false)
 				on := ui.NewMemo(func() bool { return curFn() == i })
 
-				// 按 AMLL 的做法：歌曲歌词的非当前句缩到 97%，暂停时全部回到 100%；播客字幕保留原来的 94%。
+				// 歌词靠亮度区分主次；整句缩放会在跟随滚动时让字形反复跳动。
 				var scale *ui.Animated
-				if st.lyricTiming {
-					scale = ui.AnimateTo(func() float32 {
-						if on.Get() || !a.ps.playing.Get() {
-							return 1
-						}
-						return 0.97
-					}, ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.1}})
-				} else {
+				if !st.lyricTiming {
 					scale = ui.AnimateTo(func() float32 {
 						if on.Get() {
 							return 1
@@ -1720,9 +1713,9 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 						al = 0.82
 					} else if distance := abs32(float32(curFn() - i)); curFn() >= 0 && distance <= 2 {
 						if distance == 1 {
-							al = 0.58
+							al = 0.55
 						} else {
-							al = 0.44
+							al = 0.42
 						}
 					}
 					if quietFn != nil && quietFn() {
@@ -1730,15 +1723,17 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 						al *= quietFaded
 					}
 					return al
-				}, ui.Animation{Duration: 380 * time.Millisecond, NonMotion: true})
+				}, ui.Animation{Duration: 240 * time.Millisecond, NonMotion: true})
 
 				line := ui.ButtonBase().Key(i).Style(
 					mygostyle.Direction(mygostyle.Vertical), mygostyle.Align(mygostyle.Start),
 					mygostyle.Padding(10, 12), mygostyle.Radius(12), mygostyle.Gap(6),
 					mygostyle.Hover(mygostyle.Background(a.readingInk().Alpha(0.06))),
 					mygostyle.Origin(0, 0.5),
-					ui.LivePose(ui.AnimatedPose{Scale: scale}),
 				).FocusRing(false).Label(l.Text).OnHover(func(in bool) { hovered.Set(in) })
+				if scale != nil {
+					line.Style(ui.LivePose(ui.AnimatedPose{Scale: scale}))
+				}
 
 				line.Children(func() {
 					ui.Show(func() bool { return follow.Get() == i }, func() {
@@ -1750,18 +1745,14 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 						ui.LiveOpacity(alpha),
 					)
 					if st.lyricTiming {
-						// 非当前句按距离模糊（AMLL）：上方第 n 句 (n+2)px，下方第 n 句 (n+1)px，封顶 5px；手动翻词时不模糊。
+						// 相邻句始终清晰，翻词、暂停或悬停时可以直接读远处的行。
 						soft := ui.AnimateTo(func() float32 {
-							if on.Get() || (st.reading != nil && st.reading.Get()) {
+							cur := curFn()
+							if cur < 0 || hovered.Get() || !a.ps.playing.Get() || (st.reading != nil && st.reading.Get()) {
 								return 0
 							}
-							cur := curFn()
-							level := float32(i-cur) + 1
-							if i < cur {
-								level = float32(cur-i) + 2
-							}
-							return min(level, 5)
-						}, ui.Animation{Duration: 400 * time.Millisecond, NonMotion: true})
+							return min(2, max(0, abs32(float32(i-cur))-1)*0.8)
+						}, ui.Animation{Duration: 220 * time.Millisecond, NonMotion: true})
 						text.Style(mygostyle.Blur(func() float32 { return soft.Get() }))
 					}
 					if st.shadow {
