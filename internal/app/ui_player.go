@@ -706,6 +706,8 @@ func (a *app) playerBar() {
 		fill = p.bg
 	}
 	glassy := a.glassOn(c)
+	// 舞台和 MV 铺满窗口、底栏没有自己的底色：胶囊改用固定暗底，不把画面提亮，和舞台顶栏按钮同一材质。
+	overPicture := glassy && open && (pane == paneStage || pane == paneMV) && !a.stageChromeLight()
 	// 玻璃胶囊：底栏上的三组控件各占一块；玻璃关掉时只是同样的内边距，没有材质。
 	capsule := func(top, right, bottom, left, width float32, children func()) {
 		e := ui.Row().Style(style.Padding(top, right, bottom, left), style.Radius(barCapsuleRadius), style.Align(style.Center), style.Gap(4), style.Shrink(1), style.MinWidth(0))
@@ -713,7 +715,11 @@ func (a *app) playerBar() {
 			e.Style(style.Width(width))
 		}
 		if glassy {
-			e.Material(glass.Glass{Interactive: true})
+			if overPicture {
+				e.Material(forcedGlass{interactive: true, dark: true})
+			} else {
+				e.Material(glass.Glass{Interactive: true})
+			}
 		}
 		e.Children(children)
 	}
@@ -767,53 +773,64 @@ func (a *app) playerBar() {
 			if open {
 				label, glyph = T("Close Now Playing"), 0
 			}
-			info := ui.ButtonBase().Key("info").Style(style.Gap(10), style.Align(style.Center), style.Shrink(1), style.MinWidth(0)).FocusRing(false).Label(label).Tooltip(tr.Name)
 			hovered := ui.NewSignal(false)
-			info.OnHover(hovered.Set)
-			info.Children(func() {
-				// 共用底栏盖在播放页上方，背后的封面动画不能替代这里的小封面。
-				mini := ui.Box().Key("mini-cover").Ref(&a.barCover).Style(style.Width(48), style.Height(48), style.NoShrink(true), style.Radius(npFromRadius), style.Overflow(style.Clip))
-				mini.Children(func() {
-					// 换歌：旧封面留在原位，新封面淡入；上一首或下一首时两者按方向短滑。
-					dir := float32(a.barCoverDir) * 16
-					slide := func(from, to float32) style.Attr {
-						return ui.LivePose(func() style.Transform { return style.Transform{X: from + (to-from)*a.barCoverProgress()} })
-					}
-					if prev := a.barCoverPrev; prev != "" {
-						a.cover(prev, 120, 48, npFromRadius).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), slide(0, -dir))
-					}
-					a.cover(tr.Album.ImageURL, 120, 48, npFromRadius).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), slide(dir, 0), ui.LiveOpacity(a.barCoverProgress))
-					ui.Show(hovered, func() {
-						ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(npFromRadius), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.38)), style.TextColor(white)).Children(func() {
-							ui.Icon(iconDown).Style(style.Width(18), style.Height(18), style.Rotate(glyph))
-							if tr.Album.ImageURL != "" {
-								badge := ui.ButtonBase().Key("bar-save-cover").Style(style.Position(style.Absolute), style.Right(1), style.Bottom(1), style.Width(20), style.Height(20), style.Radius(6), style.Background(style.RGBA(0, 0, 0, 0.62)), style.Align(style.Center), style.Justify(style.Center)).Label(T("Save Cover")).Tooltip(T("Save Cover"))
-								badge.Children(func() { ui.Icon(iconSaveCover).Style(style.Width(13), style.Height(13), style.TextColor(white)) })
-								badge.OnClick(func() { a.saveCover(tr) })
-							}
+			toggle := func() {
+				if !a.nowPlaying.Peek() && a.npPane.Peek() == paneWallGrid {
+					a.npPane.Set(a.songReadingPane(tr))
+				}
+				a.nowPlaying.Set(!a.nowPlaying.Peek())
+			}
+			// 封面和歌名各自是打开播放页的按钮：失败态的恢复入口不能嵌在按钮里，否则读屏和键盘拿不到它们。
+			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Shrink(1), style.MinWidth(0)).Children(func() {
+				cover := ui.ButtonBase().Key("info").Style(style.NoShrink(true)).FocusRing(false).Label(label).Tooltip(tr.Name).OnHover(hovered.Set).OnClick(toggle)
+				cover.Children(func() {
+					// 共用底栏盖在播放页上方，背后的封面动画不能替代这里的小封面。
+					mini := ui.Box().Key("mini-cover").Ref(&a.barCover).Style(style.Width(48), style.Height(48), style.NoShrink(true), style.Radius(npFromRadius), style.Overflow(style.Clip))
+					mini.Children(func() {
+						// 换歌：旧封面留在原位，新封面淡入；上一首或下一首时两者按方向短滑。
+						dir := float32(a.barCoverDir) * 16
+						slide := func(from, to float32) style.Attr {
+							return ui.LivePose(func() style.Transform { return style.Transform{X: from + (to-from)*a.barCoverProgress()} })
+						}
+						if prev := a.barCoverPrev; prev != "" {
+							a.cover(prev, 120, 48, npFromRadius).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), slide(0, -dir))
+						}
+						a.cover(tr.Album.ImageURL, 120, 48, npFromRadius).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), slide(dir, 0), ui.LiveOpacity(a.barCoverProgress))
+						ui.Show(hovered, func() {
+							ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(npFromRadius), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.38)), style.TextColor(white)).Children(func() {
+								ui.Icon(iconDown).Style(style.Width(18), style.Height(18), style.Rotate(glyph))
+								if tr.Album.ImageURL != "" {
+									badge := ui.ButtonBase().Key("bar-save-cover").Style(style.Position(style.Absolute), style.Right(1), style.Bottom(1), style.Width(20), style.Height(20), style.Radius(6), style.Background(style.RGBA(0, 0, 0, 0.62)), style.Align(style.Center), style.Justify(style.Center)).Label(T("Save Cover")).Tooltip(T("Save Cover"))
+									badge.Children(func() { ui.Icon(iconSaveCover).Style(style.Width(13), style.Height(13), style.TextColor(white)) })
+									badge.OnClick(func() { a.saveCover(tr) })
+								}
+							})
 						})
 					})
 				})
 				ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-					playbackTitleRow(tr.Name, 14, 1, p.text, p, tag)
+					title := ui.ButtonBase().Key("info-title").Style(style.Grow(1), style.Shrink(1), style.MinWidth(0)).FocusRing(false).Label(label).Tooltip(tr.Name).OnHover(hovered.Set).OnClick(toggle)
+					title.Children(func() {
+						playbackTitleRow(tr.Name, 14, 1, p.text, p, tag)
+					})
 					ui.Row().Style(style.Align(style.Center), style.Gap(4)).Children(func() {
+						if sub, isErr := a.playbackStatusText(fb); sub != "" {
+							ink := p.muted
+							if isErr {
+								ink = p.accent
+							}
+							ui.Text(sub).Tooltip(sub).Style(style.FontSize(12), style.TextColor(ink), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+						} else if !recovery {
+							a.artistLinks(tr, p.muted, p.text).Style(style.FontSize(12), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+						}
 						if recovery {
-							// 失败态：详情、换源和其他版本放在标题下面一行，歌名占满整列；状态文字让位。
+							// 失败态：详情、换源和其他版本放在标题下面一行，歌名占满整列；原因文字排在入口前面，挤不下时截断。
 							if fb.Failure != "" {
 								a.playbackDetailsTrigger("bar", tr, fb, p.accent, p.hover, "", true, p.dark, false)
 							}
 							a.playbackSwitchButton(tr, fb, p.accent, p.hover)
 							a.alternativeButton(tr, fb, p.accent, p.hover)
 							return
-						}
-						if sub, isErr := a.playbackStatusText(fb); sub != "" {
-							ink := p.muted
-							if isErr {
-								ink = p.accent
-							}
-							ui.Text(sub).Style(style.FontSize(12), style.TextColor(ink), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
-						} else {
-							a.artistLinks(tr, p.muted, p.text).Style(style.FontSize(12), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 						}
 						if source != "" && fb.Failure == "" {
 							if tr.ArtistNames() != "" || fb.Stage != "" {
@@ -829,12 +846,6 @@ func (a *app) playerBar() {
 						}
 					})
 				})
-			})
-			info.OnClick(func() {
-				if !a.nowPlaying.Peek() && a.npPane.Peek() == paneWallGrid {
-					a.npPane.Set(a.songReadingPane(tr))
-				}
-				a.nowPlaying.Set(!a.nowPlaying.Peek())
 			})
 			// 失败时直接保留详情和换源入口，不能藏到二级菜单里。
 			a.syncPlaybackDetailsState(tr, fb)
