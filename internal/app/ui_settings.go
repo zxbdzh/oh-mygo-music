@@ -212,7 +212,8 @@ func (a *app) settingsPageView() {
 
 func settingsNavWidth() float32 {
 	if i18n.Language() == i18n.English {
-		return 218
+		// 218 会把 "General and Appearance" 截成 "General and Appeara…"，加宽到放得下最长的分类名。
+		return 236
 	}
 	return narrowNavWidth
 }
