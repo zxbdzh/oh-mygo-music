@@ -20,7 +20,9 @@ type playStatsPageState struct {
 	period         playStatsPeriod // 本机周期，保留现有状态与测试契约。
 	platformPeriod playStatsPeriod
 	events         []playStatsEvent
-	remote         map[string]map[string]remoteStatsEntry
+	// 本机记录读取失败时留在这里，页面给重试入口，不把读不到当成没有记录。
+	readErr error
+	remote  map[string]map[string]remoteStatsEntry
 	// 悬停和动画会重绘页面；同一份本地记录只在日期区间变化时重新汇总。
 	summary                playStatsSum
 	summaryFrom, summaryTo time.Time
@@ -162,8 +164,8 @@ func statisticsPeriod(value string) (playStatsPeriod, bool) {
 
 func (a *app) playStatsPage() {
 	if !a.statsPage.loaded {
-		events, _ := readPlayStats()
-		a.statsPage.events = events
+		events, err := readPlayStats()
+		a.statsPage.events, a.statsPage.readErr = events, err
 		a.statsPage.summaryReady = false
 		a.statsPage.loaded = true
 		if a.statsPage.selectedTab == "" {
@@ -254,6 +256,12 @@ func (a *app) playStatsPage() {
 			body := ui.Column().Key(statsContentKey{selected, period}).Style(style.Gap(18))
 			body.Children(func() {
 				switch {
+				// 读不到本机记录时给重试，不把失败显示成「还没有听歌记录」。
+				case localSelected && a.statsPage.readErr != nil:
+					a.statsErrorPanel(T("Could not read the listening history"), func() {
+						a.statsPage.loaded = false
+						bump(a.pageRev)
+					})
 				case localSelected:
 					a.localStatisticsContent(s.summary, now, localPeriod)
 				case active == nil:

@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -471,5 +472,49 @@ func TestPlayStatsPluginHintLeadsToPlugins(t *testing.T) {
 	}
 	if a.route.page != pagePlugins {
 		t.Fatalf("the hint opened %v, want the plugins page", a.route.page)
+	}
+}
+
+// 读不到本机记录时页面给重试入口，重试后重新读取，不把失败显示成「还没有听歌记录」。
+func TestPlayStatsReadFailureOffersRetry(t *testing.T) {
+	dir := withPlayStatsFile(t)
+	// 一行超过扫描缓冲上限，读取会中途失败；这既不是「文件不存在」，也不会被当成坏行跳过。
+	bad := filepath.Join(dir, "broken.jsonl")
+	playStatsFile = func() string { return bad }
+	ev := playStatsEvent{At: time.Now(), Source: "fake", TrackID: "A", Title: "A", Artists: []string{"X"}, Heard: 90_000}
+	if err := appendPlayStats(ev); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(bad, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(strings.Repeat("x", 70_000) + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	a := newTestApp()
+	a.route = route{page: pagePlayStats, src: "fake"}
+	tt := ui.NewTester(a.view, 1000, 700)
+	tt.Frame()
+	if a.statsPage.readErr == nil {
+		t.Fatal("读取失败却没有记下错误")
+	}
+
+	// 记录换成能读完的文件后点重试，页面应重新读取。
+	playStatsFile = func() string { return filepath.Join(dir, "play-stats.jsonl") }
+	for _, title := range []string{"A", "B"} {
+		ev := playStatsEvent{At: time.Now(), Source: "fake", TrackID: title, Title: title, Artists: []string{"X"}, Heard: 90_000}
+		if err := appendPlayStats(ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tt.Click(T("Retry")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.statsPage.readErr != nil || len(a.statsPage.events) != 2 {
+		t.Fatalf("重试后没有读到记录：err=%v events=%d", a.statsPage.readErr, len(a.statsPage.events))
 	}
 }
