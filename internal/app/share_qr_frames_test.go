@@ -76,8 +76,7 @@ func TestShareQRCodeFrames(t *testing.T) {
 	t.Logf("moved minimal portrait: qr=%+v rect=%v", *a.sharing.qr, a.sharing.qrRect)
 
 	// 换模板后位置按比例保留，再换比例也保留。
-	tester.Click(T("Card Template"))
-	if err := chooseMenuItem(tester, T("Cinematic")); err != nil {
+	if err := tester.Click(T("Cinematic")); err != nil {
 		t.Fatal(err)
 	}
 	frameSharePreview(t, posted, tester)
@@ -160,7 +159,6 @@ func TestShareQRCodeFrames(t *testing.T) {
 	}
 	frameSharePreview(t, posted, short)
 	saveFrame(t, dir, "share-qr-lyrics-long.png", short.Image())
-
 
 	// 在线链接发布后二维码换成听歌链接，自定义位置不变。
 	shareServer := frameShareServer(t)

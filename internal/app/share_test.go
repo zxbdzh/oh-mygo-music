@@ -348,11 +348,9 @@ func TestShareImageExportRetriesWithChosenSize(t *testing.T) {
 	}
 	clickSettingRole(t, tester, ui.RoleMenuItemRadio, "Square (1:1)")
 	until(t, posted, func() bool { tester.Frame(); _, ok := tester.Find("Card Preview"); return ok })
-	if err := tester.Click("Card Template"); err != nil {
+	if err := tester.Click("Vinyl"); err != nil {
 		t.Fatal(err)
 	}
-	clickSettingRole(t, tester, ui.RoleMenuItemRadio, "Vinyl")
-	until(t, posted, func() bool { tester.Frame(); _, ok := tester.Find("Card Preview"); return ok })
 	if err := tester.Click("Show Translation"); err != nil {
 		t.Fatal(err)
 	}

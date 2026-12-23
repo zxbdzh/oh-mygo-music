@@ -136,7 +136,12 @@ type settings struct {
 	ChineseLyrics           map[string]bool `json:"chineseLyrics,omitempty"`
 	CardTemplate            string          `json:"cardTemplate,omitempty"`
 	CardSquare              bool            `json:"cardSquare,omitempty"`
-	CardDirectory           string          `json:"cardDirectory,omitempty"`
+	// 四个外观开关全局一套：零值即默认（跟随封面、黑体、居中、中号），换模板不改变它们。
+	CardPalette   string `json:"cardPalette,omitempty"`
+	CardFont      string `json:"cardFont,omitempty"`
+	CardAlignment string `json:"cardAlignment,omitempty"`
+	CardTextSize  string `json:"cardTextSize,omitempty"`
+	CardDirectory string `json:"cardDirectory,omitempty"`
 	// 旧版平台与免确认设置仅保留兼容，不能授权公开投稿。
 	UploadTargets           string `json:"uploadTargets,omitempty"`
 	UploadSkipPublicConfirm bool   `json:"uploadSkipPublicConfirm,omitempty"`

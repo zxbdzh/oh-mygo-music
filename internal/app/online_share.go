@@ -121,6 +121,8 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		card := sharecard.Card{Title: draft.track.Name, Artist: draft.track.ArtistNames(),
 			Template: presentation.template, Square: presentation.square,
 			Cover: draft.cover, Lines: a.shareFragment(draft), QR: draft.qrPlacement()}
+		// 快照要带上四个外观开关，否则发布后的预览和后台交付会退回默认样子。
+		presentation.appearance(&card)
 		draft.cardSnapshot = &card
 	}
 	generation := task.generation
@@ -628,7 +630,29 @@ func (a *app) copyOnlineShareLink(draft *shareDraft) bool {
 
 // copyPublishedShareLink 复制已发布的收听链接，成功返回 true；后台任务里的那份只更新任务行。
 func (a *app) copyPublishedShareLink(draft *shareDraft) bool {
-	if err := copyText(draft.onlineURL); err != nil {
+	return a.copyShareLinkText(draft, draft.onlineURL)
+}
+
+// copyOnlineShareTitleAndLink 复制带歌名的收听链接；链接还没准备好时交给后台任务，成功返回 false。
+func (a *app) copyOnlineShareTitleAndLink(draft *shareDraft) bool {
+	if a.prepareOnlineCardOutput(draft, shareOutputCopyTitleAndLink) {
+		return false
+	}
+	return a.copyShareLinkText(draft, shareTitleAndLink(draft))
+}
+
+// shareTitleAndLink 是「复制歌名和链接」写入剪贴板的一行文本。
+func shareTitleAndLink(draft *shareDraft) string {
+	text := "《" + draft.track.Name + "》"
+	if artists := draft.track.ArtistNames(); artists != "" {
+		text += "- " + artists
+	}
+	return text + " " + draft.onlineURL
+}
+
+// copyShareLinkText 复制一条收听链接文本，成功返回 true；后台任务里的那份只更新任务行。
+func (a *app) copyShareLinkText(draft *shareDraft, text string) bool {
+	if err := copyText(text); err != nil {
 		a.say(T("Could not copy link"))
 		if draft.backgroundTask != nil {
 			draft.backgroundTask.status = T("Could not copy link")

@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
+	"github.com/egoist/mygo/ui"
 )
 
 // errShareUnavailable 表示服务端已找不到草稿对应的分享，可安全地重新发布。
@@ -21,14 +22,16 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 	if task == nil || task.removed || task.state != backgroundTaskSucceeded || draft.exporting || a.quitting {
 		return
 	}
+	// 结果回到主线程时已不在窗口的处理里，按钮反馈只能带着点击那一刻的上下文做。
+	ctx := ui.Current()
 	draft.exporting = true
 	defer a.shareChanged(draft)
 	task.status = T("Checking existing shares…")
 	client, metadata, cover, generation := draft.shareClient, *draft.metadata, draft.shareCover, task.generation
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		request, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		result, err := client.reuse(ctx, metadata, cover)
+		result, err := client.reuse(request, metadata, cover)
 		a.post(func() {
 			draft.exporting = false
 			defer a.shareChanged(draft)
@@ -53,13 +56,20 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 				return
 			}
 			task.status = T("Online link ready")
+			// 两条链接输出复制成功才给对勾；任务卡上的快速复制和已关面板没有按钮可给。
+			copied := false
 			switch output {
 			case shareOutputCopyLink:
-				a.copyPublishedShareLink(draft)
+				copied = a.copyPublishedShareLink(draft)
+			case shareOutputCopyTitleAndLink:
+				copied = a.copyShareLinkText(draft, shareTitleAndLink(draft))
 			case shareOutputCopyImage:
 				a.copyPreparedShareImage(draft)
 			case shareOutputSaveImage:
 				a.savePreparedShareImage(draft)
+			}
+			if copied && a.sharing == draft && ensureSignal(&draft.open).Get() {
+				a.markDoneIn(ctx, doneKeyOf(output))
 			}
 		})
 	}()
@@ -84,17 +94,34 @@ const (
 	shareOutputCopyImage shareOutput = iota
 	shareOutputSaveImage
 	shareOutputCopyLink
+	shareOutputCopyTitleAndLink
 )
 
+// linkOutput 报告这个输出是否只要一条收听链接，不需要卡片图片。
+func (output shareOutput) linkOutput() bool {
+	return output == shareOutputCopyLink || output == shareOutputCopyTitleAndLink
+}
+
+// doneKeyOf 是这个输出成功后按钮上的对勾键；图片和保存仍只在触发处反馈。
+func doneKeyOf(output shareOutput) string {
+	switch output {
+	case shareOutputCopyLink:
+		return "share-copy-link"
+	case shareOutputCopyTitleAndLink:
+		return "share-copy-title-link"
+	}
+	return ""
+}
+
 func (a *app) prepareOnlineCardOutput(draft *shareDraft, output shareOutput) bool {
-	if !draft.cardOnline && output != shareOutputCopyLink {
+	if !draft.cardOnline && !output.linkOutput() {
 		return false
 	}
 	// 当前草稿已有成功发布的结果时，复制或保存直接交给该任务完成：
 	// 既会重新校验服务端有效性，也不会为一次点击重新发布并多出一条后台任务。
 	if a.onlineLinkMatchesDraft(draft) && draft.backgroundTask != nil &&
 		draft.backgroundTask.state == backgroundTaskSucceeded && draft.metadata != nil && draft.shareClient != nil {
-		if output == shareOutputCopyLink || len(draft.png) > 0 && draft.pngURL == a.shareCardURL(draft) {
+		if output.linkOutput() || len(draft.png) > 0 && draft.pngURL == a.shareCardURL(draft) {
 			a.deliverBackgroundShare(draft, output)
 			return true
 		}

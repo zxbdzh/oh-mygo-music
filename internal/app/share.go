@@ -1,14 +1,18 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"image"
+	"image/png"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	xdraw "golang.org/x/image/draw"
 
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
@@ -66,6 +70,11 @@ type shareDraft struct {
 	clipPreviewLoading      bool
 	clipPreviewActive       bool
 	clipPreviewSerial       int
+	// thumbs 是模板缩略图栏的状态：按模板 id 记一张图，capacity 记放不下的模板。
+	thumbs        map[string]*ui.Bitmap
+	thumbCapacity map[string]bool
+	// thumbFill 是正在跑的缩略图填充；nil 表示没有填充在途。
+	thumbFill *thumbFill
 	// qr 是拖动后二维码在卡片上的比例位置；nil 表示沿用模板原位。
 	qr           *sharecard.QRPlacement
 	qrGeneration int // 松开拖动后换一个拖动节点，避免旧偏移回弹
@@ -78,7 +87,12 @@ type sharePresentation struct {
 	template        string
 	square          bool
 	hideTranslation bool
-	lyrics          lyrics.DisplayOptions
+	// 四个外观开关全局一套，换模板不改变它们；零值即默认。
+	palette   string
+	font      string
+	alignment string
+	textSize  string
+	lyrics    lyrics.DisplayOptions
 }
 
 func (a *app) sharePresentation(draft *shareDraft) *sharePresentation {
@@ -86,10 +100,18 @@ func (a *app) sharePresentation(draft *shareDraft) *sharePresentation {
 		draft.presentation = &sharePresentation{
 			template: a.settings.CardTemplate, square: a.settings.CardSquare,
 			hideTranslation: a.settings.HideCardTranslation,
-			lyrics:          a.lyricOptions(&draft.track, a.settings.HideCardTranslation),
+			palette:         a.settings.CardPalette, font: a.settings.CardFont,
+			alignment: a.settings.CardAlignment, textSize: a.settings.CardTextSize,
+			lyrics: a.lyricOptions(&draft.track, a.settings.HideCardTranslation),
 		}
 	}
 	return draft.presentation
+}
+
+// appearance 把四个开关写进渲染用的卡片，四个开关的取值与 sharecard 的常量同形。
+func (p *sharePresentation) appearance(card *sharecard.Card) {
+	card.Palette, card.Font = sharecard.CardPalette(p.palette), sharecard.CardFont(p.font)
+	card.Alignment, card.TextSize = sharecard.CardAlignment(p.alignment), sharecard.CardTextSize(p.textSize)
 }
 
 // qrPlacement 把草稿里的二维码位置交给渲染；nil 时各模板使用原来的角落。
@@ -293,6 +315,9 @@ func (a *app) requestShareRenderFor(draft *shareDraft) {
 	draft.renderSerial++
 	draft.png, draft.preview, draft.renderError, draft.pngURL = nil, nil, nil, ""
 	draft.qrRect, draft.qrRectOK = image.Rectangle{}, false
+	// 内容一变旧缩略图就作废：先换占位，等新的主预览完成后再重算。
+	draft.thumbs, draft.thumbCapacity = nil, nil
+	draft.stopThumbFill()
 	if draft.loading || draft.coverLoading || draft.rendering {
 		return
 	}
@@ -304,6 +329,7 @@ func (a *app) requestShareRenderFor(draft *shareDraft) {
 	card := sharecard.Card{Title: draft.track.Name, Artist: draft.track.ArtistNames(), URL: cardURL,
 		Template: presentation.template, Square: presentation.square, Cover: draft.cover, Lines: a.shareFragment(draft),
 		QR: draft.qrPlacement()}
+	presentation.appearance(&card)
 	if draft.cardSnapshot != nil {
 		card = *draft.cardSnapshot
 		card.URL = cardURL
@@ -335,8 +361,101 @@ func (a *app) requestShareRenderFor(draft *shareDraft) {
 			if draft.renderError != nil && draft.backgroundTask != nil {
 				draft.backgroundTask.status = T("Online link ready; image unavailable. Open to edit.")
 			}
+			// 缩略图内容跟着当前卡片走，主预览出图后才开始算。
+			a.fillShareThumbs(draft, serial, card, data)
 		})
 	}()
+}
+
+// shareThumb 是一张缩略图的渲染结果；交给主线程前已在后台解码并缩放。
+type shareThumb struct {
+	id     string
+	data   []byte
+	bitmap *ui.Bitmap
+	err    error
+}
+
+// thumbFill 是一次缩略图填充的取消开关；函数不能比较，用指针认出哪一轮还在生效。
+type thumbFill struct{ cancel context.CancelFunc }
+
+// stopThumbFill 让还在跑的缩略图填充停下：面板关闭或内容变化后不必再渲染剩下的模板。
+func (draft *shareDraft) stopThumbFill() {
+	if fill := draft.thumbFill; fill != nil {
+		fill.cancel()
+		draft.thumbFill = nil
+	}
+}
+
+// renderShareCard 是缩略图的渲染入口，测试替换它来观察填充在途被取消。
+var renderShareCard = sharecard.Render
+
+// fillShareThumbs 在主预览完成后按栏内顺序逐张补齐模板缩略图：当前模板在主预览是竖版时
+// 直接由主预览缩小得到，其余模板在后台渲染；序号过期的结果一律不写回。
+func (a *app) fillShareThumbs(draft *shareDraft, serial int, card sharecard.Card, preview []byte) {
+	// 面板已关闭或内容又变了：这次填充整体作废。
+	if !ensureSignal(&draft.open).Get() || serial != draft.renderSerial {
+		return
+	}
+	draft.stopThumbFill()
+	ctx, cancel := context.WithCancel(context.Background())
+	fill := &thumbFill{cancel: cancel}
+	draft.thumbFill = fill
+	draft.thumbs, draft.thumbCapacity = map[string]*ui.Bitmap{}, map[string]bool{}
+	go func() {
+		for _, template := range cardTemplates {
+			// 面板已关闭或内容已变：剩下的模板不再渲染。
+			if ctx.Err() != nil {
+				return
+			}
+			thumb := shareThumb{id: template.id}
+			// 主预览是竖版时它就是当前模板的缩略图源，不必再渲染一次。
+			if template.id == card.Template && !card.Square && len(preview) > 0 {
+				thumb.data = preview
+			} else {
+				thumbCard := card
+				thumbCard.Template, thumbCard.Square = template.id, false
+				thumb.data, thumb.err = renderShareCard(thumbCard)
+			}
+			// 解码和缩放都留在后台，UI 线程只接收现成的位图。
+			if thumb.err == nil {
+				thumb.bitmap, thumb.err = decodeShareThumb(thumb.data)
+				thumb.data = nil
+			}
+			a.post(func() {
+				// 期间内容又变了，或面板已关闭：这一张作废，不写回。
+				if ctx.Err() != nil || !ensureSignal(&draft.open).Get() || serial != draft.renderSerial {
+					return
+				}
+				switch {
+				case errors.Is(thumb.err, sharecard.ErrCapacity):
+					draft.thumbCapacity[thumb.id] = true
+				case thumb.err == nil:
+					draft.thumbs[thumb.id] = thumb.bitmap
+				}
+				a.shareChanged(draft)
+			})
+		}
+		// 填充收尾也回到主线程：仍是这一轮时才清掉开关。上下文到收尾回调里才取消，
+		// 排在它前面的缩略图回调还要靠它判断自己有没有被叫停。
+		a.post(func() {
+			defer cancel()
+			if draft.thumbFill == fill {
+				draft.thumbFill = nil
+			}
+		})
+	}()
+}
+
+// decodeShareThumb 把一张卡片 PNG 缩到缩略图的固定尺寸；主预览源图也走这里，
+// 两条来源的缩略图清晰度一致。
+func decodeShareThumb(data []byte) (*ui.Bitmap, error) {
+	source, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	scaled := image.NewRGBA(image.Rect(0, 0, shareThumbWidth, shareThumbHeight))
+	xdraw.CatmullRom.Scale(scaled, scaled.Bounds(), source, source.Bounds(), xdraw.Over, nil)
+	return ui.NewBitmap(scaled), nil
 }
 
 func (a *app) openBackgroundShare(draft *shareDraft) {

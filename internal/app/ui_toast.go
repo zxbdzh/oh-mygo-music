@@ -195,8 +195,14 @@ func (a *app) queueNotice(title string) {
 const doneTime = 1400 * time.Millisecond
 
 // markDone 记下 key 这个按钮刚刚成功：复制、保存就在触发处反馈，不再弹顶部提示。
-func (a *app) markDone(key string) {
-	c := ui.Current()
+func (a *app) markDone(key string) { a.markDoneIn(ui.Current(), key) }
+
+// markDoneIn 用给定的窗口上下文记下完成时刻：后台任务的结果回到主线程时已不在窗口的处理里，
+// 只能带着点击那一刻的上下文来记，计时器和信号写入都靠它。
+func (a *app) markDoneIn(c *ui.Context, key string) {
+	if c == nil || key == "" {
+		return
+	}
 	rev := ensureSignal(&a.doneRev)
 	if a.doneAt == nil {
 		a.doneAt = map[string]time.Time{}
