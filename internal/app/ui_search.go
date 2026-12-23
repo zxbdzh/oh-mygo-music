@@ -205,7 +205,7 @@ func (a *app) searchHeading(sub string, hasSongs bool) {
 	ui.Row().Style(style.Align(style.Center), style.Gap(16), style.Margin(0, 12, 12, 12)).Children(func() {
 		ui.Column().Style(style.Gap(4), style.Shrink(1), style.MinWidth(0)).Children(func() {
 			ui.Text(a.route.query).Style(style.Font(titleFont), style.FontSize(func() float32 {
-				if wideTrackLayout() {
+				if a.wideTrackLayout() {
 					return 30
 				}
 				return 26

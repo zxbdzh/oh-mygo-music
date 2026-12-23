@@ -366,6 +366,8 @@ func (a *app) nowPlayingLayer(npOpen *ui.Memo[bool]) {
 				// 页签或网页底色变化时播放页仍然打开，仅监听开关会漏掉按钮配色。
 				a.syncNPWindowButtons(npOpen.Peek())
 			})
+			// 右栏左边缘的把手放在这一层：拖的时候右栏内容跟着重排，把手自己不重建，拖动不会断。
+			a.railResize(func() float32 { return size.Get().Width })
 		})
 	})
 }
@@ -971,10 +973,11 @@ func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent my
 			if layout.record {
 				sizeClosed = min(w*0.37, (h-top)*0.8, 512)
 			}
-			padOpen := max(w*0.045, (w-queueDrawerWidth(w)-npMaxWidth)/2)
-			sizeOpen := min(sizeClosed, (w-queueDrawerWidth(w))*0.34)
-			pad := func() float32 { return lerp(padClosed, padOpen, drawerMix.Get()) }
-			coverSize := func() float32 { return lerp(sizeClosed, sizeOpen, drawerMix.Get()) }
+			// 右栏宽度可以拖动：开合过渡和封面大小都按此刻的宽度算，拖的时候不跳。
+			padOpen := func() float32 { return max(w*0.045, (w-a.railWidth(w)-npMaxWidth)/2) }
+			sizeOpen := func() float32 { return min(sizeClosed, (w-a.railWidth(w))*0.34) }
+			pad := func() float32 { return lerp(padClosed, padOpen(), drawerMix.Get()) }
+			coverSize := func() float32 { return lerp(sizeClosed, sizeOpen(), drawerMix.Get()) }
 			ui.Column().Key("np-cover-column").Style(mygostyle.Width(func() float32 { return (coverSize() + pad()) * coverMix.Get() }), mygostyle.NoShrink(true), mygostyle.Padding(0, 0, 20, 0), mygostyle.PaddingLeft(func() float32 { return pad() * coverMix.Get() }), mygostyle.Justify(mygostyle.Center), ui.LiveOpacity(coverMix)).PassThrough(true).Children(func() {
 				a.npMorph(ui.Box().Key("cover-morph").Style(mygostyle.Width(func() float32 { return coverSize() * coverMix.Get() }), mygostyle.Height(func() float32 { return coverSize() * coverMix.Get() }))).Children(func() {
 					a.npCover(func() *artwork { return art }, func() float32 { return coverSize() * coverMix.Get() }, func() mygostyle.Color { return accent })
@@ -1054,7 +1057,7 @@ func (a *app) songReadingPane(tr *music.Track) int {
 
 func (a *app) mvDrawerInset(w float32) float32 {
 	if a.npDrawer.Get() != 0 {
-		return queueDrawerWidth(w)
+		return a.railWidth(w)
 	}
 	return 0
 }

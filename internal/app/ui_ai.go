@@ -837,7 +837,7 @@ func (a *app) aiSuggestOverlay(onNowPlaying bool) {
 	if !ensureSignal(&a.aiBar.open).Get() {
 		return
 	}
-	left := navWidth(ui.Current().Size().Get().Width) + 16
+	left := a.sidebarWidth(ui.Current().Size().Get().Width) + 16
 	bottom := float32(playerBarHeight + 4)
 	if onNowPlaying {
 		left = 16

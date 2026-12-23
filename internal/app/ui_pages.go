@@ -27,7 +27,7 @@ const (
 // 滚动区仍铺满窗口。正文、翻页距离和网格用同一宽度，两侧留白也能滚动。
 func (a *app) pageArea() (width, extra float32) {
 	w := ui.Current().Size().Get().Width
-	room := max(1, w-navWidth(w)-2*pagePad)
+	room := max(1, w-a.sidebarWidth(w)-2*pagePad)
 	limit := float32(detailListMax)
 	switch a.route.page {
 	case pageHome, pagePlaylist, pageAlbum, pageStatsRecap:
@@ -57,15 +57,16 @@ func (a *app) pagePadding(top, side, bottom float32) style.Attr {
 	})
 }
 
-func wideTrackLayout() bool {
-	return ui.Current().Size().Get().Width-sidebarWidth > 820
+func (a *app) wideTrackLayout() bool {
+	w := ui.Current().Size().Get().Width
+	return w-a.sidebarWidth(w) > 820
 }
 
 func (a *app) showTrackColumns() bool {
 	if a.route.page == pagePlaylist {
 		return a.listWidth() >= trackColumnsMin
 	}
-	return a.route.page != pageAlbum && wideTrackLayout()
+	return a.route.page != pageAlbum && a.wideTrackLayout()
 }
 
 func (a *app) trackArtistWidth() float32 {

@@ -45,7 +45,7 @@ func stageSideWidth(width float32) float32 { return min(368, max(300, width*.28)
 
 func (a *app) stageSideInset(width float32) float32 {
 	if a.npDrawer.Get() != 0 {
-		return queueDrawerWidth(width)
+		return a.railWidth(width)
 	}
 	if a.stagePanelOpen.Get() && !a.stagePreviewExpanded() {
 		return stageSideWidth(width)

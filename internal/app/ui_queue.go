@@ -247,7 +247,7 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 	if !ui.Current().Preferences().ReduceMotion {
 		drawer.Style(s.Enter(s.X(12)), ui.Animate(&ui.Transition{Pose: true, Animation: queueCloseEase}))
 	}
-	drawer.Style(s.Width(queueDrawerWidth(w)))
+	drawer.Style(s.Width(func() float32 { return a.railWidth(w) }))
 	if mode := a.npPane.Peek(); mode == paneStage || mode == paneMV {
 		drawer.Style(s.Position(s.Absolute), s.Top(a.playingToolsHeight()), s.Bottom(playerBarHeight), s.Right(0))
 	}

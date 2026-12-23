@@ -267,6 +267,11 @@ type settings struct {
 	// 只换后面，墙不会一直是同一批封面。
 	WallReshuffle bool `json:"wallReshuffle,omitempty"`
 
+	// SidebarWidth 和 RailWidth 是拖出来的侧栏和播放页右栏宽度；0 表示没拖过，
+	// 仍按原来的断点和窗口算，所以旧配置读进来宽度不变。
+	SidebarWidth float64 `json:"sidebarWidth,omitempty"`
+	RailWidth    float64 `json:"railWidth,omitempty"`
+
 	path string // where they were loaded from, and are saved to
 	// WhatsNewOff 关闭升级后的「更新内容」弹窗。反向存储：旧配置没有这项时
 	// 保持默认开启，听众明确关掉后才跨重启保留。
@@ -387,6 +392,13 @@ func loadSettings() settings {
 			s.MVOverlay = min(60, max(0, s.MVOverlay))
 			s.MVPanX = min(60, max(-60, s.MVPanX))
 			s.MVPanY = min(60, max(-60, s.MVPanY))
+			// 拖动宽度只认范围内的值：手改过的配置不会把面板挤没或撑满窗口。
+			if s.SidebarWidth > 0 {
+				s.SidebarWidth = min(sidebarMaxWidth, max(sidebarWidth, s.SidebarWidth))
+			}
+			if s.RailWidth > 0 {
+				s.RailWidth = min(railMaxWidth, max(railMinWidth, s.RailWidth))
+			}
 			if s.MVQuality != 480 && s.MVQuality != 720 && s.MVQuality != 1080 {
 				s.MVQuality = 1080
 			}

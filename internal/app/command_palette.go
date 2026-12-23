@@ -193,7 +193,7 @@ func (a *app) commandPaletteView() {
 		w := size.Get().Width
 		side := float32(0)
 		if !a.nowPlaying.Get() && !a.inSettings() && a.route.page != pageVideoEditor && a.route.page != pageVideoPublish {
-			side = navWidth(w)
+			side = a.sidebarWidth(w)
 		}
 		return side + (w-side-panelW())/2
 	}

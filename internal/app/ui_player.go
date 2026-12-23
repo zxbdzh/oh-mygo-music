@@ -745,7 +745,7 @@ func (a *app) playerBar() {
 				if a.inSettings() || a.route.page == pageVideoEditor || a.route.page == pageVideoPublish {
 					return 0
 				}
-				return navWidth(c.Size().Get().Width)
+				return a.sidebarWidth(c.Size().Get().Width)
 			}), style.Right(0), style.Bottom(0)).PassThrough(true).
 				Draw(func(cp *ui.Painter, r ui.Rect) {
 					// 先在播控上方淡出滚动内容，避免玻璃间隙中露出半行歌名。

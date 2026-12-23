@@ -612,6 +612,8 @@ var zhCN = map[string]string{
 	"Simplified Chinese":                 "简体中文",
 	"Treat Lyrics as Chinese":            "将本曲原词指定为中文",
 	"Could not save display preferences": "显示选择未能保存，请重试",
+	"Resize sidebar":                     "拖动调整侧栏宽度",
+	"Resize now playing panel":           "拖动调整播放页右栏宽度",
 	"Chinese Lyrics":                     "中文歌词显示",
 	"Use the same text in lyrics, visualizers and share cards": "普通歌词、律动、分享卡片与复制歌词使用相同设置",
 	"Disabled":                "已停用",

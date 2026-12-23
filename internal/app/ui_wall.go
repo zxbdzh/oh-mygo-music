@@ -706,11 +706,13 @@ func (a *app) queueWall(w, h float32) {
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Align(style.Center)).Children(func() {
 				ui.DynamicOn(a.ps.queueRev.Get, func(int) {
 					order, at := a.pl.PlayOrder()
-					ui.DynamicOn(a.npDrawer.Get, func(drawer int) {
-						width := w
-						if drawer != 0 {
-							width -= queueDrawerWidth(w)
+					// 右栏可以拖动改宽：网格按右栏此刻的宽度重排，封面不会钻到右栏下面。
+					ui.DynamicOn(func() float32 {
+						if a.npDrawer.Get() == 0 {
+							return w
 						}
+						return w - a.railWidth(w)
+					}, func(width float32) {
 						a.queueWallGrid(order, at, width, h-playerBarHeight-max(62, topBar()))
 					})
 				})

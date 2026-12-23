@@ -139,7 +139,7 @@ func (a *app) mainView() {
 							return !a.inSettings() && a.route.page != pageVideoEditor && a.route.page != pageVideoPublish
 						}, func() {
 							// 顶栏的硬边缘延伸到面板周围，避免 8px 留白露出另一档封面色；面板自己盖住它，栏底的细线只落在留白里。
-							width := func() float32 { return navWidth(c.Size().Get().Width) }
+							width := func() float32 { return a.sidebarWidth(c.Size().Get().Width) }
 							if a.glassOn(c) {
 								top, _ := a.insets()
 								ui.Box().Key("side-gap-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(width), s.Height(top)).
@@ -151,6 +151,8 @@ func (a *app) mainView() {
 								s.BorderWidth(0, 1, 0, 0), s.BorderColor(p.hairline)).Children(func() {
 								ui.Dynamic(func() { a.pageRev.Get(); a.sidebar() })
 							})
+							// 侧栏右边缘的把手：窄窗的宽度由断点决定，那时不出现。
+							ui.Show(func() bool { return navWidth(c.Size().Get().Width) >= sidebarWidth }, func() { a.sidebarResize(width) })
 						})
 						// Keyed, so that a popover of the sidebar opening or closing
 						// keeps what the page and its bars hold, their edges' fades.

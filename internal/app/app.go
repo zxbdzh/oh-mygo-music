@@ -200,6 +200,7 @@ func (a *app) initViewState() {
 	a.signIn.open = ui.NewSignal(false)
 	a.nowPlaying = ui.NewSignal(false)
 	a.npDrawer = ui.NewSignal(0)
+	a.widthRev = ui.NewSignal(0)
 	a.stagePanelOpen, a.stageTrialRev = ui.NewSignal(false), ui.NewSignal(0)
 	a.settingsRev, a.previewRev = ui.NewSignal(0), ui.NewSignal(0)
 	a.mvRev, a.webStageRev = ui.NewSignal(0), ui.NewSignal(0)
@@ -669,6 +670,11 @@ type app struct {
 	quiet    quietState // the quiet parts of the song playing, for its top comments
 	sig      playerSig
 	quitting bool
+
+	// widthRev 跟着拖动把手的每一次移动推进，按宽度排版的视图照它重算。
+	widthRev *ui.Signal[int]
+	// resizing 是拖动把手时按下的位置和起点的宽度。
+	resizing widthDrag
 
 	settings        settings
 	cacheUsed       int64 // the bytes the song cache takes, -1 until measured
