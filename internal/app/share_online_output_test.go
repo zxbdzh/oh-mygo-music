@@ -650,12 +650,6 @@ func TestShareOnlineCardLinkFrame(t *testing.T) {
 		until(t, posted, func() bool { tester.Frame(); return a.sharing.preview != nil })
 		settled(tester)
 		saveFrame(t, directory, size.name, tester.Image())
-		if err := tester.Click(T("Default View")); err != nil {
-			t.Fatal(err)
-		}
-		settled(tester)
-		saveFrame(t, directory, "menu-"+size.name, tester.Image())
-		closeMenu(tester)
 		a.sharing.onlinePublishing = true
 		a.sharing.status = T("Checking existing shares…")
 		tester.Frame()

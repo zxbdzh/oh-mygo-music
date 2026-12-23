@@ -161,20 +161,6 @@ func TestShareQRCodeFrames(t *testing.T) {
 	frameSharePreview(t, posted, short)
 	saveFrame(t, dir, "share-qr-lyrics-long.png", short.Image())
 
-	// 没有歌曲链接时成品不画二维码，也就不出现拖动框。
-	noLink := track
-	noLink.URL = ""
-	a.openShare(noLink)
-	noQR := ui.NewTester(func() {
-		c := ui.Current()
-		a.pal = paletteFor(c.Theme())
-		a.shareDialog()
-	}, 1200, 800)
-	frameSharePreview(t, posted, noQR)
-	if _, ok := noQR.Find(T("Move QR Code")); ok {
-		t.Fatal("no-link card offered a QR handle")
-	}
-	saveFrame(t, dir, "share-qr-no-link.png", noQR.Image())
 
 	// 在线链接发布后二维码换成听歌链接，自定义位置不变。
 	shareServer := frameShareServer(t)
@@ -199,8 +185,16 @@ func TestShareQRCodeFrames(t *testing.T) {
 		online.Frame()
 		return a.sharing.onlineURL != ""
 	})
-	// 发布后编辑页收起，从后台任务重新打开，二维码已经换成在线听歌链接。
+	// 发布后编辑页收起，从后台任务重新打开。
+	// 草稿是在配置分享服务之前建的，发布不会自动把卡片链接换成听歌链接，要像用户一样手动切换。
 	if err := online.Click(Tf("Open task: %s", track.Name)); err != nil {
+		t.Fatal(err)
+	}
+	frameSharePreview(t, posted, online)
+	if err := online.Click(T("Card Link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := chooseMenuItem(online, T("Online Listening Link")); err != nil {
 		t.Fatal(err)
 	}
 	frameSharePreview(t, posted, online)
@@ -221,6 +215,23 @@ func TestShareQRCodeFrames(t *testing.T) {
 	if a.sharing.qr == nil {
 		t.Fatal("publishing the online link dropped the QR position")
 	}
+
+	// 没有歌曲链接时成品不画二维码，也就不出现拖动框。
+	// 同一首歌再次打开会接回上次的草稿，所以这里换一首没有链接的歌，并关掉分享服务回到原曲页面。
+	a.settings.ShareServerURL = ""
+	noLink := track
+	noLink.ID, noLink.URL = track.ID+"-no-link", ""
+	a.openShare(noLink)
+	noQR := ui.NewTester(func() {
+		c := ui.Current()
+		a.pal = paletteFor(c.Theme())
+		a.shareDialog()
+	}, 1200, 800)
+	frameSharePreview(t, posted, noQR)
+	if _, ok := noQR.Find(T("Move QR Code")); ok {
+		t.Fatal("no-link card offered a QR handle")
+	}
+	saveFrame(t, dir, "share-qr-no-link.png", noQR.Image())
 }
 
 // frameSharePreview waits for the card, then draws the frames the drag handle
