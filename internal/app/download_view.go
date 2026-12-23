@@ -323,9 +323,13 @@ func (a *app) downloadedPage() {
 			tasks = append(tasks, d)
 		}
 		if len(tasks) == 0 {
-			if a.downloads.localLoading {
+			switch {
+			case a.downloads.localLoading:
 				a.empty(T("Loading…"))
-			} else {
+			case len(all) == 0:
+				// 一首都还没下载：说清是还没有下载，并给出找歌的入口。
+				a.empty(T("No download tasks"), a.emptySearch("downloaded-empty-search"))
+			default:
 				a.empty(T("No matching songs"))
 			}
 			return

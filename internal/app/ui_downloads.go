@@ -84,13 +84,17 @@ func (a *app) downloadPageContent() {
 		})
 		groups := a.downloadGroups()
 		if len(groups) == 0 {
-			// 筛过才给「显示全部」；一条任务都没有时这个入口没有意义。
-			if a.downloads.filter != 0 {
+			switch {
+			case len(a.downloads.tasks) == 0:
+				// 一条任务都没有：说清是还没有下载，并给出找歌的入口。
+				a.empty(T("No download tasks"), a.emptySearch("downloads-empty-search"))
+			case a.downloads.filter != 0:
+				// 筛过才给「显示全部」；一条任务都没有时这个入口没有意义。
 				a.empty(T("No matching download tasks"), emptyAction{icon: iconQueue, label: T("Show All"), key: "downloads-show-all", click: func() {
 					a.downloads.filter = 0
 					bump(a.tasksRev)
 				}})
-			} else {
+			default:
 				a.empty(T("No matching download tasks"))
 			}
 			return
