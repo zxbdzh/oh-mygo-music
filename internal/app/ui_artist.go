@@ -230,9 +230,29 @@ func (a *app) scrollPage(content func()) {
 	ui.ScrollView().Key(a.route).TrackScroll(a.pageScroll).Style(style.Grow(1), a.pagePadding(top+pageGap, pagePad-12, bottom+32)).ScrollbarInsets(style.Pad(top, 0, bottom, 0)).Children(content)
 }
 
-// empty says a list has nothing in it.
-func (a *app) empty(msg string) {
-	ui.Text(msg).Style(style.FontSize(13), style.TextColor(a.pal.muted), style.Padding(40, 0), style.AlignSelf(style.Center))
+// emptyAction 是空态里的恢复入口：图标、文案和点击后要做的事。
+type emptyAction struct {
+	icon  *ui.SVG
+	label string
+	key   string
+	click func()
+}
+
+// emptySearch 是「去搜索歌曲」这个入口，几个空态共用。
+func (a *app) emptySearch(key string) emptyAction {
+	return emptyAction{icon: iconSearch, label: T("Search Songs"), key: key, click: func() { a.searchBox.Focus() }}
+}
+
+// empty 画空态：图标、说明和可选的恢复入口。只留一行灰字时用户不知道下一步能做什么。
+func (a *app) empty(msg string, actions ...emptyAction) {
+	p := a.pal
+	ui.Column().Style(style.Gap(12), style.Padding(40, 0), style.AlignSelf(style.Center), style.Align(style.Center)).Children(func() {
+		ui.Icon(iconNote).Style(style.Width(30), style.Height(30), style.TextColor(p.faint))
+		ui.Text(msg).Style(style.FontSize(13), style.TextColor(p.muted))
+		for _, act := range actions {
+			pillButton(act.icon, act.label, p.text.Alpha(0.08), p.text).Key(act.key).OnClick(act.click)
+		}
+	})
 }
 
 func (a *app) artistHeader(d *artistData) {
