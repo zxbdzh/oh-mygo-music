@@ -44,9 +44,9 @@ func TestRenderPNGKeepsSizeAndQRCode(t *testing.T) {
 	}
 }
 
-// 五种构图、两种尺寸的最终成品及受控缩图都能读出歌曲链接。
+// 九种构图、两种尺寸的最终成品及受控缩图都能读出歌曲链接。
 func TestRenderLayoutsKeepScannableQRCode(t *testing.T) {
-	for _, template := range []string{"", "cinema", "vinyl", "polaroid", "ticket"} {
+	for _, template := range []string{"", "cinema", "vinyl", "polaroid", "ticket", "poster", "note", "cassette", "story"} {
 		for _, square := range []bool{false, true} {
 			name := template + "-portrait"
 			if square {
@@ -184,7 +184,7 @@ func frameCard(template string, square bool) sharecard.Card {
 
 // 空歌词仍可导出，超容量返回明确错误而不是截断的 PNG。
 func TestRenderEmptyAndOverflow(t *testing.T) {
-	for _, template := range []string{"", "cinema", "vinyl", "polaroid", "ticket"} {
+	for _, template := range []string{"", "cinema", "vinyl", "polaroid", "ticket", "poster", "note", "cassette", "story"} {
 		card := sharecard.Card{Title: "An instrumental", Template: template, Square: true}
 		if _, err := sharecard.Render(card); err != nil {
 			t.Fatalf("empty %s: %v", template, err)
@@ -199,7 +199,7 @@ func TestRenderEmptyAndOverflow(t *testing.T) {
 
 // 方形卡片原先被封面和过大的二维码挤占，三段双语歌词也无法正常分享。
 func TestRenderThreeBilingualLinesFitEveryTemplate(t *testing.T) {
-	for _, template := range []string{"", "cinema", "vinyl", "polaroid", "ticket"} {
+	for _, template := range []string{"", "cinema", "vinyl", "polaroid", "ticket", "poster", "note", "cassette", "story"} {
 		card := frameCard(template, true)
 		card.Lines = []sharecard.Line{
 			{Text: "让风慢慢经过", Translation: "Let the evening wind pass softly."},
@@ -220,7 +220,7 @@ func TestRenderThreeBilingualLinesFitEveryTemplate(t *testing.T) {
 
 // 歌曲信息也参与容量计算，异常长的元数据不能在底部被悄悄裁掉。
 func TestRenderRejectsOverflowingMetadata(t *testing.T) {
-	for _, template := range []string{"", "cinema", "vinyl", "polaroid", "ticket"} {
+	for _, template := range []string{"", "cinema", "vinyl", "polaroid", "ticket", "poster", "note", "cassette", "story"} {
 		card := frameCard(template, true)
 		card.Title = strings.Repeat("A very long song title ", 100)
 		data, err := sharecard.Render(card)
@@ -228,6 +228,94 @@ func TestRenderRejectsOverflowingMetadata(t *testing.T) {
 			t.Fatalf("%q metadata overflow: %d bytes, %v", template, len(data), err)
 		}
 	}
+}
+
+// 当前字号放不下时会缩小字号，仍超出下限才返回 ErrCapacity。
+func TestRenderShrinksLyricsBeforeCapacity(t *testing.T) {
+	card := frameCard("poster", false)
+	card.Lines = []sharecard.Line{
+		{Text: strings.Repeat("A lyric ", 6)},
+		{Text: strings.Repeat("Another lyric ", 6)},
+		{Text: strings.Repeat("The last lyric ", 6)},
+	}
+	if data, err := sharecard.Render(card); err != nil || len(data) == 0 {
+		t.Fatalf("shrinkable lyrics: %d bytes, %v", len(data), err)
+	}
+	card.Lines = []sharecard.Line{{Text: strings.Repeat("Too much lyric ", 500)}}
+	if data, err := sharecard.Render(card); !errors.Is(err, sharecard.ErrCapacity) || len(data) != 0 {
+		t.Fatalf("lyrics below minimum: %d bytes, %v", len(data), err)
+	}
+}
+
+// BenchmarkRenderSingleCard measures a typical poster export after font initialization.
+func BenchmarkRenderSingleCard(b *testing.B) {
+	card := frameCard("poster", false)
+	if _, err := sharecard.Render(card); err != nil {
+		b.Fatal(err)
+	}
+	b.ResetTimer()
+	for range b.N {
+		if _, err := sharecard.Render(card); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// 外观开关影响底色和封面采样，并验证宋体使用真实字形。
+func TestRenderAppearanceSwitches(t *testing.T) {
+	cover := image.NewRGBA(image.Rect(0, 0, 40, 40))
+	draw.Draw(cover, cover.Bounds(), image.NewUniform(color.RGBA{220, 30, 40, 255}), image.Point{}, draw.Src)
+	gray, err := png.Decode(bytes.NewReader(mustRender(t, sharecard.Card{Template: "poster", Square: true, Cover: cover, Palette: sharecard.PaletteMonochrome})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pixel := color.NRGBAModel.Convert(gray.At(970, 180)).(color.NRGBA)
+	if pixel.R != pixel.G || pixel.G != pixel.B || pixel.R < 85 || pixel.R > 91 {
+		t.Fatalf("monochrome cover pixel = %#v, want gray with source luminance", pixel)
+	}
+	light, err := png.Decode(bytes.NewReader(mustRender(t, sharecard.Card{Template: "note", Square: true, Palette: sharecard.PaletteLight})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dark, err := png.Decode(bytes.NewReader(mustRender(t, sharecard.Card{Template: "note", Square: true, Palette: sharecard.PaletteDark})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lightPixel := color.NRGBAModel.Convert(light.At(12, 12)).(color.NRGBA)
+	darkPixel := color.NRGBAModel.Convert(dark.At(12, 12)).(color.NRGBA)
+	if int(lightPixel.R)+int(lightPixel.G)+int(lightPixel.B) <= int(darkPixel.R)+int(darkPixel.G)+int(darkPixel.B) {
+		t.Fatalf("palette brightness light=%#v dark=%#v", lightPixel, darkPixel)
+	}
+	base := mustRender(t, sharecard.Card{Template: "note", Square: true, Lines: []sharecard.Line{{Text: "宋体歌词"}}})
+	serif := mustRender(t, sharecard.Card{Template: "note", Square: true, Font: sharecard.FontSerif, Lines: []sharecard.Line{{Text: "宋体歌词"}}})
+	if bytes.Equal(base, serif) {
+		t.Fatal("serif rendering is identical to sans rendering")
+	}
+}
+
+// 原先做成深底的模板切到浅色时，正文区域也必须变亮，不能用深字覆盖深底。
+func TestRenderLightPaletteChangesDarkTemplateSurfaces(t *testing.T) {
+	for _, template := range []string{"vinyl", "cassette", "story"} {
+		card := frameCard(template, true)
+		card.Palette = sharecard.PaletteLight
+		img, err := png.Decode(bytes.NewReader(mustRender(t, card)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		red, green, blue, _ := img.At(50, 760).RGBA()
+		if min(red, green, blue) < 0xb000 {
+			t.Errorf("%s: light background RGB=(%x, %x, %x)", template, red, green, blue)
+		}
+	}
+}
+
+func mustRender(t *testing.T, card sharecard.Card) []byte {
+	t.Helper()
+	data, err := sharecard.Render(card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 // MM_FRAMES 下导出生产图片供人工视觉检查，不用像素快照断言布局。
@@ -251,7 +339,7 @@ func TestShareCardFrames(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, template := range []string{"", "cinema", "vinyl", "polaroid", "ticket"} {
+	for _, template := range []string{"", "cinema", "vinyl", "polaroid", "ticket", "poster", "note", "cassette", "story"} {
 		for _, square := range []bool{false, true} {
 			name := template
 			if name == "" {
@@ -302,5 +390,27 @@ func TestShareCardFrames(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+	}
+	// 长标题和拖动二维码的帧只供人工核对角标避让，不做像素断言。
+	longTitle := frameCard("minimal", false)
+	longTitle.Title = "一个特别长的歌名 · A Very Long Song Title That Keeps Going On"
+	if artwork != nil {
+		longTitle.Cover = artwork
+	}
+	data, err := sharecard.Render(longTitle)
+	if err != nil {
+		t.Fatalf("long title: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "footer-long-title.png"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dragged := frameCard("poster", false)
+	dragged.QR = sharecard.QRPlacement{X: 0.04, Y: 0.04, Set: true}
+	data, err = sharecard.Render(dragged)
+	if err != nil {
+		t.Fatalf("poster dragged QR: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "poster-qr-dragged.png"), data, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 type cardTheme struct {
 	paper, dark, accent, ink, muted color.NRGBA
+	palette                         CardPalette
 }
 
 func blend(first, second color.NRGBA, amount float64) color.NRGBA {
@@ -205,6 +206,36 @@ func (painter *cardPainter) record(source image.Image, centerX, centerY, radius 
 	label := radius / 3
 	painter.artwork(source, image.Rect(centerX-label, centerY-label, centerX+label, centerY+label), label)
 	painter.rounded(image.Rect(centerX-8, centerY-8, centerX+8, centerY+8), 8, color.NRGBA{12, 19, 20, 255})
+}
+
+// cassette draws the static shell used by the cassette card. The artwork stays on
+// the label so the lyric remains the visual focus below the player object.
+func (painter *cardPainter) cassette(rect image.Rectangle, source image.Image, theme cardTheme) {
+	if rect.Empty() {
+		return
+	}
+	shell := blend(theme.dark, theme.paper, 0.12)
+	painter.rounded(rect, rect.Dx()/28, shell)
+	label := image.Rect(rect.Min.X+rect.Dx()*6/100, rect.Min.Y+rect.Dy()*45/1000, rect.Max.X-rect.Dx()*6/100, rect.Min.Y+rect.Dy()*445/1000)
+	painter.rounded(label, max(8, rect.Dx()/55), blend(theme.paper, color.NRGBA{220, 210, 190, 255}, 0.35))
+	painter.overlay(image.Rect(label.Min.X, label.Min.Y+label.Dy()*82/100, label.Max.X, label.Min.Y+label.Dy()*88/100), alpha(theme.accent, 170))
+	painter.overlay(image.Rect(label.Min.X, label.Min.Y+label.Dy()*90/100, label.Max.X, label.Min.Y+label.Dy()*95/100), color.NRGBA{255, 255, 255, 90})
+	window := image.Rect(rect.Min.X+rect.Dx()/5, rect.Min.Y+rect.Dy()*24/100, rect.Min.X+rect.Dx()*4/5, rect.Min.Y+rect.Dy()*39/100)
+	painter.rounded(window, window.Dy()/2, color.NRGBA{12, 14, 16, 255})
+	reelRadius := rect.Dx() * 19 / 1000
+	for _, fraction := range []int{2875, 7125} {
+		centerX := rect.Min.X + rect.Dx()*fraction/10000
+		centerY := rect.Min.Y + rect.Dy()*315/1000
+		painter.rounded(image.Rect(centerX-reelRadius, centerY-reelRadius, centerX+reelRadius, centerY+reelRadius), reelRadius, color.NRGBA{47, 31, 23, 255})
+		painter.rounded(image.Rect(centerX-reelRadius*7/10, centerY-reelRadius*7/10, centerX+reelRadius*7/10, centerY+reelRadius*7/10), reelRadius*7/10, color.NRGBA{105, 72, 52, 180})
+		painter.rounded(image.Rect(centerX-reelRadius*3/10, centerY-reelRadius*3/10, centerX+reelRadius*3/10, centerY+reelRadius*3/10), reelRadius*3/10, theme.paper)
+		painter.rounded(image.Rect(centerX-4, centerY-4, centerX+4, centerY+4), 4, theme.dark)
+	}
+	cover := image.Rect(label.Min.X+label.Dx()/28, label.Min.Y+label.Dy()/5, label.Min.X+label.Dx()/28+label.Dy()/2, label.Min.Y+label.Dy()/5+label.Dy()/2)
+	painter.artwork(source, cover, max(4, cover.Dx()/12))
+	for _, point := range []image.Point{{rect.Min.X + rect.Dx()*4/100, rect.Min.Y + rect.Dy()*4/100}, {rect.Max.X - rect.Dx()*4/100, rect.Min.Y + rect.Dy()*4/100}, {rect.Min.X + rect.Dx()*4/100, rect.Max.Y - rect.Dy()*4/100}, {rect.Max.X - rect.Dx()*4/100, rect.Max.Y - rect.Dy()*4/100}} {
+		painter.rounded(image.Rect(point.X-5, point.Y-5, point.X+5, point.Y+5), 5, alpha(theme.paper, 170))
+	}
 }
 
 func (painter *cardPainter) grain(amount float64) {

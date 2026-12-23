@@ -153,7 +153,7 @@ func blendStops(stops []color.NRGBA, t float64) color.NRGBA {
 }
 
 func (painter *cardPainter) textRight(text string, size int, bold bool, right, top, width int, shade color.Color) {
-	face := painter.face(size, bold)
+	face := painter.face(size, bold, false)
 	measured := font.MeasureString(face, text).Ceil()
 	painter.text(text, size, bold, right-measured, top, measured+2, shade, false)
 }
