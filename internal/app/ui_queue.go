@@ -433,6 +433,8 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 			return rowHeight()
 		}), s.Padding(0, 8, 0, 8), s.Gap(6), s.Radius(9), s.Align(s.Center)).
 			ContextMenu(a.songItems(&track, ""))
+		// 把排队中的歌拖到侧栏的歌单上也能加入。
+		row.Drag(&track)
 		if a.queueOpening[entryID] {
 			// 展开时内容不溢出还没长够的行。
 			row.Style(s.Overflow(s.Clip))

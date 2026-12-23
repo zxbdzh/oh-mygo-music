@@ -940,6 +940,10 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 	// 歌曲行内有独立入口，以组合控件暴露子项，避免专辑和收藏被父按钮折叠。
 	row := ui.ButtonBase().Key(trackKey{tr.Source, tr.ID}).Role(ui.RoleGroup).Style(style.Height(a.trackHeight), style.Padding(0, 12, 0, 12), style.Gap(trackColumnGap), style.Radius(6), style.Align(style.Center)).FocusRing(false).Label(tr.Name).
 		ContextMenu(a.songItems(tr, pid))
+	// 把行拖到侧栏的歌单上就加入；多选时行上的按下留给勾选，不开始拖动。
+	if !selecting {
+		row.Drag(tr)
+	}
 	var playHint string
 	if !selecting && !tr.Unavailable {
 		if a.insertOnPick() {

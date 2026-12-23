@@ -646,3 +646,53 @@ func TestPlaylistPickSearchesPinyin(t *testing.T) {
 		t.Fatal("the matched playlist disappeared after resizing")
 	}
 }
+
+// 把曲目行拖到侧栏自己的歌单上松手，就把那首歌加入那个歌单。
+func TestDragSongToPlaylist(t *testing.T) {
+	type add struct{ pid, song string }
+	calls := make(chan add, 1)
+	a := editTestApp()
+	fake(a).addTo = func(pid string, songs []string) error {
+		calls <- add{pid, songs[0]}
+		return nil
+	}
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	from, ok := tt.Find("宝船")
+	if !ok {
+		t.Fatal("the playlist page shows no row for 宝船")
+	}
+	to, ok := tt.Find("睡前")
+	if !ok {
+		t.Fatal("the sidebar shows no playlist 睡前")
+	}
+	// 行的中间是歌手名的富文本，按下会去选字；从歌名处按起，把行拖过去。
+	grab := ui.Point{X: from.X + 130, Y: from.Center().Y}
+	tt.Drag(grab, to.Center())
+	if got := wait(t, calls, "the adding"); got != (add{"11", "2"}) {
+		t.Errorf("added %+v, want song 2 to playlist 11", got)
+	}
+}
+
+// 拖到没有歌单的地方松手，什么都不加入。
+func TestDragSongToNoPlaylist(t *testing.T) {
+	calls := make(chan string, 1)
+	a := editTestApp()
+	fake(a).addTo = func(pid string, songs []string) error {
+		calls <- pid
+		return nil
+	}
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	from, ok := tt.Find("宝船")
+	if !ok {
+		t.Fatal("the playlist page shows no row for 宝船")
+	}
+	// 歌曲行下面的空白，不在任何歌单上。
+	tt.Drag(ui.Point{X: from.X + 130, Y: from.Center().Y}, ui.Point{X: 600, Y: 640})
+	select {
+	case pid := <-calls:
+		t.Fatalf("the song went to playlist %q", pid)
+	case <-time.After(50 * time.Millisecond):
+	}
+}

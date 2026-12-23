@@ -514,6 +514,20 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 				selected := a.route.page == pagePlaylist && a.route.id == pl.ID
 				b := ui.ButtonBase().Key(pl.ID).Style(style.Height(sidebarSize(38, 34)), style.PaddingX(sidebarSize(8, 7)), style.Gap(sidebarSize(8, 7)), style.Radius(7), style.Align(style.Center), style.Justify(style.Start)).Label(pl.Name).TooltipTruncated()
 				b.Style(style.Pressed(style.Scale(0.987)), roundBtnTransition)
+				// 曲目行拖到自己的歌单上松手就加入：固定歌单和已保存的歌单不收。
+				droppable := mine && !pl.Fixed && a.can("addToPlaylist")
+				over := ui.NewSignal(false)
+				if droppable {
+					b.OnDrop(func(tr *music.Track, _ ui.Point) {
+						// 侧栏只列当前来源的歌单，别的来源的歌不能直接放进去。
+						if a.trackLib(tr) == a.library {
+							a.addTo(a.library, pl.ID, tr)
+						}
+					})
+					b.OnDragOver(func(tr *music.Track, in bool) {
+						over.Set(in && a.trackLib(tr) == a.library)
+					})
+				}
 				if selected {
 					a.navSelection(b)
 					if a.revealPlaylist {
@@ -527,6 +541,9 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 					b.Style(style.TextColor(p.text), style.Hover(style.Background(p.hover)))
 				}
 				b.Children(func() {
+					if droppable {
+						fadeLayer(p.accent.Alpha(0.16), over.Get, 7)
+					}
 					// InView 在首帧画完才更新。切页重建时先用已有封面；未缓存的仍只在视口附近加载。
 					slot := ui.Box().Style(style.Width(26), style.Height(26), style.NoShrink(true))
 					slot.Children(func() {
