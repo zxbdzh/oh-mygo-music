@@ -471,8 +471,11 @@ func TestPlaylistMenuGoesWithoutCapability(t *testing.T) {
 	}
 	a.deleting.open.Set(false)
 	without(a, "deletePlaylist")
-	if items := menu(t, a, tt); items != nil {
-		t.Errorf("a menu of %q with nothing to do", items)
+	// 置顶和排序是本机操作，不靠音源；音源什么都做不了时，菜单里只剩它们。
+	for _, item := range menu(t, a, tt) {
+		if item == "Rename…" || item == "Delete Playlist…" {
+			t.Errorf("offered %q without being able to", item)
+		}
 	}
 
 	// 歌单页本身：清空曲目后，页面上的「更多」只可能来自页头，没有可做的事就不该有。
