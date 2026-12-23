@@ -614,7 +614,8 @@ func more(had, wants []string) bool {
 // installMenu is the + by the Plugins page's heading: the ways to install one.
 func (a *app) installMenu(p palette) {
 	in := &a.installer
-	add := iconButton(iconPlus, 16, p.muted, T("Install a Plugin")).Key("install-plugin")
+	// 插件列表页上这个 + 旁边没有文字，悬停要能看出它是安装入口。
+	add := iconButton(iconPlus, 16, p.muted, T("Install a Plugin")).Key("install-plugin").Tooltip(T("Install a Plugin"))
 	add.Menu(func(m *ui.Menu) {
 		m.Item(T("From GitHub…")).Disabled(in.busy).OnClick(func() {
 			a.askForRepo()
