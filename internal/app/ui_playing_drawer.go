@@ -117,7 +117,12 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int]) {
 	current := func() int { return tabIndex(tabs, pane.Peek()) }
 	choose := func(i int) { a.choosePane(tabs[i].pane) }
 	buttons := make([]ui.Element, len(tabs))
-	row := ui.Row().Style(s.Gap(gap), s.Align(s.Center), s.NoShrink(true))
+	// 右栏页签放不下时裁掉尾部：字更宽的平台上整行会溢出，把关闭按钮推出窗口。
+	rowStyle := s.Of(s.Gap(gap), s.Align(s.Center), s.NoShrink(true))
+	if drawer {
+		rowStyle = s.Of(s.Gap(gap), s.Align(s.Center), s.MinWidth(0), s.Overflow(s.Clip))
+	}
+	row := ui.Row().Style(rowStyle)
 	row.Children(func() {
 		for i, tab := range tabs {
 			active := func() bool {
