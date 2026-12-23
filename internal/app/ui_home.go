@@ -307,7 +307,7 @@ func (a *app) recentPage() {
 	a.trackRows(recent, true, func() {
 		a.heading(T("Recently Played"), i18n.Songs(len(recent)))
 		if len(recent) == 0 {
-			a.empty(T("Play a song to see it here."))
+			a.empty(T("Play a song to see it here."), a.emptySearch("home-empty-search"))
 		} else {
 			a.trackListSelection(recent)
 		}

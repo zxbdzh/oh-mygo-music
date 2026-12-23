@@ -466,7 +466,7 @@ func (a *app) showsPage() {
 			return
 		}
 		if len(lib.subscribed) == 0 {
-			a.empty(T("Podcasts you subscribe to will show here"))
+			a.empty(T("Podcasts you subscribe to will show here"), a.emptySearch("podcasts-empty-search"))
 			return
 		}
 		ui.Box().Style(a.cardGrid(len(lib.subscribed), 150), style.GapX(20), style.GapY(28)).Children(func() {

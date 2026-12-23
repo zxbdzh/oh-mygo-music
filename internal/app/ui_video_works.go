@@ -106,20 +106,23 @@ func (a *app) videoWorkThumbnail(w *videoWork) {
 	}
 }
 
+// newStageVideo 用当前播放的歌开一个视频导出；没有可导出的歌时只提示。
+func (a *app) newStageVideo() {
+	tr := a.pl.Current()
+	if tr == nil || tr.ShowID != "" {
+		a.say(T("No song to export"))
+		return
+	}
+	a.openStageVideoExport(*tr)
+}
+
 func (a *app) videoWorksPage() {
 	p := a.pal
 	filter, expanded := ui.NewSignal(0), ui.NewSignal(uint64(0))
 	a.scrollPage(func() {
 		ui.Row().Style(s.Align(s.Center), s.Margin(0, 0, 18, 0)).Children(func() {
 			toolPageTitle(T("Video Projects")).Style(s.Grow(1))
-			pillButton(iconPlus, T("Create Video"), p.text, p.bg).Key("video-new").OnClick(func() {
-				tr := a.pl.Current()
-				if tr == nil || tr.ShowID != "" {
-					a.say(T("No song to export"))
-					return
-				}
-				a.openStageVideoExport(*tr)
-			})
+			pillButton(iconPlus, T("Create Video"), p.text, p.bg).Key("video-new").OnClick(a.newStageVideo)
 		})
 		selected := filter.Peek()
 		a.browseTabs(&selected, filter.Set, T("All"), T("Draft"), T("In Progress"), T("Needs Attention"), T("Completed")).Style(s.AlignSelf(s.Start), s.Margin(0, 0, 16, 0))
@@ -214,7 +217,7 @@ func (a *app) videoWorksPage() {
 				})
 			}
 			if count == 0 {
-				a.empty(T("No video projects yet"))
+				a.empty(T("No video projects yet"), emptyAction{icon: iconPlus, label: T("Create Video"), key: "video-empty-new", click: a.newStageVideo})
 			}
 		})
 	})

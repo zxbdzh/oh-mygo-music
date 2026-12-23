@@ -613,7 +613,7 @@ func (a *app) likedPage() {
 	footer := func() {
 		a.pageFoot(func() paged { return lib.likedPaged }, func() { a.loadLikedPage(lib) })
 		if len(lib.likedList) == 0 {
-			a.empty(T("Songs you like will show here"))
+			a.empty(T("Songs you like will show here"), a.emptySearch("liked-empty-search"))
 		} else if searchOpen && len(tracks) == 0 && strings.TrimSpace(s.query) != "" {
 			a.noMatchNote()
 		}

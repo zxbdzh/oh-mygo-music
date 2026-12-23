@@ -84,7 +84,15 @@ func (a *app) downloadPageContent() {
 		})
 		groups := a.downloadGroups()
 		if len(groups) == 0 {
-			a.empty(T("No matching download tasks"))
+			// 筛过才给「显示全部」；一条任务都没有时这个入口没有意义。
+			if a.downloads.filter != 0 {
+				a.empty(T("No matching download tasks"), emptyAction{icon: iconQueue, label: T("Show All"), key: "downloads-show-all", click: func() {
+					a.downloads.filter = 0
+					bump(a.tasksRev)
+				}})
+			} else {
+				a.empty(T("No matching download tasks"))
+			}
 			return
 		}
 		ui.Column().Style(s.Gap(2)).Children(func() {

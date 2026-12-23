@@ -204,7 +204,7 @@ func (a *app) savedAlbumsPage() {
 		})
 		a.pageFoot(func() paged { return lib.savedAlbumsPaged }, func() { a.loadSavedAlbums(lib) })
 		if lib.savedAlbumsPaged.loaded && len(lib.savedAlbums) == 0 {
-			a.empty(T("Albums you save will show here"))
+			a.empty(T("Albums you save will show here"), a.emptySearch("albums-empty-search"))
 		}
 	})
 }
