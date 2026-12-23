@@ -1,7 +1,10 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -257,5 +260,160 @@ func TestNewPlaylistInCollapsedSidebar(t *testing.T) {
 	}
 	if !a.mineCollapsed || !a.savedCollapsed {
 		t.Error("the plus also toggled a playlist section")
+	}
+}
+
+// 歌单过滤按名称即时筛选，不分大小写，没有匹配时给提示，清空后全部回来。
+func TestSidebarPlaylistFilter(t *testing.T) {
+	a := editTestApp()
+	a.route = route{page: pageRecent, src: "fake"}
+	a.mine = []music.Playlist{
+		{ID: "10", Name: "Commute", Mine: true},
+		{ID: "11", Name: "Sleep", Mine: true},
+		{ID: "12", Name: "commute mix", Mine: true},
+	}
+	a.saved = []music.Playlist{{ID: "20", Name: "Chart", Saved: true}, {ID: "21", Name: "Chill", Saved: true}}
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	shows := func(name string) bool {
+		_, ok := tt.Find(name)
+		return ok
+	}
+	if err := tt.Click(T("Filter My Playlists")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("COMMUTE")
+	settled(tt)
+	if shows("Sleep") || !shows("Commute") || !shows("commute mix") {
+		t.Error("filtering by name, whatever the case, left the wrong rows")
+	}
+	if shows("Chill") != true {
+		t.Error("filtering the listener's playlists hid the saved ones")
+	}
+	for range len("COMMUTE") {
+		tt.Key(0, ui.KeyBackspace)
+	}
+	settled(tt)
+	if a.mineFilter != "" || !shows("Sleep") {
+		t.Fatalf("clearing left the filter at %q", a.mineFilter)
+	}
+	tt.Type("nothing like this")
+	settled(tt)
+	if !shows(T("No playlists found")) {
+		t.Error("no hint with nothing matching")
+	}
+	for range len("nothing like this") {
+		tt.Key(0, ui.KeyBackspace)
+	}
+	settled(tt)
+
+	if err := tt.Click(T("Filter Saved Playlists")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("chill")
+	settled(tt)
+	if shows("Chart") || !shows("Chill") {
+		t.Error("the saved section's filter left the wrong rows")
+	}
+	if !shows("Sleep") {
+		t.Error("filtering the saved playlists hid the listener's own")
+	}
+}
+
+// 右键把歌单置顶排到最前，新置顶的排在已有置顶之后，可以在置顶区里上下移，也能取消。
+func TestSidebarPlaylistPins(t *testing.T) {
+	a := editTestApp()
+	a.route = route{page: pageRecent, src: "fake"}
+	a.mine = append(a.mine, music.Playlist{ID: "12", Name: "Focus", Mine: true})
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	yOf := func(name string) float32 {
+		n, ok := tt.Find(name)
+		if !ok {
+			t.Fatalf("%s left the sidebar", name)
+		}
+		return n.Y
+	}
+	pin := func(name string) {
+		if err := tt.RightClick(name); err != nil {
+			t.Fatal(err)
+		}
+		if err := chooseMenuItem(tt, "Pin to Top"); err != nil {
+			t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
+		}
+		settled(tt)
+	}
+	pin("睡前")
+	if yOf("睡前") >= yOf("通勤") {
+		t.Fatal("pinning did not put the playlist first")
+	}
+	pin("Focus")
+	if !(yOf("睡前") < yOf("Focus") && yOf("Focus") < yOf("通勤")) {
+		t.Fatalf("a later pin jumped ahead: 睡前 %.0f, Focus %.0f, 通勤 %.0f", yOf("睡前"), yOf("Focus"), yOf("通勤"))
+	}
+
+	if err := tt.RightClick("睡前"); err != nil {
+		t.Fatal(err)
+	}
+	if err := chooseMenuItem(tt, "Move Up"); err == nil {
+		t.Error("the first pinned playlist offered to move up")
+	}
+	if err := chooseMenuItem(tt, "Move Down"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
+	}
+	settled(tt)
+	if yOf("Focus") >= yOf("睡前") {
+		t.Fatal("moving down among the pinned did not take")
+	}
+
+	if err := tt.RightClick("Focus"); err != nil {
+		t.Fatal(err)
+	}
+	if err := chooseMenuItem(tt, "Unpin"); err != nil {
+		t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
+	}
+	settled(tt)
+	if !(yOf("睡前") < yOf("通勤") && yOf("通勤") < yOf("Focus")) {
+		t.Fatalf("unpinning did not go back to the source's order: 睡前 %.0f, 通勤 %.0f, Focus %.0f", yOf("睡前"), yOf("通勤"), yOf("Focus"))
+	}
+	if got := a.settings.PlaylistPins["fake"]; len(got) != 1 || got[0] != "11" {
+		t.Fatalf("the settings kept %v", got)
+	}
+}
+
+// 置顶和置顶区里的顺序写进 settings.json，重开照旧排在前面。
+func TestSidebarPlaylistPinsSurviveRestart(t *testing.T) {
+	a := editTestApp()
+	a.route = route{page: pageRecent, src: "fake"}
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	tt := ui.NewTester(a.view, 1200, 800)
+	settled(tt)
+	for _, name := range []string{"睡前", "通勤"} {
+		if err := tt.RightClick(name); err != nil {
+			t.Fatal(err)
+		}
+		if err := chooseMenuItem(tt, "Pin to Top"); err != nil {
+			t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
+		}
+		settled(tt)
+	}
+	raw, err := os.ReadFile(a.settings.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored settings
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		t.Fatal(err)
+	}
+	b := editTestApp()
+	b.route = route{page: pageRecent, src: "fake"}
+	b.settings = stored
+	restarted := ui.NewTester(b.view, 1200, 800)
+	settled(restarted)
+	sleep, ok := restarted.Find("睡前")
+	commute, _ := restarted.Find("通勤")
+	if !ok || sleep.Y >= commute.Y {
+		t.Fatalf("after a restart 睡前 is at %.0f, 通勤 at %.0f", sleep.Y, commute.Y)
 	}
 }

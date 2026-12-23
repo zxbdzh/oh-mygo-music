@@ -616,8 +616,8 @@ func (a *app) sidebar() {
 				}
 			}
 			if a.can("playlists") {
-				a.myPlaylists(T("My Playlists"), a.mine, true, &a.mineCollapsed)
-				a.myPlaylists(T("Saved Playlists"), a.saved, false, &a.savedCollapsed)
+				a.myPlaylists(T("My Playlists"), a.mine, true, &a.mineCollapsed, &a.mineFilter)
+				a.myPlaylists(T("Saved Playlists"), a.saved, false, &a.savedCollapsed, &a.savedFilter)
 			}
 		})
 		ui.Column().Style(s.NoShrink(true), s.Gap(sidebarSize(2, 1)), s.PaddingTop(sidebarSize(7, 5)), s.BorderWidth(1, 0, 0, 0), s.BorderColor(p.hairline)).Children(func() {

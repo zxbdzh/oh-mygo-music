@@ -2012,4 +2012,6 @@ var zhCN = map[string]string{
 	"Resume: %s":          "继续播放：%s",
 	"Playback failed: %s": "播放失败：%s",
 	"Loading":             "加载中",
+	"Filter My Playlists": "搜索我的歌单", "Filter Saved Playlists": "搜索收藏的歌单",
+	"Pin to Top": "置顶", "Unpin": "取消置顶", "No playlists found": "没有匹配的歌单",
 }

@@ -116,9 +116,11 @@ type library struct {
 	// 切换音源和历史返回时，侧栏位置、折叠状态及搜索内容跟各自的浏览页一起恢复。
 	navScroll                     *ui.ScrollState
 	mineCollapsed, savedCollapsed bool
-	query                         string
-	lastSearchAll                 bool
-	hot                           hotSearchState
+	// 歌单区的过滤词，只过滤侧栏的列表，不影响音源给的顺序。
+	mineFilter, savedFilter string
+	query                   string
+	lastSearchAll           bool
+	hot                     hotSearchState
 
 	subscribed     []music.Show
 	subscribedOnce bool // what the listener subscribes to was asked

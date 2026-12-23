@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"runtime"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -437,10 +439,9 @@ func (a *app) avatar(url string, size float32, empty style.Color) {
 }
 
 // myPlaylists lists the listener's playlists under a header that opens
-// and closes them: those they made, if mine, with a button to make one
-// and a menu to rename them, or else with a menu to unsave them.
-
-func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, collapsed *bool) {
+// and closes them: those they made, if mine, with a button to make one, a
+// filter, and a menu to rename, pin or unsave them.
+func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, collapsed *bool, filter *string) {
 	canCreate := mine && a.can("createPlaylist")
 	if len(lists) == 0 && !canCreate {
 		return
@@ -472,69 +473,200 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 		}
 	})
 	ui.Show(expanded, func() {
-		for i := range lists {
-			pl := &lists[i]
-			selected := a.route.page == pagePlaylist && a.route.id == pl.ID
-			b := ui.ButtonBase().Key(pl.ID).Style(style.Height(sidebarSize(38, 34)), style.PaddingX(sidebarSize(8, 7)), style.Gap(sidebarSize(8, 7)), style.Radius(7), style.Align(style.Center), style.Justify(style.Start)).Label(pl.Name).TooltipTruncated()
-			b.Style(style.Pressed(style.Scale(0.987)), roundBtnTransition)
-			if selected {
-				a.navSelection(b)
-				if a.revealPlaylist {
-					a.revealPlaylist = false
-					// 把吸顶行占用的高度一起露出来；点击已经可见的歌单不会跳到正中。
-					b.Children(func() {
-						ui.Box().Style(style.Position(style.Absolute), style.Top(sidebarSize(-44, -37)), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).ScrollIntoView(ui.ScrollIntoViewOptions{})
-					})
-				}
-			} else {
-				b.Style(style.TextColor(p.text), style.Hover(style.Background(p.hover)))
+		// 输入时只重建下面的行，输入框本身留着焦点和内容。
+		query := ui.NewSignal(*filter)
+		if len(lists) > 0 {
+			label := T("Filter Saved Playlists")
+			if mine {
+				label = T("Filter My Playlists")
 			}
-			b.Children(func() {
-				// InView 在首帧画完才更新。切页重建时先用已有封面；未缓存的仍只在视口附近加载。
-				slot := ui.Box().Style(style.Width(26), style.Height(26), style.NoShrink(true))
-				slot.Children(func() {
-					cover := func() { a.cover(pl.ImageURL, 80, 26, 5) }
-					if pl.ImageURL == "" || a.art.art[sized(pl.ImageURL, 80)] != nil {
-						cover()
-						return
-					}
-					near := slot.InView(ui.InViewOptions{Margin: style.Pad(200, 0, 200, 0)})
-					ui.Show(near.Get, cover)
+			ui.Row().Style(style.Height(24), style.Radius(6), style.Align(style.Stretch), style.Background(p.hover), style.Margin(2, 4, 2, 4)).Children(func() {
+				input := ui.TextInput(query)
+				input.Placeholder(label).Label(label).OnChange(func() {
+					*filter = query.Peek()
 				})
-				ui.Text(pl.Name).Style(style.FontSize(13), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
-			})
-			switch {
-			case mine && pl.Fixed:
-			case mine && (a.can("renamePlaylist") || a.can("deletePlaylist")):
-				b.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
-			case !mine && a.can("savePlaylist"):
-				b.ContextMenu(func(m *ui.Menu) {
-					m.Item(T("Remove from Saved")).OnClick(func() {
-						a.toggleSaved(*pl)
-					})
-				})
-			}
-			b.OnClick(func() {
-				a.open(route{page: pagePlaylist, id: pl.ID})
+				input.Key(fmt.Sprint("filter-", mine)).Style(style.Grow(1), style.MinWidth(0), style.PaddingStart(23), style.FontSize(12))
+				ui.Icon(iconSearch).Style(style.Width(11), style.Height(11), style.TextColor(p.faint), style.Position(style.Absolute), style.Left(7), style.Top(7)).IgnoreInput(true)
 			})
 		}
+		var pins []string
+		if mine {
+			pins = a.pinsOf()
+		}
+		// 只跟过滤词重建，打字以外的刷新仍由侧栏整体重建处理。
+		ui.DynamicOn(func() string { return strings.TrimSpace(query.Get()) }, func(q string) {
+			shown := pinnedFirst(lists, pins)
+			if q = strings.ToLower(q); q != "" {
+				var matched []music.Playlist
+				for _, pl := range shown {
+					if strings.Contains(strings.ToLower(pl.Name), q) {
+						matched = append(matched, pl)
+					}
+				}
+				shown = matched
+			}
+			if len(shown) == 0 {
+				ui.Text(T("No playlists found")).Style(style.FontSize(12), style.TextColor(p.faint), style.PaddingX(sidebarSize(8, 7)))
+				return
+			}
+			for i := range shown {
+				pl := &shown[i]
+				selected := a.route.page == pagePlaylist && a.route.id == pl.ID
+				b := ui.ButtonBase().Key(pl.ID).Style(style.Height(sidebarSize(38, 34)), style.PaddingX(sidebarSize(8, 7)), style.Gap(sidebarSize(8, 7)), style.Radius(7), style.Align(style.Center), style.Justify(style.Start)).Label(pl.Name).TooltipTruncated()
+				b.Style(style.Pressed(style.Scale(0.987)), roundBtnTransition)
+				if selected {
+					a.navSelection(b)
+					if a.revealPlaylist {
+						a.revealPlaylist = false
+						// 把吸顶行占用的高度一起露出来；点击已经可见的歌单不会跳到正中。
+						b.Children(func() {
+							ui.Box().Style(style.Position(style.Absolute), style.Top(sidebarSize(-44, -37)), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).ScrollIntoView(ui.ScrollIntoViewOptions{})
+						})
+					}
+				} else {
+					b.Style(style.TextColor(p.text), style.Hover(style.Background(p.hover)))
+				}
+				b.Children(func() {
+					// InView 在首帧画完才更新。切页重建时先用已有封面；未缓存的仍只在视口附近加载。
+					slot := ui.Box().Style(style.Width(26), style.Height(26), style.NoShrink(true))
+					slot.Children(func() {
+						cover := func() { a.cover(pl.ImageURL, 80, 26, 5) }
+						if pl.ImageURL == "" || a.art.art[sized(pl.ImageURL, 80)] != nil {
+							cover()
+							return
+						}
+						near := slot.InView(ui.InViewOptions{Margin: style.Pad(200, 0, 200, 0)})
+						ui.Show(near.Get, cover)
+					})
+					ui.Text(pl.Name).Style(style.FontSize(13), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				})
+				switch {
+				case mine && pl.Fixed:
+				case mine:
+					b.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
+				case !mine && a.can("savePlaylist"):
+					b.ContextMenu(func(m *ui.Menu) {
+						m.Item(T("Remove from Saved")).OnClick(func() {
+							a.toggleSaved(*pl)
+						})
+					})
+				}
+				b.OnClick(func() {
+					a.open(route{page: pagePlaylist, id: pl.ID})
+				})
+			}
+		})
 	})
 }
 
-// playlistMenu has what can be done with a playlist of the listener's, as far
-// as the source can.
+// playlistMenu has what can be done with a playlist of the listener's: pin it
+// to the top, move it among the pinned, or, as far as the source can, rename
+// or delete it.
 func (a *app) playlistMenu(m *ui.Menu, pl *music.Playlist) {
+	pins := a.pinsOf()
+	at := slices.Index(pins, pl.ID)
+	if at > 0 {
+		m.Item(T("Move Up")).Icon(menuIcon(iconUpDown)).OnClick(func() {
+			a.movePin(pl.ID, -1)
+		})
+	}
+	if at >= 0 && at+1 < len(pins) {
+		m.Item(T("Move Down")).Icon(menuIcon(iconUpDown)).OnClick(func() {
+			a.movePin(pl.ID, 1)
+		})
+	}
+	if at >= 0 {
+		m.Item(T("Unpin")).OnClick(func() {
+			a.pinPlaylist(pl.ID, false)
+		})
+	} else {
+		m.Item(T("Pin to Top")).OnClick(func() {
+			a.pinPlaylist(pl.ID, true)
+		})
+	}
+	if a.can("renamePlaylist") || a.can("deletePlaylist") {
+		m.Separator()
+	}
 	if a.can("renamePlaylist") {
 		m.Item(T("Rename…")).OnClick(func() {
 			a.startRename(pl)
 		})
 	}
 	if a.can("deletePlaylist") {
-		if a.can("renamePlaylist") {
-			m.Separator()
-		}
 		m.Item(T("Delete Playlist…")).OnClick(func() {
 			a.confirmDelete(pl)
 		})
 	}
+}
+
+// pinsOf 是当前音源置顶的自建歌单，按显示顺序。
+func (a *app) pinsOf() []string {
+	return a.settings.PlaylistPins[a.library.id]
+}
+
+// setPins 记下当前音源的置顶顺序，立即写盘：置顶只在本机，跨重启保留。
+func (a *app) setPins(pins []string) {
+	all := make(map[string][]string, len(a.settings.PlaylistPins)+1)
+	for id, p := range a.settings.PlaylistPins {
+		all[id] = p
+	}
+	if len(pins) == 0 {
+		delete(all, a.library.id)
+	} else {
+		all[a.library.id] = pins
+	}
+	a.settings.PlaylistPins = all
+	a.settings.save()
+	bump(a.pageRev)
+}
+
+// pinPlaylist 置顶歌单或取消置顶；新置顶的排在已有置顶之后。
+func (a *app) pinPlaylist(id string, pin bool) {
+	pins := slices.Clone(a.pinsOf())
+	if !pin {
+		if i := slices.Index(pins, id); i >= 0 {
+			a.setPins(slices.Delete(pins, i, i+1))
+		}
+		return
+	}
+	if !slices.Contains(pins, id) {
+		a.setPins(append(pins, id))
+	}
+}
+
+// movePin 在置顶区里上移或下移一位，不越过置顶区。
+func (a *app) movePin(id string, by int) {
+	pins := slices.Clone(a.pinsOf())
+	at := slices.Index(pins, id)
+	to := at + by
+	if at < 0 || to < 0 || to >= len(pins) {
+		return
+	}
+	pins[at], pins[to] = pins[to], pins[at]
+	a.setPins(pins)
+}
+
+// pinnedFirst 把置顶的歌单按置顶顺序排在前面，其余照音源给的顺序；置顶里
+// 找不到或重复的 ID 跳过。
+func pinnedFirst(lists []music.Playlist, pins []string) []music.Playlist {
+	if len(pins) == 0 {
+		return lists
+	}
+	out := make([]music.Playlist, 0, len(lists))
+	seen := make(map[string]bool, len(pins))
+	for _, id := range pins {
+		if seen[id] {
+			continue
+		}
+		if i := slices.IndexFunc(lists, func(pl music.Playlist) bool { return pl.ID == id }); i >= 0 {
+			seen[id] = true
+			out = append(out, lists[i])
+		}
+	}
+	for _, pl := range lists {
+		if !seen[pl.ID] {
+			out = append(out, pl)
+		}
+	}
+	return out
 }

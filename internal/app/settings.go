@@ -241,6 +241,8 @@ type settings struct {
 	SearchHistory []string `json:"searchHistory,omitempty"`
 	// SearchAll 让搜索一次问遍每个能搜的来源；关闭时只搜当前来源。
 	SearchAll bool `json:"searchAll,omitempty"`
+	// PlaylistPins 是各音源置顶的自建歌单，按显示顺序；没列出的按音源给的顺序跟在后面。
+	PlaylistPins map[string][]string `json:"playlistPins,omitempty"`
 
 	// 墙的显示设置，只存在本机，不写到音源。
 	// WallScale 是墙的视角倍率：0.5 / 0.75 / 1 / 1.25，四档吸附；0 表示默认 1。
@@ -270,6 +272,7 @@ type settings struct {
 	// 保持默认开启，听众明确关掉后才跨重启保留。
 	WhatsNewOff bool `json:"whatsNewOff,omitempty"`
 }
+
 // roamPicks 是每个来源选中的站点。旧配置里一个来源只有一个站点（字符串），
 // 读它时当成只选了这一个，省掉另存一份旧字段。
 type roamPicks map[string][]string
@@ -293,7 +296,6 @@ func (p *roamPicks) UnmarshalJSON(b []byte) error {
 	*p = out
 	return nil
 }
-
 
 func defaultSettings() settings {
 	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", PlaybackSpeed: 1, PromptDownload: true, Appearance: "dark", AccentFollowsCover: true, Glass: "on", CoverBackdrop: true, CoverBackdropStyle: defaultCoverBackdropStyle(), Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, StageIntensity: "standard", CrossfadeEnabled: true, CrossfadeDurationMs: 5000, AutoMixEnabled: true, PlaybackFadeEnabled: true, PauseFadeOutMs: 180, PlayFadeInMs: 260, MVBackground: true, MVScale: 115, MVBrightness: 100, AIManualSamples: 100, MVQuality: 1080, MV60FPS: true, MVAutoMatch: true, MVSource: string(mv.SourceNetease), Agents: true}
