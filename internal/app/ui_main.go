@@ -203,6 +203,7 @@ func (a *app) mainView() {
 	a.recognitionDialog()
 	ui.Show(ensureSignal(&a.playlistPick.open), a.playlistPickView)
 	a.roamConfigView()
+	a.shortcutsHelpView()
 	// 命令面板画在所有页面和弹窗之上。
 	ui.Show(ensureSignal(&a.commandPalette.open), a.commandPaletteView)
 	if a.aiToast != nil {
@@ -241,6 +242,12 @@ func (a *app) shortcuts() {
 	if a.stagePanelOpen.Get() || (a.sharing != nil && ensureSignal(&a.sharing.open).Get()) || ensureSignal(&a.downloadPrompt.open).Get() || ensureSignal(&a.recognition.open).Get() || a.playbackSwitch != nil || a.alternatives != nil || a.resourceCommentsOpen.Get() {
 		return
 	}
+	// ? 打开快捷键说明；焦点在输入框里时把键留给文字。
+	ui.Shortcut(ui.Shift, ui.KeySlash, func() {
+		if !ui.Current().FocusTakesText() {
+			a.openShortcutsHelp()
+		}
+	})
 	// The side buttons of a mouse, the keys of keyboards that have them
 	// and swipes between pages, and the keys of Music.
 	ui.Show(func() bool {
