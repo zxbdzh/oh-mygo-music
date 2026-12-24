@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"mygo-music/internal/lyrics"
 	"mygo-music/internal/sharecard"
 )
 
@@ -20,16 +22,23 @@ var cardTemplates = []cardTemplate{
 	{"note", N("Note Card"), ""}, {"cassette", N("Cassette"), ""}, {"story", N("Story"), N("Story Short")},
 }
 
-// 缩略图栏的固定尺寸：间距 6，九张之间共 48；缩略图始终竖版，与当前卡片尺寸无关。
+// 重点句选中时的实心星标，和描边的 iconStar 成对。
+var iconStarFill = fillIcon(`<path d="m12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z"/>`)
+
+// 缩略图栏的固定尺寸：间距 6，九张之间共 48；宽高是解码尺寸，显示比例随当前卡片尺寸变化。
 const (
 	shareThumbGap    = 6
-	shareThumbWidth  = 132 // 最大显示尺寸 44×59 的 3 倍
+	shareThumbWidth  = 132 // 最大显示尺寸 44 的 3 倍
 	shareThumbHeight = 176
 )
 
-// shareThumbSize 按左列宽度算出缩略图的显示尺寸：九张一行，宽度夹在 28–44。
-func shareThumbSize(colW float32) (w, h float32) {
+// shareThumbSize 按左列宽度算出缩略图的显示尺寸：九张一行，宽度夹在 28–44；
+// 方形等宽高，竖版 3:4，随当前卡片尺寸变化。
+func shareThumbSize(colW float32, square bool) (w, h float32) {
 	w = min(44, max(28, float32(math.Floor(float64(colW-48)/9))))
+	if square {
+		return w, w
+	}
 	return w, float32(math.Round(float64(w) * 4 / 3))
 }
 
@@ -51,6 +60,7 @@ func (a *app) shareDialog() {
 			}
 		})
 		a.dialog(open, func(backdrop, panel ui.Element) {
+			edit := a.shareEditDialog(draft)
 			ui.Dynamic(func() {
 				a.shareRev.Get()
 				sz := c.Size().Get()
@@ -67,6 +77,11 @@ func (a *app) shareDialog() {
 						}
 						ui.Text(trackLabel).Style(style.FontSize(13), style.TextColor(palette.muted), style.SingleLine(true))
 					})
+					messageLabel := T("Add Message")
+					if draft.edits.message != "" || draft.edits.signature != "" || draft.edits.date != "" {
+						messageLabel = T("Edit Message")
+					}
+					a.shareAction(messageLabel, iconLyrics, draft.onlinePublishing || draft.exporting, false).OnClick(func() { edit(-1) })
 					iconButton(iconX, 20, palette.muted, T("Close Share Card")).Key("close-share").OnClick(func() {
 						ensureSignal(&draft.open).Set(false)
 					})
@@ -76,7 +91,7 @@ func (a *app) shareDialog() {
 				// 左列宽度决定缩略图尺寸：面板内容宽去掉两列间距后平分。预览列有 16 的内边距，
 				// 不算进去缩略图行就会比左列宽，第九张会画到预览舞台上。
 				colW := (panelWidth - 48 - 24 - 32) / 2
-				thumbW, thumbH := shareThumbSize(colW)
+				thumbW, thumbH := shareThumbSize(colW, a.sharePresentation(draft).square)
 				// 三排设置、缩略图栏、试听和结果状态都要在主区之外预留空间。
 				linesHeight := height - 296 - 49 - thumbH - 32
 				if draft.status != "" {
@@ -106,31 +121,7 @@ func (a *app) shareDialog() {
 									ui.Text(T("Share the song without lyrics")).Style(style.TextColor(palette.muted))
 								default:
 									for index, line := range a.shareLines(draft) {
-										row := ui.ButtonBase().Key(index).Style(style.Direction(style.Vertical), style.Align(style.Start), style.Padding(12, 14), style.Gap(6), style.Radius(10)).
-											Disabled(draft.onlinePublishing || draft.exporting).Label(Tf("Select lyric %d", index+1))
-										if draft.selected[index] {
-											row.Style(style.Background(palette.accent.Alpha(0.12))).Style(style.BorderWidth(1), style.BorderColor(palette.accent.Alpha(0.35)))
-										}
-										row.Children(func() {
-											ui.Text(line.Text).Style(style.FontSize(16), style.FontWeight(500), style.TextColor(palette.text))
-											if line.Translation != "" {
-												ui.Text(line.Translation).Style(style.FontSize(13), style.TextColor(palette.muted))
-											}
-										})
-										row.OnClick(func() {
-											a.stopSharePreview(draft)
-											draft.clipStart, draft.clipEnd, draft.clipHead = 0, 0, 0
-											if c.Modifiers()&ui.Shift != 0 && draft.hasSelectionAnchor {
-												for selected := min(draft.selectionAnchor, index); selected <= max(draft.selectionAnchor, index); selected++ {
-													draft.selected[selected] = true
-												}
-											} else {
-												draft.selected[index] = !draft.selected[index]
-												draft.selectionAnchor, draft.hasSelectionAnchor = index, true
-											}
-											draft.onlineRevision++
-											a.requestShareRender()
-										})
+										a.shareLyricRow(draft, index, line, edit)
 									}
 								}
 							})
@@ -142,7 +133,7 @@ func (a *app) shareDialog() {
 						case draft.preview != nil:
 							a.shareCardPreview(draft)
 						case errors.Is(draft.renderError, sharecard.ErrCapacity):
-							ui.Text(T("Too much text. Select fewer lines or change the template or size.")).Style(style.FontSize(14), style.TextColor(palette.muted))
+							ui.Text(T("Too much text. Shorten your message or pick a different template.")).Style(style.FontSize(14), style.TextColor(palette.muted))
 						case draft.renderError != nil:
 							ui.Text(T("Could not create the card")).Style(style.TextColor(palette.muted))
 							actionButton(T("Retry Preview")).OnClick(func() {
@@ -167,9 +158,9 @@ func (a *app) shareDialog() {
 							ui.Text(T("Online link is for a previous snapshot")).Style(style.FontSize(11), style.TextColor(palette.muted))
 						}
 						if draft.qrRectOK {
-							ui.Text(T("Drag the QR code to move it.")).Style(style.FontSize(11), style.TextColor(palette.muted))
+							ui.Text(T("Drag the QR code. Release to avoid text.")).Style(style.FontSize(11), style.TextColor(palette.muted))
 							if draft.qr != nil {
-								actionButton(T("Reset QR Position")).OnClick(func() {
+								actionButton(T("Reset QR Position")).Disabled(draft.onlinePublishing || draft.exporting).OnClick(func() {
 									draft.qr = nil
 									// 换一个拖动节点，复位后从默认角落直接开始，不继承旧偏移。
 									draft.qrDrag, draft.qrGeneration = ui.Point{}, draft.qrGeneration+1
@@ -223,6 +214,63 @@ func (a *app) shareDialog() {
 	})
 }
 
+// 选句和图片编辑是并列按钮，编辑时不改变歌词选择、试听范围或在线链接。
+func (a *app) shareLyricRow(draft *shareDraft, index int, line lyrics.Line, edit func(int)) {
+	c, p := ui.Current(), a.pal
+	selected := draft.selected[index]
+	row := ui.Row().Key(index).Disabled(draft.onlinePublishing || draft.exporting).
+		Style(style.Align(style.Center), style.Radius(10), style.Padding(0, 8, 0, 0))
+	if selected {
+		row.Style(style.Background(p.accent.Alpha(0.12)), style.BorderWidth(1), style.BorderColor(p.accent.Alpha(0.35)))
+	}
+	row.Children(func() {
+		button := ui.ButtonBase().Label(Tf("Select lyric %d", index+1)).Checked(selected).
+			Style(style.Grow(1), style.MinWidth(0), style.Direction(style.Vertical), style.Align(style.Start), style.Padding(12, 14), style.Gap(6), style.Radius(10))
+		button.Children(func() {
+			ui.Text(line.Text).Style(style.FontSize(16), style.FontWeight(500), style.TextColor(p.text))
+			if line.Translation != "" {
+				ui.Text(line.Translation).Style(style.FontSize(13), style.TextColor(p.muted))
+			}
+		})
+		button.OnClick(func() {
+			a.stopSharePreview(draft)
+			draft.clipStart, draft.clipEnd, draft.clipHead = 0, 0, 0
+			if c.Modifiers()&ui.Shift != 0 && draft.hasSelectionAnchor {
+				for selected := min(draft.selectionAnchor, index); selected <= max(draft.selectionAnchor, index); selected++ {
+					draft.selected[selected] = true
+				}
+			} else {
+				draft.selected[index] = !draft.selected[index]
+				draft.selectionAnchor, draft.hasSelectionAnchor = index, true
+				if !draft.selected[index] && draft.edits.highlight == index+1 {
+					draft.edits.highlight = 0
+				}
+			}
+			draft.onlineRevision++
+			a.requestShareRender()
+		})
+		if !selected || strings.TrimSpace(line.Text) == "" {
+			return
+		}
+		highlighted := draft.edits.highlight == index+1
+		icon, color := iconStar, p.muted
+		if highlighted {
+			icon, color = iconStarFill, p.accent
+		}
+		label := Tf("Highlight lyric %d", index+1)
+		iconButton(icon, 16, color, label).Checked(highlighted).Tooltip(label).OnClick(func() {
+			if highlighted {
+				draft.edits.highlight = 0
+			} else {
+				draft.edits.highlight = index + 1
+			}
+			a.requestShareRender()
+		})
+		a.shareAction(T("Line Breaks"), nil, false, false).Label(Tf("Edit line breaks for lyric %d", index+1)).
+			Style(style.Padding(0, 7), style.NoShrink(true)).OnClick(func() { edit(index) })
+	})
+}
+
 // shareCardPreview 显示成品 PNG，并在二维码上盖一个可拖动的定位框。
 // 图片按 Fit(Contain) 居中留白，必须用实际绘制矩形换算，窗口坐标不能当卡片像素。
 func (a *app) shareCardPreview(draft *shareDraft) {
@@ -245,14 +293,14 @@ func (a *app) shareCardPreview(draft *shareDraft) {
 			block := draft.qrRect
 			left, top := baseX+float32(block.Min.X)*scale, baseY+float32(block.Min.Y)*scale
 			size := float32(block.Dx()) * scale
-			// 拖动范围与渲染时的安全边距一致，松手后成品不会跳到另一个位置。
+			// 拖动时夹在安全边距内，松手后由渲染器按最终文字区域避让。
 			minLeft := baseX + sharecard.QRMargin*scale
 			maxLeft := baseX + float32(bitmapW-sharecard.QRMargin-block.Dx())*scale
 			minTop := baseY + sharecard.QRMargin*scale
 			maxTop := baseY + float32(bitmapH-sharecard.QRMargin-block.Dy())*scale
 			bounds := ui.Rect{X: minLeft - left, Y: minTop - top, W: maxLeft - minLeft, H: maxTop - minTop}
 			handle := ui.Box().Key(fmt.Sprintf("qr-move-%d", draft.qrGeneration)).
-				Style(style.Position(style.Absolute), style.Left(left), style.Top(top), style.Width(size), style.Height(size), style.BorderWidth(1.5), style.BorderColor(a.pal.accent.Alpha(0.9)), style.Radius(6), style.Cursor(style.CursorMove)).Label(T("Move QR Code")).Tooltip(T("Drag the QR code to move it."))
+				Style(style.Position(style.Absolute), style.Left(left), style.Top(top), style.Width(size), style.Height(size), style.BorderWidth(1.5), style.BorderColor(a.pal.accent.Alpha(0.9)), style.Radius(6), style.Cursor(style.CursorMove)).Label(T("Move QR Code")).Tooltip(T("Drag the QR code. Release to avoid text."))
 			offset := ui.NewSignal(draft.qrDrag)
 			handle.Draggable(offset, ui.DraggableOptions{Bounds: &bounds, Rigid: true, OnDragEnd: func(ui.Point) {
 				at := offset.Peek()
@@ -670,6 +718,13 @@ func (a *app) shareThumbRow(draft *shareDraft, colW, w, h float32) {
 					}
 					if bitmap := draft.thumbs[template.id]; bitmap != nil {
 						frame.Children(func() { ui.Image(bitmap).Fit(ui.Cover).Style(style.Width(style.Fill), style.Height(style.Fill)) })
+					} else if draft.thumbCapacity[template.id] {
+						// 放不下的模板用警示图标占位：一眼能看出没有图，按钮仍可点选。
+						frame.Children(func() {
+							ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+								ui.Icon(iconAlert).Style(style.Width(16), style.Height(16), style.TextColor(palette.muted))
+							})
+						})
 					}
 					nameColor := palette.muted
 					if selected {

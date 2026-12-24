@@ -37,6 +37,7 @@ func TestSharePanelFrames(t *testing.T) {
 			cover: coverImage(s.RGB(28, 94, 132), s.RGB(214, 162, 78)),
 			lines: lines,
 		}
+		t.Cleanup(a.sharing.closeSheet)
 		// 主题必须在挂载前就位：面板的调色板是按当时的主题取的，挂载后再 SetDark 只会把窗口底变黑。
 		tester := ui.NewTesterWith(func() {
 			c := ui.Current()
@@ -55,6 +56,31 @@ func TestSharePanelFrames(t *testing.T) {
 		return a, a.sharing, tester, posted
 	}
 
+	t.Run("edits", func(t *testing.T) {
+		a, draft, tester, posted := open(t, 880, 580, true, false)
+		draft.edits = shareEdits{highlight: 1, message: "下班路上，想和你分享这一刻。", signature: "小北"}
+		a.sharePresentation(draft).square = true
+		a.requestShareRender()
+		until(t, posted, func() bool {
+			tester.Frame()
+			return !draft.rendering && len(draft.thumbs)+len(draft.thumbCapacity) == len(cardTemplates)
+		})
+		settled(tester)
+		saveFrame(t, dir, "share-panel-edits.png", tester.Image())
+		clickShare(t, tester, T("Edit Message"))
+		settled(tester)
+		saveFrame(t, dir, "share-panel-message.png", tester.Image())
+		clickShare(t, tester, T("Cancel"))
+		clickShare(t, tester, Tf("Edit line breaks for lyric %d", 1))
+		settled(tester)
+		saveFrame(t, dir, "share-panel-breaks.png", tester.Image())
+	})
+	t.Run("english", func(t *testing.T) {
+		i18n.SetLanguage(i18n.English)
+		defer i18n.SetLanguage(i18n.Chinese)
+		_, _, tester, _ := open(t, 880, 580, false, true)
+		saveFrame(t, dir, "share-panel-english.png", tester.Image())
+	})
 	t.Run("default", func(t *testing.T) {
 		_, _, tester, _ := open(t, 1200, 800, false, true)
 		saveFrame(t, dir, "share-panel-default.png", tester.Image())
@@ -68,7 +94,7 @@ func TestSharePanelFrames(t *testing.T) {
 		if err := tester.Click("磁带"); err != nil {
 			t.Fatal(err)
 		}
-		// 换模板会清空缩略图，要等这一批重新填满再截，否则九张都是占位。
+		// 模板切换复用缩略图，等完整预览切到磁带再截图。
 		until(t, posted, func() bool {
 			tester.Frame()
 			return a.sharing.preview != nil && !a.sharing.rendering &&

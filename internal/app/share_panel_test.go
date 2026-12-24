@@ -145,6 +145,89 @@ func TestShareImageEditsStayLocal(t *testing.T) {
 	}
 }
 
+func clickShare(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+}
+
+// 两句能轮流设为重点，断行可以重置但不能改词，也不应误触下面的选句按钮。
+func TestShareEditSelectedLyric(t *testing.T) {
+	a, draft, tt, posted := openPanelApp(t, "First")
+	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	clickShare(t, tt, "Select lyric 2")
+	revision := draft.onlineRevision
+	clickShare(t, tt, "Highlight lyric 2")
+	if draft.edits.highlight != 2 || !draft.selected[1] {
+		t.Fatal("highlighting the second line changed its selection")
+	}
+	clickShare(t, tt, "Highlight lyric 1")
+	clickShare(t, tt, "Edit line breaks for lyric 1")
+	clickShare(t, tt, "Line Breaks")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("Not the lyric")
+	if apply, ok := tt.AccessNamed("Apply"); !ok || !apply.Disabled {
+		t.Fatal("a text change could be saved as a line break")
+	}
+	clickShare(t, tt, "Reset")
+	clickShare(t, tt, "Line Breaks")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("Fi\nrst")
+	clickShare(t, tt, "Apply")
+	card := a.shareImageCard(draft)
+	if len(card.Lines) != 2 || !card.Lines[0].Highlight || card.Lines[1].Highlight || card.Lines[0].Text != "Fi\nrst" || draft.onlineRevision != revision {
+		t.Fatalf("editing changed selection or link state: %+v", card.Lines)
+	}
+	clickShare(t, tt, "Edit line breaks for lyric 1")
+	clickShare(t, tt, "Reset")
+	clickShare(t, tt, "Apply")
+	clickShare(t, tt, "Select lyric 1")
+	if draft.edits.highlight != 0 || len(draft.edits.breaks) != 0 || draft.selected[0] {
+		t.Fatal("reset or deselection left a stale lyric edit")
+	}
+}
+
+// 无歌词也能加寄语；超限不能保存，取消清除保留原稿，重新应用清除才移除落款与日期。
+func TestShareEditMessageWithoutLyrics(t *testing.T) {
+	a, draft, tt, posted := openPanelApp(t, "First")
+	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	draft.lines, draft.selected = nil, nil
+	a.requestShareRender()
+	tt.Frame()
+	revision := draft.onlineRevision
+	clickShare(t, tt, "Add Message")
+	clickShare(t, tt, "Message")
+	tt.Type(strings.Repeat("字", 61))
+	if apply, ok := tt.AccessNamed("Apply"); !ok || !apply.Disabled {
+		t.Fatal("overlong message was silently accepted or truncated")
+	}
+	clickShare(t, tt, "Clear")
+	clickShare(t, tt, "Message")
+	tt.Type("一路顺风")
+	clickShare(t, tt, "Signature")
+	tt.Type("灯塔")
+	clickShare(t, tt, "Show Today's Date")
+	clickShare(t, tt, "Apply")
+	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	if draft.thumbSource.Message != "一路顺风" || !strings.HasPrefix(draft.thumbSource.Byline, "灯塔") || draft.edits.date == "" || draft.onlineRevision != revision {
+		t.Fatalf("message did not reach the image independently: %+v", draft.edits)
+	}
+	clickShare(t, tt, "Edit Message")
+	clickShare(t, tt, "Clear")
+	clickShare(t, tt, "Cancel")
+	if draft.edits.message != "一路顺风" || draft.edits.date == "" {
+		t.Fatal("cancel committed temporary changes")
+	}
+	clickShare(t, tt, "Edit Message")
+	clickShare(t, tt, "Clear")
+	clickShare(t, tt, "Apply")
+	if draft.edits.message != "" || draft.edits.signature != "" || draft.edits.date != "" {
+		t.Fatal("clear did not remove the entire message")
+	}
+}
+
 // 四个外观开关落到设置和渲染出的卡片上，换模板不改变它们。
 func TestShareAppearanceSwitchesReachCardAndSettings(t *testing.T) {
 	a, draft, tester, posted := panelApp(t)
