@@ -81,14 +81,17 @@ func remainingPlaylist(pager music.PlaylistPager, id, source string, tracks []mu
 		if err != nil {
 			return nil, err
 		}
-		before := len(tracks)
+		// 重叠页仍能按返回条数前进。声称有下一页却不返回曲目时，不能把半张歌单入队。
+		if page.More && len(page.Tracks) == 0 {
+			return nil, errNoAnswer
+		}
 		for _, tr := range page.Tracks {
 			if !seen[key(tr)] {
 				seen[key(tr)] = true
 				tracks = append(tracks, tr)
 			}
 		}
-		if !page.More || len(tracks) == before {
+		if !page.More {
 			break
 		}
 		offset += len(page.Tracks)

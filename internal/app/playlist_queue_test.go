@@ -86,6 +86,34 @@ func TestPlaylistQueueFromCard(t *testing.T) {
 	}
 }
 
+// 后面还有歌时，整页重叠也要继续；空页无法推进偏移时不能把前半张歌单当作成功。
+func TestPlaylistQueueOverlappingPageAndRetry(t *testing.T) {
+	a := editTestApp()
+	a.pl.Cue(sourced(song("now", "Before")))
+	pl := a.playlists["10"]
+	pl.TrackCount = 5
+	ch := posts(a)
+	fake(a).playlistTracks = func(string, int) (*music.Page, error) {
+		return &music.Page{More: true}, nil
+	}
+	a.queuePlaylist(a.library, pl.ID)
+	runPost(t, ch)
+	assertUpcomingIDs(t, a, []string{"now"})
+
+	fake(a).playlistTracks = func(_ string, offset int) (*music.Page, error) {
+		switch offset {
+		case 2:
+			return &music.Page{Tracks: pl.Tracks, More: true}, nil
+		case 4:
+			return &music.Page{Tracks: []music.Track{song("3", "Last")}}, nil
+		}
+		return nil, errors.New("wrong offset")
+	}
+	a.queuePlaylist(a.library, pl.ID)
+	runPost(t, ch)
+	assertUpcomingIDs(t, a, []string{"now", "1", "2", "3"})
+}
+
 // 在筛选中的详情菜单加入歌单时，仍应按完整歌单顺序追加，不改变当前播放。
 func TestPlaylistQueueIgnoresFilter(t *testing.T) {
 	a := editTestApp()
