@@ -262,11 +262,11 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 			}
 			return T("Close Queue")
 		}
-		// 页签宽度随文字和评论数变化，关闭键始终留在右侧。
-		ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Padding(2, 6, 0, 6)).Children(func() {
-			a.playingTabs(ink, a.drawerTabs(tr), a.npDrawer)
-			ui.Spacer()
-			iconButton(iconX, 16, ink.Alpha(0.74), "").Label(label).Key("close-drawer").OnClick(func() {
+		// 先为关闭键和间距留位，右栏拖窄时仍能点到最后一个页签。
+		const gap, closeSize = 8, 32
+		ui.Row().Style(s.Gap(gap), s.Align(s.Center), s.Padding(2, 0, 0, 0)).Children(func() {
+			a.playingTabs(ink, a.drawerTabs(tr), a.npDrawer, func() float32 { return a.railWidth(w) - 2*12 - gap - closeSize })
+			iconButton(iconX, closeSize-16, ink.Alpha(0.74), "").Label(label).Key("close-drawer").Style(s.NoShrink(true)).OnClick(func() {
 				a.closeNowPlayingDrawer()
 				a.queueButton.Focus()
 			})
@@ -302,7 +302,7 @@ func (a *app) queueDrawerContents(state *queueViewState, ink s.Color, wall bool)
 			if n == 0 {
 				label = T("End of queue")
 			}
-			ui.Text(label).Style(s.FontSize(12.5), s.TextColor(ink.Alpha(0.7)), s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
+			ui.Text(label).Style(s.FontSize(12.5), s.TextColor(ink.Alpha(0.7)), s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).TooltipTruncated()
 		}
 		ui.Spacer()
 		label := T("Locate Current Track")
@@ -486,7 +486,7 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 					})
 					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 						ui.Text(func() string { return a.queueTrackDetail(&track, playingRow) }).
-							Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(12), s.SingleLine(true), s.TextColor(ink.Alpha(0.65)))
+							Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(12), s.SingleLine(true), s.TextColor(ink.Alpha(0.65))).TooltipTruncated()
 						ui.Text(clock(track.Length())).Style(s.NoShrink(true), s.FontSize(11), s.FontFeatures("tnum"), s.TextColor(ink.Alpha(0.56)))
 					})
 				})

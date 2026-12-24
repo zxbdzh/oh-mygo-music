@@ -552,8 +552,7 @@ func TestNowPlayingTabsStayPut(t *testing.T) {
 	}
 }
 
-// 窄窗口里右栏页签放不下时裁掉尾部，关闭按钮仍在窗口内；以前整行不收缩会把它挤出窗口，
-// Linux 一般宽度就踩到，本机 Windows 要缩到 560 才复现。
+// 右栏缩窄且评论数变长时，尾部页签与关闭键都必须能够点击。
 func TestDrawerCloseStaysInsideANarrowWindow(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue(framesTracks(a))
@@ -561,11 +560,20 @@ func TestDrawerCloseStaysInsideANarrowWindow(t *testing.T) {
 	a.nowPlaying.Set(true)
 	tt := ui.NewTester(a.view, 560, 580)
 	settled(tt)
-	for _, label := range []string{"Comments", "Up Next", "Close Queue"} {
-		if err := clickNPMore(tt, T(label)); err != nil {
-			t.Fatal(err)
-		}
-		settled(tt)
+	if err := clickNPMore(tt, T("Comments")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	a.comments.loaded, a.comments.total = true, 12345678
+	bump(a.comments.rev)
+	settled(tt)
+	saveHoverFrame(t, tt, "drawer-narrow-count")
+	if err := tt.Click(T("Similar Songs")); err != nil || a.npDrawer.Peek() != paneSimilar {
+		t.Fatalf("last tab was clipped: %v", err)
+	}
+	settled(tt)
+	if err := tt.Click(T("Close Similar Songs")); err != nil || a.npDrawer.Peek() != 0 {
+		t.Fatalf("close button was pushed out: %v", err)
 	}
 }
 

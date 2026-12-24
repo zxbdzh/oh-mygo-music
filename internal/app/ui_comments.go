@@ -230,11 +230,10 @@ func (a *app) commentBox(cs *commentState) {
 		draft := ui.NewSignal(cs.draft)
 		in := ui.TextInput(draft).OnChange(func() { cs.draft = draft.Peek() })
 		ui.Watch(ensureSignal(&cs.rev).Get, func(_, _ int) { draft.Set(cs.draft) })
-		in.Placeholder(T("Write a comment…")).Key("draft").Label(T("Write a comment…")).Style(style.FontSize(13.5), style.Grow(1), style.Shrink(1), style.MinWidth(0))
-		// 歌曲评论始终在深色播放页，资源评论仍跟随曲库主题。
+		in.Placeholder(T("Write a comment…")).Key("draft").Label(T("Write a comment…")).Style(style.FontSize(13.5), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Height(36), style.Radius(7))
 		if cs.kind == "" {
 			p := a.readingPal()
-			in.Style(style.Background(p.subtle), style.TextColor(p.text), style.PlaceholderColor(p.muted), style.CaretColor(p.accent),
+			in.Style(style.Background(fg.Alpha(0.07)), style.TextColor(fg), style.PlaceholderColor(fg.Alpha(0.66)), style.CaretColor(fg),
 				style.BorderColor(p.hairline), style.Hover(style.BorderColor(p.muted)), style.Focused(style.BorderColor(p.accent)))
 		}
 		send := pillButton(nil, T("Post"), bg, fg).Key("send")

@@ -103,12 +103,12 @@ func (a *app) paneMotion(pane *ui.Signal[int]) contentMotion {
 type playingSelector bool
 
 func (a *app) playingViewTabs(fg s.Color) {
-	a.playingTabs(fg, a.viewTabs(), a.npPane)
+	a.playingTabs(fg, a.viewTabs(), a.npPane, nil)
 }
 
 // 保留顶栏图标和右栏文字两种外形，按当前可用的真实顺序拖选。
-func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int]) {
-	drawer := pane == a.npDrawer
+func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int], room func() float32) {
+	drawer := room != nil
 	gap := float32(4)
 	if drawer {
 		gap = 2
@@ -117,10 +117,28 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int]) {
 	current := func() int { return tabIndex(tabs, pane.Peek()) }
 	choose := func(i int) { a.choosePane(tabs[i].pane) }
 	buttons := make([]ui.Element, len(tabs))
-	// 右栏页签放不下时裁掉尾部：字更宽的平台上整行会溢出，把关闭按钮推出窗口。
 	rowStyle := s.Of(s.Gap(gap), s.Align(s.Center), s.NoShrink(true))
+	face := s.Of(s.FontSize(13), s.FontWeight(600))
+	var compact func() bool
 	if drawer {
-		rowStyle = s.Of(s.Gap(gap), s.Align(s.Center), s.MinWidth(0), s.Overflow(s.Clip))
+		rowStyle = s.Of(s.Gap(gap), s.Align(s.Center), s.Grow(1), s.Basis(0), s.MinWidth(0))
+		labels := gap * float32(len(tabs)-1)
+		for _, tab := range tabs {
+			labels += 12 + ui.ShapeText(tab.label, face, 0).Width
+		}
+		// 只切换按钮里的图文，评论数变化时保留按键焦点、拖选和输入中的草稿。
+		hasComments := tabIndex(tabs, paneComments) >= 0
+		compact = ui.NewMemo(func() bool {
+			need := labels
+			if hasComments {
+				a.comments.rev.Get()
+				need += 4
+				if n := a.commentCount(); n > 0 {
+					need += ui.ShapeText(count(n), s.Of(s.FontSize(12), s.FontWeight(600), s.FontFeatures("tnum")), 0).Width
+				}
+			}
+			return need > room()
+		}).Get
 	}
 	row := ui.Row().Style(rowStyle)
 	row.Children(func() {
@@ -138,10 +156,21 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int]) {
 				return fg.Alpha(0.58)
 			}
 			if drawer {
-				buttons[i] = ui.ButtonBase().Key(tab.pane).Label(tab.label).Style(s.Gap(4), s.Height(30), s.Padding(0, 6),
-					s.Align(s.Center), s.Radius(15), s.NoShrink(true), s.TextColor(ink), s.Hover(s.TextColor(fg)),
-					s.Pressed(s.Scale(0.97)), roundBtnTransition).Children(func() {
-					ui.Text(tab.label).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
+				buttons[i] = ui.ButtonBase().Key(tab.pane).Label(tab.label).Tooltip(func() string {
+					if compact() {
+						return tab.label
+					}
+					return ""
+				}).Style(s.Gap(4), s.Height(30), s.Padding(0, 6),
+					s.Align(s.Center), s.Justify(s.Center), s.Radius(15), s.NoShrink(true), s.TextColor(ink),
+					s.Hover(s.TextColor(fg), s.Background(fg.Alpha(0.07))), s.Pressed(s.Scale(0.97)), roundBtnTransition).Children(func() {
+					ui.DynamicOn(compact, func(small bool) {
+						if small {
+							ui.Icon(drawerIcon(tab.pane)).Style(s.Width(18), s.Height(18))
+						} else {
+							ui.Text(tab.label).Style(face, s.SingleLine(true))
+						}
+					})
 					if tab.pane == paneComments {
 						a.commentBadge(fg)
 					}
@@ -201,7 +230,7 @@ func (a *app) similarPane(seed *music.Track) {
 					a.cover(tr.Album.ImageURL, 96, 38, 6)
 					ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 						playbackTitleRow(tr.Name, 13, 1, a.readingInk(), a.readingPal())
-						ui.Text(tr.ArtistNames()).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(a.readingInk().Alpha(0.65)))
+						ui.Text(tr.ArtistNames()).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(a.readingInk().Alpha(0.65))).TooltipTruncated()
 					})
 					ui.Text(T("Play Next")).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(link))
 				})
