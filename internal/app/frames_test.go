@@ -536,6 +536,9 @@ func TestPluginsFrame(t *testing.T) {
 	tt := pluginsView(a, 1100)
 	settled(tt)
 	saveFrame(t, dir, "plugins.png", tt.Image())
+	tt.Resize(880, 580)
+	settled(tt)
+	saveFrame(t, dir, "plugins-compact.png", tt.Image())
 }
 
 // With MM_FRAMES set, saves Now Playing with and without a radio: the

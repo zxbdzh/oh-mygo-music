@@ -492,6 +492,7 @@ type app struct {
 	localSearch localSearchState
 
 	pluginFilter          int
+	pluginQuery           *ui.Signal[string]
 	settingsPage          string // the settings' page that shows
 	settingsQuery         string // what's searched for in the settings
 	settingsSearchFocus   bool

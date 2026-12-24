@@ -272,6 +272,8 @@ func (a *app) confirmInstall() {
 // tab, from wherever it was installed, its card scrolled to and marked.
 func (a *app) showInstalled(id string) {
 	a.pluginFilter = 0
+	// 新装的插件不能被上次搜索的关键词挡住。
+	ensureSignal(&a.pluginQuery).Set("")
 	if a.route.page == pagePlugins && !a.nowPlaying.Get() {
 		a.show(route{page: pagePlugins})
 	} else {
