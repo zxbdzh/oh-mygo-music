@@ -552,6 +552,23 @@ func TestNowPlayingTabsStayPut(t *testing.T) {
 	}
 }
 
+// 窄窗口里右栏页签放不下时裁掉尾部，关闭按钮仍在窗口内；以前整行不收缩会把它挤出窗口，
+// Linux 一般宽度就踩到，本机 Windows 要缩到 560 才复现。
+func TestDrawerCloseStaysInsideANarrowWindow(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue(framesTracks(a))
+	a.pl.SetLyrics(lyrics.Build("[00:00]当前一句\n[00:10]下一句", ""))
+	a.nowPlaying.Set(true)
+	tt := ui.NewTester(a.view, 560, 580)
+	settled(tt)
+	for _, label := range []string{"Comments", "Up Next", "Close Queue"} {
+		if err := clickNPMore(tt, T(label)); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
+	}
+}
+
 // 展开右栏后前面的长句会换行，暂停时也要按新行高对齐当前句，不等下一句才纠正。
 func TestLyricsStayAlignedAcrossDrawers(t *testing.T) {
 	a := newTestApp()
