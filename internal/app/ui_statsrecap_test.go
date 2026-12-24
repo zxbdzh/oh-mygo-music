@@ -39,6 +39,22 @@ func TestBuildStatsRecap(t *testing.T) {
 	}
 }
 
+// 旧记录没有编号且倒序写入时，仍按标题去重并找出周期内最早听到的新歌。
+func TestStatsRecapLegacyFirstListen(t *testing.T) {
+	day := time.Date(2026, 12, 8, 0, 0, 0, 0, time.Local)
+	events := []playStatsEvent{
+		{At: day.Add(3 * time.Hour), Source: "s", Title: "New"},
+		{At: day.Add(2 * time.Hour), Source: "s", Title: "Later"},
+		{At: day.Add(time.Hour), Source: "s", Title: "New"},
+		{At: day, Source: "s", Title: "Old"},
+		{At: day.Add(-time.Hour), Source: "s", Title: "Old"},
+	}
+	recap := buildStatsRecap(events, day, day.AddDate(0, 0, 1))
+	if recap.FirstTime != 2 || recap.FirstTrack == nil || recap.FirstTrack.Title != "New" || !recap.FirstTrack.At.Equal(events[2].At) {
+		t.Fatalf("未按歌名识别首次收听 %+v", recap)
+	}
+}
+
 // 回顾页能打开、显示数据，并回到统计页。
 func TestStatsRecapPage(t *testing.T) {
 	a := withPlayStatsEvents(t)

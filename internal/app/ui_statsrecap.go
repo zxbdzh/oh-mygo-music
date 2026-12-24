@@ -151,14 +151,7 @@ func (a *app) statsRecapPage() {
 			if len(d.Sum.TopSongs)+len(d.Sum.TopArtists) > 0 {
 				chapter("favorites", func() {
 					a.recapTop(t, T("Most Played"), d.Sum.TopSongs)
-					// 时长榜首不一定是播放次数最多的歌，两种读数分别呈现。
-					best := playStatsTop{}
-					for _, track := range d.Sum.TopSongs {
-						if track.Plays > best.Plays {
-							best = track
-						}
-					}
-					if best.Plays > 0 {
+					if best := d.Sum.mostPlayed; best.Plays > 0 {
 						ui.Row().Style(s.Wrap(true), s.Gap(8), s.Align(s.Baseline)).Children(func() {
 							ui.Text(T("Most Played Song")).Style(s.FontSize(12), s.TextColor(t.dim))
 							ui.Text(Tf("%s · %s", best.Name, pluralPlays(best.Plays))).Style(s.FontSize(14), s.FontWeight(650), s.TextColor(t.ink))

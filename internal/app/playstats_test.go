@@ -88,6 +88,10 @@ func TestPlayStatsOrderBeforeLimit(t *testing.T) {
 	if top := counted.TopSongs[0]; top.Source != "two" || top.ID != "A" || top.Plays != 3 || top.Ms != 60_000 {
 		t.Fatalf("frequent short song missing: %+v", top)
 	}
+	recap := buildStatsRecap(events, time.Time{}, time.Time{})
+	if recap.Sum.mostPlayed != counted.TopSongs[0] || recap.Sum.TopSongs[0] != timed.TopSongs[0] || recap.FirstTime != 22 {
+		t.Fatalf("回顾里的次数榜首、时长榜首或首听数有误 %+v", recap)
+	}
 }
 
 // 导出把同一份记录写成带 summary 的 JSON，保存位置由测试指定。

@@ -147,6 +147,8 @@ type playStatsSum struct {
 	TopArtists []playStatsTop `json:"topArtists"`
 	TopAlbums  []playStatsTop `json:"topAlbums"`
 	Sources    []playStatsTop `json:"sources"`
+
+	mostPlayed playStatsTop // 仅供回顾使用，导出的榜单仍按时长取前二十。
 }
 
 type playStatsDay struct {
@@ -232,6 +234,14 @@ func filterPlayStats(events []playStatsEvent, from, to time.Time) []playStatsEve
 	return out
 }
 
+// 旧记录没有曲目编号时，首听统计和榜单都按来源和标题区分。
+func (ev playStatsEvent) songKey() string {
+	if ev.TrackID == "" {
+		return ev.Source + "\x00\x00" + ev.Title
+	}
+	return ev.Source + "\x00" + ev.TrackID
+}
+
 func summarizePlayStats(events []playStatsEvent) playStatsSum {
 	return summarizePlayStatsBy(events, false)
 }
@@ -278,11 +288,7 @@ func summarizePlayStatsBy(events []playStatsEvent, byPlays bool) playStatsSum {
 		days[day] += ev.Heard
 		sum.Hourly[at.Hour()] += ev.Heard
 		sum.Weekday[(int(at.Weekday())+6)%7] += ev.Heard // 周一起
-		key := ev.Source + "\x00" + ev.TrackID
-		// 同名歌曲用来源和曲目编号区分，旧记录缺编号时才按标题归并。
-		if ev.TrackID == "" {
-			key += "\x00" + ev.Title
-		}
+		key := ev.songKey()
 		songs[key] = true
 		artist := strings.Join(ev.Artists, " / ")
 		add(bySong, key, ev.Title, ev.Heard, statsCoverURL(ev.Cover), artist, ev.TrackID, ev.Source)
@@ -307,7 +313,14 @@ func summarizePlayStatsBy(events []playStatsEvent, byPlays bool) playStatsSum {
 		sum.Daily = append(sum.Daily, playStatsDay{Date: day, Ms: ms})
 	}
 	sort.Slice(sum.Daily, func(i, j int) bool { return sum.Daily[i].Date < sum.Daily[j].Date })
-	sum.TopSongs = topPlayStats(bySong, 20, byPlays)
+	// 短歌可能排不进时长榜。先取次数最多的一首，同次数沿用时长榜顺序。
+	songRanks := topPlayStats(bySong, len(bySong), byPlays)
+	for _, song := range songRanks {
+		if song.Plays > sum.mostPlayed.Plays {
+			sum.mostPlayed = song
+		}
+	}
+	sum.TopSongs = songRanks[:min(20, len(songRanks))]
 	sum.TopArtists = topPlayStats(byArtist, 20, byPlays)
 	sum.TopAlbums = topPlayStats(byAlbum, 20, byPlays)
 	sum.Sources = topPlayStats(bySource, 20, false)
@@ -371,25 +384,26 @@ func buildStatsRecap(all []playStatsEvent, from, to time.Time) playStatsRecap {
 	inRange := filterPlayStats(all, from, to)
 	recap := playStatsRecap{Sum: summarizePlayStats(inRange)}
 	recap.LongestStreak = longestStreak(recap.Sum.Daily)
+	// 记录可能倒序写入。区分周期前已听过和本期才听过，后者按最早播放时间选首听。
+	heardBefore := map[string]bool{}
 	if !from.IsZero() {
-		known := map[string]bool{}
 		for _, ev := range all {
-			if ev.At.Local().Before(from) {
-				known[ev.Source+"\x00"+ev.TrackID] = true
-			}
-		}
-		for _, ev := range inRange {
-			key := ev.Source + "\x00" + ev.TrackID
-			if !known[key] {
-				recap.FirstTime++
-				known[key] = true
-				if recap.FirstTrack == nil {
-					recap.FirstTrack = &playStatsNight{Title: ev.Title, Artist: strings.Join(ev.Artists, " / "), Cover: ev.Cover, At: ev.At}
-				}
+			if ev.At.Before(from) {
+				heardBefore[ev.songKey()] = true
 			}
 		}
 	}
 	for _, ev := range inRange {
+		key := ev.songKey()
+		if earlier, seen := heardBefore[key]; !earlier {
+			if !seen {
+				recap.FirstTime++
+				heardBefore[key] = false
+			}
+			if recap.FirstTrack == nil || ev.At.Before(recap.FirstTrack.At) {
+				recap.FirstTrack = &playStatsNight{Title: ev.Title, Artist: strings.Join(ev.Artists, " / "), Cover: ev.Cover, At: ev.At}
+			}
+		}
 		hour := ev.At.Local().Hour()
 		if hour >= 5 {
 			continue
