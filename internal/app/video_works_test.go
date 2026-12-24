@@ -40,6 +40,8 @@ func TestVideoWorkFrames(t *testing.T) {
 	t.Cleanup(func() { i18n.SetLanguage(previous) })
 	for _, size := range [][2]float32{{1180, 780}, {880, 580}} {
 		a := newTestApp()
+		ch := posts(a)
+		a.art = newArtCache(a.post)
 		tracks := framesTracks(a)
 		a.pl.Cue(tracks)
 		a.pl.SetLyrics(nil)
@@ -82,6 +84,9 @@ func TestVideoWorkFrames(t *testing.T) {
 		}
 		w.Versions[0].HasCover = true
 		a.open(route{page: pageVideoWorks})
+		// 让作品页真正从临时文件加载选帧封面，不把异步加载前的占位框截进图里。
+		settled(tt)
+		until(t, ch, func() bool { return len(a.art.busy) == 0 })
 		frame("works")
 		a.openVideoPublish(w)
 		frame("publish")
@@ -90,6 +95,41 @@ func TestVideoWorkFrames(t *testing.T) {
 			t.Fatal("未停在投稿确认页")
 		}
 		frame("confirm")
+	}
+}
+
+// 专辑图失效的草稿仍有样式预览，已导出的封面到达后应替换它。
+func TestVideoWorkThumbnail(t *testing.T) {
+	a := newTestApp()
+	ch := posts(a)
+	a.art = newArtCache(a.post)
+	a.restoreVideoWorks(filepath.Join(t.TempDir(), "works.json"))
+	a.openStageVideoExport(stageVideoTestTrack())
+	w := a.stageVideoDraft.work
+	w.Track.Album.ImageURL = "cover:expired"
+	a.art.art[sized(w.Track.Album.ImageURL, 600)] = &artwork{failed: true}
+	w.Versions[0].Style = "cadenza"
+	if got := a.videoWorkThumbnail(w); got == nil || got != stagePreviews()["cadenza"] {
+		t.Fatal("专辑图失效后未使用样式预览")
+	}
+	videoTestFile(t, w, false)
+	cover, err := stagePreviewFiles.ReadFile("stagepreviews/classic.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(a.videoCoverPath(w, false), cover); err != nil {
+		t.Fatal(err)
+	}
+	w.Versions[0].HasCover = true
+	var thumb *ui.Bitmap
+	tt := ui.NewTester(func() {
+		ui.Dynamic(func() { thumb = a.videoWorkThumbnail(w) })
+	}, 320, 180)
+	tt.Frame()
+	until(t, ch, func() bool { return len(a.art.busy) == 0 })
+	tt.Frame()
+	if thumb == nil || thumb == stagePreviews()["cadenza"] {
+		t.Fatal("异步到达的成片封面未显示")
 	}
 }
 
@@ -125,10 +165,16 @@ func TestVideoProjectVersionNavigation(t *testing.T) {
 	}
 	click(T("Completed"))
 	click(show)
+	editPortrait := Tf("Edit %s", videoShape(true))
+	click(show)
+	if _, ok := tt.Find(editPortrait); ok {
+		t.Fatal("收起作品后仍能操作竖屏版本")
+	}
+	click(show)
 	tt.MoveTo(ui.Point{X: 10, Y: 10})
 	settled(tt)
 	saveHoverFrame(t, tt, "video-project-versions")
-	click(Tf("Edit %s", videoShape(true)))
+	click(editPortrait)
 	if a.route.page != pageVideoEditor || a.stageVideoDraft.work != w || !a.stageVideoDraft.portrait {
 		t.Fatal("没有打开所选作品的竖屏版本")
 	}
