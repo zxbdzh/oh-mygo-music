@@ -79,7 +79,7 @@ func videoPreviewFixture(t *testing.T) (*app, *ui.Tester, chan func()) {
 		t.Fatal(err)
 	}
 	fake(a).stream = func(id, quality string) (*music.Stream, error) {
-		return &music.Stream{URL: "file:///" + filepath.ToSlash(path), Type: "wav"}, nil
+		return &music.Stream{URL: music.FileURL(path), Type: "wav"}, nil
 	}
 	a.openStageVideoExport(tr)
 	tt := ui.NewTester(a.view, 1180, 780)
@@ -381,6 +381,50 @@ func TestVideoClipConnectedLibraryPreview(t *testing.T) {
 	}
 }
 
+// 窗口退出会丢弃已送达但还没执行的回调，两个交接点都必须能直接清掉试听副本。
+func TestVideoClipQuitBeforeCallback(t *testing.T) {
+	for _, stage := range []string{"wave", "decoder"} {
+		t.Run(stage, func(t *testing.T) {
+			a, tt, posted := videoPreviewFixture(t)
+			wav := testWAV(8000, make([]int16, 2*8000*30))
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "audio/wav")
+				w.Write(wav)
+			}))
+			defer server.Close()
+			fake(a).stream = func(id, quality string) (*music.Stream, error) {
+				return &music.Stream{URL: server.URL, Type: "wav"}, nil
+			}
+			if err := tt.Click(T("Clip")); err != nil {
+				t.Fatal(err)
+			}
+			settled(tt)
+			e := a.videoPreview.editor
+			if stage == "decoder" {
+				until(t, posted, func() bool { return !e.t.loading })
+				e.t.listen(0)
+			}
+			select {
+			case <-posted: // 模拟窗口销毁，故意不运行这个回调。
+			case <-time.After(2 * time.Second):
+				t.Fatal("no pending clip result")
+			}
+			p := e.pending.Load()
+			if p == nil || p.tempDir == "" || (stage == "decoder" && p.audio == nil) {
+				t.Fatal("preview resource not prepared")
+			}
+			if _, err := os.Stat(p.tempDir); err != nil {
+				t.Fatal(err)
+			}
+			a.quitting = true
+			a.videoPreview.close(a)
+			if _, err := os.Stat(p.tempDir); !os.IsNotExist(err) {
+				t.Fatalf("temporary clip remained on quit: %v", err)
+			}
+		})
+	}
+}
+
 // 关闭时仍在准备的解码器不得启动；试听中换掉队列里的同一首歌也不能由旧试听恢复。
 func TestVideoClipLateAudio(t *testing.T) {
 	a, tt, ch := videoPreviewFixture(t)
@@ -429,6 +473,9 @@ func TestVideoClipRestartDuringOpen(t *testing.T) {
 			settled(tt)
 			e := a.videoPreview.editor
 			until(t, posted, func() bool { return !e.t.loading })
+			if !e.t.hasWave() {
+				t.Fatalf("preview waveform not ready: %s", e.t.waveError)
+			}
 			if first == "failure" {
 				// 用非法起点确定性地触发旧请求失败，保留同一份可试听文件。
 				e.listen(a, -time.Second, time.Second)

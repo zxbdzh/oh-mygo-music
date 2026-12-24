@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -31,6 +32,7 @@ type clipEditor struct {
 	from, to        time.Duration
 	path, recording string
 	tempDir         string
+	pending         atomic.Pointer[preparedClip]
 	playback        previewPlayback
 	resume          bool
 	beforeHead      float64
@@ -290,6 +292,45 @@ func (e *clipEditor) current(a *app) bool {
 	return a.videoPreview == e.video && e.video.editor == e
 }
 
+// 分析和打开解码器串行进行，最多有一份结果等主线程领取。
+// 退出时窗口可能丢弃已投递的回调，关页与后台任务都要能回收尚未领取的资源。
+type preparedClip struct {
+	audio   *player.ClipPreview
+	tempDir string
+}
+
+func (p *preparedClip) release() {
+	if p.audio != nil {
+		p.audio.Close()
+	}
+	if p.tempDir != "" {
+		os.RemoveAll(p.tempDir)
+	}
+}
+
+func (e *clipEditor) releasePending() {
+	if p := e.pending.Swap(nil); p != nil {
+		p.release()
+	}
+}
+
+func (e *clipEditor) postPrepared(a *app, p *preparedClip, apply func()) {
+	e.pending.Store(p)
+	if e.ctx.Err() != nil {
+		e.releasePending()
+	}
+	a.post(func() {
+		if !e.pending.CompareAndSwap(p, nil) {
+			return
+		}
+		if !e.current(a) {
+			p.release()
+			return
+		}
+		apply()
+	})
+}
+
 // 分析与试听共用已确认的同一份本地文件。远程地址不能交给波形解码器。
 func (e *clipEditor) loadWave(a *app) {
 	t := e.t
@@ -352,13 +393,7 @@ func (e *clipEditor) loadWave(a *app) {
 			os.RemoveAll(tempDir)
 			tempDir = ""
 		}
-		a.post(func() {
-			if !e.current(a) {
-				if tempDir != "" {
-					os.RemoveAll(tempDir)
-				}
-				return
-			}
+		e.postPrepared(a, &preparedClip{tempDir: tempDir}, func() {
 			t.loading = false
 			if err != nil || len(wave) == 0 {
 				t.waveError = T("Waveform unavailable for this recording")
@@ -419,17 +454,14 @@ func (e *clipEditor) openAudio(a *app) {
 		return
 	}
 	e.opening = true
+	tempDir := e.tempDir
 	go func() {
 		audio, err := player.OpenClipPreview(path, from, to)
-		a.post(func() {
+		e.postPrepared(a, &preparedClip{audio: audio, tempDir: tempDir}, func() {
 			e.opening = false
-			if !e.current(a) || !t.playing {
+			if !t.playing {
 				if audio != nil {
 					audio.Close()
-				}
-				// Windows 在解码器占用文件时可能拒绝关页清理，迟到的打开回调再收一次。
-				if e.ctx.Err() != nil && e.tempDir != "" {
-					os.RemoveAll(e.tempDir)
 				}
 				return
 			}
@@ -501,6 +533,7 @@ func (e *clipEditor) pause(a *app) {
 
 func (e *clipEditor) close(a *app) {
 	e.cancel()
+	e.releasePending()
 	e.pause(a)
 	if e.audio != nil {
 		e.audio.Close()
