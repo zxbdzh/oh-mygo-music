@@ -38,7 +38,7 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int) {
 		card.Children(func() {
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(5)).Children(func() {
 				ui.Text(sec.Title).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
-				pageTitle(songs[0].Name).Style(style.FontSize(26), style.SingleLine(true)).TooltipTruncated()
+				pageTitle(songs[0].Name).Style(style.FontSize(26), style.SingleLine(true)).ContextMenu(a.songItems(&songs[0], "")).TooltipTruncated()
 				ui.Text(dailyArtists(songs)).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
 				ui.Row().Style(style.Gap(10), style.Align(style.Center), style.MarginTop(10)).Children(func() {
 					a.dailyPlayButton(sec.Title, songs, ours, playing)

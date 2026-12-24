@@ -12,7 +12,7 @@ import (
 
 // 真实歌曲右键只能插入所选曲；旧实现的整批预约会丢失原待播曲，窄首页封面则没有歌曲菜单。
 func TestSongEntrypointsPreserveUpcomingQueue(t *testing.T) {
-	for _, entry := range []string{"chart", "roaming-list", "home-picks", "home-cover", "radio-song"} {
+	for _, entry := range []string{"chart", "roaming-list", "home-title", "home-picks", "home-cover", "radio-song"} {
 		t.Run(entry, func(t *testing.T) {
 			a := newTestApp()
 			without(a, "isLiked", "signIn")
@@ -30,11 +30,19 @@ func TestSongEntrypointsPreserveUpcomingQueue(t *testing.T) {
 			case "roaming-list":
 				a.browses["roaming"] = &browseData{page: &music.Browse{Sections: []music.Section{{Title: "Roaming", Tracks: songs}}}}
 				a.route = route{page: pageBrowse, src: "fake", id: "roaming"}
-			case "home-picks", "home-cover":
-				a.home = &music.Browse{Sections: []music.Section{{Title: "Private roaming", Tracks: songs}}}
-				if entry == "home-picks" {
+			case "home-title", "home-picks", "home-cover":
+				// 加第二个分区避免首页在推荐卡下方再铺一遍同名曲目。右侧预览用第二首，和卡片标题分开。
+				a.home = &music.Browse{Sections: []music.Section{
+					{Title: "Private roaming", Tracks: songs},
+					{Title: "More", Tracks: []music.Track{song("more", "More songs")}},
+				}}
+				switch entry {
+				case "home-picks":
 					width = 1600
-				} else {
+					picked, label = songs[1], songs[1].Name
+				case "home-title":
+					width = 800
+				case "home-cover":
 					label = "Selected song cover"
 				}
 			case "radio-song":
