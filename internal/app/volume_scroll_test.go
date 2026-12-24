@@ -128,5 +128,15 @@ func TestBarVolumeFrames(t *testing.T) {
 		save("max")
 		tt.Release(at(1))
 		save("release")
+
+		// 底栏曾沿用打开窗口时的玻璃状态，在同一窗口关闭再开启才能看出区别。
+		for _, glass := range []string{"off", "on"} {
+			a.settings.Glass = glass
+			bump(a.settingsRev)
+			settled(tt)
+			tt.Press(at(0.62), 0)
+			save("glass-" + glass)
+			tt.Release(at(0.62))
+		}
 	}
 }

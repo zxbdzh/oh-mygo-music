@@ -168,9 +168,12 @@ func (a *app) mainView() {
 		// 封面飞行在页面之上、播放页和底栏之下。
 		a.coverFlightView()
 		ui.Show(a.usesPlayerBar, func() {
+			// 玻璃开关同时影响底栏背景和音量透镜，其他设置变化不应打断拖动。
+			barGlass := ui.NewMemo(func() bool { a.settingsRev.Get(); return a.glassOn(c) })
 			ui.Dynamic(func() {
 				a.ps.rev.Get()
 				a.pageRev.Get() // 音源能力变了，底栏的心形也跟着来去
+				barGlass.Get()
 				a.playerBar()
 			})
 		})
