@@ -49,3 +49,24 @@ func TestWrapKeepsShortLastWordWithItsNeighbor(t *testing.T) {
 		t.Fatalf("unbalanced words: %q", lines)
 	}
 }
+
+// 两行大字不应头重脚轻，也不能为均分行宽抹掉用户指定的断句。
+func TestBalanceLyricPairKeepsExplicitBreaks(t *testing.T) {
+	painter := &cardPainter{faces: make(map[faceKey]font.Face)}
+	defer painter.close()
+	face := painter.face(104, false, true)
+	width := font.MeasureString(face, "雨后我们走过长街").Ceil()
+	for _, tc := range []struct{ text, first, last string }{
+		{"雨后我们走过长街看月亮", "雨后我们走过", "长街看月亮"},
+		{"雨后我们\n走过长街看月亮", "雨后我们", "走过长街看月亮"},
+	} {
+		rows := wrap(tc.text, face, width)
+		if len(rows) != 2 {
+			t.Fatalf("expected a pair, got %q", rows)
+		}
+		balanceLyricPair(tc.text, rows, face, width)
+		if rows[0] != tc.first || rows[1] != tc.last {
+			t.Errorf("%q split as %q", tc.text, rows)
+		}
+	}
+}

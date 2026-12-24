@@ -208,42 +208,103 @@ func (painter *cardPainter) record(source image.Image, centerX, centerY, radius 
 	painter.rounded(image.Rect(centerX-8, centerY-8, centerX+8, centerY+8), 8, color.NRGBA{12, 19, 20, 255})
 }
 
-func (painter *cardPainter) poster(source image.Image, cover image.Rectangle, theme cardTheme) {
+// 波纹和胶带都印在不透明底色上，逐点混色避免每个像素都创建一次绘图对象。
+func (painter *cardPainter) dab(x, y int, ink color.NRGBA, opacity float64) {
+	base := color.NRGBA(painter.image.RGBAAt(x, y))
+	painter.image.SetRGBA(x, y, color.RGBA(blend(base, ink, opacity)))
+}
+
+func (painter *cardPainter) poster(source image.Image, cover image.Rectangle, theme cardTheme, waveLeft int) {
 	paper := theme.paper
 	if theme.palette == PaletteFollowCover {
-		paper = blend(theme.dark, theme.accent, 0.16)
+		paper = theme.dark
 	}
 	painter.fill(painter.image.Bounds(), paper)
 	painter.artwork(source, cover, 0)
-	// 从封面直接采样色条，像唱片印刷的校色条；不用另配一套固定的装饰色。
-	const count = 10
-	samples := image.NewRGBA(image.Rect(0, 0, count, 1))
+	if cover.Min.X-waveLeft < cover.Dx() {
+		return
+	}
+
+	// 从封面左右两半各取一种鲜明的印色，避免把互补色平均成灰色。
+	samples := image.NewRGBA(image.Rect(0, 0, 16, 12))
 	imageDraw.BiLinear.Scale(samples, samples.Bounds(), painter.image, cover, draw.Src, nil)
-	for i := range count {
-		left := 88 + i*(cover.Min.X-88)/count
-		right := 88 + (i+1)*(cover.Min.X-88)/count
-		painter.fill(image.Rect(left, cover.Max.Y-cover.Dy()/3, right, cover.Max.Y), samples.At(i, 0))
+	inks := [2]color.NRGBA{theme.accent, theme.accent}
+	var scores [2]int
+	for x := range 16 {
+		for y := range 12 {
+			c := samples.RGBAAt(x, y)
+			saturation := int(max(c.R, c.G, c.B) - min(c.R, c.G, c.B))
+			if saturation > scores[x/8] {
+				scores[x/8], inks[x/8] = saturation, colorNRGBA(c.R, c.G, c.B)
+			}
+		}
+	}
+	contrast := colorNRGBA(255, 255, 255)
+	if theme.palette == PaletteLight || theme.palette == PaletteMonochrome {
+		contrast = theme.ink
+	}
+	// 错开相位的细线在封面边缘汇合，笔画随封面一起收窄。
+	const strands = 19
+	h := float64(cover.Dy())
+	radius := max(1.0, h/150)
+	for i := range strands {
+		t := float64(i) / (strands - 1)
+		ink := blend(blend(inks[0], inks[1], t), contrast, 0.32)
+		for x := waveLeft; x < cover.Min.X; x++ {
+			u := float64(x-waveLeft) / float64(cover.Min.X-waveLeft)
+			wave := math.Sin(2 * math.Pi * (u*1.14 + t*0.46 - 0.34))
+			center := float64(cover.Min.Y) + h*(0.5+(0.06+0.18*u)*(t-0.5)+0.38*wave*math.Sin(math.Pi*u))
+			for y := int(center - radius); y <= int(center+radius); y++ {
+				coverage := min(1.0, radius+0.5-math.Abs(float64(y)+0.5-center))
+				painter.dab(x, y, ink, coverage)
+			}
+		}
 	}
 }
 
 func (painter *cardPainter) note(sheet image.Rectangle, theme cardTheme, lyricHeight int) {
-	painter.fill(painter.image.Bounds(), theme.paper)
-	painter.shadow(sheet, 12, 16)
-	paper := blend(theme.paper, colorNRGBA(255, 255, 255), 0.64)
+	back := blend(theme.paper, theme.accent, 0.35)
+	paper := blend(theme.paper, colorNRGBA(255, 253, 245), 0.75)
+	ink := blend(theme.accent, theme.ink, 0.38)
 	if theme.palette == PaletteDark {
-		paper = blend(theme.paper, theme.ink, 0.06)
+		back, paper = theme.dark, blend(theme.paper, theme.accent, 0.2)
+	} else if theme.palette == PaletteMonochrome {
+		back, paper = theme.paper, theme.paper
 	}
-	painter.rounded(sheet, 12, paper)
-	// 横线从正文两侧向外排，引号留在上下页边，长句也不会压到装饰。
-	for offset := lyricHeight/2 + 40; offset < sheet.Dy()/2-110; offset += 72 {
-		for _, y := range []int{sheet.Min.Y + sheet.Dy()/2 - offset, sheet.Min.Y + sheet.Dy()/2 + offset} {
-			painter.overlay(image.Rect(sheet.Min.X+60, y, sheet.Max.X-60, y+2), alpha(theme.accent, 74))
+	painter.fill(painter.image.Bounds(), back)
+	painter.shadow(sheet.Add(image.Pt(3, 2)), 2, 16)
+	painter.fill(sheet, paper)
+
+	// 浅方格一直延伸到纸边，歌词变长时纸纹不会突然消失。
+	rule := alpha(ink, 31)
+	for x := sheet.Min.X + 32; x < sheet.Max.X; x += 48 {
+		painter.overlay(image.Rect(x, sheet.Min.Y, x+1, sheet.Max.Y), rule)
+	}
+	for y := sheet.Min.Y + 24; y < sheet.Max.Y; y += 48 {
+		painter.overlay(image.Rect(sheet.Min.X, y, sheet.Max.X, y+1), rule)
+	}
+	// 胶带略斜，短边保留撕口；固定纹理，避免重新预览时跳动。
+	for i := range 60 {
+		left, right := 452+(i*7%11), 748-(i*5%9)
+		for x := left; x < right; x++ {
+			y := sheet.Min.Y - 24 + i - (x-600)/14
+			painter.dab(x, y, theme.accent, 0.68+float64(x%12)/100)
 		}
 	}
-	painter.overlay(image.Rect(494, sheet.Min.Y-20, 706, sheet.Min.Y+22), alpha(theme.accent, 148))
-	ink := blend(theme.accent, theme.ink, 0.3)
-	painter.textWithFont("“", 108, false, true, sheet.Min.X+20, sheet.Min.Y+6, 130, ink, false)
-	painter.textWithFont("”", 108, false, true, sheet.Max.X-90, sheet.Max.Y-96, 130, ink, false)
+	// 两个引号跟随正文，而不是钉在相隔很远的纸角。
+	gap := (sheet.Dy() - lyricHeight) / 2
+	inset := max(0, gap-154)
+	painter.textWithFont("“", 160, false, true, sheet.Min.X-4, sheet.Min.Y+inset-4, 180, ink, false)
+	painter.textWithFont("”", 160, false, true, sheet.Max.X-154, sheet.Max.Y-inset-132, 180, ink, false)
+}
+
+// 荧光笔只划过原句的下沿，笔触长度按实际字宽，而不是按纸宽。
+func (painter *cardPainter) underline(left, baseline, width, size int, ink color.NRGBA) {
+	for x := -size / 10; x < width+size/10; x++ {
+		t := float64(x) / float64(width)
+		y := baseline + int(float64(size)*(0.05-0.07*t+0.02*math.Sin(t*2*math.Pi)))
+		painter.overlay(image.Rect(left+x, y-size/4, left+x+1, y), ink)
+	}
 }
 
 func (painter *cardPainter) storyShade(shade color.NRGBA, headerBottom, lyricTop int) {

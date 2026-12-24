@@ -258,6 +258,21 @@ func wrap(text string, face font.Face, width int) []string {
 	return result
 }
 
+// 两行中日文大字尽量等长，用户换行、英文单词和标点位置保持原样。
+func balanceLyricPair(text string, rows []string, face font.Face, width int) {
+	runes := []rune(text)
+	for _, r := range runes {
+		if !isCJK(r) {
+			return
+		}
+	}
+	mid := (len(runes) + 1) / 2
+	first, second := string(runes[:mid]), string(runes[mid:])
+	if font.MeasureString(face, first).Ceil() <= width && font.MeasureString(face, second).Ceil() <= width {
+		rows[0], rows[1] = first, second
+	}
+}
+
 func (painter *cardPainter) text(text string, size int, bold bool, left, top, width int, shade color.Color, center bool) int {
 	return painter.textWithFont(text, size, bold, false, left, top, width, shade, center)
 }
@@ -265,12 +280,23 @@ func (painter *cardPainter) text(text string, size int, bold bool, left, top, wi
 func (painter *cardPainter) textWithFont(text string, size int, bold, serif bool, left, top, width int, shade color.Color, center bool) int {
 	face := painter.face(size, bold, serif)
 	lineHeight := max(size*3/2, face.Metrics().Height.Ceil())
-	for _, line := range wrap(text, face, width) {
+	return painter.drawLines(wrap(text, face, width), face, lineHeight, left, top, width, shade, center, color.NRGBA{})
+}
+
+func (painter *cardPainter) drawLines(lines []string, face font.Face, lineHeight, left, top, width int, shade color.Color, center bool, marker color.NRGBA) int {
+	ascent := face.Metrics().Ascent.Ceil()
+	for _, line := range lines {
 		x := left
-		if center {
-			x += (width - font.MeasureString(face, line).Ceil()) / 2
+		if center || marker.A != 0 {
+			advance := font.MeasureString(face, line).Ceil()
+			if center {
+				x += (width - advance) / 2
+			}
+			if marker.A != 0 && advance > 0 {
+				painter.underline(x, top+ascent, advance, ascent, marker)
+			}
 		}
-		drawer := font.Drawer{Dst: painter.image, Src: image.NewUniform(shade), Face: face, Dot: fixed.P(x, top+face.Metrics().Ascent.Ceil())}
+		drawer := font.Drawer{Dst: painter.image, Src: image.NewUniform(shade), Face: face, Dot: fixed.P(x, top+ascent)}
 		drawer.DrawString(line)
 		top += lineHeight
 	}
@@ -304,6 +330,9 @@ type cardLayout struct {
 	// floor、floorTranslation 是缩字下限：放大字号后仍按旧下限，多句歌词不会从能导出变成容量不足。
 	floor, floorTranslation     int
 	center, bold, serif, shadow bool
+	// 大字排版收紧同一句的折行，译文和下一句仍各自留白。
+	tight  bool
+	marker color.NRGBA
 	// middle 让歌词块在留白里垂直居中；否则按 1/4 偏上。
 	middle     bool
 	ink, muted color.NRGBA
@@ -327,13 +356,27 @@ func (painter *cardPainter) lyricBlock(lines []Line, layout cardLayout, top int,
 		if line.Text == "…" {
 			size, bold = 30, false
 		}
-		if paint {
-			if layout.shadow {
-				painter.textWithFont(line.Text, size, bold, layout.serif, layout.left+1, top+3, layout.width, color.NRGBA{0, 0, 0, 170}, layout.center)
-			}
-			painter.textWithFont(line.Text, size, bold, layout.serif, layout.left, top, layout.width, layout.ink, layout.center)
+		face := painter.face(size, bold, layout.serif)
+		rows := wrap(line.Text, face, layout.width)
+		step := size * 3 / 2
+		if layout.tight {
+			step = size * 6 / 5
 		}
-		top += painter.textHeightWithFont(line.Text, size, bold, layout.serif, layout.width)
+		step = max(step, face.Metrics().Height.Ceil())
+		if paint {
+			if layout.tight && len(rows) == 2 {
+				balanceLyricPair(line.Text, rows, face, layout.width)
+			}
+			var marker color.NRGBA
+			if len(lines) == 1 && len(rows) <= 2 && line.Text != "…" {
+				marker = layout.marker
+			}
+			if layout.shadow {
+				painter.drawLines(rows, face, step, layout.left+1, top+3, layout.width, color.NRGBA{0, 0, 0, 170}, layout.center, color.NRGBA{})
+			}
+			painter.drawLines(rows, face, step, layout.left, top, layout.width, layout.ink, layout.center, marker)
+		}
+		top += len(rows) * step
 		if line.Translation != "" {
 			top += 9
 			if paint {
@@ -368,14 +411,24 @@ func typography(template string, theme cardTheme) cardLayout {
 	case "ticket":
 		layout.left, layout.width, layout.size, layout.translationSize = 120, 960, 46, 26
 	case "poster":
-		layout.size, layout.translationSize = 128, 44
+		layout.left, layout.width = 88, 1024
+		layout.size, layout.translationSize = 144, 48
+		layout.tight = true
+		// 浅底大号黑体的密集粗笔画容易被误判成二维码定位块。
+		layout.bold = theme.palette != PaletteLight && theme.palette != PaletteMonochrome
 		if theme.palette == PaletteFollowCover {
 			layout.ink, layout.muted = colorNRGBA(252, 250, 244), colorNRGBA(211, 219, 220)
 		}
 		layout.floor, layout.floorTranslation = 50, 21
 		layout.middle = true
 	case "note":
-		layout.size, layout.translationSize = 96, 36
+		layout.size, layout.translationSize = 104, 42
+		layout.tight = true
+		layout.muted = blend(theme.muted, theme.ink, 0.24)
+		layout.marker = alpha(colorNRGBA(255, 209, 70), 106)
+		if theme.palette == PaletteDark || theme.palette == PaletteMonochrome {
+			layout.marker = alpha(theme.ink, 36)
+		}
 		layout.floor, layout.floorTranslation = 38, 19
 		layout.left, layout.width = 128, 944
 		layout.bold = false
@@ -497,7 +550,7 @@ func (painter *cardPainter) footer(card Card, layout cardLayout, top, qrSize int
 }
 
 func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight int, layout cardLayout, theme cardTheme) cardLayout {
-	_, _, footerHeight, _ := painter.footerMetrics(card, qrSize)
+	_, _, footerHeight, brandLeft := painter.footerMetrics(card, qrSize)
 	footer := height - 64 - footerHeight
 	layout.bottom = footer - 68
 	lightSurface := theme.palette == PaletteLight || theme.palette == PaletteMonochrome
@@ -585,12 +638,19 @@ func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight i
 		layout.bottom = footer - 76
 		// 歌词长时先缩小封面给歌词让位，缩到下限仍放不下才提示容量不足。
 		coverSide = min(coverSide, max(minSide, layout.bottom-coverTop-gap-lyricHeight))
-		cover := image.Rect(1200-coverSide-82, coverTop, 1200-82, coverTop+coverSide)
+		cover := image.Rect(CardWidth-coverSide-88, coverTop, CardWidth-88, coverTop+coverSide)
 		layout.top = cover.Max.Y + gap
 		if !layout.fits(lyricHeight) {
 			return layout
 		}
-		painter.poster(card.Cover, cover, theme)
+		waveLeft := 88
+		if card.QR.Set && qrSize > 0 {
+			// 拖到顶部时，把波纹收在二维码和角标之后，避免细线穿字。
+			if box := card.qrBox(qrSize); box.Min.Y < cover.Max.Y && box.Max.Y > cover.Min.Y {
+				waveLeft = max(box.Max.X, brandLeft+brandWidth) + 24
+			}
+		}
+		painter.poster(card.Cover, cover, theme, waveLeft)
 	case "note":
 		sheet := image.Rect(64, 56, 1136, footer-36)
 		if card.Square {

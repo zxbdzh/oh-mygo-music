@@ -86,6 +86,19 @@ func TestRenderLayoutsKeepScannableQRCode(t *testing.T) {
 	}
 }
 
+// 浅色大字报的大号粗体笔画曾干扰定位，二维码要能从完整海报中识别。
+func TestPosterLargeLightLyricsKeepQRScannable(t *testing.T) {
+	for _, palette := range []sharecard.CardPalette{sharecard.PaletteLight, sharecard.PaletteMonochrome} {
+		card := frameCard("poster", true)
+		card.Palette, card.TextSize = palette, sharecard.TextSizeLarge
+		img, err := png.Decode(bytes.NewReader(mustRender(t, card)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertQR(t, img, card.URL)
+	}
+}
+
 // 自定义位置把二维码整体移进画幅并夹在安全边距内，任何角落都仍能扫出链接。
 func TestRenderQRCodeAtCustomPosition(t *testing.T) {
 	link := "https://example.com/song/northern-lights?from=share"
