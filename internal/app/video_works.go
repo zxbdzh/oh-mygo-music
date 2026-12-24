@@ -42,6 +42,7 @@ type videoWorkVersion struct {
 	Height                                 int
 	Clip                                   bool
 	ClipStart, ClipEnd                     time.Duration
+	FadeInMs, FadeOutMs                    int
 	Cover                                  string
 	CoverAt                                time.Duration
 	State, Output                          string
@@ -225,6 +226,7 @@ func (a *app) saveVideoAlbum(w *videoWork, cover []byte) {
 func (w *videoWork) draft(portrait bool) stageVideoDraft {
 	v := w.Versions[videoVersionIndex(portrait)]
 	d := stageVideoDraft{work: w, track: w.Track, portrait: portrait, style: v.Style, bg: v.Background, height: v.Height,
+		fadeInMs: v.FadeInMs, fadeOutMs: v.FadeOutMs,
 		intensity: v.Intensity, language: v.Language, lyrics: v.Lyrics, beats: v.Beats, clip: v.Clip, clipStart: v.ClipStart, clipEnd: v.ClipEnd, cover: v.Cover, coverAt: v.CoverAt}
 	if v.Snapshot != nil {
 		d.snapshot = *v.Snapshot
@@ -233,6 +235,9 @@ func (w *videoWork) draft(portrait bool) stageVideoDraft {
 }
 
 func (a *app) editVideoWork(w *videoWork, portrait bool) {
+	if a.leaveVideoClip(func() { a.editVideoWork(w, portrait) }) {
+		return
+	}
 	a.stageVideoDraft = w.draft(portrait)
 	a.open(route{page: pageVideoEditor, id: w.id()})
 }
@@ -251,6 +256,7 @@ func (a *app) saveVideoEditorDraft(d *stageVideoDraft) {
 	}
 	v.Style, v.Background, v.Intensity, v.Language, v.Lyrics, v.Beats = d.style, d.bg, d.intensity, d.language, d.lyrics, d.beats
 	v.Height, v.Clip, v.ClipStart, v.ClipEnd, v.Cover, v.CoverAt = d.height, d.clip, d.clipStart, d.clipEnd, d.cover, d.coverAt
+	v.FadeInMs, v.FadeOutMs = d.fadeInMs, d.fadeOutMs
 	if before != *v {
 		v.State, v.task = videoDraft, nil
 	}
@@ -270,6 +276,9 @@ func (a *app) saveVideoEditorDraft(d *stageVideoDraft) {
 
 func (a *app) exportVideoWork(d *stageVideoDraft, version int) {
 	w := d.work
+	if p := a.videoPreview; p != nil && p.editor != nil {
+		return
+	}
 	if w.busy() || a.stageVideoDownload != nil {
 		a.say(T("A stage video is already exporting"))
 		return

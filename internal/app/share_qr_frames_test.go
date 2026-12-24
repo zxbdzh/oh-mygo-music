@@ -88,10 +88,7 @@ func TestShareQRCodeFrames(t *testing.T) {
 	if a.sharing.qr == nil {
 		t.Fatal("changing the template dropped the QR position")
 	}
-	tester.Click(T("Card Size"))
-	if err := chooseMenuItem(tester, T("Square (1:1)")); err != nil {
-		t.Fatal(err)
-	}
+	clickShare(t, tester, "1:1")
 	frameSharePreview(t, posted, tester)
 	saveFrame(t, dir, "share-qr-size-square.png", tester.Image())
 	saveCardPNG(t, dir, "share-qr-moved-cinematic-square.png", a.sharing.png)
@@ -189,12 +186,14 @@ func TestShareQRCodeFrames(t *testing.T) {
 		t.Fatal(err)
 	}
 	frameSharePreview(t, posted, online)
+	clickShare(t, online, T("Listening Link"))
 	if err := online.Click(T("Card Link")); err != nil {
 		t.Fatal(err)
 	}
 	if err := chooseMenuItem(online, T("Online Listening Link")); err != nil {
 		t.Fatal(err)
 	}
+	closeShareLinkSettings(t, online)
 	frameSharePreview(t, posted, online)
 	saveFrame(t, dir, "share-qr-online.png", online.Image())
 	box, ok = online.Find(T("Move QR Code"))
@@ -273,6 +272,7 @@ func frameShareServer(t *testing.T) *httptest.Server {
 			return
 		}
 		writer.Header().Set("Content-Type", "application/json")
+		writer.Header().Set("X-MyGo-Card-Layout", "1")
 		_, _ = writer.Write([]byte(`{"id":"qr-online","status":"ready","url":"https://share.example/s/qr-online"}`))
 	}))
 }

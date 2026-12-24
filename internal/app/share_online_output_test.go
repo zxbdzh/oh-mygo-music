@@ -26,6 +26,146 @@ import (
 	"mygo-music/internal/music"
 )
 
+// 停止等待后旧任务仍可能在服务器成功。改稿另开任务，不发送 DELETE，也不重绑它的重试。
+func TestOnlineShareKeepCanceledSubmission(t *testing.T) {
+	var deleted atomic.Bool
+	a, tt, posted, _ := onlineCardOutputApp(t, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method == http.MethodDelete {
+			deleted.Store(true)
+			w.WriteHeader(http.StatusNoContent)
+			return true
+		}
+		return false
+	})
+	first := a.sharing
+	until(t, posted, func() bool { tt.Frame(); return len(first.png) > 0 })
+	a.publishOnlineShare(first)
+	task := first.backgroundTask
+	task.cancel()
+	first.onlineID = "prior-share"
+	task.open()
+	editor := a.sharing
+	editor.presentation.square = !editor.presentation.square
+	editor.onlineRevision++
+	a.publishOnlineShare(editor)
+	until(t, posted, func() bool { return !editor.onlinePublishing })
+	if deleted.Load() || task == editor.backgroundTask || task.state != backgroundTaskCanceled || task.retry == nil || editor.onlineError != nil {
+		t.Fatalf("new submission affected the old one: deleted=%t old=%v error=%v", deleted.Load(), task.state, editor.onlineError)
+	}
+}
+
+// 原曲库断开后，保留查找有效旧链接的机会，但不能从当前曲库取同编号的另一首录音。
+func TestOnlineShareDisconnectedSource(t *testing.T) {
+	a, tt, posted, uploads := onlineCardOutputApp(t)
+	d := a.sharing
+	until(t, posted, func() bool { tt.Frame(); return len(d.png) > 0 })
+	d.track.Source = "disconnected"
+	var requested atomic.Bool
+	fake(a).stream = func(string, string) (*music.Stream, error) {
+		requested.Store(true)
+		return nil, music.ErrUnavailable
+	}
+	a.publishOnlineShare(d)
+	awaitShareFailed(t, a, tt, posted)
+	if requested.Load() || uploads.Load() != 0 || !errors.Is(d.onlineError, music.ErrUnavailable) {
+		t.Fatal("missing library fell back to the active source")
+	}
+}
+
+// 改稿上传失败后重试既要保留上一份已发布链接，又不能拿它给新排版生成二维码。
+func TestOnlineShareFailedUpdateKeepsPriorLink(t *testing.T) {
+	var keys []string
+	a, tt, posted, _ := onlineCardOutputApp(t, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path == "/api/shares" && r.Method == http.MethodPost {
+			keys = append(keys, r.Header.Get("Idempotency-Key"))
+			if len(keys) > 1 {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return true
+			}
+		}
+		return false
+	})
+	first := a.sharing
+	until(t, posted, func() bool { tt.Frame(); return len(first.png) > 0 })
+	a.publishOnlineShare(first)
+	awaitShareSucceeded(t, a, tt, posted)
+	first.backgroundTask.open()
+	d := a.sharing
+	d.presentation.square = !d.presentation.square
+	d.onlineRevision++
+	a.publishOnlineShare(d)
+	awaitShareFailed(t, a, tt, posted)
+	d.backgroundTask.retry()
+	awaitShareFailed(t, a, tt, posted)
+	if d.onlineURL == "" || d.onlineURL != first.onlineURL || d.onlinePublishedSnapshot != first.onlinePublishedSnapshot || a.onlineLinkMatchesDraft(d) {
+		t.Fatal("failed update lost or incorrectly applied the prior link")
+	}
+	if len(keys) != 3 || keys[0] == keys[1] || keys[1] == "" || keys[1] != keys[2] {
+		t.Fatalf("expected one stable request key per submission, got %v", keys)
+	}
+}
+
+// 同键重放被明确判为已过期后，下一次重试保留图片与元数据，但不能一直使用失效的键。
+func TestOnlineShareRetryExpiredKey(t *testing.T) {
+	var keys []string
+	a, tt, posted, _ := onlineCardOutputApp(t, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/api/shares" || r.Method != http.MethodPost {
+			return false
+		}
+		keys = append(keys, r.Header.Get("Idempotency-Key"))
+		if len(keys) == 1 {
+			json.NewEncoder(w).Encode(shareResult{ID: "old", Status: "expired"})
+			return true
+		}
+		return false
+	})
+	d := a.sharing
+	until(t, posted, func() bool { tt.Frame(); return len(d.png) > 0 })
+	a.publishOnlineShare(d)
+	awaitShareFailed(t, a, tt, posted)
+	card := d.cardSnapshot
+	d.backgroundTask.retry()
+	awaitShareSucceeded(t, a, tt, posted)
+	if len(keys) != 2 || keys[0] == "" || keys[1] == keys[0] || card != d.cardSnapshot {
+		t.Fatal("retry kept the expired key or replaced the image")
+	}
+}
+
+// 编辑稿仅改了寄语，复制时校验失败；后台重试仍交付原稿，不得拿新寄语覆盖任务。
+func TestOnlineShareEditorDeliveryRetry(t *testing.T) {
+	var failed atomic.Bool
+	a, tt, posted, _ := onlineCardOutputApp(t, func(w http.ResponseWriter, r *http.Request) bool {
+		if failed.Load() && r.URL.Path == "/api/shares/reuse" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return true
+		}
+		return false
+	})
+	first := a.sharing
+	until(t, posted, func() bool { tt.Frame(); return len(first.png) > 0 })
+	first.edits.message = "Submitted"
+	a.publishOnlineShare(first)
+	awaitShareSucceeded(t, a, tt, posted)
+	task := first.backgroundTask
+	task.open()
+	editor := a.sharing
+	editor.edits.message = "Editing"
+	a.requestShareRender()
+	until(t, posted, func() bool { tt.Frame(); return len(editor.png) > 0 })
+	failed.Store(true)
+	clickShare(t, tt, "Copy Image")
+	awaitShareFailed(t, a, tt, posted)
+	failed.Store(false)
+	task.retry()
+	if !first.onlinePublishing || editor.cardSnapshot != nil {
+		t.Fatal("task retry rebound to edited image")
+	}
+	until(t, posted, func() bool { tt.Frame(); return task.state == backgroundTaskSucceeded && len(first.png) > 0 })
+	if first.cardSnapshot.Message != "Submitted" || editor.edits.message != "Editing" {
+		t.Fatal("delivery retry changed a private message")
+	}
+}
+
 // 重新打开分享面板后仍复用服务端未过期的同一快照，不能再次下载或上传音频。
 func TestOnlineCardReusesShareAfterReopening(t *testing.T) {
 	a, tester, posted, uploads := onlineCardOutputApp(t)
@@ -542,6 +682,7 @@ func onlineCardOutputApp(t *testing.T, intercept ...func(http.ResponseWriter, *h
 		serviceMu.Lock()
 		defer serviceMu.Unlock()
 		writer.Header().Set("Content-Type", "application/json")
+		writer.Header().Set("X-MyGo-Card-Layout", "1")
 		if len(intercept) > 0 && intercept[0](writer, request) {
 			return
 		}
@@ -643,8 +784,7 @@ func TestShareOnlineCardLinkFrame(t *testing.T) {
 		{1200, 850, "online-card-link-light.png", false},
 		{760, 640, "online-card-link-compact.png", true},
 	} {
-		tester := ui.NewTester(func() { context := ui.Current(); a.pal = paletteFor(context.Theme()); a.shareDialog() }, float32(size.width), float32(size.height))
-		tester.SetDark(size.dark)
+		tester := ui.NewTesterWith(func() { context := ui.Current(); a.pal = paletteFor(context.Theme()); a.shareDialog() }, float32(size.width), float32(size.height), ui.TesterOptions{Dark: size.dark})
 		tester.Frame()
 		a.requestShareRender()
 		until(t, posted, func() bool { tester.Frame(); return a.sharing.preview != nil })
@@ -671,19 +811,20 @@ func TestShareClipTimelineRealFrame(t *testing.T) {
 	defer i18n.SetLanguage(previousLanguage)
 
 	a := newTestApp()
-	audioPath, err := filepath.Abs(filepath.Join("..", "player", "testdata", "seek.flac"))
-	if err != nil {
+	a.volume = 0
+	audioPath := filepath.Join(t.TempDir(), "clip.wav")
+	if err := os.WriteFile(audioPath, testWAV(8000, make([]int16, 2*8000*5)), 0600); err != nil {
 		t.Fatal(err)
 	}
 	fake(a).stream = func(string, string) (*music.Stream, error) {
-		return &music.Stream{URL: music.FileURL(audioPath), Type: "flac", Quality: "high"}, nil
+		return &music.Stream{URL: music.FileURL(audioPath), Type: "wav", Quality: "high", PlaybackID: "take-1"}, nil
 	}
 	track := music.Track{
 		ID: "share-clip-real", Source: "fake", Name: "把这一刻，唱给你听",
 		Artists: []music.Artist{{Name: "林间电台"}}, Duration: 5000,
 	}
 	draft := &shareDraft{
-		open: ui.NewSignal(true), track: track, onlineMode: "clip", onlineQuality: "high", cardOnline: true,
+		open: ui.NewSignal(true), track: track, onlineMode: "clip", onlineQuality: "high", cardOnline: true, timingReliable: true,
 		selected: map[int]bool{0: true, 2: true},
 		cover:    coverImage(s.RGB(30, 52, 96), s.RGB(206, 74, 106)),
 		lines: []lyrics.Line{
@@ -695,38 +836,55 @@ func TestShareClipTimelineRealFrame(t *testing.T) {
 	}
 	a.sharing = draft
 	posted := posts(a)
-	tester := ui.NewTester(func() {
+	tester := ui.NewTesterWith(func() {
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
 		a.shareDialog()
-	}, 880, 580)
-	tester.SetDark(true)
+	}, 880, 580, ui.TesterOptions{Dark: true})
 	a.requestShareRender()
 	until(t, posted, func() bool {
 		tester.Frame()
 		return draft.preview != nil
 	})
 	settled(tester)
+	clickShare(t, tester, T("Listening Link"))
+	clickShare(t, tester, T("Edit Clip"))
+	e := draft.clipEditor
+	if e == nil {
+		t.Fatal("clip editor did not open")
+	}
+	defer a.closeShareClip(draft)
+	until(t, posted, func() bool { tester.Frame(); return !e.t.loading })
+	if !e.t.hasWave() || e.recording != "take-1" {
+		t.Fatalf("missing local recording: %s", e.t.waveError)
+	}
+	settled(tester)
 	saveFrame(t, directory, "share-clip-real-range.png", tester.Image())
-
-	a.previewShareClip(draft)
-	until(t, posted, func() bool {
-		tester.Frame()
-		return draft.clipPreview != nil
-	})
-	tester.Frame()
+	tester.Resize(1280, 840)
+	settled(tester)
+	saveFrame(t, directory, "share-clip-1280.png", tester.Image())
+	tester.Resize(880, 580)
+	settled(tester)
+	clickShare(t, tester, T("Expand timeline"))
+	settled(tester)
+	saveFrame(t, directory, "share-clip-880.png", tester.Image())
+	clickShare(t, tester, T("Clip shortcuts"))
+	settled(tester)
+	saveFrame(t, directory, "share-clip-help.png", tester.Image())
+	tester.Key(0, ui.KeyEscape)
+	settled(tester)
+	clickShare(t, tester, T("Play Preview"))
+	until(t, posted, func() bool { tester.Frame(); return e.audio != nil || !e.t.playing })
+	if e.audio == nil || !e.audio.Playing() {
+		t.Fatal("local clip did not start")
+	}
 	saveFrame(t, directory, "share-clip-real-playing.png", tester.Image())
-	if err := tester.Click("暂停试听"); err != nil {
-		t.Fatal(err)
+	clickShare(t, tester, T("Pause Preview"))
+	clickShare(t, tester, T("Finish clip"))
+	if draft.track.PlaybackID != "take-1" || draft.clipEditor != nil || e.audio != nil {
+		t.Fatal("clip did not save the recording or release the preview")
 	}
-	tester.Frame()
-	saveFrame(t, directory, "share-clip-real-paused.png", tester.Image())
-	if err := tester.Click("播放试听"); err != nil {
-		t.Fatal(err)
-	}
-	tester.Frame()
-	saveFrame(t, directory, "share-clip-real-playing-again.png", tester.Image())
-	a.stopSharePreview(draft)
+	until(t, posted, func() bool { tester.Frame(); return !draft.rendering })
 
 	// 已发布状态复用同一段时间轴，二维码和状态只在有效快照下出现。
 	draft.onlineURL = "https://music.zxbdwy.online/s/preview-example"
@@ -736,10 +894,23 @@ func TestShareClipTimelineRealFrame(t *testing.T) {
 	saveFrame(t, directory, "share-clip-real-published.png", tester.Image())
 }
 
+func closeShareLinkSettings(t *testing.T, tester *ui.Tester) {
+	t.Helper()
+	if _, ok := tester.Find(T("Audio Quality")); ok {
+		tester.Key(0, ui.KeyEscape)
+		tester.Frame()
+	}
+}
+
 // chooseShareMenuItem picks an item of a share dialog menu, which opens in the
 // window rather than as the system's menu.
 func chooseShareMenuItem(t *testing.T, tester *ui.Tester, field string, path ...string) {
 	t.Helper()
+	link := field == T("Audio Quality") || field == T("Card Link") || field == T("Listen Mode")
+	if link {
+		clickShare(t, tester, T("Listening Link"))
+		defer closeShareLinkSettings(t, tester)
+	}
 	if err := tester.Click(field); err != nil {
 		t.Fatal(err)
 	}

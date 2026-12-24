@@ -9,6 +9,26 @@ import (
 	"mygo-music/internal/music"
 )
 
+// 同目录项已切换录音时不得恢复旧切点；显式选回原版时仍能拿回原稿。
+func TestShareRecordingSwitch(t *testing.T) {
+	a, d, tt, posted := openPanelApp(t, "First")
+	until(t, posted, func() bool { tt.Frame(); return len(d.png) > 0 })
+	d.track.PlaybackID, d.clipStart, d.clipEnd = "old", 10, 20
+	current := d.track
+	current.PlaybackID = "new"
+	a.pl.Cue([]music.Track{current})
+	current.PlaybackID = ""
+	a.openShare(current)
+	if a.sharing.track.PlaybackID != "new" || a.sharing.clipEnd != 0 {
+		t.Fatal("old cut reused for another recording")
+	}
+	a.openShare(d.track)
+	if a.sharing != d || d.track.PlaybackID != "old" || d.clipEnd != 20 {
+		t.Fatal("explicit original recording lost its cut")
+	}
+	until(t, posted, func() bool { tt.Frame(); return len(d.png) > 0 })
+}
+
 // 切歌后回到未发布的卡片，寄语、重点句和断行应当属于原曲，不串到另一首歌。
 func TestShareEditsSurviveSongSwitch(t *testing.T) {
 	a, draft, tt, posted := openPanelApp(t, "First")
@@ -109,7 +129,11 @@ func TestShareRetryWhileSameLinkIsRunning(t *testing.T) {
 	task.cancel()
 	a.sharing = &shareDraft{open: ui.NewSignal(true), track: first.track, onlineMode: first.onlineMode, onlineQuality: first.onlineQuality}
 	a.publishOnlineShare(a.sharing)
+	first.onlineURL, first.onlinePublishedSnapshot = "https://share.example/s/prior", "prior-snapshot"
 	task.retry()
+	if first.onlineURL != "https://share.example/s/prior" || first.onlinePublishedSnapshot != "prior-snapshot" {
+		t.Fatal("blocked retry discarded the previous publication")
+	}
 	if task.state == backgroundTaskRunning || task.retry == nil || first.cardSnapshot == nil || first.cardSnapshot.Message != "First image" {
 		t.Errorf("blocked retry: state=%v, canRetry=%v, hasImage=%v", task.state, task.retry != nil, first.cardSnapshot != nil)
 	}

@@ -76,6 +76,9 @@ type shareMetadata struct {
 	Quality             string            `json:"quality"`
 	Template            string            `json:"template"`
 	CardSquare          bool              `json:"cardSquare"`
+	CardLayout          *shareCardLayout  `json:"cardLayout,omitempty"`
+	FadeInMs            int               `json:"fadeInMs,omitempty"`
+	FadeOutMs           int               `json:"fadeOutMs,omitempty"`
 	Mode                string            `json:"mode"`
 	DurationMs          int64             `json:"durationMs"`
 	Lyrics              []shareLyricLine  `json:"lyrics"`
@@ -131,6 +134,8 @@ func (metadata shareMetadata) MarshalJSON() ([]byte, error) {
 	// 零是合法片段起点；整曲则不能携带任何片段字段。
 	if metadata.Mode == "clip" {
 		start, end = &metadata.ClipStartMs, &metadata.ClipEndMs
+	} else {
+		metadata.FadeInMs, metadata.FadeOutMs = 0, 0
 	}
 	return json.Marshal(struct {
 		snapshot
@@ -165,7 +170,7 @@ func shareRemoteAudioFromStream(track music.Track, stream *music.Stream) *shareR
 		return nil
 	}
 	// 录音身份不一致时不能换版本代下，否则片段边界和歌词会对不上。
-	if track.PlaybackID != "" && stream.PlaybackID != "" && track.PlaybackID != stream.PlaybackID {
+	if track.PlaybackID != "" && track.PlaybackID != stream.PlaybackID {
 		return nil
 	}
 	kind := strings.ToLower(stream.Type)
@@ -192,6 +197,8 @@ type shareResult struct {
 	Expires string `json:"expiresAt,omitempty"`
 	Error   string `json:"error,omitempty"`
 }
+
+func (r *shareResult) gone() bool { return r.Status == "revoked" || r.Status == "expired" }
 
 type shareListItem struct {
 	ID         string `json:"id"`
@@ -314,6 +321,9 @@ func (c *shareClient) create(
 	if err != nil {
 		return nil, err
 	}
+	if err := checkCardResponse(response, metadata.CardLayout != nil); err != nil {
+		return nil, err
+	}
 	var result shareResult
 	if err := decodeShareResponse(response, &result); err != nil {
 		return nil, err
@@ -321,7 +331,7 @@ func (c *shareClient) create(
 	if result.Status == "ready" || result.Status == "processing" {
 		return &result, nil
 	}
-	if result.Status == "revoked" || result.Status == "expired" {
+	if result.gone() {
 		return &result, &shareServiceError{Status: http.StatusGone, Code: result.Status}
 	}
 	if result.Status != "awaiting_upload" && result.Status != "failed" && result.Status != "fetching" {
@@ -408,8 +418,15 @@ func (r *shareProgressReader) Read(p []byte) (int, error) {
 }
 
 func (c *shareClient) get(ctx context.Context, id string) (*shareResult, error) {
+	return c.status(ctx, id, false)
+}
+
+func (c *shareClient) status(ctx context.Context, id string, requireLayout bool) (*shareResult, error) {
 	response, err := c.request(ctx, http.MethodGet, path.Join("/api/shares", id), nil, 0, "", nil)
 	if err != nil {
+		return nil, err
+	}
+	if err := checkCardResponse(response, requireLayout); err != nil {
 		return nil, err
 	}
 	var result shareResult
@@ -434,7 +451,10 @@ func (c *shareClient) reuse(ctx context.Context, metadata shareMetadata, cover [
 	if err != nil {
 		return nil, err
 	}
-	// 旧服务尚无查询接口时仍允许发布；明确支持查询的服务失败则保留错误，避免盲目重复上传。
+	// 老请求可在没有复用接口时新建，带公开排版的请求不能把缺少回执当作未命中。
+	if err := checkCardResponse(response, metadata.CardLayout != nil); err != nil {
+		return nil, err
+	}
 	if response.StatusCode == http.StatusNoContent || response.StatusCode == http.StatusNotFound {
 		response.Body.Close()
 		return nil, nil
@@ -508,6 +528,17 @@ func (c *shareClient) request(
 		return nil, err
 	}
 	return response, nil
+}
+
+var errShareCardVersion = errors.New("share service did not confirm the card layout")
+
+func checkCardResponse(r *http.Response, required bool) error {
+	if required && r.Header.Get("X-MyGo-Card-Layout") != "1" &&
+		(r.StatusCode/100 == 2 || r.StatusCode == http.StatusNotFound || r.StatusCode == http.StatusBadRequest || r.StatusCode == http.StatusUnprocessableEntity) {
+		r.Body.Close()
+		return errShareCardVersion
+	}
+	return nil
 }
 
 func decodeShareResponse(response *http.Response, result any) error {

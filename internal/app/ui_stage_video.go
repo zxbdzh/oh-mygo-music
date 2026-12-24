@@ -36,23 +36,31 @@ type stageVideoDraft struct {
 	// portrait 为真时输出竖屏 9:16；舞台仍按横屏渲染，编码时上下补虚化背景。
 	portrait bool
 	// targets 是这次导出后要投稿的平台；空表示只导出不上传。
-	targets            []string
-	posts              map[string]uploadPostFields
-	clip               bool
-	clipStart, clipEnd time.Duration
-	coverAt            time.Duration
-	cover              string
-	work               *videoWork
-	retryTask          *backgroundTask // 经过编码器下载确认后仍复用原卡。
+	targets             []string
+	posts               map[string]uploadPostFields
+	clip                bool
+	clipStart, clipEnd  time.Duration
+	fadeInMs, fadeOutMs int
+	coverAt             time.Duration
+	cover               string
+	work                *videoWork
+	retryTask           *backgroundTask // 经过编码器下载确认后仍复用原卡。
 }
 
 func (a *app) openStageVideoExport(tr music.Track) {
+	if a.leaveVideoClip(func() { a.openStageVideoExport(tr) }) {
+		return
+	}
 	a.editVideoWork(a.newVideoWork(a.stageVideoDraftFor(tr, false)), false)
 }
 
 // stageVideoDraftFor 取当前舞台的设置做导出草稿。直接导出（followStage）
 // 的语言和强度都跟随舞台，不沿用上次导出面板里的选择。
 func (a *app) stageVideoDraftFor(tr music.Track, followStage bool) stageVideoDraft {
+	// 仅在新建作品时认领正在播放的录音；重开老作品不能随主播放器换版。
+	if current := a.pl.Current(); tr.PlaybackID == "" && sameTrack(current, &tr) {
+		tr.PlaybackID = current.PlaybackID
+	}
 	track := a.stageVideoTrack(&tr)
 	look := a.stageLookFor(track)
 	if !followStage && !a.tryingStage(a.stageSong(track)) {
@@ -168,6 +176,7 @@ func stageVideoOptionsOf(d stageVideoDraft) stageVideoOptions {
 		portrait: d.portrait, work: d.work, cover: d.cover, coverAt: d.coverAt}
 	if d.clip {
 		o.clipStart, o.clipEnd = d.clipStart, d.clipEnd
+		o.fadeInMs, o.fadeOutMs = d.fadeInMs, d.fadeOutMs
 	}
 	if d.work == nil {
 		o.targets, o.posts = d.targets, d.posts
@@ -358,6 +367,7 @@ func retryStageVideoDraft(job *stageVideoJob) stageVideoDraft {
 	o := job.options
 	return stageVideoDraft{track: job.track, style: o.style, bg: o.bg, intensity: o.intensity,
 		language: o.language, snapshot: o.snapshot, beats: o.beats, lyrics: o.lyrics, height: o.height, portrait: o.portrait,
+		fadeInMs: o.fadeInMs, fadeOutMs: o.fadeOutMs,
 		clip: o.clipEnd > 0, clipStart: o.clipStart, clipEnd: o.clipEnd, cover: o.cover, coverAt: o.coverAt, work: o.work, targets: o.targets, retryTask: job.task}
 }
 

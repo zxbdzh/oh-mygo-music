@@ -24,10 +24,9 @@ import (
 
 func (a *app) publishOnlineShare(draft *shareDraft) {
 	defer a.shareChanged(draft)
-	if draft.onlinePublishing || a.quitting {
+	if draft.inShareTrial() || draft.clipEditor != nil || draft.onlinePublishing || a.quitting {
 		return
 	}
-	a.stopSharePreview(draft)
 	client, err := a.shareClientForSettings()
 	if draft.backgroundTask != nil && !draft.backgroundTask.removed && draft.shareClient != nil {
 		client, err = draft.shareClient, nil
@@ -55,7 +54,8 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 	}
 	lib := a.trackLib(&draft.track)
 	var source music.Source
-	if lib != nil {
+	// 允许服务端复用已有快照，但不能向当前浏览的另一曲库索取同编号录音。
+	if lib != nil && (draft.track.Source == "" || lib.id == draft.track.Source) {
 		source = lib.src
 	}
 	canDownload := a.canDownload(&draft.track)
@@ -78,11 +78,8 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		}
 	}
 	idempotencyKey := draft.onlineRequestKey
-	previousID := ""
-	if draft.onlineURL != "" || idempotencyKey == "" || draft.onlineRequestSnapshot != requestSnapshot {
-		if draft.onlineURL == "" && draft.onlineID != "" && draft.onlineRequestSnapshot != requestSnapshot {
-			previousID = draft.onlineID
-		}
+	// 上一版成功的 URL 与当前在途键独立。改稿失败重试仍需沿用本轮的键。
+	if idempotencyKey == "" || draft.onlineRequestSnapshot != requestSnapshot {
 		idempotencyKey, err = newShareIdempotencyKey()
 		if err != nil {
 			draft.onlineError = err
@@ -98,8 +95,8 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	draft.onlinePublishing, draft.onlineError, draft.status = true, nil, T("Checking existing shares…")
 	task := draft.backgroundTask
-	// 已成功的任务仍可领取原图；只有失败或取消后的重试才复用任务行。
-	if task == nil || task.removed || task.state == backgroundTaskSucceeded {
+	// 只有原提交自己的重试能复用任务行；从失败或取消任务打开的编辑稿也必须另存。
+	if task == nil || task.removed || draft.cardSnapshot == nil || task.state == backgroundTaskSucceeded {
 		summary := T("Online Sharing")
 		if artists := draft.track.ArtistNames(); artists != "" {
 			summary += " · " + artists
@@ -114,7 +111,8 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 	// 检查、准备和服务端处理都没有真实比例，先给长度未知的活动条；上传时才换成字节进度。
 	task.progress = shareIndeterminateProgress()
 	task.generation++
-	task.retry = nil
+	// 只绑定一次原图，编辑器复用链接时校验失败也不能改写它。
+	task.retry = func() { a.retryBackgroundShare(draft) }
 	draft.shareClient = client
 	draft.metadata = &metadata
 	draft.shareCover = cover
@@ -132,7 +130,6 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		draft.onlinePublishing = false
 		defer a.sharePublishFinished(draft)
 		draft.onlineError, draft.status = context.Canceled, task.status
-		task.retry = func() { a.retryBackgroundShare(draft) }
 	}
 	task.actions = []backgroundTaskAction{
 		{label: T("Copy Listen Link"), icon: iconLink, run: func() { a.deliverBackgroundShare(draft, shareOutputCopyLink) }, disabled: func() bool {
@@ -150,7 +147,7 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		defer cancel()
 		// 查询放在下载之前，重新打开面板或重启应用也能直接复用服务端的有效快照。
 		reused, err := client.reuse(ctx, metadata, cover)
-		if err != nil {
+		if err != nil && !errors.Is(err, errShareCardVersion) && ctx.Err() == nil {
 			// 查询失败不能盲目再传一份，但网络抖动经常只影响第一次：重试一次再判失败。
 			reused, err = client.reuse(ctx, metadata, cover)
 		}
@@ -165,7 +162,10 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		}
 		a.post(func() {
 			if !a.quitting && task.update(generation, backgroundTaskRunning, T("Preparing online share…")) {
-				draft.onlineURL = ""
+				// 只有同一份已发布快照被服务端判为不可复用，才让旧二维码失效。
+				if draft.onlinePublishedSnapshot == requestSnapshot {
+					draft.onlineURL, draft.onlinePublishedSnapshot = "", ""
+				}
 				draft.status = T("Preparing online share…")
 				task.status = draft.status
 				if a.sharing == draft {
@@ -180,16 +180,11 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		}
 		defer os.RemoveAll(tempDir)
 
-		if previousID != "" {
-			if err := client.revoke(ctx, previousID); err != nil {
-				a.finishOnlineShare(draft, nil, fmt.Errorf("could not replace unfinished share: %w", err), generation, requestSnapshot)
-				return
-			}
-		}
+		// 停止等待只影响本机。旧任务此时可能已经成功，改稿绝不能代替用户撤销它。
 		// 优先只发解析后的直链，让服务端自行下载；本地音乐库等没有直链的源仍走上传。
 		var remote *shareRemoteAudio
 		var resolved *music.Stream
-		if stream, streamErr := source.Stream(track.ID, quality); streamErr == nil {
+		if stream, streamErr := source.Stream(track.ID, quality); streamErr == nil && stream != nil {
 			// 本地文件没有可代下的地址，但解析结果可以留给上传路径，避免重复解析。
 			if _, local := music.PathOf(stream.URL); local {
 				resolved = stream
@@ -240,7 +235,7 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 				}
 			})
 		}
-		if err == nil && result.URL == "" && result.Status != "failed" && result.Status != "revoked" {
+		if err == nil && result.URL == "" && result.Status != "failed" && !result.gone() {
 			a.post(func() {
 				if !a.quitting && task.update(generation, backgroundTaskRunning, T("Processing online share…")) {
 					draft.status = T("Processing online share…")
@@ -251,7 +246,7 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 				}
 			})
 			fallbackUploaded := false
-			for result.URL == "" && result.Status != "failed" && result.Status != "revoked" {
+			for result.URL == "" && result.Status != "failed" && !result.gone() {
 				select {
 				case <-ctx.Done():
 					err = ctx.Err()
@@ -260,7 +255,7 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 				if err != nil {
 					break
 				}
-				updated, pollErr := client.get(ctx, result.ID)
+				updated, pollErr := client.status(ctx, result.ID, metadata.CardLayout != nil)
 				if pollErr != nil {
 					err = pollErr
 					break
@@ -298,102 +293,37 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 	}()
 }
 
-func (a *app) stopSharePreview(draft *shareDraft) {
-	draft.clipPreviewSerial++
-	if draft.clipPreviewCancel != nil {
-		draft.clipPreviewCancel()
-		draft.clipPreviewCancel = nil
+// 制作页试听在成功后才接管临时文件的释放责任。
+func openAudioPreview(ctx context.Context, pl *player.Player, src music.Source, tr music.Track, quality string, start, end time.Duration) (*player.ClipPreview, string, string, error) {
+	song, err := pl.FindSongContext(ctx, src, tr, quality)
+	if err != nil {
+		return nil, "", "", err
 	}
-	draft.clipPreview = nil
-	if draft.clipPreviewLoading && draft.status == T("Preparing clip preview…") {
-		draft.status = ""
+	path, err := savePreviewAudio(ctx, song)
+	if err != nil {
+		return nil, "", "", err
 	}
-	draft.clipPreviewLoading, draft.clipPreviewActive = false, false
+	clip, err := song.OpenClipPreview(path, start, end)
+	if err != nil {
+		os.RemoveAll(filepath.Dir(path))
+		return nil, "", "", err
+	}
+	return clip, path, song.PlaybackID, nil
 }
 
-func (a *app) previewShareClip(draft *shareDraft) {
-	defer a.shareChanged(draft)
-	if draft.clipPreviewLoading {
-		return
-	}
-	if draft.clipPreview != nil {
-		a.playSharePreview(draft)
-		return
-	}
-	start, end, ok := draft.clipRange()
-	lib := a.trackLib(&draft.track)
-	if !ok || lib == nil || lib.src == nil {
-		draft.status = T("Could not preview clip")
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	draft.clipPreviewCancel, draft.clipPreviewLoading = cancel, true
-	draft.status = T("Preparing clip preview…")
-	serial, track, quality, source, currentPlayer := draft.clipPreviewSerial, draft.track, draft.onlineQuality, lib.src, a.pl
-	go func() {
-		defer cancel()
-		preview, path, err := openAudioPreview(ctx, currentPlayer, source, track, quality, start, end)
-		workerErr := ctx.Err()
-		a.post(func() {
-			// 被取消的试听不能改动主播放器，当前请求则使用载入期间调整过的边界。
-			if a.quitting || a.sharing != draft || !ensureSignal(&draft.open).Get() || serial != draft.clipPreviewSerial || err != nil || workerErr != nil {
-				if a.sharing == draft && ensureSignal(&draft.open).Get() && serial == draft.clipPreviewSerial {
-					defer a.shareChanged(draft)
-					draft.clipPreviewLoading = false
-					draft.clipPreviewCancel = nil
-					draft.status = T("Could not preview clip")
-				}
-				if preview != nil {
-					preview.Close()
-				}
-				if path != "" {
-					os.RemoveAll(filepath.Dir(path))
-				}
-				return
-			}
-			defer a.shareChanged(draft)
-			draft.clipPreviewLoading = false
-			draft.status = ""
-			draft.clipPreview = preview
-			draft.clipPreviewCancel = func() { preview.Close(); os.RemoveAll(filepath.Dir(path)) }
-			a.playSharePreview(draft)
-		})
-	}()
-}
-
-// 分享与制作页共用独立解码器。仅成功时把临时文件的释放责任交给调用方。
-func openAudioPreview(ctx context.Context, pl *player.Player, src music.Source, tr music.Track, quality string, start, end time.Duration) (*player.ClipPreview, string, error) {
+// 仅返回本次试听独占的临时副本；调用方关闭解码器后负责释放目录。
+func savePreviewAudio(ctx context.Context, song *player.Song) (string, error) {
 	dir, err := os.MkdirTemp("", "mygo-clip-preview-")
 	if err != nil {
-		return nil, "", err
+		song.Close()
+		return "", err
 	}
-	song, err := pl.FindSongContext(ctx, src, tr, quality)
-	if err == nil {
-		path := filepath.Join(dir, "preview."+song.Type)
-		if err = song.SaveToContext(ctx, path); err == nil {
-			var clip *player.ClipPreview
-			if clip, err = song.OpenClipPreview(path, start, end); err == nil {
-				return clip, path, nil
-			}
-		}
+	path := filepath.Join(dir, "preview."+song.Type)
+	if err := song.SaveToContext(ctx, path); err != nil {
+		os.RemoveAll(dir)
+		return "", err
 	}
-	os.RemoveAll(dir)
-	return nil, "", err
-}
-
-func (a *app) playSharePreview(draft *shareDraft) {
-	start, end, _ := draft.clipRange()
-	if draft.clipHead < start || draft.clipHead >= end {
-		draft.clipHead = start
-	}
-	if p := a.videoPreview; p != nil && p.active() {
-		p.pause(a, false)
-	}
-	a.pl.PauseForPreview()
-	draft.clipPreview.SetRange(start, end, draft.clipHead)
-	draft.clipPreview.SetVolume(a.volume, a.settings.Normalize)
-	draft.clipPreview.Play()
-	draft.clipPreviewActive = true
+	return path, nil
 }
 
 // shareIndeterminateProgress 表示长度未知：ui.Progress 用负值画活动动画。
@@ -452,14 +382,20 @@ func (a *app) finishOnlineShare(draft *shareDraft, result *shareResult, err erro
 		draft.onlinePublishing = false
 		draft.onlineError = err
 		if err != nil {
-			// 失败原因只在界面上给一句通用文案；打出来才能在 dev 日志里定位是哪一步。
-			fmt.Printf("share publish failed: %v\n", err)
+			// 代理或服务可能在错误正文中回显请求，不能把正文写进本机日志。
 			draft.status = T("Could not publish online share")
+			if errors.Is(err, errShareCardVersion) {
+				draft.status = T("Card layout not confirmed. Update the share service or use the original link.")
+			}
 			if errors.Is(err, context.Canceled) {
 				draft.status = T("Online sharing cancelled")
 			}
 			if result != nil {
 				draft.onlineID = result.ID
+				if result.gone() {
+					// 只在确认过期/撤销后换键；网络超时仍沿用原键，避免重复创建。
+					draft.onlineRequestKey = ""
+				}
 			}
 			if task != nil {
 				state := backgroundTaskFailed
@@ -467,7 +403,6 @@ func (a *app) finishOnlineShare(draft *shareDraft, result *shareResult, err erro
 					state = backgroundTaskCanceled
 				}
 				task.update(generation, state, draft.status)
-				task.retry = func() { a.retryBackgroundShare(draft) }
 			}
 			return
 		}
@@ -489,8 +424,6 @@ func (a *app) retryBackgroundShare(draft *shareDraft) {
 		return
 	}
 	draft.onlineError = nil
-	draft.onlineURL = ""
-	draft.onlinePublishedSnapshot = ""
 	// 通过重复检查、真正发起发布后才能标为运行中，否则原任务将无法再重试。
 	a.publishOnlineShare(draft)
 	// 已有编辑稿时，重试期间继续显示这份草稿，但锁定编辑，避免并发提交到同一任务。
@@ -502,15 +435,58 @@ func (a *app) retryBackgroundShare(draft *shareDraft) {
 	}
 }
 
+// 剪辑完成、AI 选句和发布都用服务端实际收到的毫秒时间，包括显示终点与过滤后的逐词区间。
+func (draft *shareDraft) publicLyric(index int, line lyrics.Line) shareLyricLine {
+	end := line.End
+	if draft.track.Length() > 0 && index < len(draft.lines) {
+		end = lyricSourceEnd(draft.lines, index, draft.track.Length())
+	}
+	shared := shareLyricLine{
+		Text: line.Text, Translation: line.Translation,
+		AtMs: line.At.Milliseconds(), EndMs: end.Milliseconds(),
+	}
+	if stageEnd := min(shared.EndMs, line.End.Milliseconds()); stageEnd > shared.AtMs {
+		// 裁剪用的可靠区间可能延伸到下一句，律动仍需原显示终点识别真实间奏。
+		shared.StageEndMs = stageEnd
+	}
+	for _, word := range line.Words {
+		startMs := max(shared.AtMs, word.Start.Milliseconds())
+		endMs := min(shared.EndMs, word.End.Milliseconds())
+		// 毫秒舍入或来源异常不能产生越界、倒序时间；没有有效词时网页按整行做显示降级。
+		if strings.TrimSpace(word.Text) == "" || endMs <= startMs ||
+			len(shared.Words) > 0 && startMs < shared.Words[len(shared.Words)-1].StartMs {
+			continue
+		}
+		shared.Words = append(shared.Words, shareLyricWord{Text: word.Text, StartMs: startMs, EndMs: endMs})
+	}
+	return shared
+}
+
+func (draft *shareDraft) lineInClip(index int, start, end int64) bool {
+	line := draft.publicLyric(index, draft.lines[index])
+	until := line.StageEndMs
+	if until == 0 {
+		until = line.EndMs
+	}
+	return line.AtMs < end && until > start && (len(line.Words) == 0 || slices.ContainsFunc(line.Words, func(w shareLyricWord) bool {
+		return w.StartMs < end && w.EndMs > start
+	}))
+}
+
 func (a *app) onlineShareMetadata(draft *shareDraft) (shareMetadata, error) {
-	if draft.metadata != nil {
+	if draft.metadata != nil && draft.cardSnapshot != nil {
 		return *draft.metadata, nil
 	}
-	lines := a.shareLines(draft)
 	presentation := a.sharePresentation(draft)
-	template := presentation.template
+	lines := a.shareLines(draft)
+	template, variant, _ := strings.Cut(presentation.template, ":")
 	if template == "" {
 		template = "minimal"
+	}
+	selected := selectedIndexes(draft.selected)
+	layout, err := publicCardLayout(draft, lines, selected, variant)
+	if err != nil {
+		return shareMetadata{}, err
 	}
 	metadata := shareMetadata{
 		Title:               draft.track.Name,
@@ -521,9 +497,10 @@ func (a *app) onlineShareMetadata(draft *shareDraft) (shareMetadata, error) {
 		Quality:             draft.onlineQuality,
 		Template:            template,
 		CardSquare:          presentation.square,
+		CardLayout:          layout,
 		Mode:                draft.onlineMode,
 		DurationMs:          draft.track.Length().Milliseconds(),
-		SelectedLineIndexes: selectedIndexes(draft.selected),
+		SelectedLineIndexes: selected,
 		SourceURL:           sharecard.PageURL(draft.track.URL),
 		Lyrics:              []shareLyricLine{},
 	}
@@ -542,29 +519,7 @@ func (a *app) onlineShareMetadata(draft *shareDraft) (shareMetadata, error) {
 		}
 	}
 	for index, line := range lines {
-		end := line.End
-		if metadata.DurationMs > 0 && index < len(draft.lines) {
-			end = lyricSourceEnd(draft.lines, index, time.Duration(metadata.DurationMs)*time.Millisecond)
-		}
-		shared := shareLyricLine{
-			Text: line.Text, Translation: line.Translation,
-			AtMs: line.At.Milliseconds(), EndMs: end.Milliseconds(),
-		}
-		if stageEnd := min(shared.EndMs, line.End.Milliseconds()); stageEnd > shared.AtMs {
-			// 裁剪用的可靠区间可能延伸到下一句，律动仍需原显示终点识别真实间奏。
-			shared.StageEndMs = stageEnd
-		}
-		for _, word := range line.Words {
-			startMs := max(shared.AtMs, word.Start.Milliseconds())
-			endMs := min(shared.EndMs, word.End.Milliseconds())
-			// 毫秒舍入或来源异常不能产生越界、倒序时间；没有有效词时网页按整行做显示降级。
-			if strings.TrimSpace(word.Text) == "" || endMs <= startMs ||
-				len(shared.Words) > 0 && startMs < shared.Words[len(shared.Words)-1].StartMs {
-				continue
-			}
-			shared.Words = append(shared.Words, shareLyricWord{Text: word.Text, StartMs: startMs, EndMs: endMs})
-		}
-		metadata.Lyrics = append(metadata.Lyrics, shared)
+		metadata.Lyrics = append(metadata.Lyrics, draft.publicLyric(index, line))
 	}
 	if metadata.DurationMs <= 0 && metadata.Mode == "clip" {
 		return shareMetadata{}, errors.New(T("Song duration is unavailable"))
@@ -575,6 +530,10 @@ func (a *app) onlineShareMetadata(draft *shareDraft) (shareMetadata, error) {
 			return shareMetadata{}, errors.New(T("Selected lyrics have no reliable timing"))
 		}
 		metadata.ClipStartMs, metadata.ClipEndMs = start.Milliseconds(), end.Milliseconds()
+		if err := draft.checkShareClip(metadata.ClipStartMs, metadata.ClipEndMs); err != nil {
+			return shareMetadata{}, err
+		}
+		metadata.FadeInMs, metadata.FadeOutMs = draft.fadeInMs, draft.fadeOutMs
 	}
 	return metadata, nil
 }

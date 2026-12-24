@@ -399,6 +399,7 @@ func TestShareRemoteAudioAcceptsOnlyStreamableSources(t *testing.T) {
 		"credentials":  {URL: "https://cdn.example/a.mp3", Type: "mp3", Headers: map[string]string{"Cookie": "token=1"}},
 		"local file":   {URL: "file:///music/a.mp3", Type: "mp3"},
 		"other take":   {URL: "https://cdn.example/a.mp3", Type: "mp3", PlaybackID: "recording-2"},
+		"no recording": {URL: "https://cdn.example/a.mp3", Type: "mp3"},
 		"unknown type": {URL: "https://cdn.example/a.xyz", Type: "xyz"},
 		"no url":       {Type: "mp3"},
 	} {

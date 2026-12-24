@@ -345,6 +345,9 @@ func (a *app) open(r route) {
 	if r == a.route {
 		return
 	}
+	if a.leaveVideoClip(func() { a.open(r) }) {
+		return
+	}
 	a.history, a.forward = append(a.history, a.route), nil
 	// 只有打开新入口才按层级入场；同页筛选和异步刷新不重播切页动画。
 	switch r.page {
@@ -492,7 +495,7 @@ func (a *app) back() {
 		a.nowPlaying.Set(false)
 		return
 	}
-	if len(a.history) == 0 {
+	if len(a.history) == 0 || a.leaveVideoClip(a.back) {
 		return
 	}
 	a.forward = append(a.forward, a.route)
@@ -506,7 +509,7 @@ func (a *app) back() {
 // goForward goes to the page back left, as the forward button of a mouse
 // does.
 func (a *app) goForward() {
-	if len(a.forward) == 0 {
+	if len(a.forward) == 0 || a.leaveVideoClip(a.goForward) {
 		return
 	}
 	a.history = append(a.history, a.route)

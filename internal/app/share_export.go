@@ -43,7 +43,6 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 			}
 			if err != nil {
 				task.state, task.status = backgroundTaskFailed, T("Could not verify share. Retry or open to edit.")
-				task.retry = func() { a.retryBackgroundShare(draft) }
 				// 编辑页里发现分享已在服务端消失时直接按当前草稿重新准备；
 				// 任务卡上的快速复制只报告失败，避免用户没看到界面就重新上传。
 				if errors.Is(err, errShareUnavailable) && ensureSignal(&draft.open).Get() {
@@ -114,6 +113,10 @@ func doneKeyOf(output shareOutput) string {
 }
 
 func (a *app) prepareOnlineCardOutput(draft *shareDraft, output shareOutput) bool {
+	// 禁止从快捷键绕过试排与剪辑的确认；后台任务使用独立的提交快照。
+	if draft.inShareTrial() || draft.clipEditor != nil {
+		return true
+	}
 	if !draft.cardOnline && !output.linkOutput() {
 		return false
 	}

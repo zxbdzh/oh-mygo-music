@@ -93,6 +93,35 @@ func TestVideoWorkFrames(t *testing.T) {
 	}
 }
 
+// 小窗放大精剪仍须同时看得到帧、时间轴和底部操作，帮助不应被上层视频裁切。
+func TestVideoClipFrames(t *testing.T) {
+	dir := framesDir(t)
+	previous := i18n.Language()
+	defer i18n.SetLanguage(previous)
+	i18n.SetLanguage(i18n.Chinese)
+	a, tt, posted := videoPreviewFixture(t)
+	tt.SetDark(true)
+	tt.Resize(1280, 840)
+	settled(tt)
+	clickShare(t, tt, T("Clip"))
+	e := a.videoPreview.editor
+	until(t, posted, func() bool { tt.Frame(); return !e.t.loading })
+	e.t.setRange(5*time.Second, 18*time.Second)
+	e.t.seek(12 * time.Second)
+	e.t.cover(true)
+	capture := func(name string) {
+		settled(tt)
+		saveFrame(t, dir, "video-clip-"+name+".png", tt.Image())
+	}
+	capture("1280")
+	tt.Resize(880, 580)
+	settled(tt)
+	clickShare(t, tt, T("Expand timeline"))
+	capture("880")
+	clickShare(t, tt, T("Clip shortcuts"))
+	capture("help")
+}
+
 // 窄窗里长标题不能把末尾筛选项、版本入口和编辑区的开关挤出可点击范围。
 func TestVideoProjectVersionNavigation(t *testing.T) {
 	a := newTestApp()
@@ -142,15 +171,18 @@ func TestVideoProjectVersionNavigation(t *testing.T) {
 
 // 关闭片段必须恢复整首；片段的第一帧歌词、节拍与频谱都要从音频起点开始。
 func TestVideoClipClock(t *testing.T) {
-	d := stageVideoDraft{clip: true, clipStart: 1500 * time.Millisecond, clipEnd: 4 * time.Second, cover: "frame", coverAt: 1500 * time.Millisecond}
+	d := stageVideoDraft{clip: true, clipStart: 1500 * time.Millisecond, clipEnd: 4 * time.Second, cover: "frame", coverAt: 1500 * time.Millisecond, fadeInMs: 250, fadeOutMs: 500}
 	job := stageVideoJob{options: stageVideoOptionsOf(d), levels: make([][player.Bands]float32, 50)}
 	job.levels[48][0] = .75
 	clock := job.frameClock(3)
 	if clock.Pos != 1.6 || clock.Media != clock.Pos || len(clock.Levels) == 0 || clock.Levels[0] != .75 || job.options.coverAt-job.options.clipStart != 0 {
 		t.Fatalf("时间轴不一致 %+v", clock)
 	}
+	if retry := stageVideoOptionsOf(retryStageVideoDraft(&job)); retry.fadeInMs != 250 || retry.fadeOutMs != 500 || retry.coverAt != d.coverAt || retry.clipStart != d.clipStart {
+		t.Fatalf("重试丢失剪辑参数 %+v", retry)
+	}
 	d.clip = false
-	if o := stageVideoOptionsOf(d); o.clipStart != 0 || o.clipEnd != 0 {
+	if o := stageVideoOptionsOf(d); o.clipStart != 0 || o.clipEnd != 0 || o.fadeInMs != 0 || o.fadeOutMs != 0 {
 		t.Fatalf("整首仍然截断 %+v", o)
 	}
 }
@@ -380,29 +412,44 @@ func TestVideoWorkClipDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	settled(tt)
-	bar, ok := tt.Find(T("Clip Range:"))
+	bar, ok := tt.Find(T("Clip timeline"))
 	if !ok {
 		t.Fatal("找不到片段控件")
 	}
-	tt.Drag(ui.Point{X: bar.X + 10, Y: bar.Y + 10}, ui.Point{X: bar.X + bar.W*.25, Y: bar.Y + 10})
+	y := bar.Y + clipWaveTop + 8
+	tt.Drag(ui.Point{X: bar.X + 2, Y: y}, ui.Point{X: bar.X + bar.W*.25, Y: y})
 	settled(tt)
-	if err := tt.Click(T("Video preview position")); err != nil {
-		t.Fatal(err)
+	e := a.videoPreview.editor
+	if e == nil || e.t.head != e.t.start || a.videoPreview.position.Peek() != e.t.head.Seconds() {
+		t.Fatal("拖动手柄时画面与指针不一致")
 	}
-	if err := tt.Click(T("Use Frame as Cover")); err != nil {
-		t.Fatal(err)
+	at := ui.Point{X: bar.X + bar.W/2, Y: bar.Y + 8}
+	tt.Press(at, 0)
+	tt.Release(at)
+	e.t.cover(true)
+	e.t.fade(false)
+	e.t.fade(true)
+	if v := a.stageVideoDraft.work.Versions[0]; v.Clip || v.Cover != "" || v.FadeInMs != 0 || v.FadeOutMs != 0 {
+		t.Fatal("完成前改动写入了原版")
 	}
-	settled(tt)
-	if err := tt.Click(T("Tall 9:16")); err != nil {
-		t.Fatal(err)
+	for _, label := range []string{"Tall 9:16", "Continue Editing", "Tall 9:16", "Finish and leave"} {
+		if err := tt.Click(T(label)); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
 	}
-	settled(tt)
+	if !a.stageVideoDraft.portrait || a.videoPreview.editor != nil {
+		t.Fatal("确认剪辑后未继续切换版本")
+	}
 	b := newTestApp()
 	b.restoreVideoWorks(path)
 	if len(b.videoWorks) != 1 {
 		t.Fatal("没有恢复草稿")
 	}
 	v := b.videoWorks[0].Versions
+	if v[0].FadeInMs != 250 || v[0].FadeOutMs != 250 || v[1].FadeInMs != 0 || v[1].FadeOutMs != 0 {
+		t.Fatal("横竖版淡化未独立持久化")
+	}
 	if !v[0].Clip || v[0].ClipStart < 5*time.Second || v[0].ClipStart > 10*time.Second || v[0].Cover != "frame" || v[0].CoverAt <= v[0].ClipStart || v[0].CoverAt >= v[0].ClipEnd || v[1].Clip || v[1].Cover != "" {
 		t.Fatalf("片段或封面恢复错误 %+v", v)
 	}

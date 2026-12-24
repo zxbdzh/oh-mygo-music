@@ -174,6 +174,7 @@ func TestBackgroundSharesCompleteOutOfOrderWithFrozenCards(t *testing.T) {
 		if metadata.TrackID == "second" {
 			link = "https://share.example/s/listening-2"
 		}
+		writer.Header().Set("X-MyGo-Card-Layout", "1")
 		json.NewEncoder(writer).Encode(shareResult{ID: metadata.TrackID, Status: "ready", URL: link})
 	}))
 	defer server.Close()

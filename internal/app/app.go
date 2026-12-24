@@ -970,8 +970,8 @@ func Run() error {
 			a.mv.forceSync = true
 			// 录音期间用户重新播放或切歌，尊重用户动作，停止这一轮采集。
 			a.recognitionPlaybackChanged()
-			if draft := a.sharing; draft != nil && draft.clipPreviewActive && a.pl.Playing() {
-				a.stopSharePreview(draft)
+			if draft := a.sharing; draft != nil && draft.clipEditor != nil && draft.clipEditor.t.playing && a.pl.Playing() {
+				draft.clipEditor.pause(a)
 			}
 			a.syncSleepTimerPlayback()
 			a.keepSession()
@@ -1086,7 +1086,8 @@ func Run() error {
 		a.cancelSleepTimer()
 		a.stopBackgroundTasks()
 		if a.sharing != nil {
-			a.stopSharePreview(a.sharing)
+			a.closeShareClip(a.sharing)
+			a.sharing.stopCardAI()
 		}
 		a.endShortcutRecording()
 		if a.globalShortcuts != nil {

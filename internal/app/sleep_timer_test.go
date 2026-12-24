@@ -224,9 +224,8 @@ func TestSleepTimerDoesNotStopSharePreview(t *testing.T) {
 	tr := song("1", "Song One", "Artist")
 	a.pl.Cue([]music.Track{tr})
 	a.sharing = &shareDraft{
-		open:              ui.NewSignal(true),
-		track:             tr,
-		clipPreviewActive: true,
+		open: ui.NewSignal(true), track: tr,
+		clipEditor: &clipEditor{t: &clipTimeline{playing: true}},
 	}
 
 	a.startSleepTimer(15, sleepModeAtDeadline)
@@ -236,7 +235,7 @@ func TestSleepTimerDoesNotStopSharePreview(t *testing.T) {
 	if a.sleep.active {
 		t.Fatal("timer should have expired")
 	}
-	if !a.sharing.clipPreviewActive {
+	if a.sharing.clipEditor == nil || !a.sharing.clipEditor.t.playing {
 		t.Fatal("sleep timer interrupted independent share clip preview")
 	}
 }

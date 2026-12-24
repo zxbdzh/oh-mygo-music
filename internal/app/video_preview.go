@@ -25,6 +25,7 @@ type videoPreview struct {
 	end       time.Duration
 	loop      bool
 	lyricFail bool
+	editor    *clipEditor
 
 	audio    *player.ClipPreview
 	loading  context.CancelFunc
@@ -67,6 +68,78 @@ func (p *videoPreview) samePlayback(pl *player.Player) bool {
 	return p.original == previewPlaybackOf(pl)
 }
 
+func (a *app) beginVideoClip(d *stageVideoDraft, p *videoPreview, choices *ui.Signal[int]) {
+	if p != a.videoPreview || p.editor != nil || d.work.busy() || d.track.Length() <= 0 {
+		return
+	}
+	p.pause(a, true)
+	start, end := d.clipStart, d.clipEnd
+	if end <= start {
+		start, end = 0, d.track.Length()
+	}
+	t := &clipTimeline{video: true, manual: true, loop: true, start: start, end: end, head: clipSliderTime(p.position.Peek()),
+		lead: time.Second, tail: time.Second, fadeInMs: d.fadeInMs, fadeOutMs: d.fadeOutMs, coverAt: d.coverAt, coverSet: d.cover == "frame"}
+	e := &clipEditor{t: t, track: d.track, video: p, beforeHead: p.position.Peek()}
+	p.editor = e
+	e.bind(a)
+	e.videoLyrics()
+	work, portrait := d.work, d.portrait
+	finish := func(commit bool) {
+		if !e.current(a) || d.work != work || d.portrait != portrait {
+			return
+		}
+		if commit {
+			if work.busy() {
+				t.warn(T("Task in progress"))
+				return
+			}
+			// 两个画幅分存切点，但必须与试听、导出的录音一致。
+			if id := e.recording; id != "" {
+				d.track.PlaybackID, work.Track.PlaybackID, p.job.track.PlaybackID = id, id, id
+			}
+			d.clip, d.clipStart, d.clipEnd = true, t.start, t.end
+			d.fadeInMs, d.fadeOutMs = t.fadeInMs, t.fadeOutMs
+			if t.coverSet {
+				d.cover, d.coverAt = "frame", t.coverAt
+			} else if d.cover == "frame" {
+				d.cover, d.coverAt = "", 0
+			}
+			a.saveVideoEditorDraft(d)
+		} else {
+			p.position.Set(e.beforeHead)
+		}
+		p.editor = nil
+		e.close(a)
+		bump(choices)
+	}
+	t.onCancel = func() { finish(false) }
+	t.onDone = func() { finish(true) }
+	bump(choices)
+}
+
+// 舞台时钟用原曲时间减去本曲校准，时间线则把来源时间加回该偏移，避免两边错帧。
+func (e *clipEditor) videoLyrics() {
+	t, job := e.t, &e.video.job
+	t.lines = append([]lyrics.Line(nil), job.lines...)
+	t.reliable = false
+	for i := range t.lines {
+		line := &t.lines[i]
+		if line.AtSource {
+			line.At = max(0, line.At+job.lyricDelay)
+			t.reliable = true
+		}
+		if line.EndSource {
+			line.End += job.lyricDelay
+		}
+	}
+	t.redraw()
+}
+
+// 返回 true 表示待用户处理未确认的剪辑，原导航此时不能继续。
+func (a *app) leaveVideoClip(next func()) bool {
+	return a.videoPreview != nil && a.videoPreview.editor.confirmLeave(next)
+}
+
 func (d *stageVideoDraft) previewRange() (time.Duration, time.Duration) {
 	if d.clip {
 		return d.clipStart, d.clipEnd
@@ -74,7 +147,7 @@ func (d *stageVideoDraft) previewRange() (time.Duration, time.Duration) {
 	return 0, d.track.Length()
 }
 
-func (a *app) mountVideoPreview(d *stageVideoDraft, choices, bounds *ui.Signal[int]) *videoPreview {
+func (a *app) mountVideoPreview(d *stageVideoDraft, choices *ui.Signal[int]) *videoPreview {
 	start, end := d.previewRange()
 	p := &videoPreview{
 		job:      stageVideoJob{track: d.track, instance: 1, epoch: 1},
@@ -99,7 +172,10 @@ func (a *app) mountVideoPreview(d *stageVideoDraft, choices, bounds *ui.Signal[i
 			}
 		})
 	}
-	ui.Watch(func() [2]int { return [2]int{choices.Get(), bounds.Get()} }, func(_, _ [2]int) {
+	ui.Watch(choices.Get, func(_, _ int) {
+		if p.editor != nil {
+			return
+		}
 		p.loop = d.clip
 		if lo, hi := d.previewRange(); lo != p.start || hi != p.end {
 			p.start, p.end = lo, hi
@@ -113,6 +189,9 @@ func (a *app) mountVideoPreview(d *stageVideoDraft, choices, bounds *ui.Signal[i
 			}
 		}
 		p.job.options = stageVideoOptionsOf(*d)
+		if p.audio != nil {
+			p.applyFades()
+		}
 		p.job.look = a.stageVideoLookFor(p.job.track, p.job.options)
 		p.updateScene(a)
 	})
@@ -127,6 +206,9 @@ func (a *app) mountVideoPreview(d *stageVideoDraft, choices, bounds *ui.Signal[i
 	}
 	c := ui.Current()
 	ui.Watch(func() bool { return c.WindowHidden().Get() || a.nowPlaying.Get() }, func(hidden, _ bool) {
+		if hidden && p.editor != nil {
+			p.editor.pause(a)
+		}
 		if hidden && p.active() {
 			p.pause(a, true)
 		}
@@ -168,6 +250,9 @@ func (p *videoPreview) loadLyrics(a *app) {
 		a.post(func() {
 			if a.videoPreview == p {
 				job.lines, job.linesLoaded, p.lyricFail = lines, true, answer == nil
+				if p.editor != nil {
+					p.editor.videoLyrics()
+				}
 				p.updateScene(a)
 			}
 		})
@@ -184,6 +269,10 @@ func (a *app) toggleSpacePlayback() {
 }
 
 func (p *videoPreview) toggle(a *app) {
+	if p.editor != nil {
+		p.editor.t.listen(0)
+		return
+	}
 	if p.active() {
 		p.pause(a, true)
 		return
@@ -204,7 +293,7 @@ func (p *videoPreview) toggle(a *app) {
 	request, pl, src, tr, quality, start, end := p.request, a.pl, p.job.src, p.job.track, p.job.quality, p.start, p.end
 	go func() {
 		defer cancel()
-		clip, path, err := openAudioPreview(ctx, pl, src, tr, quality, start, end)
+		clip, path, recording, err := openAudioPreview(ctx, pl, src, tr, quality, start, end)
 		cancelled := ctx.Err() != nil
 		a.post(func() {
 			if a.videoPreview != p || request != p.request || a.quitting || err != nil || cancelled || !p.samePlayback(a.pl) {
@@ -219,6 +308,7 @@ func (p *videoPreview) toggle(a *app) {
 				return
 			}
 			p.loading, p.audio, p.job.audioPath = nil, clip, path
+			p.job.track.PlaybackID = recording
 			p.play(a)
 			p.analyze(a, path)
 		})
@@ -248,6 +338,11 @@ func (p *videoPreview) analyze(a *app, path string) {
 	}()
 }
 
+func (p *videoPreview) applyFades() {
+	o := p.job.options
+	p.audio.SetFadeRange(p.start, p.end, time.Duration(o.fadeInMs)*time.Millisecond, time.Duration(o.fadeOutMs)*time.Millisecond)
+}
+
 func (p *videoPreview) play(a *app) {
 	at := clipSliderTime(p.position.Peek())
 	if at >= p.end {
@@ -255,10 +350,10 @@ func (p *videoPreview) play(a *app) {
 		p.position.Set(at.Seconds())
 	}
 	p.audio.SetRange(p.start, p.end, at)
+	p.applyFades()
 	p.audio.SetVolume(a.volume, a.settings.Normalize)
-	if draft := a.sharing; draft != nil && (draft.clipPreviewLoading || draft.clipPreviewActive) {
-		a.stopSharePreview(draft)
-		a.shareChanged(draft)
+	if draft := a.sharing; draft != nil && draft.clipEditor != nil {
+		draft.clipEditor.pause(a)
 	}
 	p.resume = a.pl.Playing()
 	// PauseForPreview 会同步通知播放器观察者，先退出准备状态，防止把自己的暂停当成手动操作。
@@ -270,6 +365,10 @@ func (p *videoPreview) play(a *app) {
 }
 
 func (p *videoPreview) seek(a *app, at time.Duration) {
+	if p.editor != nil {
+		p.editor.t.seek(at)
+		return
+	}
 	at = max(p.start, min(p.end, at))
 	p.position.Set(at.Seconds())
 	if p.audio != nil {
@@ -316,6 +415,10 @@ func (p *videoPreview) pause(a *app, restore bool) {
 func (p *videoPreview) close(a *app) {
 	if p.job.ctx.Err() != nil {
 		return
+	}
+	if p.editor != nil {
+		p.editor.close(a)
+		p.editor = nil
 	}
 	p.job.cancel()
 	if a.videoPreview == p {

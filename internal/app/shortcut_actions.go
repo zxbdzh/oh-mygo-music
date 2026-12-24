@@ -74,8 +74,11 @@ func (a *app) setPlayerVolume(value float64) {
 	if p := a.videoPreview; p != nil && p.audio != nil {
 		p.audio.SetVolume(value, a.settings.Normalize)
 	}
-	if draft := a.sharing; draft != nil && draft.clipPreview != nil {
-		draft.clipPreview.SetVolume(value, a.settings.Normalize)
+	if p := a.videoPreview; p != nil && p.editor != nil && p.editor.audio != nil {
+		p.editor.audio.SetVolume(value, a.settings.Normalize)
+	}
+	if draft := a.sharing; draft != nil && draft.clipEditor != nil && draft.clipEditor.audio != nil {
+		draft.clipEditor.audio.SetVolume(value, a.settings.Normalize)
 	}
 	a.settings.Volume, a.settings.MutedFrom = a.volume, a.mutedFrom
 }

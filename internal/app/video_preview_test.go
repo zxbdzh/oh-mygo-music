@@ -2,8 +2,11 @@ package app
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -234,47 +237,182 @@ func TestVideoPreviewMissingSource(t *testing.T) {
 	}
 }
 
-// 选段用整曲时间，空格控制正在编辑的预览，换画幅时继续使用同一个试听播放器。
+// 剪辑中的空格、头尾循环只控制本次试听，切换画幅前确认放弃后才退出并交还原曲。
 func TestVideoPreviewClipLoop(t *testing.T) {
 	a, tt, ch := videoPreviewFixture(t)
 	p := a.videoPreview
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(T(label)); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	// 先让常规制作预览准备测试 WAV，剪辑只读取该文件，不再向音源发请求。
+	click("Play preview")
+	runPost(t, ch)
+	tt.Frame()
+	click("Pause preview")
+	click("Clip")
+	settled(tt)
+	e := p.editor
+	if e == nil || !e.t.loading {
+		t.Fatal("未使用作品音频准备波形")
+	}
+	runPost(t, ch)
+	tt.Frame()
+	if e.t.loading || len(e.t.wave) == 0 || e.t.waveError != "" {
+		t.Fatal("波形未就绪")
+	}
+	e.t.setRange(5*time.Second, 18*time.Second)
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if !e.t.playing || !a.pl.Playing() {
+		t.Fatal("空格没有在准备试听期间保留主播放")
+	}
+	runPost(t, ch)
+	tt.Frame()
+	if e.audio == nil || !e.audio.Playing() || a.pl.Playing() || e.from != 5*time.Second || e.to != 18*time.Second {
+		t.Fatal("试听没有从选段开始或没有暂停原曲")
+	}
+	click("Hear end")
+	// 手动将解码器置于停止状态，再驱动一次时钟，不等待真实播放时间。
+	e.audio.Pause()
+	e.tick(a)
+	if !e.audio.Playing() || p.position.Peek() != 15 || e.audio.Duration() != 3*time.Second || a.pl.Playing() {
+		t.Fatal("结尾循环越过当前试听范围或中途交还原曲")
+	}
+	click("Loop clip")
+	click("Hear start")
+	e.audio.Pause()
+	e.tick(a)
+	if e.t.playing || p.position.Peek() != 8 || !a.pl.Playing() {
+		t.Fatal("关闭循环后未停在开头三秒的边界并恢复原曲")
+	}
+	tt.Frame()
+	click("Play Preview")
+	click("Tall 9:16")
+	settled(tt)
+	click("Discard changes")
+	settled(tt)
+	if a.videoPreview != p || p.editor != nil || e.audio != nil || !a.stageVideoDraft.portrait || a.stageVideoDraft.work.Versions[0].Clip || !a.pl.Playing() {
+		t.Fatal("切换画幅时未结束原版试听，或放弃仍然提交了编辑")
+	}
+}
+
+// 后退也必须先处理未确认的切点；继续编辑不能推进历史，放弃后才真正离开。
+func TestVideoClipBackConfirmation(t *testing.T) {
+	a, tt, _ := videoPreviewFixture(t)
+	clickShare(t, tt, T("Clip"))
+	settled(tt)
+	e := a.videoPreview.editor
+	e.t.start = 2 * time.Second
+	n := len(a.history)
+	a.back()
+	settled(tt)
+	clickShare(t, tt, T("Continue Editing"))
+	if a.route.page != pageVideoEditor || len(a.history) != n || a.videoPreview.editor.t.start != 2*time.Second {
+		t.Fatal("returning to the clip changed the history or the selection")
+	}
+	a.back()
+	settled(tt)
+	clickShare(t, tt, T("Discard changes"))
+	settled(tt)
+	if len(a.history) != n-1 || a.videoPreview != nil || a.stageVideoDraft.work.Versions[0].Clip {
+		t.Fatal("discard failed to go back once without committing the cut")
+	}
+}
+
+// 常规试听先解析出了录音时，剪辑交回的切点不能在下一次导出时换版。
+func TestVideoClipPinsPreviewRecording(t *testing.T) {
+	a, tt, ch := videoPreviewFixture(t)
+	stream := fake(a).stream
+	fake(a).stream = func(id, quality string) (*music.Stream, error) {
+		st, err := stream(id, quality)
+		st.PlaybackID = "preview-take"
+		return st, err
+	}
+	p := a.videoPreview
+	p.toggle(a)
+	runPost(t, ch)
+	p.pause(a, true)
 	if err := tt.Click(T("Clip")); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
-	r, ok := tt.Find(T("Clip Range:"))
-	if !ok {
-		t.Fatal("无法调整选段")
-	}
-	tt.Drag(ui.Point{X: r.X + 10, Y: r.Y + 10}, ui.Point{X: r.X + r.W*.25, Y: r.Y + 10})
-	settled(tt)
-	tt.Key(0, ui.KeySpace)
-	tt.Frame()
-	if !p.active() || !a.pl.Playing() {
-		t.Fatal("空格直接操作了底栏原曲")
-	}
 	runPost(t, ch)
-	tt.Frame()
-	if p.audio == nil || p.audio.Position() < 5*time.Second || !p.audio.Playing() || !p.loop {
-		t.Fatal("试听没有从选段开始")
+	p.editor.t.setRange(time.Second, 6*time.Second)
+	p.editor.t.onDone()
+	w := a.stageVideoDraft.work
+	if !w.Versions[0].Clip || w.Versions[1].Clip || w.draft(false).track.PlaybackID != "preview-take" || w.draft(true).track.PlaybackID != "preview-take" {
+		t.Fatal("剪辑版本没有保留本次试听的录音，或改动了另一画幅的范围")
 	}
-	clip := p.audio
-	// 在解码器停止的边界驱动一次时钟，避免等待真实音频设备播放完整个片段。
-	clip.Pause()
-	p.tick(a)
-	if !clip.Playing() || p.position.Peek() != p.start.Seconds() || a.pl.Playing() {
-		t.Fatal("片段结束没有回到选段开头")
+}
+
+// 已连接曲库未命中缓存时，同一次剪辑只准备一次音频；关页只清理自己的临时副本。
+func TestVideoClipConnectedLibraryPreview(t *testing.T) {
+	a, tt, posted := videoPreviewFixture(t)
+	wav := testWAV(8000, make([]int16, 2*8000*30))
+	var requests atomic.Int32
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "audio/wav")
+		w.Write(wav)
+	}))
+	defer source.Close()
+	fake(a).stream = func(id, quality string) (*music.Stream, error) {
+		return &music.Stream{URL: source.URL, Type: "wav", PlaybackID: "take"}, nil
 	}
-	if err := tt.Click(T("Tall 9:16")); err != nil {
+	if err := tt.Click(T("Clip")); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	if a.videoPreview != p || p.audio != clip || p.loop || p.start != 0 || !clip.Playing() {
-		t.Fatal("切换到竖版整曲后试听没有同步切换")
+	settled(tt)
+	e := a.videoPreview.editor
+	e.t.listen(0)
+	until(t, posted, func() bool { return !e.t.loading && (e.audio != nil || !e.t.playing) })
+	if e.audio == nil || len(e.t.wave) == 0 || e.recording != "take" || requests.Load() != 1 {
+		t.Fatalf("missing or mismatched preview: %q %q requests=%d", e.t.waveError, e.t.playError, requests.Load())
 	}
-	clip.Pause()
-	p.tick(a)
-	if p.active() || p.position.Peek() != p.end.Seconds() || !a.pl.Playing() {
-		t.Fatal("整曲结束后没有停在末尾并交还原曲")
+	path := e.path
+	e.t.onCancel()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("temporary clip remained after closing: %v", err)
+	}
+}
+
+// 关闭时仍在准备的解码器不得启动；试听中换掉队列里的同一首歌也不能由旧试听恢复。
+func TestVideoClipLateAudio(t *testing.T) {
+	a, tt, ch := videoPreviewFixture(t)
+	p := a.videoPreview
+	p.toggle(a)
+	runPost(t, ch)
+	p.pause(a, true)
+	enter := func() *clipEditor {
+		t.Helper()
+		if err := tt.Click(T("Clip")); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
+		runPost(t, ch)
+		e := p.editor
+		e.t.listen(0)
+		return e
+	}
+	old := enter()
+	old.t.onCancel()
+	runPost(t, ch)
+	settled(tt)
+	if old.audio != nil || p.editor != nil || !a.pl.Playing() {
+		t.Fatal("关闭后的旧试听回调抢回了播放")
+	}
+	e := enter()
+	runPost(t, ch)
+	if e.audio == nil || !e.audio.Playing() || a.pl.Playing() {
+		t.Fatal("第二次进入没有开始新试听")
+	}
+	a.pl.Cue([]music.Track{stageVideoTestTrack()})
+	e.t.onCancel()
+	if a.pl.Playing() || e.audio != nil {
+		t.Fatal("取消剪辑错误恢复了已更换的队列项")
 	}
 }

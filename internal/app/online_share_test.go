@@ -229,6 +229,7 @@ func TestSharePublishRetriesAfterPollingFailure(t *testing.T) {
 	polls := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-MyGo-Card-Layout", "1")
 		if request.URL.Path == "/api/shares/reuse" {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -295,10 +296,13 @@ func TestShareCardPublishesListeningLinkFromTheSelectedDownload(t *testing.T) {
 	createdRequest := make(chan struct{}, 1)
 	uploadedRequest := make(chan struct{}, 1)
 	shareServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-MyGo-Card-Layout", "1")
 		if r.Header.Get("Authorization") != "Bearer test-service-token" {
 			t.Error("share request did not use the configured service token")
 		}
 		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/api/shares/reuse":
+			w.WriteHeader(http.StatusNoContent)
 		case r.Method == http.MethodPost && r.URL.Path == "/api/shares":
 			createdRequest <- struct{}{}
 			if r.Header.Get("Idempotency-Key") == "" {

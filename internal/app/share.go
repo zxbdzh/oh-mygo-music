@@ -16,11 +16,10 @@ import (
 
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
-	"mygo-music/internal/player"
 	"mygo-music/internal/sharecard"
 )
 
-// 仅本张图片使用，按原歌词行号定位，避免重复歌词和省略号改变对应关系。
+// 重点和断行按原歌词行号公开，寄语、落款和日期只用于本机图片。
 type shareEdits struct {
 	highlight                int            // 行号从 1 起，0 表示没有重点句
 	breaks                   map[int]string // 按零基索引保存仅插入换行后的原文
@@ -37,6 +36,7 @@ type shareDraft struct {
 	lines                   []lyrics.Line
 	selected                map[int]bool
 	edits                   shareEdits
+	advisor                 *cardAdvisor
 	selectionAnchor         int
 	hasSelectionAnchor      bool
 	loadSerial              int
@@ -71,18 +71,18 @@ type shareDraft struct {
 	cardSnapshot            *sharecard.Card
 	presentation            *sharePresentation
 	shareCover              []byte
+	clipEditor              *clipEditor
+	clipPaddingSet          bool // 前后留白可以显式设为零，与未设置时默认一秒区分。
+	clipLead, clipTail      time.Duration
 	clipStart, clipEnd      time.Duration
+	fadeInMs, fadeOutMs     int
 	clipHead                time.Duration
-	clipPreview             *player.ClipPreview
-	clipPreviewCancel       context.CancelFunc
-	clipPreviewLoading      bool
-	clipPreviewActive       bool
-	clipPreviewSerial       int
 	// thumbs 是模板缩略图栏的状态：按模板 id 记一张图，capacity 记放不下的模板。
 	thumbs        map[string]*ui.Bitmap
 	thumbCapacity map[string]bool
 	thumbSource   sharecard.Card
 	previews      map[string]shareThumb
+	thumbOrder    []string
 	// thumbFill 是正在跑的缩略图填充；nil 表示没有填充在途。
 	thumbFill *thumbFill
 	// qr 是拖动后二维码在卡片上的比例位置；nil 表示沿用模板原位。
@@ -136,7 +136,7 @@ func (draft *shareDraft) clipRange() (time.Duration, time.Duration, bool) {
 	if draft.clipEnd > draft.clipStart {
 		return draft.clipStart, draft.clipEnd, true
 	}
-	return shareClipRange(draft.lines, draft.selected, draft.track.Length(), draft.timingReliable)
+	return draft.followRange(draft.clipPadding())
 }
 
 // 任务入口只认自己的版本；歌曲入口优先恢复最近编辑的同来源草稿。
@@ -166,13 +166,13 @@ func (a *app) switchShareDraft(next *shareDraft) {
 		return
 	}
 	if old != nil {
-		a.stopSharePreview(old)
+		a.closeShareClip(old)
 		old.closeSheet()
 		if old.cardSnapshot == nil && !old.exporting {
 			old.preview, old.png = nil, nil
 		}
 		e := old.edits
-		if old.backgroundTask != nil || old.onlineRevision != 0 || old.qr != nil || e.highlight != 0 ||
+		if old.backgroundTask != nil || old.onlineRevision != 0 || old.clipEnd > old.clipStart || old.qr != nil || e.highlight != 0 ||
 			len(e.breaks) != 0 || e.message != "" || e.signature != "" || e.date != "" {
 			a.parkedShares = append([]*shareDraft{old}, a.parkedShares...)
 		}
@@ -192,10 +192,19 @@ func (a *app) switchShareDraft(next *shareDraft) {
 }
 
 func (a *app) openShare(track music.Track) {
+	if a.leaveShareClip(func() { a.openShare(track) }) {
+		return
+	}
 	if track.Source == "" && a.library != nil {
 		track.Source = a.library.id
 	}
 	track.Artists = slices.Clone(track.Artists)
+	// 先确定录音再找草稿，同一目录 ID 的不同版本不能共用切点。
+	current := a.pl.Current()
+	playing := sameTrack(current, &track) && (track.PlaybackID == "" || track.PlaybackID == current.PlaybackID)
+	if playing {
+		track.PlaybackID = current.PlaybackID
+	}
 	if old := a.findShareDraft(track, nil); old != nil {
 		a.openBackgroundShare(old)
 		return
@@ -205,13 +214,9 @@ func (a *app) openShare(track music.Track) {
 		onlineMode: "full", onlineQuality: a.settings.Quality,
 		cardOnline: strings.TrimSpace(a.settings.ShareServerURL) != "",
 	}
-	if current := a.pl.Current(); current != nil && a.lyricKey(current) == a.lyricKey(&track) {
+	if playing {
 		// 只用校准位置预选正在显示的句子；导出、在线快照和裁剪仍用来源时间戳。
 		draft.current, draft.position = true, a.lyricPosition()
-		// 当前队列项已经核实的录音身份必须跟随分享，不能退回目录默认版本。
-		if current.PlaybackID != "" {
-			draft.track.PlaybackID = current.PlaybackID
-		}
 	}
 	a.switchShareDraft(draft)
 	a.loadShareLyrics(draft)
@@ -355,7 +360,7 @@ func (a *app) shareChanged(draft *shareDraft) {
 	}
 }
 
-// 图片编辑只进入渲染快照，不写回原词、歌词剪贴板或在线分享元数据。
+// 卡面和网页共享行标识，但只有本机成品允许携带私人文字。
 func (a *app) shareImageCard(draft *shareDraft) sharecard.Card {
 	p := a.sharePresentation(draft)
 	edits := draft.edits
@@ -395,6 +400,11 @@ func (a *app) requestShareRenderFor(draft *shareDraft) {
 	}
 	defer a.shareChanged(draft)
 	draft.renderSerial++
+	// 已生成的建议依赖当时的内容；手改不能让旧试排、断点和缩略图继续生效。
+	if s := draft.advisor; s != nil && (len(s.options) > 0 || s.choice != nil) {
+		s.options, s.choice, s.trial, s.compare = nil, nil, nil, nil
+		s.notice = T("Draft changed. Request new suggestions.")
+	}
 	draft.png, draft.preview, draft.renderError, draft.pngURL = nil, nil, nil, ""
 	draft.qrRect, draft.qrRectOK = image.Rectangle{}, false
 	draft.stopThumbFill()
@@ -471,8 +481,9 @@ type thumbFill struct{ cancel context.CancelFunc }
 // stopThumbFill 让还在跑的缩略图填充停下：面板关闭或内容变化后不必再渲染剩下的模板。
 func (draft *shareDraft) stopThumbFill() {
 	if draft.open != nil && !draft.open.Peek() {
-		// 已关闭的后台任务只保留当前导出图，不持有九张候选 PNG。
+		// 已关闭的后台任务只保留当前导出图，不持有候选 PNG。
 		draft.clearShareThumbs()
+		draft.stopCardAI()
 	}
 	if fill := draft.thumbFill; fill != nil {
 		fill.cancel()
@@ -483,12 +494,29 @@ func (draft *shareDraft) stopThumbFill() {
 // closeSheet 用代码收起分享页，并停掉还在跑的缩略图填充：面板视图没挂载时没人替它取消，
 // 剩下的模板会白渲染完。
 func (draft *shareDraft) closeSheet() {
+	draft.stopCardAI()
 	ensureSignal(&draft.open).Set(false)
 	draft.stopThumbFill()
 }
 
 // renderShareCard 是缩略图的渲染入口，测试替换它来观察填充在途被取消。
 var renderShareCard = sharecard.RenderWithQR
+
+// 先只渲染首屏九款，切类时只补新分类；大图缓存只保留当前分类和正在编辑的卡片。
+const shareFeaturedCount = 9
+
+func (a *app) prioritizeShareThumbs(d *shareDraft, ids []string) {
+	if slices.Equal(ids, d.thumbOrder) {
+		return
+	}
+	d.thumbOrder = slices.Clone(ids)
+	if d.rendering || d.thumbs == nil || d.loading || d.coverLoading || !ensureSignal(&d.open).Peek() {
+		return
+	}
+	card := d.thumbSource
+	card.Template = a.sharePresentation(d).template
+	a.fillShareThumbs(d, d.renderSerial, card, d.png)
+}
 
 // 切换模板保留已生成的 PNG、落点和容量状态，中断后只补尚未完成的模板。
 func (a *app) fillShareThumbs(draft *shareDraft, serial int, card sharecard.Card, preview []byte) {
@@ -503,7 +531,7 @@ func (a *app) fillShareThumbs(draft *shareDraft, serial int, card sharecard.Card
 		draft.previews = map[string]shareThumb{}
 	}
 	// 主预览先入缓存：即使还没轮到缩略图，快速切走再切回也不必重画。
-	if id := card.Template; draft.thumbs[id] == nil {
+	if id := card.Template; len(draft.previews[id].data) == 0 {
 		if errors.Is(draft.renderError, sharecard.ErrCapacity) {
 			draft.thumbCapacity[id] = true
 		} else if len(preview) > 0 && draft.renderError == nil {
@@ -511,10 +539,24 @@ func (a *app) fillShareThumbs(draft *shareDraft, serial int, card sharecard.Card
 		}
 	}
 	var missing []shareThumb
-	for _, template := range cardTemplates {
-		if draft.thumbs[template.id] == nil && !draft.thumbCapacity[template.id] {
-			thumb := draft.previews[template.id]
-			thumb.id = template.id
+	ids := draft.thumbOrder
+	if len(ids) == 0 {
+		for _, t := range cardTemplates[:min(len(cardTemplates), shareFeaturedCount)] {
+			ids = append(ids, t.id)
+		}
+	}
+	if !slices.Contains(ids, card.Template) {
+		ids = append(slices.Clone(ids), card.Template)
+	}
+	for id := range draft.previews {
+		if !slices.Contains(ids, id) {
+			delete(draft.previews, id)
+		}
+	}
+	for _, id := range ids {
+		if draft.thumbs[id] == nil && !draft.thumbCapacity[id] {
+			thumb := draft.previews[id]
+			thumb.id = id
 			missing = append(missing, thumb)
 		}
 	}
@@ -582,6 +624,9 @@ func decodeShareThumb(data []byte) (*ui.Bitmap, error) {
 }
 
 func (a *app) openBackgroundShare(draft *shareDraft) {
+	if a.leaveShareClip(func() { a.openBackgroundShare(draft) }) {
+		return
+	}
 	if task := draft.backgroundTask; task != nil {
 		if task.removed {
 			// 清除任务后不能再用它领取发布结果。
@@ -591,7 +636,7 @@ func (a *app) openBackgroundShare(draft *shareDraft) {
 			draft = editor
 		}
 	}
-	a.stopSharePreview(draft)
+	a.closeShareClip(draft)
 	// 只在第一次离开发布快照时复制，之后重新打开沿用已应用的本地编辑。
 	if draft.cardSnapshot != nil && !draft.onlinePublishing {
 		draft.closeSheet()

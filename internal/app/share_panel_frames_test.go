@@ -50,7 +50,7 @@ func TestSharePanelFrames(t *testing.T) {
 			if a.sharing.preview == nil {
 				return false
 			}
-			return !settle || len(a.sharing.thumbs)+len(a.sharing.thumbCapacity) == len(cardTemplates)
+			return !settle || len(a.sharing.thumbs)+len(a.sharing.thumbCapacity) == shareFeaturedCount
 		})
 		settled(tester)
 		return a, a.sharing, tester, posted
@@ -63,7 +63,7 @@ func TestSharePanelFrames(t *testing.T) {
 		a.requestShareRender()
 		until(t, posted, func() bool {
 			tester.Frame()
-			return !draft.rendering && len(draft.thumbs)+len(draft.thumbCapacity) == len(cardTemplates)
+			return !draft.rendering && len(draft.thumbs)+len(draft.thumbCapacity) == shareFeaturedCount
 		})
 		settled(tester)
 		saveFrame(t, dir, "share-panel-edits.png", tester.Image())
@@ -98,7 +98,7 @@ func TestSharePanelFrames(t *testing.T) {
 		until(t, posted, func() bool {
 			tester.Frame()
 			return a.sharing.preview != nil && !a.sharing.rendering &&
-				len(a.sharing.thumbs)+len(a.sharing.thumbCapacity) == len(cardTemplates)
+				len(a.sharing.thumbs)+len(a.sharing.thumbCapacity) == shareFeaturedCount
 		})
 		saveFrame(t, dir, "share-panel-selected.png", tester.Image())
 	})
@@ -109,6 +109,7 @@ func TestSharePanelFrames(t *testing.T) {
 	})
 	t.Run("switches", func(t *testing.T) {
 		_, draft, tester, posted := open(t, 1200, 800, false, true)
+		clickShare(t, tester, T("Appearance"))
 		for _, step := range []struct {
 			field string
 			path  []string
@@ -121,7 +122,7 @@ func TestSharePanelFrames(t *testing.T) {
 			chooseShareMenuItem(t, tester, step.field, step.path...)
 			until(t, posted, func() bool { tester.Frame(); return draft.preview != nil && !draft.rendering })
 		}
-		until(t, posted, func() bool { tester.Frame(); return len(draft.thumbs)+len(draft.thumbCapacity) == len(cardTemplates) })
+		until(t, posted, func() bool { tester.Frame(); return len(draft.thumbs)+len(draft.thumbCapacity) == shareFeaturedCount })
 		settled(tester)
 		saveFrame(t, dir, "share-panel-switches.png", tester.Image())
 	})

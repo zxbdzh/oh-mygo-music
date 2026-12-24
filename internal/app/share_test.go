@@ -41,7 +41,7 @@ func TestInitialShareLineFollowsPlaybackPosition(t *testing.T) {
 	}
 }
 
-// 拖动试听边界更新待发布区间并让旧链接失效，拖动播放头只改变试听位置。
+// 剪辑里的拖动只改临时选段，完成后才让旧链接失效；只移动播放头不改发布版本。
 func TestShareClipTimelineDrag(t *testing.T) {
 	a := newTestApp()
 	draft := &shareDraft{
@@ -51,30 +51,57 @@ func TestShareClipTimelineDrag(t *testing.T) {
 	}
 	draft.onlineURL = "https://example.com/s/old"
 	draft.onlinePublishedRevision = draft.onlineRevision
+	posted := posts(a)
 	a.sharing = draft
+	t.Cleanup(draft.closeSheet)
 	tester := ui.NewTester(func() {
-		c := ui.Current()
-		a.pal = paletteFor(c.Theme())
+		a.pal = paletteFor(ui.Current().Theme())
 		a.shareDialog()
 	}, 880, 580)
 	tester.Frame()
+	open := func() {
+		clickShare(t, tester, "Listening Link")
+		clickShare(t, tester, "Edit Clip")
+		settled(tester)
+	}
+	open()
 	if dir := os.Getenv("MM_FRAMES"); dir != "" {
 		saveFrame(t, dir, "share-clip-timeline.png", tester.Image())
 	}
-	bounds, ok := tester.Find("Clip Range:")
+	bounds, ok := tester.Find("Clip timeline")
 	if !ok {
 		t.Fatal("missing clip timeline")
 	}
-	top := bounds.Y + bounds.H/2
-	tester.Press(ui.Point{X: bounds.X + bounds.W*.20, Y: top}, 0)
-	tester.MoveTo(ui.Point{X: bounds.X + bounds.W*.10, Y: top})
-	tester.Release(ui.Point{X: bounds.X + bounds.W*.10, Y: top})
-	if draft.clipStart < 15*time.Second || draft.clipStart > 25*time.Second || draft.clipEnd != 81*time.Second {
-		t.Fatalf("dragged start = %v, end = %v", draft.clipStart, draft.clipEnd)
+	point := func(f float32) ui.Point {
+		return ui.Point{X: bounds.X + bounds.W*f, Y: bounds.Y + clipWaveTop + 8}
 	}
-	tester.Press(ui.Point{X: bounds.X + bounds.W*.40, Y: top}, 0)
-	tester.MoveTo(ui.Point{X: bounds.X + bounds.W*.65, Y: top})
-	tester.Release(ui.Point{X: bounds.X + bounds.W*.65, Y: top})
+	tester.Drag(point(.195), point(.10))
+	c := draft.clipEditor.t
+	if c.start < 15*time.Second || c.start > 25*time.Second || c.end != 81*time.Second {
+		t.Fatalf("dragged start = %v, end = %v", c.start, c.end)
+	}
+	tester.Drag(point(.405), point(.65))
+	if draft.clipStart != 0 || draft.clipEnd != 0 || draft.onlineRevision != 0 {
+		t.Fatal("unfinished edits changed the published interval")
+	}
+	// 点弹窗外不能默默丢掉手调范围，选择继续应保留时间线和原有历史。
+	tester.Press(ui.Point{X: 2, Y: 2}, 0)
+	tester.Release(ui.Point{X: 2, Y: 2})
+	settled(tester)
+	clickShare(t, tester, "Continue Editing")
+	if !draft.open.Peek() || draft.clipEditor == nil || draft.clipEditor.t.edit() != c.edit() || draft.onlineRevision != 0 {
+		t.Fatal("clicking the backdrop discarded or applied the clip")
+	}
+	clickShare(t, tester, "Clip shortcuts")
+	tester.Key(0, ui.KeyEscape)
+	if !draft.open.Peek() || draft.clipEditor == nil || c.help.Peek() || !tester.Focused("Clip shortcuts") {
+		t.Fatal("help escaped into the share editor")
+	}
+	clickShare(t, tester, "Finish clip")
+	until(t, posted, func() bool { tester.Frame(); return !draft.rendering && draft.clipEditor == nil })
+	if draft.clipStart != c.start || draft.clipEnd != c.end || draft.onlineRevision != 1 {
+		t.Fatal("the editor did not commit exactly once")
+	}
 	if draft.clipEnd < 125*time.Second || draft.clipEnd > 135*time.Second {
 		t.Fatalf("dragged end = %v", draft.clipEnd)
 	}
@@ -82,9 +109,10 @@ func TestShareClipTimelineDrag(t *testing.T) {
 		t.Fatal("previous link still matches changed clip bounds")
 	}
 	revision := draft.onlineRevision
-	if err := tester.Click("Preview Playhead"); err != nil {
-		t.Fatal(err)
-	}
+	open()
+	tester.Press(point(.5), 0)
+	tester.Release(point(.5))
+	clickShare(t, tester, "Finish clip")
 	if draft.clipHead <= draft.clipStart || draft.clipHead >= draft.clipEnd {
 		t.Fatalf("playhead = %v, outside (%v, %v)", draft.clipHead, draft.clipStart, draft.clipEnd)
 	}
@@ -343,10 +371,7 @@ func TestShareImageExportRetriesWithChosenSize(t *testing.T) {
 		t.Fatal(err)
 	}
 	until(t, posted, func() bool { tester.Frame(); _, ok := tester.Find("Card Preview"); return ok })
-	if err := tester.Click("Card Size"); err != nil {
-		t.Fatal(err)
-	}
-	clickSettingRole(t, tester, ui.RoleMenuItemRadio, "Square (1:1)")
+	clickShare(t, tester, "1:1")
 	until(t, posted, func() bool { tester.Frame(); _, ok := tester.Find("Card Preview"); return ok })
 	if err := tester.Click("Vinyl"); err != nil {
 		t.Fatal(err)
