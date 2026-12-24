@@ -141,7 +141,7 @@ func (a *app) videoWorksPage() {
 							ui.Dynamic(func() { a.videoWorkThumbnail(w) })
 						})
 						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-							ui.ButtonBase().Label(T("Show versions")+" · "+w.Track.Name).Style(s.AlignSelf(s.Start), s.Gap(6), s.Align(s.Center), s.MaxWidth(s.Fill)).OnClick(func() {
+							pressGlass(ui.ButtonBase(), 5).Label(T("Show versions")+" · "+w.Track.Name).Style(s.AlignSelf(s.Start), s.Gap(6), s.Align(s.Center), s.MaxWidth(s.Fill)).OnClick(func() {
 								if open == w.ID {
 									expanded.Set(0)
 								} else {
@@ -207,9 +207,9 @@ func (a *app) videoWorksPage() {
 							ui.Row().Key(i).Style(s.Gap(10), s.Align(s.Center), s.Padding(8, 12), s.Background(p.sidebar), s.Radius(8)).Children(func() {
 								ui.Text(videoShape(portrait)+" · "+videoResolution(v, portrait)+"　"+videoTimeRange(w, v)).Style(s.FontSize(13), s.Grow(1), s.SingleLine(true))
 								if v.State == videoReady {
-									ui.Button(T("Play Video")).OnClick(func() { a.openVideoFile(v) })
+									actionButton(T("Play Video")).OnClick(func() { a.openVideoFile(v) })
 								}
-								ui.Button(Tf("Edit %s", videoShape(portrait))).OnClick(func() { a.editVideoWork(w, portrait) })
+								actionButton(Tf("Edit %s", videoShape(portrait))).OnClick(func() { a.editVideoWork(w, portrait) })
 							})
 						}
 					}
@@ -346,7 +346,7 @@ func (a *app) videoEditorPage() {
 					preview.timeline(a)
 					ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
 						ui.Text(func() string { return clock(clipSliderTime(position.Get())) }).Style(s.FontSize(12))
-						ui.Slider(position, start.Seconds(), end.Seconds()).Key("video-position").Label(T("Video preview position")).Style(s.Grow(1)).OnChange(func() {
+						glassSlider(position, start.Seconds(), end.Seconds()).Key("video-position").Label(T("Video preview position")).Style(s.Grow(1)).OnChange(func() {
 							preview.seek(a, clipSliderTime(position.Peek()))
 						})
 						ui.Text(clock(end)).Style(s.FontSize(12), s.TextColor(p.muted))
@@ -357,7 +357,7 @@ func (a *app) videoEditorPage() {
 					if d.cover == "frame" {
 						ui.Text(T("Cover")+" · "+shareClipTime(d.coverAt)).Style(s.FontSize(12), s.FontWeight(600), s.SingleLine(true))
 					}
-					ui.Button(T("Use Frame as Cover")).Key("video-frame").Disabled(end <= start || w.busy()).OnClick(func() {
+					actionButton(T("Use Frame as Cover")).Key("video-frame").Disabled(end <= start || w.busy()).OnClick(func() {
 						if w.busy() {
 							return
 						}
@@ -466,14 +466,14 @@ func (a *app) videoEditorPage() {
 						}
 					}
 					videoField(T("Cover"), func() {
-						ui.Button(func() string { rangeChange.Get(); return videoCoverLabel(w.Versions[i]) }).Key("video-cover").Menu(func(menu *ui.Menu) {
+						actionButton(func() string { rangeChange.Get(); return videoCoverLabel(w.Versions[i]) }).Key("video-cover").Menu(func(menu *ui.Menu) {
 							menu.Item(T("Automatic")).OnClick(func() { d.cover = ""; refresh() })
 							menu.Item(T("Album Cover")).Disabled(w.Track.Album.ImageURL == "").OnClick(func() { d.cover = "album"; refresh() })
 						})
 					})
 				})
 				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.End)).Children(func() {
-					ui.Button(T("Export Both")).Key("video-both").OnClick(func() { a.exportVideoWork(d, -1) })
+					actionButton(T("Export Both")).Key("video-both").OnClick(func() { a.exportVideoWork(d, -1) })
 					pillButton(iconDownload, Tf("Export %s", videoShape(d.portrait)), p.text, p.bg).Key("video-one").OnClick(func() { a.exportVideoWork(d, videoVersionIndex(d.portrait)) })
 				})
 			})
@@ -490,7 +490,7 @@ func videoField(label string, control func()) {
 
 func videoSelect(label, value string, options []string, choose func(int)) {
 	selected := ui.NewSignal(value)
-	ui.Select(selected, options).Label(label).Style(s.Width(170)).OnChange(func() {
+	glassSelect(selected, options).Label(label).Style(s.Width(170)).OnChange(func() {
 		if n := slices.Index(options, selected.Peek()); n >= 0 {
 			choose(n)
 		}
@@ -523,9 +523,9 @@ func (a *app) videoPublishPage() {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(videoTimeRange(w, v)).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.SingleLine(true))
 					if v.State == videoReady {
-						ui.Button(T("Play Video")).Key("preview").OnClick(func() { a.openVideoFile(v) })
+						actionButton(T("Play Video")).Key("preview").OnClick(func() { a.openVideoFile(v) })
 					} else {
-						ui.Button(T("View Draft")).Key("draft").OnClick(func() { a.editVideoWork(w, portrait) })
+						actionButton(T("View Draft")).Key("draft").OnClick(func() { a.editVideoWork(w, portrait) })
 					}
 				})
 			})
@@ -553,9 +553,9 @@ func (a *app) videoPublishPage() {
 					acc := a.uploadAccount(platform.id)
 					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 						ui.Text(a.uploadAccountStatus(platform.id, acc)).Style(s.Grow(1), s.FontSize(12), s.TextColor(p.muted), s.MaxLines(2))
-						ui.Button(T("Check")).Key("check").Disabled(acc.checking).OnClick(func() { a.checkUploadAccount(platform.id) })
+						actionButton(T("Check")).Key("check").Disabled(acc.checking).OnClick(func() { a.checkUploadAccount(platform.id) })
 						if !a.settings.UploadSignedIn[platform.id] {
-							ui.Button(T("Sign In")).Key("signin").OnClick(func() { a.openUploadSignIn(platform) })
+							actionButton(T("Sign In")).Key("signin").OnClick(func() { a.openUploadSignIn(platform) })
 						}
 					})
 				})
@@ -571,7 +571,7 @@ func (a *app) videoPublishPage() {
 							if n > upload.DouyinTitleLimit {
 								color = p.accent
 								if short := shortDouyinTitle(w.Track); short != "" {
-									ui.Button(T("Use short title")).Key("short-title").Style(s.FontSize(12), s.Padding(3, 8)).Tooltip(short).OnClick(func() {
+									actionButton(T("Use short title")).Key("short-title").Style(s.FontSize(12), s.Padding(3, 8)).Tooltip(short).OnClick(func() {
 										title.Set(short)
 										save()
 									})
@@ -633,7 +633,7 @@ func (a *app) videoPublishPage() {
 					ui.Text(uploadProblem(upload.FormDouyinTitleLimit, "")).Style(s.FontSize(13), s.TextColor(p.accent))
 				}
 				if v.State != videoReady {
-					ui.Button(Tf("Export %s", videoShape(portrait))).Key("edit").Disabled(w.busy()).OnClick(func() { a.editVideoWork(w, portrait) })
+					actionButton(Tf("Export %s", videoShape(portrait))).Key("edit").Disabled(w.busy()).OnClick(func() { a.editVideoWork(w, portrait) })
 					return
 				}
 				acc := a.uploadAccount(platform.id)

@@ -375,7 +375,7 @@ func (a *app) playbackDetailsTrigger(kind string, tr *music.Track, fb player.Pla
 	a.syncPlaybackDetailsState(tr, fb)
 	var btn ui.Element
 	if compact {
-		btn = ui.ButtonBase().Key("playback-details").Style(s.Height(24), s.Padding(0, 8, 0, 8), s.Gap(5), s.Radius(999), s.Align(s.Center), s.TextColor(fg), s.Background(bg)).Label(T("Playback details")).Tooltip(T("Playback details"))
+		btn = pressGlass(ui.ButtonBase(), 999).Key("playback-details").Style(s.Height(24), s.Padding(0, 8, 0, 8), s.Gap(5), s.Radius(999), s.Align(s.Center), s.TextColor(fg), s.Background(bg)).Label(T("Playback details")).Tooltip(T("Playback details"))
 		btn.Children(func() {
 			if fb.Failure != "" {
 				ui.Icon(iconX).Style(s.Width(12), s.Height(12))
@@ -387,7 +387,7 @@ func (a *app) playbackDetailsTrigger(kind string, tr *music.Track, fb player.Pla
 			}
 		})
 	} else {
-		btn = ui.ButtonBase().Key("playback-details").Style(s.Height(16), s.Padding(0, 6, 0, 6), s.Gap(4), s.Radius(4), s.Align(s.Center), s.TextColor(fg), s.Background(bg)).Label(T("Playback details")).Tooltip(T("Playback details"))
+		btn = pressGlass(ui.ButtonBase(), 4).Key("playback-details").Style(s.Height(16), s.Padding(0, 6, 0, 6), s.Gap(4), s.Radius(4), s.Align(s.Center), s.TextColor(fg), s.Background(bg)).Label(T("Playback details")).Tooltip(T("Playback details"))
 		btn.Children(func() {
 			if label != "" {
 				ui.Text(label).Style(s.FontSize(10), s.FontWeight(700), s.SingleLine(true))
@@ -503,24 +503,24 @@ func (a *app) playbackDetailsPopover(panel ui.Element, tr *music.Track, fb playe
 			switch fb.Failure {
 			case "sign-in":
 				if lib != nil && lib.can("signIn") {
-					ui.PrimaryButton(T("Sign In")).Key("sign-in").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
+					primaryButton(T("Sign In")).Key("sign-in").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
 						open.Set(false)
 						a.retryPlayback(fb)
 					})
 				} else {
-					ui.PrimaryButton(T("Open Plugins")).Key("open-settings").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
+					primaryButton(T("Open Plugins")).Key("open-settings").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
 						open.Set(false)
 						a.retryPlayback(fb)
 					})
 				}
 			case "setup", "source-unavailable":
-				ui.PrimaryButton(T("Open Plugins")).Key("open-settings").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
+				primaryButton(T("Open Plugins")).Key("open-settings").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
 					open.Set(false)
 					a.retryPlayback(fb)
 				})
 			default:
 				if lib != nil {
-					ui.PrimaryButton(T("Retry playback")).Key("retry").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
+					primaryButton(T("Retry playback")).Key("retry").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
 						open.Set(false)
 						a.retryPlayback(fb)
 					})
@@ -528,13 +528,13 @@ func (a *app) playbackDetailsPopover(panel ui.Element, tr *music.Track, fb playe
 			}
 			// 授权/登录后也允许直接原地重试，同时隔离过期尝试号。
 			if lib != nil && (fb.Failure == "sign-in" || fb.Failure == "setup") {
-				ui.Button(T("Retry playback")).Key("retry-secondary").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
+				actionButton(T("Retry playback")).Key("retry-secondary").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
 					open.Set(false)
 					a.pl.RetryCurrent(attempt)
 				})
 			}
 		}
-		ui.Button(T("Copy playback diagnostics")).Key("copy-diagnostics").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
+		actionButton(T("Copy playback diagnostics")).Key("copy-diagnostics").Style(s.FontSize(12), s.Padding(6, 10)).OnClick(func() {
 			copyText(a.playbackDiagnostics(fb, tr))
 			open.Set(false)
 			a.say(T("Copied playback diagnostics"))

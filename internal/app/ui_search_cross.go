@@ -254,6 +254,6 @@ func (a *app) crossGroupStatus(g *crossGroup) {
 			label, detail = T("Retry"), g.page.err
 		}
 		ui.Text(detail).Style(s.FontSize(12.5), s.TextColor(p.muted), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).Tooltip(detail)
-		ui.Button(label).Style(s.Height(28), s.Padding(0, 12), s.NoShrink(true)).OnClick(func() { a.moreCrossGroup(g) })
+		actionButton(label).Style(s.Height(28), s.Padding(0, 12), s.NoShrink(true)).OnClick(func() { a.moreCrossGroup(g) })
 	})
 }

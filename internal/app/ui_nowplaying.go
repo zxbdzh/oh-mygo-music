@@ -886,7 +886,7 @@ func (a *app) nowPlayingMore(tr *music.Track, pane int, video bool, fg mygostyle
 		// 右栏已经打开时页签就在眼前，这里不再重复。
 		if a.npDrawer.Peek() == 0 {
 			for _, tab := range a.drawerTabs(tr) {
-				ui.ButtonBase().Key(tab.pane).Label(tab.label).Style(mygostyle.Height(34), mygostyle.Padding(0, 10), mygostyle.Radius(8), mygostyle.Align(mygostyle.Center), mygostyle.Gap(8), mygostyle.TextColor(ink), mygostyle.Hover(mygostyle.Background(hover))).Children(func() {
+				pressGlass(ui.ButtonBase(), 8).Key(tab.pane).Label(tab.label).Style(mygostyle.Height(34), mygostyle.Padding(0, 10), mygostyle.Radius(8), mygostyle.Align(mygostyle.Center), mygostyle.Gap(8), mygostyle.TextColor(ink), mygostyle.Hover(mygostyle.Background(hover))).Children(func() {
 					ui.Icon(drawerIcon(tab.pane)).Style(mygostyle.Width(16), mygostyle.Height(16))
 					ui.Text(tab.label).Style(mygostyle.FontSize(13), mygostyle.FontWeight(600), mygostyle.Grow(1), mygostyle.SingleLine(true))
 					if tab.pane == paneComments {
@@ -1253,7 +1253,7 @@ func (a *app) choosePane(i int) {
 func (a *app) radioChip(name string) {
 	exit := Tf("Leave %s", radioLabel(name))
 	hot := ui.NewSignal(false)
-	chip := ui.ButtonBase().Key("radio-chip").Style(mygostyle.Gap(5), mygostyle.Padding(3, 6, 3, 8), mygostyle.Margin(0, 0, 4, -8), mygostyle.Radius(999), mygostyle.Align(mygostyle.Center), mygostyle.AlignSelf(mygostyle.Start)).FocusRing(false).Label(exit).Tooltip(exit).OnHover(hot.Set)
+	chip := pressGlass(ui.ButtonBase(), 999).Key("radio-chip").Style(mygostyle.Gap(5), mygostyle.Padding(3, 6, 3, 8), mygostyle.Margin(0, 0, 4, -8), mygostyle.Radius(999), mygostyle.Align(mygostyle.Center), mygostyle.AlignSelf(mygostyle.Start)).FocusRing(false).Label(exit).Tooltip(exit).OnHover(hot.Set)
 	chip.Style(
 		mygostyle.Background(ui.AnimateColorTo(func() mygostyle.Color {
 			if hot.Get() {

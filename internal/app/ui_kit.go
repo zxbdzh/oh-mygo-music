@@ -92,7 +92,7 @@ var (
 // OnChange 在用户改动的那一刻把值写回字段再保存，避免读回旧值。
 func switchSetting(v *bool, label string, save func()) ui.Element {
 	sig := ui.NewSignal(*v)
-	e := ui.Switch(sig, label).OnChange(func() {
+	e := glassSwitch(sig, label).OnChange(func() {
 		*v = sig.Peek()
 		if save != nil {
 			save()
@@ -479,18 +479,26 @@ func pillHoverColor(bg style.Color) style.Color {
 
 // pillButton is a rounded button with an icon and a label.
 func pillButton(icon *ui.SVG, label string, bg, fg style.Color) ui.Element {
-	var draw func()
-	if icon != nil {
-		draw = func() { ui.Icon(icon).Style(style.Width(14), style.Height(14)) }
+	return pillButtonWith(7, pillIcon(icon), label, bg, fg)
+}
+
+// 胶囊和普通按钮的亮边都按实际圆角绘制，避免在外面另改半径后按压时露出方角。
+func capsuleButton(icon *ui.SVG, label string, bg, fg style.Color) ui.Element {
+	return pillButtonWith(999, pillIcon(icon), label, bg, fg)
+}
+
+func pillIcon(icon *ui.SVG) func() {
+	if icon == nil {
+		return nil
 	}
-	return pillButtonWith(draw, label, bg, fg)
+	return func() { ui.Icon(icon).Style(style.Width(14), style.Height(14)) }
 }
 
 // pillButtonWith is a pillButton showing what icon draws before its label.
-func pillButtonWith(icon func(), label string, bg, fg style.Color) ui.Element {
-	b := pressGlass(ui.ButtonBase(), 7).Style(
+func pillButtonWith(radius float32, icon func(), label string, bg, fg style.Color) ui.Element {
+	b := pressGlass(ui.ButtonBase(), radius).Style(
 		style.Height(36), style.Padding(0, 15), style.Gap(8),
-		style.Radius(7), style.Align(style.Center),
+		style.Radius(radius), style.Align(style.Center),
 		style.TextColor(fg), style.Background(bg),
 		style.Hover(style.Background(pillHoverColor(bg))),
 		style.Pressed(style.Scale(0.96)),
@@ -845,7 +853,7 @@ func (a *app) pageFoot(pg func() paged, next func()) {
 				ui.Text(T("Loading…")).Style(style.FontSize(12.5), style.TextColor(a.pal.muted))
 			case st.err != "":
 				ui.Text(st.err).Style(style.FontSize(12.5), style.TextColor(a.pal.muted))
-				ui.Button(T("Retry")).Key("retry").OnClick(func() {
+				actionButton(T("Retry")).Key("retry").OnClick(func() {
 					next()
 				})
 			}

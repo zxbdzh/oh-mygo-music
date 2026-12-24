@@ -162,7 +162,7 @@ func (a *app) stagePanel() {
 						ui.Text(name).Style(s.FontSize(13), s.TextColor(color), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 					})
 					iconButton(iconShuffle, 15, p.text, T("Try another style")).Tooltip(T("Try another style")).OnClick(a.nextStageTrial)
-					ui.Button(T("Expand preview")).Style(s.FontSize(12)).OnClick(func() {
+					actionButton(T("Expand preview")).Style(s.FontSize(12)).OnClick(func() {
 						a.stageTrial.expanded = true
 						bump(a.stageTrialRev)
 					})
@@ -212,7 +212,7 @@ func (a *app) stagePanel() {
 				})
 				ui.DynamicOn(previous.Get, func(old *stageTrialState) {
 					if old != nil {
-						ui.Button(Tf("Save previous trial for %s", old.title)).Style(s.FontSize(12), s.SingleLine(true)).OnClick(func() {
+						actionButton(Tf("Save previous trial for %s", old.title)).Style(s.FontSize(12), s.SingleLine(true)).OnClick(func() {
 							a.saveStageTrial(old)
 							previous.Set(nil)
 						})
@@ -256,8 +256,8 @@ func (a *app) stagePanel() {
 			in := ui.TextInput(name).MaxLength(22).OnSubmit(save)
 			in.Label(T("Look name")).AutoFocus()
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-				ui.Button(T("Cancel")).OnClick(func() { saving.Set(false) })
-				ui.Button(T("Save")).OnClick(save)
+				actionButton(T("Cancel")).OnClick(func() { saving.Set(false) })
+				actionButton(T("Save")).OnClick(save)
 			})
 		})
 	})
@@ -265,7 +265,7 @@ func (a *app) stagePanel() {
 
 func (a *app) stageOption(label string, selected func() bool) ui.Element {
 	p := a.stagePanelPalette()
-	button := ui.ButtonBase().Label(label).Checked(selected).Style(s.Padding(7, 8), s.Radius(7), s.TextColor(p.text), s.Background(p.sidebar),
+	button := choiceGlass(ui.ButtonBase(), 7, selected).Label(label).Checked(selected).Style(s.Padding(7, 8), s.Radius(7), s.TextColor(p.text), s.Background(p.sidebar),
 		s.Hover(s.Background(p.hover)), s.Checked(s.Background(p.selectedTint())))
 	button.Children(func() {
 		ui.Text(label).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
@@ -290,7 +290,7 @@ func (a *app) stageBackgroundOptions() {
 			}
 		})
 		ui.Text(T("The webpage loads only after applying. Its address is shared by all songs.")).Style(s.FontSize(12), s.TextColor(p.muted))
-		ui.Button(T("Use HTTPS address from clipboard")).OnClick(func() { a.setStageBackgroundURL(c.Clipboard().Text()) })
+		actionButton(T("Use HTTPS address from clipboard")).OnClick(func() { a.setStageBackgroundURL(c.Clipboard().Text()) })
 	})
 }
 
@@ -329,20 +329,20 @@ func (a *app) stageTrialAdjustments() {
 				a.stageQuickTuning()
 			}
 			ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
-				a.stageControlMenu(ui.Button(T("Song Colors")), a.stagePaletteMenu)
+				a.stageControlMenu(actionButton(T("Song Colors")), a.stagePaletteMenu)
 				if a.stageWeb.failed {
-					ui.Button(T("Retry full lyric stage")).OnClick(func() { a.stageWeb.failed = false; bump(a.webStageRev) })
+					actionButton(T("Retry full lyric stage")).OnClick(func() { a.stageWeb.failed = false; bump(a.webStageRev) })
 				} else if a.stageWeb.ready {
-					ui.Button(T("Style settings")).OnClick(func() { a.stageWeb.settingsOpen = !a.stageWeb.settingsOpen; bump(a.webStageRev) })
+					actionButton(T("Style settings")).OnClick(func() { a.stageWeb.settingsOpen = !a.stageWeb.settingsOpen; bump(a.webStageRev) })
 				}
-				ui.Button(T("Restore song look")).OnClick(func() { a.beginStageTrial(a.pl.Current()); bump(a.webStageRev) })
+				actionButton(T("Restore song look")).OnClick(func() { a.beginStageTrial(a.pl.Current()); bump(a.webStageRev) })
 			})
 			if a.stageTrial.palette.Locked {
-				ui.Button(T("Reset this song's stage")).OnClick(a.resetStageChoice)
+				actionButton(T("Reset this song's stage")).OnClick(a.resetStageChoice)
 			}
 		})
 		ui.Text(T("Global settings · saved immediately")).Style(s.FontSize(12), s.TextColor(p.muted), s.MarginTop(4))
-		a.stageControlMenu(ui.Button(T("Beat effects")), a.stageBeatMenu)
+		a.stageControlMenu(actionButton(T("Beat effects")), a.stageBeatMenu)
 		ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
 			switchSetting(&a.settings.StageRandom, T("Assign by song"), func() {
 				if !a.stageTrial.changed {
@@ -367,7 +367,7 @@ func (a *app) stageSavedLooks(query string, catalog *ui.Signal[int]) {
 			}
 			found = true
 			ui.Row().Key(i).Style(s.Gap(4), s.Align(s.Center)).Children(func() {
-				ui.ButtonBase().Label(look.Name).Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(6), s.Gap(8), s.Radius(6), s.Hover(s.Background(p.hover))).OnClick(func() { a.tryStageLook(look) }).Children(func() {
+				pressGlass(ui.ButtonBase(), 6).Label(look.Name).Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Padding(6), s.Gap(8), s.Radius(6), s.Hover(s.Background(p.hover))).OnClick(func() { a.tryStageLook(look) }).Children(func() {
 					style := stageStyleChoice(look.Style)
 					if bmp := stagePreviews()[style.id]; bmp != nil {
 						ui.Image(bmp).Fit(ui.Cover).Style(s.Width(60), s.Height(34), s.Radius(4))
@@ -476,7 +476,7 @@ func (a *app) stageStyleGrid(key string, wide bool, selected string, keyboard *u
 				}
 				return p.muted
 			}
-			header := ui.ButtonBase().Key("stage-group-"+group.id).Style(s.Height(24), s.Gap(4), s.Padding(0), s.Align(s.Center), s.AlignSelf(s.Start)).Label(T(group.label))
+			header := pressGlass(ui.ButtonBase(), 5).Key("stage-group-"+group.id).Style(s.Height(24), s.Gap(4), s.Padding(0), s.Align(s.Center), s.AlignSelf(s.Start)).Label(T(group.label))
 			collapsed := ui.NewSignal(a.stageCollapsed[group.id])
 			header.Children(func() {
 				ui.DynamicOn(collapsed.Get, func(closed bool) {
@@ -502,7 +502,7 @@ func (a *app) stageStyleGrid(key string, wide bool, selected string, keyboard *u
 							ui.Column().Key(style.id).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 								id := stageStyleID(style.id)
 								picked := func() bool { return id == stageStyleID(current()) }
-								card := ui.ButtonBase().Key(style.id).Style(s.Width(s.Fill), s.Height(68), s.Gap(12), s.Padding(5, 12, 5, 5), s.Radius(8), s.Align(s.Center)).Label(T(style.label)).Checked(picked)
+								card := choiceGlass(ui.ButtonBase(), 8, picked).Key(style.id).Style(s.Width(s.Fill), s.Height(68), s.Gap(12), s.Padding(5, 12, 5, 5), s.Radius(8), s.Align(s.Center)).Label(T(style.label)).Checked(picked)
 								if filter != nil {
 									card.Style(s.Direction(s.Vertical), s.Height(106), s.Gap(4), s.Align(s.Stretch), s.Padding(2))
 								}

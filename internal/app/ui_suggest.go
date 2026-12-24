@@ -130,7 +130,7 @@ func (a *app) searchField() {
 			ui.Text(paletteShortcut("F")).Style(style.FontSize(11), style.TextColor(p.faint), style.Padding(1, 4), style.Margin(6, 8, 6, 0), style.BorderColor(p.hairline), style.BorderWidth(1), style.Radius(4)).IgnoreInput(true)
 		})
 		ui.Show(func() bool { return query.Get() != "" || a.searched.query != "" && a.searched.src == a.id }, func() {
-			x := ui.ButtonBase().Key("clear-search").Style(style.Width(28), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).KeepFocus().FocusRing(false).Label(T("Clear Search"))
+			x := pressGlass(ui.ButtonBase(), 14).Key("clear-search").Style(style.Width(28), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).KeepFocus().FocusRing(false).Label(T("Clear Search"))
 			x.Children(func() {
 				ui.Box().Style(style.Width(14), style.Height(14), style.Radius(7), style.Align(style.Center), style.Justify(style.Center), style.Background(p.faint), style.Hover(style.Background(p.muted))).Children(func() {
 					ui.Icon(iconX).Style(style.Width(8), style.Height(8), style.TextColor(p.bg))

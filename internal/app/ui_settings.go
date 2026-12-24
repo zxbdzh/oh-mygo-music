@@ -77,7 +77,7 @@ func (a *app) saveSlider(slider ui.Element, apply func()) {
 func (a *app) coverBackdropSlider(key, label string, value *float64, disabled bool) {
 	ui.Row().Key(key).Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 		v := ui.NewSignal(float64(*value))
-		slider := ui.Slider(v, 0, 100).Key("slider").Step(5).Style(mygostyle.Width(112)).Label(label).Disabled(disabled)
+		slider := glassSlider(v, 0, 100).Key("slider").Step(5).Style(mygostyle.Width(112)).Label(label).Disabled(disabled)
 		a.saveSlider(slider, func() { *value = v.Peek() })
 		ui.Text(func() string { return strconv.Itoa(int(v.Get()+0.5)) + "%" }).Style(mygostyle.Width(36), mygostyle.FontSize(12), mygostyle.TextAlign(mygostyle.End))
 	})
@@ -86,7 +86,7 @@ func (a *app) coverBackdropSlider(key, label string, value *float64, disabled bo
 func (a *app) mvSettingSlider(key, label string, value *float64, low, high float64) {
 	ui.Row().Key(key).Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 		v := ui.NewSignal(float64(*value))
-		slider := ui.Slider(v, low, high).Key("slider").Step(1).Style(mygostyle.Width(150)).Label(label)
+		slider := glassSlider(v, low, high).Key("slider").Step(1).Style(mygostyle.Width(150)).Label(label)
 		a.saveSlider(slider, func() { *value = v.Peek() })
 		ui.Text(func() string { return strconv.Itoa(int(v.Get() + 0.5)) }).Style(mygostyle.Width(34), mygostyle.FontSize(12), mygostyle.TextAlign(mygostyle.End))
 	})
@@ -97,7 +97,7 @@ func (a *app) mvSettingSlider(key, label string, value *float64, low, high float
 func (a *app) intSettingSlider(key, label string, value *int, low, high, step float64) {
 	ui.Row().Key(key).Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 		v := ui.NewSignal(float64(*value))
-		slider := ui.Slider(v, low, high).Key("slider").Step(step).Style(mygostyle.Width(150)).Label(label)
+		slider := glassSlider(v, low, high).Key("slider").Step(step).Style(mygostyle.Width(150)).Label(label)
 		a.saveSlider(slider, func() { *value = int(v.Peek() + 0.5) })
 		ui.Text(func() string { return strconv.Itoa(int(v.Get() + 0.5)) }).Style(mygostyle.Width(34), mygostyle.FontSize(12), mygostyle.TextAlign(mygostyle.End))
 	})
@@ -148,7 +148,7 @@ func choice(key, label string, labels []string, at int, apply func(int)) {
 		names[i] = T(l)
 	}
 	chosen := ui.NewSignal(names[max(at, 0)])
-	ui.Select(chosen, names).Key(key).Label(label).Style(mygostyle.Width(170)).OnChange(func() {
+	glassSelect(chosen, names).Key(key).Label(label).Style(mygostyle.Width(170)).OnChange(func() {
 		for i, n := range names {
 			if n == chosen.Peek() {
 				apply(i)
@@ -338,7 +338,7 @@ func (a *app) settingsContent(p palette) {
 					}
 					found = true
 					settingsRowView(p, lib.name(), desc, func() {
-						ui.Button(T("Manage")).Label(Tf("Manage %s", lib.name())).OnClick(func() { a.openPluginDetails(lib) })
+						actionButton(T("Manage")).Label(Tf("Manage %s", lib.name())).OnClick(func() { a.openPluginDetails(lib) })
 					})
 				}
 				for _, sec := range sections {
@@ -549,12 +549,12 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		row(T("Download Folder"), folderDesc, func() {
 			ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 				if s.DownloadDirectory != "" {
-					ui.Button(T("Reset")).Key("reset-download-folder").OnClick(func() {
+					actionButton(T("Reset")).Key("reset-download-folder").OnClick(func() {
 						s.DownloadDirectory = ""
 						a.changed()
 					})
 				}
-				ui.Button(T("Browse…")).Key("choose-download-folder").OnClick(func() {
+				actionButton(T("Browse…")).Key("choose-download-folder").OnClick(func() {
 					go func() {
 						picked := pickDownloadFolder(a)
 						if picked == "" {
@@ -579,7 +579,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 	}
 	sources := func(row settingsRow, _ settingsBlock) {
 		row(T("Source accounts and permissions"), T("Manage music sources, sign-in and plugin permissions"), func() {
-			ui.Button(T("Manage")).OnClick(a.openPlugins)
+			actionButton(T("Manage")).OnClick(a.openPlugins)
 		})
 	}
 	add("common", T("Common Settings"), iconSettings, 0, func(row settingsRow, block settingsBlock) {
@@ -606,7 +606,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 					chosen.Set(l.Name)
 				}
 			}
-			ui.Select(chosen, names).Key("language").Label(T("Language")).Style(mygostyle.Width(170)).OnChange(func() {
+			glassSelect(chosen, names).Key("language").Label(T("Language")).Style(mygostyle.Width(170)).OnChange(func() {
 				code := i18n.System
 				for _, l := range i18n.Languages {
 					if l.Name == chosen.Peek() {
@@ -640,7 +640,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			ui.Row().Style(mygostyle.Gap(10)).Children(func() {
 				for _, option := range accentPresets {
 					color := mygostyle.LightDark(option.light, option.dark)
-					ui.ButtonBase().Key(option.label).Label(T(option.label)).Tooltip(T(option.label)).
+					choiceGlass(ui.ButtonBase(), 14, func() bool { return option.id == s.accentPreset().id }).Key(option.label).Label(T(option.label)).Tooltip(T(option.label)).
 						Style(mygostyle.Width(28), mygostyle.Height(28), mygostyle.Radius(14), mygostyle.Background(color), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).
 						OnClick(func() {
 							if s.Accent != option.id {
@@ -681,7 +681,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 					{"dark", T("Dark"), coverBackdropStyle{Blur: 70, Shade: 80}},
 					{"reset", T("Reset"), defaultCoverBackdropStyle()},
 				} {
-					button := ui.Button(preset.label).Key(preset.key).Style(mygostyle.Height(28), mygostyle.Padding(0, 8, 0, 8)).Disabled(coverStyleDisabled)
+					button := actionButton(preset.label).Key(preset.key).Style(mygostyle.Height(28), mygostyle.Padding(0, 8, 0, 8)).Disabled(coverStyleDisabled)
 					if preset.key != "reset" && s.CoverBackdropStyle == preset.style {
 						button.Style(mygostyle.Background(p.press))
 					}
@@ -826,7 +826,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		row(T("Restore Current Song Lyrics"), T("Clear the manual choice and use the original source"), func() {
 			hasOverride := a.betterLyricsOverrides != nil && a.pl != nil && a.pl.Current() != nil &&
 				a.betterLyricsOverrides.Has(a.betterLyricsSongKey(*a.pl.Current()))
-			ui.Button(T("Restore Current Song Lyrics")).Key("betterlyrics-clear").Disabled(!hasOverride).OnClick(func() {
+			actionButton(T("Restore Current Song Lyrics")).Key("betterlyrics-clear").Disabled(!hasOverride).OnClick(func() {
 				a.clearBetterLyricsOverride()
 			})
 		})
@@ -962,7 +962,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			}).Label(T("Hide MV Lyrics")).Key("mv-hide-lyrics")
 		})
 		row(T("Reset MV Position"), T("Return the MV background to the center."), func() {
-			ui.Button(T("Reset")).Key("reset-mv-position").OnClick(func() {
+			actionButton(T("Reset")).Key("reset-mv-position").OnClick(func() {
 				s.MVPanX, s.MVPanY = 0, 0
 				a.mv.pan = ui.Point{}
 				a.mv.panKey = a.mv.key
@@ -1002,7 +1002,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		})
 		row(T("Save Cover With Downloads"), T("Write the cover beside each download, named after the song and keeping the source's format"), func() {
 			on := ui.NewSignal(!s.DownloadCoverOff)
-			ui.Switch(on, "").Label(T("Save Cover With Downloads")).Key("download-cover").OnChange(func() {
+			glassSwitch(on, "").Label(T("Save Cover With Downloads")).Key("download-cover").OnChange(func() {
 				s.DownloadCoverOff = !on.Peek()
 				a.changed()
 			})
@@ -1025,7 +1025,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			})
 		})
 		row(T("Clear the Cache"), T("Delete all the songs kept here"), func() {
-			ui.Button(T("Clear")).Key("clear-cache").Disabled(a.cacheUsed <= 0).OnClick(func() {
+			actionButton(T("Clear")).Key("clear-cache").Disabled(a.cacheUsed <= 0).OnClick(func() {
 				a.clearCache()
 			})
 		})
@@ -1050,7 +1050,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 	add("playstats", T("History and Privacy"), iconCharts, 2, func(row settingsRow, block settingsBlock) {
 		row(T("Record Listening on This Device"), T("Keep a local record of what you play, for stats and export. It stays on this device and is never uploaded."), func() {
 			on := ui.NewSignal(!s.PlayStatsOff)
-			ui.Switch(on, "").Label(T("Record Listening on This Device")).Key("play-stats").OnChange(func() {
+			glassSwitch(on, "").Label(T("Record Listening on This Device")).Key("play-stats").OnChange(func() {
 				s.PlayStatsOff = !on.Peek()
 				a.changed()
 			})
@@ -1078,18 +1078,18 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			if a.clearStatsConfirm {
 				ui.Row().Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 					ui.Text(T("Clear all listening history?")).Style(mygostyle.FontSize(12), mygostyle.TextColor(p.muted))
-					ui.Button(T("Cancel")).Key("clear-stats-cancel").OnClick(func() {
+					actionButton(T("Cancel")).Key("clear-stats-cancel").OnClick(func() {
 						a.clearStatsConfirm = false
 						bump(a.settingsRev)
 					})
-					ui.Button(T("Clear")).Key("clear-stats-confirm").OnClick(func() {
+					actionButton(T("Clear")).Key("clear-stats-confirm").OnClick(func() {
 						a.clearPlayStats()
 						bump(a.settingsRev)
 					})
 				})
 				return
 			}
-			ui.Button(T("Clear")).Key("clear-play-stats").OnClick(func() {
+			actionButton(T("Clear")).Key("clear-play-stats").OnClick(func() {
 				a.clearStatsConfirm = true
 				bump(a.settingsRev)
 			})
@@ -1098,7 +1098,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			settingsHeading(block, T("Playback Reporting"), iconGlobe)
 			row(T("Report Plays to the Source"), T("Let a plugin tell its service how much of a song you heard, so it shows in your listening history there. What's sent is the track and how long it played."), func() {
 				on := ui.NewSignal(!s.PlayReportOff)
-				ui.Switch(on, "").Label(T("Report Plays to the Source")).Key("play-report").OnChange(func() {
+				glassSwitch(on, "").Label(T("Report Plays to the Source")).Key("play-report").OnChange(func() {
 					s.PlayReportOff = !on.Peek()
 					a.changed()
 				})
@@ -1110,7 +1110,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 				name := lib.src.Info().Name
 				row(name, T("Report plays from this source"), func() {
 					on := ui.NewSignal(!slices.Contains(s.PlayReportOffSources, lib.id))
-					ui.Switch(on, "").Label(name).Key("play-report-" + lib.id).Disabled(s.PlayReportOff).OnChange(func() {
+					glassSwitch(on, "").Label(name).Key("play-report-" + lib.id).Disabled(s.PlayReportOff).OnChange(func() {
 						if on.Peek() {
 							s.PlayReportOffSources = slices.DeleteFunc(s.PlayReportOffSources, func(id string) bool { return id == lib.id })
 						} else {
@@ -1130,39 +1130,39 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			}
 			row(T("Check for Updates Automatically"), desc, func() {
 				on := ui.NewSignal(updateChecks())
-				ui.Switch(on, "").Label(T("Check for Updates Automatically")).Key("update-checks").OnChange(func() {
+				glassSwitch(on, "").Label(T("Check for Updates Automatically")).Key("update-checks").OnChange(func() {
 					setUpdateChecks(on.Peek())
 					bump(a.settingsRev)
 				})
 			})
 			row(T("Download and Install Automatically"), T("Download new versions in the background, to take effect the next time the app opens"), func() {
 				on := ui.NewSignal(updateDownloads())
-				ui.Switch(on, "").Label(T("Download and Install Automatically")).Key("update-downloads").Disabled(!updateChecks()).OnChange(func() {
+				glassSwitch(on, "").Label(T("Download and Install Automatically")).Key("update-downloads").Disabled(!updateChecks()).OnChange(func() {
 					setUpdateDownloads(on.Peek())
 				})
 			})
 			row(T("Show What's New After an Update"), T("List what changed since the version you last opened, the first time the app runs a new version"), func() {
 				on := ui.NewSignal(!s.WhatsNewOff)
-				ui.Switch(on, "").Label(T("Show What's New After an Update")).Key("whats-new").OnChange(func() {
+				glassSwitch(on, "").Label(T("Show What's New After an Update")).Key("whats-new").OnChange(func() {
 					s.WhatsNewOff = !on.Peek()
 					a.changed()
 				})
 			})
 			row(T("Update Plugins Automatically"), T("Install new versions of plugins from GitHub in the background. Updates wait for playback to stop, and ones that ask for new permissions wait for you."), func() {
 				on := ui.NewSignal(!s.PluginAutoUpdateOff)
-				ui.Switch(on, "").Label(T("Update Plugins Automatically")).Key("plugin-auto-update").OnChange(func() {
+				glassSwitch(on, "").Label(T("Update Plugins Automatically")).Key("plugin-auto-update").OnChange(func() {
 					s.PluginAutoUpdateOff = !on.Peek()
 					a.changed()
 				})
 			})
 			row(Tf("Current Version %s", mygo.App.Version()), "", func() {
-				ui.Button(T("Check for Updates")).Key("check-updates").OnClick(func() {
+				actionButton(T("Check for Updates")).Key("check-updates").OnClick(func() {
 					checkForUpdates()
 				})
 			})
 		}
 		row(T("Release Notes"), T("What changed in every version, newest first"), func() {
-			ui.Button(T("Open")).Key("open-release-notes").OnClick(func() {
+			actionButton(T("Open")).Key("open-release-notes").OnClick(func() {
 				a.settingsPage = "changelog"
 				bump(a.settingsRev)
 			})
@@ -1221,7 +1221,7 @@ func (a *app) pluginSwitch(lib *library) {
 	enabled := a.pluginEnabled(lib)
 	on := ui.NewSignal(enabled)
 	last := len(a.libs) == 1 && a.libs[0] == lib
-	ui.Switch(on, "").Label(Tf("Enable %s", lib.name())).Key("enabled").Disabled(last).OnChange(func() {
+	glassSwitch(on, "").Label(Tf("Enable %s", lib.name())).Key("enabled").Disabled(last).OnChange(func() {
 		a.setPluginEnabled(lib, on.Peek())
 	})
 }

@@ -307,7 +307,7 @@ func (a *app) backgroundTasksView(inPreview bool) {
 	if !a.backgroundTasksOpen {
 		panelWidth = min(panelWidth, 288)
 		panelHeight := min(float32(60), available)
-		ui.ButtonBase().Key("background-task-toggle").Style(s.Position(s.Absolute), s.Right(18), s.Bottom(bottom), s.Width(panelWidth), s.Height(panelHeight), s.Padding(9, 14), s.Direction(s.Vertical), s.Justify(s.Center), s.Gap(4), s.Align(s.Stretch), s.Radius(20), s.Background(a.pal.sidebar), s.BorderWidth(1), s.BorderColor(a.pal.hairline)).Label(label).
+		pressGlass(ui.ButtonBase(), 20).Key("background-task-toggle").Style(s.Position(s.Absolute), s.Right(18), s.Bottom(bottom), s.Width(panelWidth), s.Height(panelHeight), s.Padding(9, 14), s.Direction(s.Vertical), s.Justify(s.Center), s.Gap(4), s.Align(s.Stretch), s.Radius(20), s.Background(a.pal.sidebar), s.BorderWidth(1), s.BorderColor(a.pal.hairline)).Label(label).
 			OnClick(a.toggleBackgroundTasks).Children(func() {
 			a.backgroundTaskCollapsedPill(counts, total)
 		})
@@ -340,6 +340,7 @@ func (a *app) backgroundTasksView(inPreview bool) {
 		fixedHeight += 41
 	}
 	panel := ui.Column().Key("background-tasks").Style(s.Position(s.Absolute), s.Align(s.Stretch), s.Radius(16), s.Background(a.pal.sidebar), s.BorderWidth(1), s.BorderColor(a.pal.hairline), s.Overflow(s.Clip))
+	a.glassPanel(panel)
 	if inPreview {
 		// 只占用预览画布，按画布实际高度滚动，避开状态行、时间轴和投稿表单。
 		panel.Style(s.Top(0), s.Right(0), s.MaxWidth(s.Fill), s.MaxHeight(s.Fill))
@@ -349,7 +350,7 @@ func (a *app) backgroundTasksView(inPreview bool) {
 	panelHeight := min(available, 480, max(120, contentHeight+fixedHeight))
 	panel.Style(s.Width(panelWidth), s.Height(panelHeight)).Children(func() {
 		if !inPreview {
-			ui.ButtonBase().Key("background-task-toggle").Style(s.Height(46), s.Padding(0, 16, 0, 16), s.Align(s.Center), s.Gap(10)).Label(label).OnClick(a.toggleBackgroundTasks).Children(func() {
+			pressGlass(ui.ButtonBase(), 16).Key("background-task-toggle").Style(s.Height(46), s.Padding(0, 16, 0, 16), s.Align(s.Center), s.Gap(10)).Label(label).OnClick(a.toggleBackgroundTasks).Children(func() {
 				ui.Icon(iconQueue).Style(s.Width(15), s.Height(15), s.TextColor(a.pal.muted))
 				ui.Text(T("Background Tasks")).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(a.pal.text))
 				ui.Box().Style(s.Width(22), s.Height(22), s.Radius(11), s.Background(a.pal.hover), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -430,7 +431,7 @@ func (a *app) backgroundTaskCollapsedPill(counts [4]int, total int) {
 func (a *app) backgroundTaskFooter(terminal int) {
 	ui.Row().Style(s.Height(40), s.Padding(0, 16, 0, 16), s.Align(s.Center)).Children(func() {
 		if terminal > 0 {
-			ui.ButtonBase().Key("clear-completed").
+			pressGlass(ui.ButtonBase(), 5).Key("clear-completed").
 				Label(Tf("Clear completed (%d)", terminal)).Style(s.Padding(0)).OnClick(func() {
 				a.clearCompletedTasks()
 			}).Children(func() {
@@ -482,7 +483,7 @@ func (a *app) backgroundTaskCard(task *backgroundTask) {
 				ui.Text(task.summary).Style(s.FontSize(11.5), s.TextColor(a.pal.muted), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 			})
 			if task.state != backgroundTaskRunning {
-				ui.ButtonBase().Key("remove").Style(s.Width(20), s.Height(20), s.Align(s.Center), s.Justify(s.Center), s.Radius(6)).
+				pressGlass(ui.ButtonBase(), 6).Key("remove").Style(s.Width(20), s.Height(20), s.Align(s.Center), s.Justify(s.Center), s.Radius(6)).
 					Label(T("Remove")).OnClick(func() {
 					a.removeBackgroundTask(task)
 				}).Children(func() {
@@ -520,7 +521,7 @@ func (a *app) backgroundTaskCardActions(task *backgroundTask) {
 	switch task.state {
 	case backgroundTaskRunning:
 		if task.cancel != nil {
-			button := ui.Button(T("Cancel")).Key("cancel").Style(s.FontSize(12), s.Padding(4, 10)).
+			button := actionButton(T("Cancel")).Key("cancel").Style(s.FontSize(12), s.Padding(4, 10)).
 				OnClick(task.cancel)
 			if task.cancelLabel != "" {
 				button.Label(task.cancelLabel)
@@ -550,7 +551,7 @@ func (a *app) backgroundTaskCardActions(task *backgroundTask) {
 		}
 	}
 	if primary != nil {
-		button := ui.Button(primary.label).Key("primary").Style(s.FontSize(12), s.Padding(4, 10))
+		button := actionButton(primary.label).Key("primary").Style(s.FontSize(12), s.Padding(4, 10))
 		if primary.accent {
 			button.Style(s.Background(a.pal.accent), s.TextColor(a.pal.onAccent))
 		}
@@ -569,7 +570,7 @@ func (a *app) backgroundTaskCardActions(task *backgroundTask) {
 }
 
 func (a *app) backgroundTaskMore(task *backgroundTask, actions []backgroundTaskAction) {
-	more := ui.ButtonBase().Key("more").Style(s.Width(23), s.Height(23), s.Align(s.Center), s.Justify(s.Center), s.Radius(7), s.TextColor(a.pal.muted)).Label(Tf("More actions: %s", task.title))
+	more := pressGlass(ui.ButtonBase(), 7).Key("more").Style(s.Width(23), s.Height(23), s.Align(s.Center), s.Justify(s.Center), s.Radius(7), s.TextColor(a.pal.muted)).Label(Tf("More actions: %s", task.title))
 	more.Children(func() {
 		ui.Text("⋯").Style(s.FontSize(15), s.TextColor(a.pal.muted))
 	})

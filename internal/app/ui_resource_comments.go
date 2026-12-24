@@ -227,11 +227,11 @@ func (a *app) resourceCommentsView() {
 							ui.Text(T("Loading…")).Style(s.FontSize(13), s.TextColor(p.muted))
 						case cs.err != "":
 							ui.Text(cs.err).Style(s.FontSize(13), s.TextColor(p.muted), s.Shrink(1), s.MinWidth(0))
-							ui.Button(T("Retry")).Key("retry-resource-comments").OnClick(func() {
+							actionButton(T("Retry")).Key("retry-resource-comments").OnClick(func() {
 								a.loadResourceComments(cs)
 							})
 						case cs.more:
-							ui.Button(T("Load More")).Key("more-resource-comments").OnClick(func() {
+							actionButton(T("Load More")).Key("more-resource-comments").OnClick(func() {
 								a.loadResourceComments(cs)
 							})
 						case len(cs.list) == 0:

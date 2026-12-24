@@ -70,7 +70,7 @@ func (a *app) homePage() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 				ui.Text(lib.homeErr).Style(s.FontSize(13), s.TextColor(a.pal.muted), s.Shrink(1))
 				a.remedy()
-				ui.Button(T("Retry")).OnClick(func() { a.loadHome(lib); bump(a.pageRev) })
+				actionButton(T("Retry")).OnClick(func() { a.loadHome(lib); bump(a.pageRev) })
 			})
 		} else if lib.homeLoading && len(lib.recent) == 0 && len(lib.mine) == 0 && len(lib.saved) == 0 {
 			a.homeSkeleton(a.pageShimmer(), lib.can("home"))
@@ -236,7 +236,7 @@ func (a *app) homeHeading(title string, open func()) {
 		if open == nil {
 			return
 		}
-		ui.ButtonBase().Label(title+" · "+T("More")).Style(s.Gap(4), s.Align(s.Center), s.TextColor(a.pal.muted), s.Hover(s.TextColor(a.pal.text))).OnClick(open).Children(func() {
+		pressGlass(ui.ButtonBase(), 5).Label(title+" · "+T("More")).Style(s.Gap(4), s.Align(s.Center), s.TextColor(a.pal.muted), s.Hover(s.TextColor(a.pal.text))).OnClick(open).Children(func() {
 			ui.Text(T("More")).Style(s.FontSize(12))
 			ui.Icon(iconForward).Style(s.Width(12), s.Height(12))
 		})

@@ -312,7 +312,7 @@ func (a *app) mvLoginBody(p palette, closeLabel string, close func()) {
 		}
 	})
 	ui.Row().Style(s.Justify(s.Center)).Children(func() {
-		pillButtonWith(func() { refreshIcon(14, a.refreshing("mv-qr")) }, T("Refresh QR"), p.hover.Over(p.bg), p.text).Key("mv-login-refresh").Disabled(a.refreshing("mv-qr")).OnClick(func() {
+		pillButtonWith(7, func() { refreshIcon(14, a.refreshing("mv-qr")) }, T("Refresh QR"), p.hover.Over(p.bg), p.text).Key("mv-login-refresh").Disabled(a.refreshing("mv-qr")).OnClick(func() {
 			if a.beginRefresh("mv-qr") {
 				a.startMVQR()
 			}

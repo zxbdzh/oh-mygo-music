@@ -87,7 +87,7 @@ func (a *app) shortcutSettings(p palette, row settingsRow, block settingsBlock) 
 	manager := a.globalShortcuts
 	row(T("Global Shortcuts"), T("Control music while another app is in front"), func() {
 		on := ui.NewSignal(manager.config.Enabled)
-		ui.Switch(on, "").Label(T("Global Shortcuts")).Key("shortcuts-enabled").Disabled(a.shortcutEdit.recording != "").OnChange(func() {
+		glassSwitch(on, "").Label(T("Global Shortcuts")).Key("shortcuts-enabled").Disabled(a.shortcutEdit.recording != "").OnChange(func() {
 			cfg := manager.config.clone()
 			cfg.Enabled = on.Peek()
 			a.applyShortcutConfig(cfg, true, "")
@@ -111,7 +111,7 @@ func (a *app) shortcutSettings(p palette, row settingsRow, block settingsBlock) 
 	block(T("Restore All Default Keys"), func() {
 		ui.Column().Key("restore-all").Style(s.Padding(12, 16), s.Gap(8)).Children(func() {
 			if !a.shortcutEdit.confirm {
-				ui.Button(T("Restore All Default Keys")).Disabled(a.shortcutEdit.recording != "").OnClick(func() {
+				actionButton(T("Restore All Default Keys")).Disabled(a.shortcutEdit.recording != "").OnClick(func() {
 					a.shortcutEdit.confirm = true
 					bump(a.settingsRev)
 				})
@@ -119,8 +119,8 @@ func (a *app) shortcutSettings(p palette, row settingsRow, block settingsBlock) 
 			}
 			ui.Text(T("Restore all keys? Your enabled choices will be kept.")).Style(s.FontSize(12), s.TextColor(p.muted))
 			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Button(T("Cancel")).OnClick(func() { a.shortcutEdit.confirm = false; bump(a.settingsRev) })
-				ui.Button(T("Restore All")).OnClick(func() {
+				actionButton(T("Cancel")).OnClick(func() { a.shortcutEdit.confirm = false; bump(a.settingsRev) })
+				actionButton(T("Restore All")).OnClick(func() {
 					cfg := manager.config.clone()
 					for _, def := range shortcutDefaults {
 						binding := cfg.Bindings[def.id]
@@ -168,7 +168,7 @@ func (a *app) shortcutSettingsRow(p palette, id shortcutAction, label string) {
 				if editor.candidate != "" {
 					text = shortcutDisplay(editor.candidate)
 				}
-				recorder := ui.ButtonBase().Key("recorder").Label(Tf("Record %s", label)).
+				recorder := pressGlass(ui.ButtonBase(), 6).Key("recorder").Label(Tf("Record %s", label)).
 					Style(s.MinWidth(136), s.Padding(6, 9), s.Radius(6), s.BorderWidth(1), s.BorderColor(p.accent), s.Background(p.hover))
 				recorder.Children(func() {
 					ui.Text(text).Style(s.FontSize(12), s.TextColor(p.accent))
@@ -178,12 +178,12 @@ func (a *app) shortcutSettingsRow(p palette, id shortcutAction, label string) {
 				}
 				recorder.OnKey(func(ev ui.KeyEvent) bool { return record(ui.InputKeyDown, ev) }).OnKeyUp(func(ev ui.KeyEvent) bool { return record(ui.InputKeyUp, ev) })
 				recorder.Focus()
-				ui.Button(T("Cancel")).OnClick(a.endShortcutRecording)
+				actionButton(T("Cancel")).OnClick(a.endShortcutRecording)
 			} else {
-				ui.Button(shortcutDisplay(binding.Key)).Key("key").Label(Tf("Change %s shortcut", label)).Style(s.MinWidth(136)).
+				actionButton(shortcutDisplay(binding.Key)).Key("key").Label(Tf("Change %s shortcut", label)).Style(s.MinWidth(136)).
 					Disabled(editor.recording != "").OnClick(func() { a.startShortcutRecording(id) })
 				on := ui.NewSignal(binding.Enabled)
-				ui.Switch(on, "").Label(Tf("Enable %s shortcut", label)).Key("enabled").Disabled(editor.recording != "").OnChange(func() {
+				glassSwitch(on, "").Label(Tf("Enable %s shortcut", label)).Key("enabled").Disabled(editor.recording != "").OnChange(func() {
 					cfg := manager.config.clone()
 					next := cfg.Bindings[id]
 					next.Enabled = on.Peek()
@@ -207,7 +207,7 @@ func (a *app) shortcutSettingsRow(p palette, id shortcutAction, label string) {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Text(status).Style(s.FontSize(11.5), s.TextColor(p.muted))
 			if manager.failures[id] != nil && manager.config.Enabled && binding.Enabled && editor.recording == "" {
-				ui.Button(T("Retry")).Key("retry").Label(Tf("Retry %s shortcut", label)).OnClick(func() {
+				actionButton(T("Retry")).Key("retry").Label(Tf("Retry %s shortcut", label)).OnClick(func() {
 					delete(editor.errors, id)
 					manager.retry()
 					bump(a.settingsRev)

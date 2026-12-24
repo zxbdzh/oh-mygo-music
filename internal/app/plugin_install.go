@@ -761,7 +761,7 @@ func (a *app) pluginUpdateButton(lib *library) {
 	if in.updating[lib.id] {
 		label = T("Updating…")
 	}
-	ui.Button(label).Key("update").Disabled(in.updating[lib.id]).OnClick(func() {
+	actionButton(label).Key("update").Disabled(in.updating[lib.id]).OnClick(func() {
 		a.updatePlugin(lib, false)
 	})
 }

@@ -213,7 +213,7 @@ func (a *app) agentRow(p palette, ag agentApp) {
 				})
 				return
 			}
-			ui.Button(func() string {
+			actionButton(func() string {
 				if setup.Get().stale {
 					return T("Update")
 				}

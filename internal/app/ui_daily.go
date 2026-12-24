@@ -189,7 +189,7 @@ func (a *app) dailyPlayButton(title string, songs []music.Track, ours, playing *
 	ink := style.Hex("#1d1d1f")
 	// As wide hovered as not: narrower, it would leave the pointer, and flicker
 	// between the two.
-	b := ui.ButtonBase().Style(style.Height(38), style.MinWidth(112), style.Padding(0, 20, 0, 20), style.Gap(8), style.Radius(19), style.Align(style.Center), style.TextColor(ink), style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 16, Spread: -6, Color: style.RGBA(0, 0, 0, 0.35)}))
+	b := pressGlass(ui.ButtonBase(), 19).Style(style.Height(38), style.MinWidth(112), style.Padding(0, 20, 0, 20), style.Gap(8), style.Radius(19), style.Align(style.Center), style.TextColor(ink), style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 16, Spread: -6, Color: style.RGBA(0, 0, 0, 0.35)}))
 	hot := ui.NewSignal(false)
 	b.OnHover(hot.Set)
 	fill := ui.AnimateColorTo(func() style.Color {

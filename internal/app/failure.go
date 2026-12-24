@@ -83,7 +83,7 @@ func (a *app) failureView() {
 		}
 		ui.Text(message).Style(s.FontSize(13), s.TextColor(p.muted), s.TextAlign(s.Center), s.MaxWidth(560), s.LineHeight(1.45))
 		ui.Row().Style(s.Gap(10), s.Margin(8, 0, 0, 0)).Children(func() {
-			ui.PrimaryButton(T("Reload")).Key("failure-reload").OnClick(func() {
+			primaryButton(T("Reload")).Key("failure-reload").OnClick(func() {
 				a.failure = nil
 				a.redraw()
 			})
@@ -98,7 +98,7 @@ func (a *app) failureView() {
 					a.markDone("failure-copy")
 				}
 			})
-			ui.Button(T("Open Logs")).Key("failure-logs").OnClick(func() {
+			actionButton(T("Open Logs")).Key("failure-logs").OnClick(func() {
 				if a.logPath != "" {
 					_ = mygo.Shell.OpenPath(filepath.Dir(a.logPath))
 				}

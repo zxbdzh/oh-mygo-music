@@ -345,7 +345,7 @@ func (a *app) accountRow() {
 		return
 	}
 	acc := lib.account
-	b := ui.ButtonBase().Key("account").Label(acc.Name).Tooltip(acc.Name).Expanded(a.accountOpen.Peek()).
+	b := pressGlass(ui.ButtonBase(), 16).Key("account").Label(acc.Name).Tooltip(acc.Name).Expanded(a.accountOpen.Peek()).
 		Style(style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center), style.Hover(style.Background(p.hover)))
 	b.Children(func() {
 		if acc.ImageURL == "" {
@@ -412,7 +412,7 @@ func (a *app) openMyPage(lib *library) {
 // that does the same, if any.
 func (a *app) menuItem(icon *ui.SVG, label, shortcut string) ui.Element {
 	p := a.pal
-	b := ui.ButtonBase().Key(label).Role(ui.RoleMenuItem).Label(label).Style(style.Height(30), style.Padding(0, 8, 0, 8), style.Gap(9), style.Radius(7), style.Align(style.Center), style.Justify(style.Start)).FocusRing(false)
+	b := pressGlass(ui.ButtonBase(), 7).Key(label).Role(ui.RoleMenuItem).Label(label).Style(style.Height(30), style.Padding(0, 8, 0, 8), style.Gap(9), style.Radius(7), style.Align(style.Center), style.Justify(style.Start)).FocusRing(false)
 	b.Style(style.Hover(style.Background(p.press)), style.FocusVisible(style.Background(p.press)))
 	b.Children(func() {
 		ui.Icon(icon).Style(style.Width(15), style.Height(15), style.TextColor(p.muted))
@@ -450,7 +450,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 	// 折叠只更换下方的列表，标题保留焦点，回车可以再次展开。
 	expanded := ui.NewSignal(!*collapsed)
 	ui.Row().Key(fmt.Sprint("lists-", mine)).Style(style.Align(style.Center), style.MarginTop(sidebarSize(10, 4)), style.MarginBottom(sidebarSize(2, 0)), style.MarginX(4)).Children(func() {
-		b := ui.ButtonBase().Key("toggle").Style(style.Grow(1), style.Height(26), style.Padding(0, 4, 0, 4), style.Gap(6), style.Radius(6), style.Align(style.Center), style.Justify(style.Start)).Role(ui.RoleDisclosure).Label(title)
+		b := pressGlass(ui.ButtonBase(), 6).Key("toggle").Style(style.Grow(1), style.Height(26), style.Padding(0, 4, 0, 4), style.Gap(6), style.Radius(6), style.Align(style.Center), style.Justify(style.Start)).Role(ui.RoleDisclosure).Label(title)
 		b.OnClick(func() {
 			*collapsed = !*collapsed
 			expanded.Set(!*collapsed)
@@ -538,7 +538,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 						})
 					}
 				} else {
-					b.Style(style.TextColor(p.text), style.Hover(style.Background(p.hover)))
+					pressGlass(b, 7).Style(style.TextColor(p.text), style.Hover(style.Background(p.hover)))
 				}
 				b.Children(func() {
 					if droppable {

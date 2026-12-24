@@ -154,13 +154,13 @@ func (a *app) barHintView() {
 		root.Children(func() {
 			ui.Text(h.title).Style(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.MaxWidth(340)).TooltipTruncated()
 			if h.action != "" {
-				ui.ButtonBase().Key("bar-hint-action").Label(h.action).Style(s.Padding(4, 10), s.Radius(6), s.Background(ink.Alpha(0.15)), s.TextColor(ink),
+				pressGlass(ui.ButtonBase(), 6).Key("bar-hint-action").Label(h.action).Style(s.Padding(4, 10), s.Radius(6), s.Background(ink.Alpha(0.15)), s.TextColor(ink),
 					s.Hover(s.Background(ink.Alpha(0.25))), s.Pressed(s.Background(ink.Alpha(0.3)))).Children(func() { ui.Text(h.action) }).OnClick(func() {
 					a.hideBarHint()
 					h.run()
 				})
 			}
-			ui.ButtonBase().Key("bar-hint-close").Label(T("Close")).Style(s.Width(24), s.Height(24), s.Radius(12), s.TextColor(ink),
+			pressGlass(ui.ButtonBase(), 12).Key("bar-hint-close").Label(T("Close")).Style(s.Width(24), s.Height(24), s.Radius(12), s.TextColor(ink),
 				s.Hover(s.Background(ink.Alpha(0.25))), s.Pressed(s.Background(ink.Alpha(0.3)))).Children(func() {
 				ui.Icon(iconX).Style(s.Width(14), s.Height(14))
 			}).OnClick(a.hideBarHint)
@@ -226,12 +226,12 @@ func (a *app) doneFace(key, label string, text ...s.Attr) {
 
 // doneButton 是成功后在原地短暂显示对勾的 ui.Button。
 func (a *app) doneButton(key, label string) ui.Element {
-	return ui.Button("").Key(key).Label(label).Children(func() { a.doneFace(key, label) })
+	return actionButton("").Key(key).Label(label).Children(func() { a.doneFace(key, label) })
 }
 
 // pillDoneButton 是成功后在原地短暂显示对勾的 pillButton。
 func (a *app) pillDoneButton(key, label string, bg, fg s.Color) ui.Element {
-	return pillButtonWith(nil, "", bg, fg).Label(label).Children(func() {
+	return pillButtonWith(7, nil, "", bg, fg).Label(label).Children(func() {
 		a.doneFace(key, label, s.FontSize(14), s.FontWeight(600))
 	})
 }

@@ -98,6 +98,41 @@ func TestBarVolumeDrag(t *testing.T) {
 	check(0.64, false)
 }
 
+// 窄窗展开竖向滑杆后，拖到上端应立即调满，松手后方向键继续从实际音量调节。
+func TestVolumePopoverDrag(t *testing.T) {
+	a := newTestApp()
+	tt := ui.NewTester(a.view, 760, 600)
+	tt.SetDark(true)
+	settled(tt)
+	if err := tt.Click(T("Volume")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	slider, ok := tt.AccessByRole(ui.RoleSlider, T("Volume"))
+	if !ok {
+		t.Fatal("missing volume popover slider")
+	}
+	r := slider.Bounds
+	tt.Press(r.Center(), 0)
+	settled(tt)
+	if math.Abs(a.volume-0.5) > 0.001 {
+		t.Fatalf("volume at center = %v", a.volume)
+	}
+	saveHoverFrame(t, tt, "volume-popover-held")
+	top := ui.Point{X: r.Center().X, Y: r.Y - 4}
+	tt.MoveTo(top)
+	settled(tt)
+	if a.volume != 1 || a.settings.Volume != 1 {
+		t.Fatalf("volume at top = %v, saved %v", a.volume, a.settings.Volume)
+	}
+	saveHoverFrame(t, tt, "volume-popover-top")
+	tt.Release(top)
+	tt.Key(0, ui.KeyDown)
+	if math.Abs(a.volume-0.99) > 0.001 {
+		t.Fatalf("volume after key = %v", a.volume)
+	}
+}
+
 // 对照底栏原尺寸下的悬停、按压、端点和松手，覆盖亮暗底与封面强调色。
 func TestBarVolumeFrames(t *testing.T) {
 	dir := framesDir(t)

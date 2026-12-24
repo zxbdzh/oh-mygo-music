@@ -216,7 +216,7 @@ func (a *app) pageSearchRow(loading bool, placeholder string, more func()) {
 				if empty {
 					label = T("Close Search")
 				}
-				x := ui.ButtonBase().Key("clear-page-search").Style(style.Width(22), style.Height(22), style.Align(style.Center), style.Justify(style.Center), style.Position(style.Absolute), style.Right(4), style.Top(4)).
+				x := pressGlass(ui.ButtonBase(), 11).Key("clear-page-search").Style(style.Width(22), style.Height(22), style.Align(style.Center), style.Justify(style.Center), style.Position(style.Absolute), style.Right(4), style.Top(4)).
 					KeepFocus().FocusRing(false).Label(label)
 				x.Children(func() {
 					ui.Box().Style(style.Width(18), style.Height(18), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.Hover(style.Background(p.hover))).Children(func() {
@@ -292,7 +292,7 @@ func (a *app) playlistSearchStatus(pl *music.Playlist, s *localSearchState, matc
 		case s.noMore || !paged || !a.library.can("playlistTracks"):
 			ui.Text(Tf("%d more songs are not loaded", rest)).Style(style.FontSize(12), style.TextColor(p.muted))
 		case s.moreErr != "":
-			ui.Button(T("Retry")).Key("search-more").Style(style.Height(26), style.Padding(0, 10), style.FontSize(12)).KeepFocus().OnClick(func() {
+			actionButton(T("Retry")).Key("search-more").Style(style.Height(26), style.Padding(0, 10), style.FontSize(12)).KeepFocus().OnClick(func() {
 				a.loadMorePlaylistTracks(pl, s)
 			})
 		case s.loadingMore:

@@ -69,7 +69,7 @@ func (a *app) typedSourceSetting(lib *library, st music.Setting, p palette) bool
 				return getDraft().value == "true"
 			}, func(v, _ bool) { on.Set(v) })
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
-				ui.Switch(on, "").Label(st.Label).Key("value").Disabled(savingFn).OnChange(func() {
+				glassSwitch(on, "").Label(st.Label).Key("value").Disabled(savingFn).OnChange(func() {
 					d := getDraft()
 					d.value = strconv.FormatBool(on.Peek())
 					d.val.Set(d.value)
@@ -114,7 +114,7 @@ func (a *app) typedSourceSetting(lib *library, st music.Setting, p palette) bool
 				return ch
 			}, func(v, _ string) { chosenSig.Set(v) })
 			_ = initNames
-			ui.Select(chosenSig, namesMemo).Key("value").Style(s.AlignSelf(s.Start), s.MaxWidth(s.Percent(100))).Label(st.Label).Disabled(savingFn).OnChange(func() {
+			glassSelect(chosenSig, namesMemo).Key("value").Style(s.AlignSelf(s.Start), s.MaxWidth(s.Percent(100))).Label(st.Label).Disabled(savingFn).OnChange(func() {
 				v := chosenSig.Peek()
 				d := getDraft()
 				for _, option := range st.Options {
@@ -155,10 +155,10 @@ func (a *app) typedSourceSetting(lib *library, st music.Setting, p palette) bool
 				return d.saving || !dirty
 			})
 			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Button(T("Save changes")).Key("save").Disabled(disabled.Get).OnClick(func() {
+				actionButton(T("Save changes")).Key("save").Disabled(disabled.Get).OnClick(func() {
 					a.keepTypedSetting(lib, st.Key, getDraft())
 				})
-				ui.Button(T("Discard changes")).Key("discard").Disabled(disabled.Get).OnClick(func() {
+				actionButton(T("Discard changes")).Key("discard").Disabled(disabled.Get).OnClick(func() {
 					d := getDraft()
 					if d.failed {
 						// A source can change memory before persistence fails. Restore

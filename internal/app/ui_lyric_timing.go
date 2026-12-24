@@ -37,7 +37,7 @@ func (a *app) lyricTimingControls(track *music.Track, global, dark bool) {
 				delta int
 			}{{"Earlier 100 ms", -100}, {"Later 100 ms", 100}} {
 				disabled := !global && key == "" || step.delta < 0 && value <= -lyricOffsetLimit || step.delta > 0 && value >= lyricOffsetLimit
-				ui.Button(T(step.label)).Key(step.label).Style(btnStyle...).Disabled(disabled).OnClick(func() {
+				actionButton(T(step.label)).Key(step.label).Style(btnStyle...).Disabled(disabled).OnClick(func() {
 					a.setLyricOffset(track, value+step.delta, global, false)
 				})
 			}
@@ -45,7 +45,7 @@ func (a *app) lyricTimingControls(track *music.Track, global, dark bool) {
 			if global {
 				label, disabled = "Reset Timing to Zero", value == 0
 			}
-			ui.Button(T(label)).Key("reset").Style(btnStyle...).Disabled(disabled).OnClick(func() {
+			actionButton(T(label)).Key("reset").Style(btnStyle...).Disabled(disabled).OnClick(func() {
 				a.setLyricOffset(track, 0, global, true)
 			})
 		})

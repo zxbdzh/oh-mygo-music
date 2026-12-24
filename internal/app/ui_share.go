@@ -99,7 +99,7 @@ func (a *app) shareDialog() {
 									ui.Text(T("Loading lyrics…")).Style(style.TextColor(palette.muted))
 								case draft.loadError != nil:
 									ui.Text(T("Could not load lyrics")).Style(style.TextColor(palette.muted))
-									ui.Button(T("Retry Lyrics")).OnClick(func() {
+									actionButton(T("Retry Lyrics")).OnClick(func() {
 										a.loadShareLyrics(draft)
 									})
 								case len(draft.lines) == 0:
@@ -145,7 +145,7 @@ func (a *app) shareDialog() {
 							ui.Text(T("Too much text. Select fewer lines or change the template or size.")).Style(style.FontSize(14), style.TextColor(palette.muted))
 						case draft.renderError != nil:
 							ui.Text(T("Could not create the card")).Style(style.TextColor(palette.muted))
-							ui.Button(T("Retry Preview")).OnClick(func() {
+							actionButton(T("Retry Preview")).OnClick(func() {
 								a.requestShareRender()
 							})
 						default:
@@ -153,7 +153,7 @@ func (a *app) shareDialog() {
 						}
 						if draft.coverError != nil {
 							ui.Text(T("Cover unavailable; using a plain background")).Style(style.FontSize(11), style.TextColor(palette.muted))
-							ui.Button(T("Retry Cover")).OnClick(func() {
+							actionButton(T("Retry Cover")).OnClick(func() {
 								a.loadShareCover(draft)
 								a.requestShareRender()
 							})
@@ -169,7 +169,7 @@ func (a *app) shareDialog() {
 						if draft.qrRectOK {
 							ui.Text(T("Drag the QR code to move it.")).Style(style.FontSize(11), style.TextColor(palette.muted))
 							if draft.qr != nil {
-								ui.Button(T("Reset QR Position")).OnClick(func() {
+								actionButton(T("Reset QR Position")).OnClick(func() {
 									draft.qr = nil
 									// 换一个拖动节点，复位后从默认角落直接开始，不继承旧偏移。
 									draft.qrDrag, draft.qrGeneration = ui.Point{}, draft.qrGeneration+1
@@ -361,7 +361,7 @@ func (a *app) shareClipControlsView(draft *shareDraft, start, end time.Duration,
 			ui.Textf("%s %s / %s", T("Preview Playhead"), shareClipTime(secs(head)), shareClipTime(end)).
 				Style(style.FontSize(12), style.TextColor(a.pal.muted))
 			position := ui.NewSignal(head)
-			ui.Slider(position, start.Seconds(), end.Seconds()).Key("clip-playhead").Style(style.Grow(1)).Label(T("Preview Playhead")).
+			glassSlider(position, start.Seconds(), end.Seconds()).Key("clip-playhead").Style(style.Grow(1)).Label(T("Preview Playhead")).
 				OnChange(func() {
 					draft.clipHead = clipSliderTime(position.Peek())
 					if draft.clipPreview != nil {
@@ -394,7 +394,7 @@ func (a *app) shareDoneAction(key, label string, icon *ui.SVG, disabled, primary
 
 func (a *app) shareActionFace(label string, icon *ui.SVG, disabled, primary bool, face func()) ui.Element {
 	palette := a.pal
-	button := ui.ButtonBase().Label(label).Style(style.Height(34), style.Padding(0, 12, 0, 12), style.Gap(7), style.Radius(8)).
+	button := pressGlass(ui.ButtonBase(), 8).Label(label).Style(style.Height(34), style.Padding(0, 12, 0, 12), style.Gap(7), style.Radius(8)).
 		Disabled(disabled).FocusRingColor(palette.accent)
 	base, hover, pressed, text := style.Transparent, palette.hover, palette.press, palette.text
 	if primary {
@@ -428,7 +428,7 @@ func shareButtonFace(button ui.Element, base, hover, pressed style.Color) {
 
 func (a *app) shareField(title, value string, disabled bool, checked *bool) ui.Element {
 	palette := a.pal
-	button := ui.ButtonBase().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(46), style.Padding(0, 10, 0, 10), style.Gap(6), style.Radius(8)).Label(title).Description(value).Disabled(disabled).FocusRingColor(palette.accent)
+	button := pressGlass(ui.ButtonBase(), 8).Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(46), style.Padding(0, 10, 0, 10), style.Gap(6), style.Radius(8)).Label(title).Description(value).Disabled(disabled).FocusRingColor(palette.accent)
 	shareButtonFace(button, style.Transparent, palette.hover, palette.press)
 	button.Children(func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(1)).Children(func() {
@@ -446,7 +446,13 @@ func (a *app) shareField(title, value string, disabled bool, checked *bool) ui.E
 		}
 		ui.Row().Style(style.Width(24), style.Height(14), style.NoShrink(true), style.Padding(2), style.Justify(align), style.Align(style.Center), style.Radius(7), style.Background(fill)).
 			Children(func() {
-				ui.Box().Style(style.Width(10), style.Height(10), style.Radius(5), style.Background(palette.onAccent))
+				ui.Box().Style(style.Width(10), style.Height(10)).Draw(func(p *ui.Painter, r ui.Rect) {
+					face := palette.onAccent
+					if controlGlass(p) {
+						face = white.Alpha(0.62)
+					}
+					drawSwitchKnob(p, r, face)
+				})
 			})
 	})
 	if checked != nil {

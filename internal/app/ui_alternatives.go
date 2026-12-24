@@ -48,7 +48,7 @@ func (a *app) alternativeButton(tr *music.Track, fb player.PlaybackFeedback, fg,
 		return
 	}
 	label := T("Other versions")
-	btn := ui.ButtonBase().Key("other-versions").Style(s.Height(24), s.Padding(0, 8, 0, 8), s.Radius(6), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Background(bg), s.TextColor(fg)).Label(label)
+	btn := pressGlass(ui.ButtonBase(), 6).Key("other-versions").Style(s.Height(24), s.Padding(0, 8, 0, 8), s.Radius(6), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Background(bg), s.TextColor(fg)).Label(label)
 	btn.Children(func() { ui.Text(label).Style(s.FontSize(11), s.FontWeight(600), s.SingleLine(true)) })
 	btn.OnClick(func() {
 		a.openAlternatives(tr)
@@ -146,7 +146,7 @@ func (a *app) alternativesView() {
 						ui.Text(T("Loading…")).Style(s.FontSize(13), s.TextColor(p.muted))
 					case d.err != "":
 						ui.Text(d.err).Style(s.FontSize(13), s.TextColor(p.muted))
-						ui.Button(T("Retry")).Key("retry-alternatives").OnClick(func() {
+						actionButton(T("Retry")).Key("retry-alternatives").OnClick(func() {
 							_, finder := a.alternativeSource(&d.seed)
 							if finder != nil && a.alternativesCurrent(d) {
 								a.loadAlternatives(d, finder)
@@ -183,7 +183,7 @@ func (a *app) alternativesView() {
 					}
 				})
 				ui.Row().Style(s.Justify(s.End)).Children(func() {
-					ui.Button(T("Close")).Key("close").OnClick(func() {
+					actionButton(T("Close")).Key("close").OnClick(func() {
 						open.Set(false)
 					})
 				})

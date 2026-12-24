@@ -178,7 +178,7 @@ func (p *videoPreview) timeline(a *app) {
 			return p.line()
 		}).Style(s.TextColor(a.pal.muted), s.FontSize(12), s.MinWidth(0), s.Grow(1), s.SingleLine(true))
 		ui.Show(func() bool { p.revision.Get(); return p.lyricFail && p.job.options.lyrics }, func() {
-			ui.Button(T("Lyrics unavailable · Retry")).OnClick(func() {
+			actionButton(T("Lyrics unavailable · Retry")).OnClick(func() {
 				p.loadLyrics(a)
 				p.updateScene(a)
 			})

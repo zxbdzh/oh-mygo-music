@@ -620,7 +620,7 @@ func (a *app) wallPosition(offscreen bool) {
 		label = a.wallBrowse.title + " · " + i18n.Songs(len(a.wallBrowse.tracks))
 	case offscreen && a.pl.Current() != nil:
 		label = Tf("Now playing: %s", a.pl.Current().Name)
-		b := ui.ButtonBase().Key("wall-now").Label(label).Style(style.MinWidth(0), style.Height(30), style.PaddingX(10), style.Radius(15), style.Align(style.Center), style.Background(white.Alpha(0.10)), style.Hover(style.Background(white.Alpha(0.16))))
+		b := pressGlass(ui.ButtonBase(), 15).Key("wall-now").Label(label).Style(style.MinWidth(0), style.Height(30), style.PaddingX(10), style.Radius(15), style.Align(style.Center), style.Background(white.Alpha(0.10)), style.Hover(style.Background(white.Alpha(0.16))))
 		b.Children(func() {
 			ui.Text(label).Style(style.FontSize(13), style.FontWeight(550), style.TextColor(white), style.SingleLine(true)).TooltipTruncated()
 		})
@@ -2066,7 +2066,7 @@ func (a *app) wallBigPreview(tr *music.Track, pos int, entry uint64, r wallRect,
 		}
 		ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.Margin(space, 0, 0, 0)).Children(func() {
 			pal := a.wallState.pal
-			play := ui.ButtonBase().Key("wall-card-play").Style(style.Width(playW), style.Height(h), style.Radius(h/2), style.Background(pal.accent), style.Align(style.Center), style.Justify(style.Center)).Label(T("Play")).FocusRing(false)
+			play := pressGlass(ui.ButtonBase(), h/2).Key("wall-card-play").Style(style.Width(playW), style.Height(h), style.Radius(h/2), style.Background(pal.accent), style.Align(style.Center), style.Justify(style.Center)).Label(T("Play")).FocusRing(false)
 			wallButtonFace(play, pal.accent)
 			play.Children(func() {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -2080,7 +2080,7 @@ func (a *app) wallBigPreview(tr *music.Track, pos int, entry uint64, r wallRect,
 				a.wallPlayID(entry)
 				a.say(Tf("Playing %s", tr.Name))
 			})
-			next := ui.ButtonBase().Key("wall-card-next").Style(style.Width(nextW), style.Height(h), style.Radius(h/2), style.Background(pal.deep), style.Align(style.Center), style.Justify(style.Center)).Label(T("Play Next")).FocusRing(false)
+			next := pressGlass(ui.ButtonBase(), h/2).Key("wall-card-next").Style(style.Width(nextW), style.Height(h), style.Radius(h/2), style.Background(pal.deep), style.Align(style.Center), style.Justify(style.Center)).Label(T("Play Next")).FocusRing(false)
 			wallButtonFace(next, pal.deep)
 			next.Children(func() {
 				ui.Text(T("Play Next")).Style(style.FontSize(btnText), style.FontWeight(600), style.TextColor(pal.deepInk))
@@ -2092,7 +2092,7 @@ func (a *app) wallBigPreview(tr *music.Track, pos int, entry uint64, r wallRect,
 				a.wallState.followAt = ui.Current().Now().Add(wallFollowIdle)
 				a.say(Tf("Queued %s to play next", tr.Name))
 			})
-			more := ui.ButtonBase().Key("wall-card-more").Style(style.Width(moreW), style.Height(h), style.Radius(h/2), style.Background(pal.chip.Alpha(0.9)), style.Align(style.Center), style.Justify(style.Center)).Label(T("More")).FocusRing(false)
+			more := pressGlass(ui.ButtonBase(), h/2).Key("wall-card-more").Style(style.Width(moreW), style.Height(h), style.Radius(h/2), style.Background(pal.chip.Alpha(0.9)), style.Align(style.Center), style.Justify(style.Center)).Label(T("More")).FocusRing(false)
 			wallButtonFace(more, pal.chip.Alpha(0.9))
 			more.Children(func() {
 				ui.Icon(iconMore).Style(style.Width(22), style.Height(22), style.TextColor(pal.chipInk))
@@ -2244,7 +2244,7 @@ func (a *app) wallBigPlaying(tr *music.Track, pos int, entry uint64, r wallRect,
 			a.wallRoundButton("wall-card-prev", iconPrev, side, false, pl.Prev)
 			a.wallPlayPause(main, pl)
 			a.wallRoundButton("wall-card-next", iconNext, side, false, pl.Next)
-			more := ui.ButtonBase().Key("wall-card-more").Style(style.Width(side), style.Height(side), style.Radius(side/2), style.Background(pal.chip.Alpha(0.9)), style.Align(style.Center), style.Justify(style.Center)).Label(T("More")).FocusRing(false)
+			more := pressGlass(ui.ButtonBase(), side/2).Key("wall-card-more").Style(style.Width(side), style.Height(side), style.Radius(side/2), style.Background(pal.chip.Alpha(0.9)), style.Align(style.Center), style.Justify(style.Center)).Label(T("More")).FocusRing(false)
 			wallButtonFace(more, pal.chip.Alpha(0.9))
 			more.Children(func() {
 				ui.Icon(iconMore).Style(style.Width(side*0.45), style.Height(side*0.45), style.TextColor(pal.chipInk))
@@ -2258,7 +2258,7 @@ func (a *app) wallBigPlaying(tr *music.Track, pos int, entry uint64, r wallRect,
 // wallPlayPause 是当前卡的主按钮：播放 / 暂停。
 func (a *app) wallPlayPause(size float32, pl *player.Player) {
 	pal := a.wallState.pal
-	b := ui.ButtonBase().Key("wall-card-toggle").Style(style.Width(size), style.Height(size), style.Radius(size/2), style.Background(pal.accent), style.Align(style.Center), style.Justify(style.Center)).Label(T("Play")).FocusRing(false)
+	b := pressGlass(ui.ButtonBase(), size/2).Key("wall-card-toggle").Style(style.Width(size), style.Height(size), style.Radius(size/2), style.Background(pal.accent), style.Align(style.Center), style.Justify(style.Center)).Label(T("Play")).FocusRing(false)
 	wallButtonFace(b, pal.accent)
 	b.Children(func() {
 		icon := iconPlay
@@ -2279,7 +2279,7 @@ func (a *app) wallPlayPause(size float32, pl *player.Player) {
 // wallRoundButton 是当前卡两侧的深色圆形按钮。
 func (a *app) wallRoundButton(key string, icon *ui.SVG, size float32, _ bool, act func()) {
 	pal := a.wallState.pal
-	b := ui.ButtonBase().Key(key).Style(style.Width(size), style.Height(size), style.Radius(size/2), style.Background(pal.chip.Alpha(0.9)), style.Align(style.Center), style.Justify(style.Center)).Label(key).FocusRing(false)
+	b := pressGlass(ui.ButtonBase(), size/2).Key(key).Style(style.Width(size), style.Height(size), style.Radius(size/2), style.Background(pal.chip.Alpha(0.9)), style.Align(style.Center), style.Justify(style.Center)).Label(key).FocusRing(false)
 	wallButtonFace(b, pal.chip.Alpha(0.9))
 	b.Children(func() {
 		ico := float32(20)
@@ -2393,7 +2393,7 @@ func (a *app) wallSettings(w float32, slide *ui.Animated) {
 					{"off", T("Off")}, {"weak", T("Weak")}, {"medium", T("Medium")}, {"strong", T("Strong")},
 				} {
 					level, label := m.level, m.label
-					btn := ui.ButtonBase().Key("wall-tint-"+level).Style(style.Grow(1), style.Height(30), style.Radius(8)).FocusRing(false)
+					btn := choiceGlass(ui.ButtonBase(), 8, func() bool { return tint.Get() == level }).Key("wall-tint-"+level).Style(style.Grow(1), style.Height(30), style.Radius(8)).FocusRing(false)
 					btn.Style(style.Background(func() style.Color {
 						if tint.Get() == level {
 							return pal.accent.Alpha(0.22)
@@ -2429,6 +2429,7 @@ func (a *app) wallSettings(w float32, slide *ui.Animated) {
 					m := m
 					btn := ui.ButtonBase().Key(fmt.Sprintf("wall-preset-%v", m.scale)).Style(style.Padding(6, 9), style.Radius(7)).FocusRing(false)
 					step := float64(wallScaleIndex(m.scale))
+					choiceGlass(btn, 7, func() bool { return v.Get() == step })
 					btn.Style(style.Background(func() style.Color {
 						if v.Get() == step {
 							return white.Alpha(0.18)
@@ -2446,6 +2447,7 @@ func (a *app) wallSettings(w float32, slide *ui.Animated) {
 
 			slider := ui.SliderBase(v, 0, float64(len(wallScaleSteps)-1), ui.SliderOptions{Step: 1}).Key("wall-zoom").
 				Style(style.Height(26)).FocusRing(false).Label(T("View"))
+			var held glassTween
 			slider.Draw(func(p *ui.Painter, r ui.Rect) {
 				y := r.Y + r.H/2
 				x0, x1 := r.X+10, r.X+r.W-10
@@ -2457,7 +2459,11 @@ func (a *app) wallSettings(w float32, slide *ui.Animated) {
 					tx := x0 + (x1-x0)*float32(i)/float32(len(wallScaleSteps)-1)
 					p.Fill(ui.Rect{X: tx - 2, Y: y - 2, W: 4, H: 4}, white.Alpha(0.40), 2)
 				}
-				p.Fill(ui.Rect{X: kx - 7, Y: y - 7, W: 14, H: 14}, pal.accent, 7)
+				if k := held.step(p, p.Pressed(), 140*time.Millisecond); controlGlass(p) && k > 0 && r.W > 0 {
+					drawSliderLens(p, r, (kx-r.X)/r.W, k, 0, pal.accent, true)
+				} else {
+					p.Fill(ui.Rect{X: kx - 7, Y: y - 7, W: 14, H: 14}, pal.accent, 7)
+				}
 			})
 			ui.Watch(v.Get, func(value, _ float64) {
 				slider.Repaint()
@@ -2483,7 +2489,7 @@ func (a *app) wallSettings(w float32, slide *ui.Animated) {
 			})
 			index := ui.NewSignal(!s.WallIndexOff)
 			row(T("Show Numbers"), func() {
-				ui.Switch(index, "").Label(T("Show Numbers")).Key("wall-index").OnChange(func() {
+				glassSwitch(index, "").Label(T("Show Numbers")).Key("wall-index").OnChange(func() {
 					s.WallIndexOff = !index.Peek()
 					s.save()
 					bump(ws.tick)
@@ -2491,7 +2497,7 @@ func (a *app) wallSettings(w float32, slide *ui.Animated) {
 			})
 			translation := ui.NewSignal(!s.WallTranslationOff)
 			row(T("Show Lyrics Translation"), func() {
-				ui.Switch(translation, "").Label(T("Show Lyrics Translation")).Key("wall-translation").OnChange(func() {
+				glassSwitch(translation, "").Label(T("Show Lyrics Translation")).Key("wall-translation").OnChange(func() {
 					s.WallTranslationOff = !translation.Peek()
 					s.save()
 					bump(ws.tick)
@@ -2499,7 +2505,7 @@ func (a *app) wallSettings(w float32, slide *ui.Animated) {
 			})
 			follow := ui.NewSignal(!s.WallFollowOff)
 			row(T("Follow the Song"), func() {
-				ui.Switch(follow, "").Label(T("Follow the Song")).Key("wall-follow").OnChange(func() {
+				glassSwitch(follow, "").Label(T("Follow the Song")).Key("wall-follow").OnChange(func() {
 					s.WallFollowOff = !follow.Peek()
 					s.save()
 					bump(ws.tick)

@@ -192,7 +192,7 @@ func (a *app) songCommentList(c *ui.Context, cs *commentState) {
 				switch {
 				case cs.loading:
 				case cs.err != "":
-					retry := ui.ButtonBase().Key("retry").Style(style.Padding(6, 14), style.Radius(999), style.Background(a.readingInk().Alpha(0.1))).Label(T("Retry"))
+					retry := pressGlass(ui.ButtonBase(), 999).Key("retry").Style(style.Padding(6, 14), style.Radius(999), style.Background(a.readingInk().Alpha(0.1))).Label(T("Retry"))
 					retry.Children(func() {
 						ui.Text(T("Couldn't load. Click to try again.")).Style(style.FontSize(12.5), style.TextColor(a.readingInk().Alpha(0.7)))
 					})
@@ -329,7 +329,7 @@ func (a *app) commentLike(cs *commentState, cm *music.Comment) {
 	if cm.Liked {
 		label, fg = T("Unlike"), a.pal.accent
 	}
-	b := ui.ButtonBase().Style(style.Gap(4), style.Padding(3, 6), style.Margin(-3, -6), style.Radius(999), style.Align(style.Center)).FocusRing(false).Label(label).Disabled(!can)
+	b := pressGlass(ui.ButtonBase(), 999).Style(style.Gap(4), style.Padding(3, 6), style.Margin(-3, -6), style.Radius(999), style.Align(style.Center)).FocusRing(false).Label(label).Disabled(!can)
 	b.Style(style.TextColor(fg), ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
 	if !cm.Liked && can {
 		hover := a.readingInk().Alpha(0.75)

@@ -16,7 +16,7 @@ func (a *app) onlineShareSettings(p palette, row settingsRow, block settingsBloc
 			draftInput(&a.settings.ShareServerURL).
 				Placeholder("https://share.example.com").Key("share-server-url").
 				Label(T("Share Service Address")).Style(s.FontSize(13))
-			ui.Button(T("Save Address")).Key("save-share-server").OnClick(func() {
+			actionButton(T("Save Address")).Key("save-share-server").OnClick(func() {
 				normalized, err := normalizeShareServerURL(a.settings.ShareServerURL)
 				if err != nil {
 					a.shareSettingsStatus = T("Enter a valid HTTPS share address")
@@ -34,13 +34,13 @@ func (a *app) onlineShareSettings(p palette, row settingsRow, block settingsBloc
 				Password(true).Key("share-service-token").
 				Label(T("Share Service Token")).Style(s.FontSize(13)).Disabled(a.shareTokenSaving)
 			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Button(T("Save Token Securely")).Key("save-share-token").
+				actionButton(T("Save Token Securely")).Key("save-share-token").
 					Disabled(a.shareTokenSaving || strings.TrimSpace(a.shareTokenDraft) == "" ||
 						strings.TrimSpace(a.settings.ShareServerURL) == "").
 					OnClick(func() {
 						a.saveShareServiceToken()
 					})
-				ui.Button(T("Remove Saved Token")).Key("remove-share-token").
+				actionButton(T("Remove Saved Token")).Key("remove-share-token").
 					Disabled(a.shareTokenSaving || strings.TrimSpace(a.settings.ShareServerURL) == "").
 					OnClick(func() {
 						a.removeShareServiceToken()
@@ -56,7 +56,7 @@ func (a *app) onlineShareSettings(p palette, row settingsRow, block settingsBloc
 			ui.Row().Style(s.MinHeight(36), s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Text(T("Shares on the configured service")).Style(s.FontSize(12.5), s.TextColor(p.muted))
 				ui.Spacer()
-				ui.Button("").Key("refresh-shares").Label(T("Refresh")).Disabled(a.refreshing("shares")).OnClick(func() {
+				actionButton("").Key("refresh-shares").Label(T("Refresh")).Disabled(a.refreshing("shares")).OnClick(func() {
 					if a.beginRefresh("shares") {
 						a.loadShareList()
 					}
@@ -96,7 +96,7 @@ func (a *app) onlineShareSettings(p palette, row settingsRow, block settingsBloc
 						})
 					}
 					if item.Status != "revoked" && item.Status != "expired" {
-						ui.Button(T("Revoke")).Key("revoke").OnClick(func() {
+						actionButton(T("Revoke")).Key("revoke").OnClick(func() {
 							a.revokeShare(item.ID)
 						})
 					}

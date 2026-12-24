@@ -398,7 +398,7 @@ func (a *app) pagerControls(pageID string, section, capacity int, sec *music.Sec
 func (a *app) pageArrows(prefix string, at, pages int, problem string, next bool, turn func(int)) {
 	p := a.pal
 	arrow := func(key, label, glyph string, on bool, dir int) {
-		b := ui.ButtonBase().Key(key).Style(s.Padding(2, 8), s.Radius(6)).FocusRing(false).Label(prefix + T(label))
+		b := pressGlass(ui.ButtonBase(), 6).Key(key).Style(s.Padding(2, 8), s.Radius(6)).FocusRing(false).Label(prefix + T(label))
 		if !on {
 			b.Disabled(true)
 		} else {

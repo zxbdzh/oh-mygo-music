@@ -370,7 +370,7 @@ func (a *app) batchAddButton(tracks []music.Track) {
 		pid = a.route.id
 	}
 	hasTarget := slices.ContainsFunc(lib.mine, func(pl music.Playlist) bool { return !pl.Fixed && pl.ID != pid })
-	ui.Button(T("Add to Playlist")).Style(style.FontSize(12), style.Padding(5, 10)).
+	actionButton(T("Add to Playlist")).Style(style.FontSize(12), style.Padding(5, 10)).
 		Disabled(len(tracks) == 0 || !hasTarget || a.playlistBatchBusy || !lib.can("addToPlaylist") || lib.signedOut()).
 		OnClick(func() { a.openPlaylistPick(lib, pid, tracks...) })
 }

@@ -26,7 +26,7 @@ func (a *app) uploadCard(u *videoUpload) {
 		a.uploadPlatformRow(u, platform, r)
 	}
 	ui.Row().Style(s.Height(28), s.PaddingStart(38), s.Gap(6), s.Align(s.Center)).Children(func() {
-		ui.Button(T("Open")).Key("open-video").Style(s.FontSize(12), s.Padding(4, 10)).OnClick(func() {
+		actionButton(T("Open")).Key("open-video").Style(s.FontSize(12), s.Padding(4, 10)).OnClick(func() {
 			if err := mygo.Shell.OpenPath(u.video); err != nil {
 				a.say(T("Could not open the video"))
 			}
@@ -43,13 +43,13 @@ func (a *app) uploadCard(u *videoUpload) {
 			if u.stopping {
 				label = T("Stopping upload…")
 			}
-			ui.Button(label).Key("cancel-upload").Style(s.FontSize(12), s.Padding(4, 10)).Disabled(u.stopping).OnClick(task.cancel)
+			actionButton(label).Key("cancel-upload").Style(s.FontSize(12), s.Padding(4, 10)).Disabled(u.stopping).OnClick(task.cancel)
 		} else if u.canUpload() {
 			label := T("Upload")
 			if task.retry != nil {
 				label = T("Retry upload")
 			}
-			ui.Button(label).Key("choose-upload").Style(s.FontSize(12), s.Padding(4, 10)).OnClick(func() {
+			actionButton(label).Key("choose-upload").Style(s.FontSize(12), s.Padding(4, 10)).OnClick(func() {
 				a.requestStageVideoUpload(u)
 			})
 		}
@@ -85,16 +85,16 @@ func (a *app) uploadPlatformRow(u *videoUpload, p uploadPlatform, r *uploadResul
 		ui.Text(label).Style(s.FontSize(11.5), s.TextColor(color), s.SingleLine(true), s.MinWidth(0), s.Grow(1)).Tooltip(label)
 		switch {
 		case r.canReview() && u.task.state != backgroundTaskRunning && (u.work == nil || u.work.Results[p.id] == r):
-			ui.Button(T("Review")).Key("review-"+p.id).Style(s.FontSize(12), s.Padding(3, 9)).Label(Tf("Review %s submission", T(p.name))).OnClick(func() {
+			actionButton(T("Review")).Key("review-"+p.id).Style(s.FontSize(12), s.Padding(3, 9)).Label(Tf("Review %s submission", T(p.name))).OnClick(func() {
 				a.uploadAsk = &uploadAsk{track: u.track, upload: u, review: &p}
 				bump(a.exportRev)
 			})
 		case errors.Is(r.problem, upload.ErrSignInRequired), errors.Is(r.problem, upload.ErrBilibiliSignInRequired):
-			ui.Button(T("Sign In")).Key("signin-"+p.id).Style(s.FontSize(12), s.Padding(3, 9)).OnClick(func() {
+			actionButton(T("Sign In")).Key("signin-"+p.id).Style(s.FontSize(12), s.Padding(3, 9)).OnClick(func() {
 				a.openUploadSignIn(p)
 			})
 		case errors.Is(r.problem, upload.ErrPendingVideos), errors.Is(r.problem, upload.ErrVerification):
-			ui.Button(T("Creator Center")).Key("creator-"+p.id).Style(s.FontSize(12), s.Padding(3, 9)).OnClick(func() {
+			actionButton(T("Creator Center")).Key("creator-"+p.id).Style(s.FontSize(12), s.Padding(3, 9)).OnClick(func() {
 				url := p.manageURL
 				if errors.Is(r.problem, upload.ErrPendingVideos) {
 					// 本地未提交视频的提示只出现在投稿页，留给用户自行处理。
@@ -106,11 +106,11 @@ func (a *app) uploadPlatformRow(u *videoUpload, p uploadPlatform, r *uploadResul
 				a.openCreatorPage(p, url)
 			})
 		case errors.Is(r.problem, upload.ErrForm) && u.work != nil && u.work.Results[p.id] == r:
-			ui.Button(T("Edit")).Key("fix-"+p.id).Style(s.FontSize(12), s.Padding(3, 9)).Label(Tf("Edit %s post", T(p.name))).OnClick(func() {
+			actionButton(T("Edit")).Key("fix-"+p.id).Style(s.FontSize(12), s.Padding(3, 9)).Label(Tf("Edit %s post", T(p.name))).OnClick(func() {
 				a.openVideoPost(u.work, p.id)
 			})
 		case errors.Is(r.problem, upload.ErrForm) && u.work == nil:
-			ui.Button(T("Settings")).Key("fix-"+p.id).Style(s.FontSize(12), s.Padding(3, 9)).OnClick(func() {
+			actionButton(T("Settings")).Key("fix-"+p.id).Style(s.FontSize(12), s.Padding(3, 9)).OnClick(func() {
 				a.openUploadSettings()
 			})
 		case r.State == uploadActive:
@@ -155,18 +155,18 @@ func (a *app) uploadReviewDialog(ask *uploadAsk, open *ui.Signal[bool]) {
 		}
 		ui.Text(title).Style(s.FontSize(14), s.FontWeight(600), s.MaxLines(3)).Tooltip(title)
 		ui.Text(T("Check published and pending posts before retrying. Stopping the wait cannot withdraw a submission.")).Style(s.FontSize(13), s.LineHeight(1.45), s.TextColor(p.muted))
-		ui.Button(T("Open Creator Center")).Key("creator").OnClick(func() {
+		actionButton(T("Open Creator Center")).Key("creator").OnClick(func() {
 			a.openCreatorPage(platform, platform.manageURL)
 		})
 		ui.Row().Style(s.Gap(8), s.Wrap(true), s.Justify(s.End)).Children(func() {
-			ui.Button(T("Cancel")).Key("cancel").OnClick(func() {
+			actionButton(T("Cancel")).Key("cancel").OnClick(func() {
 				open.Set(false)
 			})
-			ui.Button(T("Confirmed not submitted")).Key("missing").OnClick(func() {
+			actionButton(T("Confirmed not submitted")).Key("missing").OnClick(func() {
 				a.resolveUpload(ask.upload, platform.id, false)
 				open.Set(false)
 			})
-			ui.Button(T("I found the post")).Key("found").OnClick(func() {
+			actionButton(T("I found the post")).Key("found").OnClick(func() {
 				a.resolveUpload(ask.upload, platform.id, true)
 				open.Set(false)
 			})

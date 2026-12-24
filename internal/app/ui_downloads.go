@@ -50,7 +50,11 @@ func (a *app) downloadPageContent() {
 				a.downloads.filter = i
 				bump(a.tasksRev)
 			}, func(i int, active func() bool) ui.Element {
-				return ui.ButtonBase().Key(labels[i]).Label(labels[i]).Style(s.Padding(5, 3), s.Hover(s.Background(p.hover)), s.Radius(6)).Children(func() {
+				b := ui.ButtonBase().Key(labels[i]).Label(labels[i]).Style(s.Padding(5, 3), s.Hover(s.Background(p.hover)), s.Radius(6))
+				if a.glassOn(ui.Current()) {
+					b.Style(s.PaddingX(8), s.Checked(s.Background(p.selectedTint())))
+				}
+				return b.Children(func() {
 					ui.Text(labels[i]).Style(s.FontSize(12.5), s.SingleLine(true), s.TextColor(func() s.Color {
 						if active() {
 							return p.accent
@@ -67,7 +71,7 @@ func (a *app) downloadPageContent() {
 			}
 			// 批量操作与筛选项同高同字号，状态变化时这一行不会跳动。
 			batch := func(label string, run func()) {
-				ui.Button(label).Style(s.FontSize(12), s.Padding(5, 8)).OnClick(run)
+				actionButton(label).Style(s.FontSize(12), s.Padding(5, 8)).OnClick(run)
 			}
 			if running && a.downloads.filter < 2 {
 				batch(T("Pause All"), func() { a.pauseDownloads(a.downloads.tasks) })
@@ -173,7 +177,7 @@ func (a *app) downloadDetailCard(d *downloadTask, p palette) {
 				if task.state == backgroundTaskFailed || task.state == backgroundTaskCanceled {
 					if task.state == backgroundTaskFailed && task.failureAction != nil {
 						disabled := task.failureAction.disabled != nil && task.failureAction.disabled()
-						ui.Button(task.failureAction.label).Key("guide").
+						actionButton(task.failureAction.label).Key("guide").
 							Style(s.FontSize(12), s.Padding(5, 10)).Disabled(disabled).OnClick(task.failureAction.run)
 					}
 					if d.paused {
@@ -338,7 +342,7 @@ func (a *app) downloadPromptDialog() {
 						ui.Text(d.folder).Style(s.FontSize(12.5), s.TextColor(p.text), s.SingleLine(true)).Tooltip(d.folder)
 					})
 				})
-				ui.Button(T("Browse…")).Key("browse-download-folder").OnClick(func() {
+				actionButton(T("Browse…")).Key("browse-download-folder").OnClick(func() {
 					a.browseDownloadPromptFolder()
 				})
 			})
@@ -398,6 +402,7 @@ func (a *app) downloadPromptCheckbox(key, label string, checked *bool, p palette
 	btn.Children(func() {
 		box := ui.Box().Style(s.Width(16), s.Height(16), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
 		if *checked {
+			checkboxLight(btn, func() bool { return *checked })
 			box.Style(s.Background(p.accent)).Children(func() {
 				ui.Icon(iconCheck).Style(s.Width(11), s.Height(11), s.TextColor(p.onAccent))
 			})

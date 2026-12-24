@@ -677,6 +677,9 @@ func (a *app) navSelection(b ui.Element) {
 		return c.Theme().Accent.Mix(p.text, 0.44)
 	}
 	b.Style(s.Background(p.selectedTint()), s.TextColor(ink), s.FontWeight(600)).Draw(func(cp *ui.Painter, r ui.Rect) {
+		if controlGlass(cp) {
+			glassHighlight(cp, r, 7, 0.36, ui.Point{X: 0.18, Y: 0.09})
+		}
 		// 首帧绑定时新行还没有坐标，等布局完成后再算位移；连点从上一帧画出的位置接续。
 		mark := ui.Rect{X: r.X, Y: r.Center().Y - 8, W: 3, H: 16}
 		color := ink()
@@ -705,6 +708,8 @@ func (a *app) navButton(icon *ui.SVG, label string, selected bool) ui.Element {
 	b.Style(s.TextColor(p.text))
 	if selected {
 		a.navSelection(b)
+	} else {
+		pressGlass(b, 7)
 	}
 	b.Children(func() {
 		fadeLayer(p.hover, func() bool { return !selected && hot.Get() }, 7)
@@ -977,7 +982,7 @@ func (a *app) centered(err string, retry func()) {
 		ui.Row().Style(s.Gap(10)).Children(func() {
 			a.remedy()
 			if retry != nil {
-				ui.Button(T("Retry")).Key("retry").OnClick(func() {
+				actionButton(T("Retry")).Key("retry").OnClick(func() {
 					retry()
 				})
 			}
@@ -991,11 +996,11 @@ func (a *app) remedy() {
 	lib := a.library
 	switch {
 	case lib.needsSignIn && lib.signedOut():
-		ui.PrimaryButton(T("Sign In")).Key("sign-in").OnClick(func() {
+		primaryButton(T("Sign In")).Key("sign-in").OnClick(func() {
 			a.promptSignIn(lib)
 		})
 	case lib.needsSetup:
-		ui.PrimaryButton(T("Open Plugins")).Key("setup").OnClick(func() {
+		primaryButton(T("Open Plugins")).Key("setup").OnClick(func() {
 			a.openPluginDetails(lib)
 		})
 	}
@@ -1270,7 +1275,7 @@ func (a *app) sourceSwitcher() {
 	chosen := ui.NewSignal(a.id)
 	sel := ui.SelectBase(chosen)
 	// 只有一个音源时也保持可点：点开只看到带勾的那一行，不做成一眼像坏了的禁用态。
-	b := sel.Trigger.Key("source").Label(T("Switch Music Source")).
+	b := pressGlass(sel.Trigger, 7).Key("source").Label(T("Switch Music Source")).
 		Style(s.Height(sidebarSize(34, 30)), s.NoShrink(true), s.PaddingX(sidebarSize(10, 7)), s.Gap(sidebarSize(10, 7)), s.Radius(7), s.Align(s.Center))
 	if len(a.libs) > 1 {
 		b.Style(s.BorderWidth(1), s.BorderColor(p.hairline), s.Hover(s.Background(p.hover)), s.Pressed(s.Scale(0.987)), roundBtnTransition)
@@ -1284,11 +1289,14 @@ func (a *app) sourceSwitcher() {
 	pop := popoverColors(p.dark)
 	sel.Popup(func(panel ui.Element) {
 		// 选择器会停在长列表上方，避免菜单后的歌名和封面干扰选项。
-		panel.Style(s.Padding(5), s.Gap(1), s.MinWidth(186), s.MaxWidth(260), s.MaxHeight(340), s.Overflow(s.Scroll), s.Radius(10), s.Background(pop.fill),
+		a.glassPanel(panel).Style(s.Padding(5), s.Gap(1), s.MinWidth(186), s.MaxWidth(260), s.MaxHeight(340), s.Overflow(s.Scroll), s.Radius(10), s.Background(pop.fill),
 			s.BorderWidth(0.5), s.BorderColor(pop.edge), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Spread: -4, Color: s.RGBA(0, 0, 0, 0.2)}))
 		for _, lib := range a.libs {
 			item := sel.Item(lib.id).Label(lib.name()).Style(s.Height(32), s.PaddingX(8), s.Gap(8), s.Radius(6), s.Align(s.Center),
 				s.Hover(s.Background(p.press)), s.FocusVisible(s.Background(p.press)))
+			if lib == a.library && a.glassOn(ui.Current()) {
+				item.Style(s.Background(p.selectedTint()))
+			}
 			item.Children(func() {
 				label(lib)
 				if lib == a.library {

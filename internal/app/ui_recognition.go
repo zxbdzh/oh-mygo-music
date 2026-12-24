@@ -16,7 +16,7 @@ func (a *app) recognitionEntry() {
 	}
 	p := a.pal
 	open := ensureSignal(&a.recognition.open)
-	b := ui.ButtonBase().Key("recognize-song").Style(style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center)).
+	b := pressGlass(ui.ButtonBase(), 16).Key("recognize-song").Style(style.Width(32), style.Height(32), style.Radius(16), style.Align(style.Center), style.Justify(style.Center)).
 		Label(T("Listen for a song")).Tooltip(T("Recognize the song that's playing"))
 	// 界面只构建一次，开关高亮必须在样式绑定里读取信号。
 	b.Style(style.BorderWidth(1), style.Dynamic(func() style.Attr {
@@ -153,7 +153,7 @@ func (a *app) recognitionSourcePicker(d *recognitionState) {
 			if selected {
 				bg, fg = p.accent.Alpha(0.16), p.accent
 			}
-			b := ui.ButtonBase().Key(s.key).Style(style.Height(30), style.Radius(8), style.Padding(0, 12, 0, 12), style.Align(style.Center), style.Background(bg)).FocusRing(false).Label(s.label).Tooltip(s.tooltip)
+			b := choiceGlass(ui.ButtonBase(), 8, func() bool { return selected }).Key(s.key).Style(style.Height(30), style.Radius(8), style.Padding(0, 12, 0, 12), style.Align(style.Center), style.Background(bg)).FocusRing(false).Label(s.label).Tooltip(s.tooltip)
 			if !selected {
 				b.Style(style.Hover(style.Background(p.hover.Over(p.bg))))
 			}

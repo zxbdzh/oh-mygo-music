@@ -143,7 +143,7 @@ func (a *app) pluginsPage() {
 				ui.Row().Style(style.Align(style.Center), style.Wrap(true), style.Gap(12), style.MarginBottom(12)).Children(func() {
 					toolPageTitle(title).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.FontSize(26))
 					if adding {
-						ui.Button(T("Installed")).OnClick(a.openPlugins)
+						actionButton(T("Installed")).OnClick(a.openPlugins)
 					} else if detail == nil {
 						pillButton(iconPlus, T("Add Source"), p.text, p.bg).OnClick(func() { a.open(route{page: pagePlugins, id: addSourceTab}) })
 					}
@@ -170,18 +170,18 @@ func (a *app) pluginsPage() {
 func (a *app) sourcePicker(p palette) {
 	settingsHeading(func(_ string, draw func()) { draw() }, T("Local Files"), iconFolder)
 	settingsRowView(p, T("Music Folders"), T("Add the folders where your music lives"), func() {
-		ui.Button(T("Add Folder…")).Disabled(a.local == nil).OnClick(a.addMusicFolder)
+		actionButton(T("Add Folder…")).Disabled(a.local == nil).OnClick(a.addMusicFolder)
 	})
 	ui.Row().Style(style.Margin(12, 0, 4, 0), style.Align(style.Center)).Children(func() {
 		ui.Text(T("Online Platforms")).Style(style.FontSize(15), style.FontWeight(600), style.TextColor(p.text))
 		ui.Spacer()
-		ui.Button(T("Community")).OnClick(func() { a.open(route{page: pagePlugins, id: communityTab}) })
+		actionButton(T("Community")).OnClick(func() { a.open(route{page: pagePlugins, id: communityTab}) })
 	})
 	for _, platform := range []struct{ name, query string }{
 		{"NetEase Cloud Music", "netease"}, {"QQ Music", "qq"}, {"Bilibili", "bilibili"}, {"Soda Music", "soda"},
 	} {
 		settingsRowView(p, T(platform.name), "", func() {
-			ui.Button(T("Find Plugins")).Label(Tf("Find %s plugins", T(platform.name))).OnClick(func() {
+			actionButton(T("Find Plugins")).Label(Tf("Find %s plugins", T(platform.name))).OnClick(func() {
 				a.community.query = platform.query
 				a.searchCommunity(platform.query)
 				a.open(route{page: pagePlugins, id: communityTab})
@@ -226,7 +226,7 @@ func (a *app) communityResults(p palette) {
 	case !d.paged.loaded && d.paged.err != "":
 		ui.Column().Style(style.Padding(40, 0), style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Text(d.paged.err).Style(style.FontSize(13), style.TextColor(p.muted))
-			ui.Button(T("Retry")).Key("retry").OnClick(func() {
+			actionButton(T("Retry")).Key("retry").OnClick(func() {
 				a.moreCommunity()
 			})
 		})
@@ -277,7 +277,7 @@ func (a *app) communitySearch(p palette) {
 		in.Placeholder(T("Search Plugins")).Style(style.Grow(1), style.MinWidth(0), style.PaddingStart(29), style.PaddingEnd(28), style.FontSize(13)).Label(T("Search Plugins"))
 		ui.Icon(iconSearch).Style(style.Width(13), style.Height(13), style.TextColor(p.muted), style.Position(style.Absolute), style.Left(9), style.Top(8.5)).IgnoreInput(true)
 		ui.Show(func() bool { return query.Get() != "" }, func() {
-			x := ui.ButtonBase().Key("clear").Style(style.Width(22), style.Height(22), style.Align(style.Center), style.Justify(style.Center), style.Position(style.Absolute), style.Right(4), style.Top(4)).
+			x := pressGlass(ui.ButtonBase(), 11).Key("clear").Style(style.Width(22), style.Height(22), style.Align(style.Center), style.Justify(style.Center), style.Position(style.Absolute), style.Right(4), style.Top(4)).
 				KeepFocus().FocusRing(false).Label(T("Clear Search"))
 
 			x.Children(func() {
@@ -387,15 +387,15 @@ func (a *app) sourceRow(lib *library, p palette) {
 					ui.Text(Tf("New version %s", version)).Style(style.FontSize(12), style.TextColor(p.muted), style.MaxWidth(144), style.SingleLine(true)).TooltipTruncated()
 				}
 				if enabled && lib.accountFailed && !lib.needsSignIn && !lib.needsSetup {
-					ui.Button(T("Retry")).Key("retry-account").Disabled(lib.accountBusy).OnClick(func() { a.loadAccount(lib) })
+					actionButton(T("Retry")).Key("retry-account").Disabled(lib.accountBusy).OnClick(func() { a.loadAccount(lib) })
 				} else if !enabled {
-					ui.Button(T("Enable")).Label(Tf("Enable %s", lib.name())).OnClick(func() { a.setPluginEnabled(lib, true) })
+					actionButton(T("Enable")).Label(Tf("Enable %s", lib.name())).OnClick(func() { a.setPluginEnabled(lib, true) })
 				}
 				label := T("Manage")
 				if lib.needsSetup {
 					label = T("Configure")
 				}
-				ui.Button(label).Label(Tf("Manage %s", lib.name())).OnClick(func() { a.openPluginDetails(lib) })
+				actionButton(label).Label(Tf("Manage %s", lib.name())).OnClick(func() { a.openPluginDetails(lib) })
 			})
 		})
 		if enabled && lib.needsSetup {
@@ -485,7 +485,7 @@ func (a *app) pluginCardContent(lib *library, p palette) {
 		ui.DynamicOn(ensureSignal(&a.installer.updateRev).Get, func(int) { a.pluginUpdateButton(lib) })
 		a.sourceDiagnosisButton(lib, p)
 		if enabled && lib.accountFailed && !lib.needsSignIn && !lib.needsSetup {
-			ui.Button(T("Retry")).Key("retry-account").Disabled(lib.accountBusy).OnClick(func() {
+			actionButton(T("Retry")).Key("retry-account").Disabled(lib.accountBusy).OnClick(func() {
 				a.loadAccount(lib)
 			})
 		}
@@ -496,16 +496,16 @@ func (a *app) pluginCardContent(lib *library, p palette) {
 			if !lib.accountAsked {
 				a.loadAccount(lib)
 			} else if lib.can("signIn") && !lib.needsSetup {
-				ui.Button(T("Sign in manually")).Key("sign-in").Disabled(lib.accountBusy).OnClick(func() {
+				actionButton(T("Sign in manually")).Key("sign-in").Disabled(lib.accountBusy).OnClick(func() {
 					a.promptSignIn(lib)
 				})
 			}
 		case lib.account != nil && lib.can("signOut"):
-			ui.Button(T("Sign Out")).Key("sign-out").OnClick(func() {
+			actionButton(T("Sign Out")).Key("sign-out").OnClick(func() {
 				a.signOut(lib)
 			})
 		case lib.account == nil && lib.can("signIn"):
-			ui.PrimaryButton(T("Sign In")).Key("sign-in").OnClick(func() {
+			primaryButton(T("Sign In")).Key("sign-in").OnClick(func() {
 				a.promptSignIn(lib)
 			})
 		}
@@ -514,7 +514,7 @@ func (a *app) pluginCardContent(lib *library, p palette) {
 		if a.capabilitiesOpen == nil {
 			a.capabilitiesOpen = map[string]bool{}
 		}
-		ui.Button(T("Source capabilities")).Key("capabilities").OnClick(func() {
+		actionButton(T("Source capabilities")).Key("capabilities").OnClick(func() {
 			a.capabilitiesOpen[lib.id] = !a.capabilitiesOpen[lib.id]
 			bump(lib.cardRev)
 		})
@@ -559,12 +559,12 @@ func (a *app) localCard(lib *library, p palette) {
 		ui.Text(T("Built-in")+" · "+status).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
 	}, func() {
 		if enabled && len(folders) > 0 {
-			ui.Button(T("Rescan")).Key("rescan").Disabled(a.local.Scanning()).OnClick(func() {
+			actionButton(T("Rescan")).Key("rescan").Disabled(a.local.Scanning()).OnClick(func() {
 				a.local.Rescan()
 			})
 		}
 		if enabled {
-			ui.Button(T("Add Folder…")).Key("add-folder").OnClick(func() {
+			actionButton(T("Add Folder…")).Key("add-folder").OnClick(func() {
 				a.addMusicFolder()
 			})
 		}
@@ -634,7 +634,7 @@ func (a *app) pluginPermissions(lib *library, g guarded, p palette) {
 			if granted {
 				label = T("Stop Allowing")
 			}
-			ui.Button(label).Key("grant").OnClick(func() {
+			actionButton(label).Key("grant").OnClick(func() {
 				a.grantPrograms(lib, g, !granted)
 			})
 		})
@@ -884,7 +884,7 @@ func (a *app) listingCard(l *plugin.Listing, installed bool) {
 			if busy {
 				label = T("Downloading…")
 			}
-			b := ui.Button(label).Key("install").Label(Tf("Install %s", l.Name)).Disabled(busy)
+			b := actionButton(label).Key("install").Label(Tf("Install %s", l.Name)).Disabled(busy)
 			b.OnClick(func() {
 				if !busy {
 					a.installRepo(l.Repo)

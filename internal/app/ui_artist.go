@@ -290,7 +290,7 @@ func (a *app) artistHeader(d *artistData) {
 						if ar.Following {
 							icon, label = iconCheck, T("Following")
 						}
-						pillButton(icon, label, p.text.Alpha(.12), p.text).Style(style.Radius(999), style.Hover(style.Background(p.text.Alpha(.2)))).Key("follow").OnClick(func() {
+						capsuleButton(icon, label, p.text.Alpha(.12), p.text).Style(style.Hover(style.Background(p.text.Alpha(.2)))).Key("follow").OnClick(func() {
 							a.toggleFollow(lib, d)
 						})
 					}

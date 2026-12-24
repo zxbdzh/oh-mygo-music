@@ -205,7 +205,7 @@ func (a *app) captionSettings(row func(label, desc string, control func())) {
 	row(T("Podcast Captions"), T("Writes down episodes on this device as they play, into captions that scroll. Uses a little more power."), func() {
 		on := ui.NewSignal(s.Captions)
 		ui.Watch(func() bool { a.settingsRev.Get(); return s.Captions }, func(v, _ bool) { on.Set(v) })
-		ui.Switch(on, "").Label(T("Podcast Captions")).Key("captions").Disabled(func() bool {
+		glassSwitch(on, "").Label(T("Podcast Captions")).Key("captions").Disabled(func() bool {
 			if cs.rev != nil {
 				cs.rev.Get()
 			}
@@ -242,15 +242,15 @@ func (a *app) captionSettings(row func(label, desc string, control func())) {
 		ui.DynamicOn(state.Get, func(st int) {
 			switch st {
 			case 1:
-				ui.Button(T("Cancel")).Key("model").OnClick(func() {
+				actionButton(T("Cancel")).Key("model").OnClick(func() {
 					a.cancelModelDownload()
 				})
 			case 2:
-				ui.Button(T("Delete")).Key("model").OnClick(func() {
+				actionButton(T("Delete")).Key("model").OnClick(func() {
 					a.deleteModel()
 				})
 			default:
-				ui.Button(T("Download")).Key("model").OnClick(func() {
+				actionButton(T("Download")).Key("model").OnClick(func() {
 					a.startModelDownload()
 				})
 			}

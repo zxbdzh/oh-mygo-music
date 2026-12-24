@@ -100,7 +100,7 @@ func (a *app) voiceButton(kind string, color s.Color, dark, centerAnchor bool) {
 	}
 	// 按钮直接写当前音色，选完立刻能看见换了什么。
 	currentLabel := voiceButtonLabel(setting, current)
-	button := ui.ButtonBase().Key("voice").Style(s.Height(28), s.Padding(0, 8, 0, 8), s.Radius(999), s.TextColor(color)).Label(currentLabel).Tooltip(setting.Label)
+	button := pressGlass(ui.ButtonBase(), 999).Key("voice").Style(s.Height(28), s.Padding(0, 8, 0, 8), s.Radius(999), s.TextColor(color)).Label(currentLabel).Tooltip(setting.Label)
 	button.Children(func() {
 		ui.Text(currentLabel).Style(s.FontSize(11.5), s.FontWeight(650), s.SingleLine(true))
 	})
@@ -137,7 +137,7 @@ func (a *app) voicePopover(panel ui.Element, setting music.Setting, current, key
 	ui.Text(setting.Label).Style(s.FontSize(13), s.FontWeight(650))
 	for _, option := range setting.Options {
 		selected := option.Value == current
-		row := ui.ButtonBase().Key(option.Value).Style(s.Height(32), s.Padding(0, 10, 0, 10), s.Radius(8)).Label(option.Label)
+		row := choiceGlass(ui.ButtonBase(), 8, func() bool { return selected }).Key(option.Value).Style(s.Height(32), s.Padding(0, 10, 0, 10), s.Radius(8)).Label(option.Label)
 		if selected {
 			row.Style(s.Background(a.pal.accent.Alpha(0.16)), s.TextColor(ink))
 		} else {

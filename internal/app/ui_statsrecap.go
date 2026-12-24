@@ -398,7 +398,7 @@ func (a *app) recapActions(t statsRecapTheme, d playStatsRecap) {
 
 // 主按钮用强调色承载动作，次按钮只留细边；悬停色也随明暗主题变化。
 func (a *app) recapButton(key, label string, t statsRecapTheme, primary bool) ui.Element {
-	b := ui.ButtonBase().Key(key).Label(label).Style(s.Height(40), s.Padding(0, 20, 0, 20), s.Radius(999), s.Align(s.Center))
+	b := pressGlass(ui.ButtonBase(), 999).Key(key).Label(label).Style(s.Height(40), s.Padding(0, 20, 0, 20), s.Radius(999), s.Align(s.Center))
 	fill, fg := t.surface, t.ink
 	if primary {
 		fill, fg = t.accent, t.accentInk

@@ -554,27 +554,27 @@ func (a *app) trackSelectionBar(tracks []music.Track) {
 		ui.Text(Tf("%d selected", len(selected))).Style(style.FontSize(12.5), style.FontWeight(600), style.TextColor(p.text))
 		ui.Spacer()
 		if !allSelected {
-			ui.Button(T("Select All")).Key("select-all").Style(style.FontSize(12), style.Padding(5, 10)).OnClick(func() {
+			actionButton(T("Select All")).Key("select-all").Style(style.FontSize(12), style.Padding(5, 10)).OnClick(func() {
 				a.selectAllTracks(tracks)
 			})
 		} else if len(selected) > 0 {
-			ui.Button(T("Clear Selection")).Key("clear-selection").Style(style.FontSize(12), style.Padding(5, 10)).OnClick(a.clearTrackSelection)
+			actionButton(T("Clear Selection")).Key("clear-selection").Style(style.FontSize(12), style.Padding(5, 10)).OnClick(a.clearTrackSelection)
 		}
-		ui.Button(T("Play Next")).Key("play-next-selected").Style(style.FontSize(12), style.Padding(5, 10)).
+		actionButton(T("Play Next")).Key("play-next-selected").Style(style.FontSize(12), style.Padding(5, 10)).
 			Disabled(len(selected) == 0).OnClick(func() { a.pl.PlayNextAll(selected) })
-		ui.PrimaryButton(T("Download Selected")).Key("download-selected").
+		primaryButton(T("Download Selected")).Key("download-selected").
 			Style(style.FontSize(12), style.Padding(5, 12)).Disabled(len(selected) == 0).OnClick(func() {
 			a.downloadBatch(selected)
 		})
 		a.batchAddButton(selected)
 		if a.route.page == pagePlaylist {
-			ui.Button(T("Remove from Playlist")).Key("remove-selected").Style(style.FontSize(12), style.Padding(5, 10)).
+			actionButton(T("Remove from Playlist")).Key("remove-selected").Style(style.FontSize(12), style.Padding(5, 10)).
 				Disabled(len(selected) == 0 || a.playlistBatchBusy || !a.can("removeFromPlaylist") || a.signedOut() || a.editable(a.route.id) == nil).
 				OnClick(func() { a.batchPlaylistTracks(a.library, a.route.id, selected, true) })
 		}
-		ui.Button(T("Copy Track List")).Key("copy-selected").Style(style.FontSize(12), style.Padding(5, 10)).
+		actionButton(T("Copy Track List")).Key("copy-selected").Style(style.FontSize(12), style.Padding(5, 10)).
 			Disabled(len(selected) == 0).OnClick(func() { a.copyTrackList(selected) })
-		ui.Button(T("Cancel Selection")).Key("cancel-selection").Style(style.FontSize(12), style.Padding(5, 10)).OnClick(a.exitTrackSelect)
+		actionButton(T("Cancel Selection")).Key("cancel-selection").Style(style.FontSize(12), style.Padding(5, 10)).OnClick(a.exitTrackSelect)
 	})
 }
 

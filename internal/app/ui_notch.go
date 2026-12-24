@@ -597,7 +597,7 @@ func (n *notch) helloRow(helloAnim, openAnim *ui.Animated, wFn func() float32) {
 			ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(700), style.SingleLine(true))
 			ui.Text(hint).Style(style.FontSize(11.5), style.TextColor(white.Alpha(0.55)), style.SingleLine(true))
 		})
-		b := ui.ButtonBase().Key("keep").Style(style.Padding(6, 14), style.Radius(999), style.Background(a.pal.accent)).FocusRing(false).Label(T("Turn On the Notch Player"))
+		b := pressGlass(ui.ButtonBase(), 999).Key("keep").Style(style.Padding(6, 14), style.Radius(999), style.Background(a.pal.accent)).FocusRing(false).Label(T("Turn On the Notch Player"))
 		b.Children(func() { ui.Text(T("Turn On")).Style(style.FontSize(12.5), style.FontWeight(600)) })
 		b.OnClick(func() {
 			n.keep()
@@ -626,7 +626,7 @@ func (n *notch) idle(openAnim *ui.Animated, wFn func() float32) {
 				ui.Text(mygo.App.Name()).Style(style.FontSize(14), style.FontWeight(700))
 				ui.Text(T("Not Playing")).Style(style.FontSize(12), style.TextColor(white.Alpha(0.5)))
 			})
-			b := ui.ButtonBase().Key("open").Style(style.Padding(6, 14), style.Radius(999), style.Background(white.Alpha(0.14))).FocusRing(false)
+			b := pressGlass(ui.ButtonBase(), 999).Key("open").Style(style.Padding(6, 14), style.Radius(999), style.Background(white.Alpha(0.14))).FocusRing(false)
 			b.Children(func() { ui.Text(T("Open")).Style(style.FontSize(12.5), style.FontWeight(600)) })
 			b.OnClick(func() {
 				a.showMain()

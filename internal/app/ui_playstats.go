@@ -290,7 +290,7 @@ func (a *app) statsPluginHint() {
 		}
 		label := T("More platforms appear once their plugins are up to date")
 		p := a.pal
-		b := ui.ButtonBase().Key("stats-plugin-hint").Style(style.AlignSelf(style.Start), style.Padding(0, 2, 0, 2), style.Radius(6)).Label(label)
+		b := pressGlass(ui.ButtonBase(), 6).Key("stats-plugin-hint").Style(style.AlignSelf(style.Start), style.Padding(0, 2, 0, 2), style.Radius(6)).Label(label)
 		b.Children(func() {
 			ui.Text(label).Style(style.FontSize(12.5), style.TextColor(p.muted))
 		})
@@ -327,7 +327,7 @@ func (a *app) statsPageHeader(localSelected bool) {
 	})
 }
 
-// 来源和时间是两种筛选：来源用下划线导航，周期保留分段控件。
+// 统计来源在玻璃模式下共用筛选底色，关闭时用下划线区分选中项。
 func (a *app) statsTabs(libraries []*library, selected string) {
 	p := a.pal
 	current := len(libraries)
@@ -350,8 +350,15 @@ func (a *app) statsTabs(libraries []*library, selected string) {
 		}
 		b := ui.ButtonBase().Key("stats-tab-"+id).Style(style.Height(32), style.Padding(0, 2), style.Align(style.Center), style.Justify(style.Center)).Label(T("Listening Stats") + " · " + label)
 		b.Style(style.TextColor(p.muted), style.Hover(style.TextColor(p.text)), style.Checked(style.TextColor(p.text)))
+		glassy := a.glassOn(ui.Current())
+		if glassy {
+			b.Style(style.PaddingX(8), style.Radius(6), style.Checked(style.Background(p.selectedTint())))
+		}
 		return b.Children(func() {
 			ui.Text(label).Style(style.FontSize(14), style.FontWeight(650))
+			if glassy {
+				return
+			}
 			ui.Show(active, func() {
 				ui.Box().Style(style.Position(style.Absolute), style.Bottom(0), style.Left(2), style.Right(2), style.Height(3), style.Radius(2), style.Background(p.accent),
 					ui.Animate(&ui.Transition{Match: statsTabUnderline{}, Animation: contentEase})).PassThrough(true)
@@ -1094,7 +1101,7 @@ func (a *app) statsErrorPanel(message string, retry func()) {
 	a.statsCard("stats-error", func() {
 		ui.Column().Style(style.Gap(12), style.Padding(12, 0)).Children(func() {
 			ui.Text(message).Style(style.FontSize(13), style.TextColor(a.pal.muted))
-			ui.Button(T("Retry")).Key("stats-retry").OnClick(retry)
+			actionButton(T("Retry")).Key("stats-retry").OnClick(retry)
 		})
 	})
 }

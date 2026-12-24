@@ -198,6 +198,7 @@ func (a *app) commandPaletteView() {
 		return side + (w-side-panelW())/2
 	}
 	panel := ui.Column().Key("command-panel").Style(s.Position(s.Absolute), s.Top(func() float32 { return min(96, size.Get().Height*0.14) }), s.Left(left), s.Width(panelW), s.Radius(14), s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline), s.Shadow(s.BoxShadow{X: 0, Y: 18, Blur: 48, Spread: -8, Color: s.RGBA(0, 0, 0, 0.45)}), s.Overflow(s.Clip)).OnPointer(func(ui.PointerEvent) {})
+	a.glassPanel(panel)
 	paletteFade(panel)
 	panel.ObserveInput(func(ev ui.InputEvent) {
 		if ev.Kind != ui.InputKeyDown {
@@ -245,9 +246,9 @@ func (a *app) commandPaletteView() {
 			}
 			for i, item := range st.matches {
 				index := i
-				row := ui.ButtonBase().Key("command-"+item.title).Style(s.Direction(s.Horizontal), s.Gap(10), s.Height(38), s.Padding(0, 16), s.Align(s.Center)).FocusRing(false).Label(item.title)
+				row := choiceGlass(ui.ButtonBase(), 6, func() bool { return index == st.at }).Key("command-"+item.title).Style(s.Direction(s.Horizontal), s.Gap(10), s.Height(38), s.Padding(0, 16), s.Align(s.Center)).FocusRing(false).Label(item.title)
 				if i == st.at {
-					row.Style(s.Background(p.accent.Alpha(0.14)))
+					row.Style(s.Radius(6), s.Background(p.accent.Alpha(0.14)))
 				} else {
 					row.Style(s.Hover(s.Background(p.hover)))
 				}

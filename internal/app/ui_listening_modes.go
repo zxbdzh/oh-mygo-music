@@ -106,7 +106,7 @@ func (a *app) commonModes(d *browseData, sec *music.Section, cols int) {
 	at := min(d.commonFirst/cols, pages-1)
 	a.browseHeading(sec, 0, func() {
 		if full != nil && full.err != "" {
-			ui.Button(T("Retry")).Key("retry").OnClick(func() {
+			actionButton(T("Retry")).Key("retry").OnClick(func() {
 				a.loadBrowse(a.library, sec.MorePage, true)
 			})
 		}

@@ -446,6 +446,7 @@ func (a *app) nativeVolumeSlider(pop popover) {
 	s.OnScroll(a.scrollVolume)
 	press := ui.NewSignal(false)
 	s.OnPress(press.Set)
+	reveal, trail := sliderLens(s, press, v)
 	ui.Effect(func() { press.Get(); v.Get(); s.Repaint() })
 	accent := a.pal.accent
 	if a.npDarkSurface() {
@@ -459,6 +460,13 @@ func (a *app) nativeVolumeSlider(pop popover) {
 		y := foot - (foot-top)*v
 		p.Fill(ui.Rect{X: x, Y: top - track/2, W: track, H: foot - top + track}, pop.track, track/2)
 		p.Fill(ui.Rect{X: x, Y: y, W: track, H: foot - y + track/2}, accent, track/2)
+		// 竖向音量从下向上增加，只旋转透镜，滑杆的命中区和键盘方向保持不变。
+		if t := reveal.Peek(); t > 0.01 && controlGlass(p) {
+			p.Transform(ui.Rotation(-90).Then(ui.Translation(r.Center().X, foot)), func() {
+				drawSliderLens(p, ui.Rect{W: foot - top}, v, t, abs32(v-trail.Peek()), p.Theme().Resolve(accent), true)
+			})
+			return
+		}
 		k := ui.Rect{X: r.X + (r.W-knob)/2, Y: y - knob/2, W: knob, H: knob}
 		p.Shadow(k, knob/2, 0, 0.5, 1.5, 0, style.RGBA(0, 0, 0, 0.3))
 		p.Shadow(k, knob/2, 0, 1, 4, 0, style.RGBA(0, 0, 0, 0.12))

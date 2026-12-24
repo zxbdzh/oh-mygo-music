@@ -20,15 +20,15 @@ func (a *app) homeEntries(feature *music.Section) {
 	ui.Row().Style(s.Height(32), s.Align(s.Center), s.Gap(8)).Children(func() {
 		if station {
 			st := &lib.stations[0]
-			pillButton(iconWaveform, st.Name, p.subtle, p.text).Style(s.Height(32), s.Radius(999), s.MaxWidth(200)).OnClick(func() { a.playStation(lib, st) })
+			capsuleButton(iconWaveform, st.Name, p.subtle, p.text).Style(s.Height(32), s.MaxWidth(200)).OnClick(func() { a.playStation(lib, st) })
 		}
 		if feature != nil {
-			pillButton(iconWall, T("Browse as Wall"), p.subtle, p.text).Style(s.Height(32), s.Radius(999)).OnClick(func() { a.browseWall(feature.Title, feature.Tracks) })
+			capsuleButton(iconWall, T("Browse as Wall"), p.subtle, p.text).Style(s.Height(32)).OnClick(func() { a.browseWall(feature.Title, feature.Tracks) })
 		}
 		if lib.signedOut() {
-			pillButton(iconUser, T("Sign In"), p.text, p.bg).Style(s.Height(32), s.Radius(999)).OnClick(func() { a.promptSignIn(lib) })
+			capsuleButton(iconUser, T("Sign In"), p.text, p.bg).Style(s.Height(32)).OnClick(func() { a.promptSignIn(lib) })
 		} else if lib.id == local.ID {
-			pillButton(iconFolder, T("Add Local Music"), p.subtle, p.text).Label(T("Add a Music Folder")).Style(s.Height(32), s.Radius(999)).OnClick(a.addMusicFolder)
+			capsuleButton(iconFolder, T("Add Local Music"), p.subtle, p.text).Label(T("Add a Music Folder")).Style(s.Height(32)).OnClick(a.addMusicFolder)
 		}
 	})
 }
@@ -82,7 +82,7 @@ func (a *app) homeHero(tr *music.Track) {
 					if playing {
 						icon, text = iconPause, T("Pause")
 					}
-					pillButton(icon, text, white, darkPalette.bg).Label(text).Style(s.Height(36), s.Radius(999), s.Padding(0, 20, 0, 14)).OnClick(a.pl.TogglePlay)
+					capsuleButton(icon, text, white, darkPalette.bg).Label(text).Style(s.Height(36), s.Padding(0, 20, 0, 14)).OnClick(a.pl.TogglePlay)
 				})
 				ui.DynamicOn(func() *playSource { a.ps.queueRev.Get(); return a.playSource }, func(src *playSource) {
 					// 最近播放已在紧邻的标题里，使用和侧栏相同的历史图标。

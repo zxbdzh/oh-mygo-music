@@ -516,7 +516,7 @@ func (a *app) inputRow(pageID string, section int, in *music.Input) {
 			field.Label(T(in.Label))
 		}
 		if in.Submit != "" {
-			button := ui.ButtonBase().Key("browse-input-submit-"+strconv.Itoa(section)).
+			button := pressGlass(ui.ButtonBase(), 8).Key("browse-input-submit-"+strconv.Itoa(section)).
 				Style(style.Padding(7, 16), style.Radius(8), style.Background(a.pal.accent)).FocusRing(false)
 			button.Children(func() {
 				ui.Text(in.Submit).Style(style.FontSize(13), style.TextColor(a.pal.onAccent))
@@ -557,7 +557,7 @@ func (a *app) browseHeading(sec *music.Section, margin float32, controls func())
 		ui.Text(sec.Title).Style(style.FontSize(size), style.FontWeight(weight), style.LetterSpacing(-0.3), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 		controls()
 		if sec.MorePage != "" {
-			more := ui.ButtonBase().Key("more").Style(style.Padding(2, 8), style.Radius(6)).FocusRing(false).Label(moreText)
+			more := pressGlass(ui.ButtonBase(), 6).Key("more").Style(style.Padding(2, 8), style.Radius(6)).FocusRing(false).Label(moreText)
 			more.Style(style.Hover(style.Background(a.pal.hover)))
 			more.Children(func() {
 				ui.Text(moreText).Style(style.FontSize(13), style.TextColor(a.pal.muted))

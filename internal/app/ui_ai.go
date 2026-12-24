@@ -392,7 +392,7 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 			ui.Column().Style(style.Width(320), style.MaxWidth(style.Percent(60)), style.Gap(6)).Children(func() {
 				draft := ensureSignal(&a.aiKeyDraft)
 				ui.TextInput(draft).Password(true).Key("ai-key").Label(T("API Key")).Style(style.FontSize(13))
-				ui.Button(T("Save Key")).Key("ai-save-key").Disabled(func() bool { return strings.TrimSpace(draft.Get()) == "" }).OnClick(func() {
+				actionButton(T("Save Key")).Key("ai-save-key").Disabled(func() bool { return strings.TrimSpace(draft.Get()) == "" }).OnClick(func() {
 					a.saveAIKey()
 				})
 				if a.aiStatus != "" {
@@ -401,7 +401,7 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 			})
 		})
 		row(T("Test Connection"), "", func() {
-			ui.Button(T("Test Connection")).Key("ai-test").
+			actionButton(T("Test Connection")).Key("ai-test").
 				Disabled(func() bool {
 					a.settingEditsRev.Get()
 					return a.aiTesting || s.AIBaseURL == "" || s.AIModel == ""
@@ -426,7 +426,7 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 					chosen.Set(names[index])
 				}
 			}
-			ui.Select(chosen, names).Key("ai-web-provider").Label(T("Web Search")).Style(style.Width(170)).OnChange(func() {
+			glassSelect(chosen, names).Key("ai-web-provider").Label(T("Web Search")).Style(style.Width(170)).OnChange(func() {
 				for index, name := range names {
 					if name == chosen.Peek() {
 						if s.AIWebProvider != values[index] {
@@ -446,7 +446,7 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 				ui.Column().Style(style.Width(320), style.MaxWidth(style.Percent(60)), style.Gap(6)).Children(func() {
 					draft := ensureSignal(&a.aiWebKeyDraft)
 					ui.TextInput(draft).Password(true).Key("ai-web-key").Label(T("Search API Key")).Style(style.FontSize(13))
-					ui.Button(T("Save Key")).Key("ai-web-save-key").
+					actionButton(T("Save Key")).Key("ai-web-save-key").
 						Disabled(func() bool { return strings.TrimSpace(draft.Get()) == "" }).OnClick(func() {
 						a.saveAIWebKey()
 					})
@@ -458,7 +458,7 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 		}
 		row(T("Suggest After Like"), T("After a like, ask for a playlist in the background and show it only when the model is confident."), func() {
 			autoSuggest := ui.NewSignal(!s.AIAutoSuggestDisabled)
-			ui.Switch(autoSuggest, "").Label(T("Suggest After Like")).Key("ai-auto-suggest").OnChange(func() {
+			glassSwitch(autoSuggest, "").Label(T("Suggest After Like")).Key("ai-auto-suggest").OnChange(func() {
 				s.AIAutoSuggestDisabled = !autoSuggest.Peek()
 				a.changed()
 			})
@@ -539,7 +539,7 @@ func (a *app) aiPreferencesSettings(p palette, block settingsBlock) {
 		// 手动添加默认收起，点开才占一行的位置。
 		if !a.aiPrefOpen {
 			ui.Row().Key("ai-pref-add-row").Style(style.Padding(8, 16, 12, 16)).Children(func() {
-				ui.Button(T("Add a Preference")).Key("ai-pref-add").OnClick(func() {
+				actionButton(T("Add a Preference")).Key("ai-pref-add").OnClick(func() {
 					a.aiPrefOpen = true
 					bump(a.settingsRev)
 				})
@@ -556,11 +556,11 @@ func (a *app) aiPreferencesSettings(p palette, block settingsBlock) {
 			in.OnSubmit(func() {
 				a.addAIPreference()
 			})
-			ui.Button(T("Save")).Key("ai-pref-save").
+			actionButton(T("Save")).Key("ai-pref-save").
 				Disabled(func() bool { return strings.TrimSpace(draft.Get()) == "" }).OnClick(func() {
 				a.addAIPreference()
 			})
-			ui.Button(T("Cancel")).Key("ai-pref-cancel").OnClick(func() {
+			actionButton(T("Cancel")).Key("ai-pref-cancel").OnClick(func() {
 				a.aiPrefDraft.Set("")
 				a.aiPrefOpen = false
 				bump(a.settingsRev)

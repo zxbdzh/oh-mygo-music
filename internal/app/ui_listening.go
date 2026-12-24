@@ -32,7 +32,7 @@ func (v *listeningView) summary() string {
 func (a *app) listeningButton(lib *library, p palette) {
 	v := &a.books
 	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-		ui.Button(T("Audiobook progress sync")).Key("listening-settings").OnClick(func() {
+		actionButton(T("Audiobook progress sync")).Key("listening-settings").OnClick(func() {
 			v.draft = listening.Config{Directory: "myMusic/"}
 			if a.settings.Listening != nil {
 				v.draft = *a.settings.Listening
@@ -72,7 +72,7 @@ func (a *app) listeningDialog() {
 			ui.Row().Style(s.Align(s.Center)).Children(func() {
 				ui.Text(title).Style(s.FontSize(17), s.FontWeight(700), s.TextColor(p.text))
 				ui.Spacer()
-				ui.Button(T("Close")).OnClick(func() { open.Set(false) })
+				actionButton(T("Close")).OnClick(func() { open.Set(false) })
 			})
 			if v.book != "" {
 				a.listeningChoices(v.book, p)
@@ -112,18 +112,18 @@ func (a *app) listeningDialog() {
 					if v.status.Legacy > 0 {
 						ui.Text(fmt.Sprintf(T("%d books from the old profile: sync them to this one?"), v.status.Legacy)).Style(s.FontSize(13))
 						ui.Row().Style(s.Gap(8)).Children(func() {
-							ui.Button(T("Merge into this profile and turn on")).Disabled(blocked).OnClick(func() { a.configureListening(lib, "import") })
-							ui.Button(T("Keep old records on this computer and turn on")).Disabled(blocked).OnClick(func() { a.configureListening(lib, "keep") })
+							actionButton(T("Merge into this profile and turn on")).Disabled(blocked).OnClick(func() { a.configureListening(lib, "import") })
+							actionButton(T("Keep old records on this computer and turn on")).Disabled(blocked).OnClick(func() { a.configureListening(lib, "keep") })
 						})
 					} else {
-						ui.Button(T("Turn on sync")).Disabled(blocked).OnClick(func() { a.configureListening(lib, "keep") })
+						actionButton(T("Turn on sync")).Disabled(blocked).OnClick(func() { a.configureListening(lib, "keep") })
 					}
 				} else {
 					c := v.session.Config
 					ui.Text(c.Server+"  ·  "+c.Directory).Style(s.FontSize(12), s.SingleLine(true), s.TextColor(p.muted))
 					ui.Row().Style(s.Gap(10)).Children(func() {
-						ui.Button(T("Sync now")).Disabled(v.busy || v.saving).OnClick(func() { a.syncListening(true) })
-						ui.Button(T("Turn off sync")).Disabled(v.saving).OnClick(func() { a.configureListening(lib, "") })
+						actionButton(T("Sync now")).Disabled(v.busy || v.saving).OnClick(func() { a.syncListening(true) })
+						actionButton(T("Turn off sync")).Disabled(v.saving).OnClick(func() { a.configureListening(lib, "") })
 					})
 					books := make([]string, 0, len(v.status.Marks))
 					for book := range v.status.Marks {
@@ -178,7 +178,7 @@ func (a *app) listeningChoices(book string, p palette) {
 			ui.Text(chapter+"   "+clock(time.Duration(mark.Position/1000)*time.Second)).Style(s.FontSize(13), s.SingleLine(true))
 			ui.Text(label+"  ·  "+time.UnixMilli(mark.Updated).Format("01-02 15:04")).Style(s.FontSize(12), s.TextColor(p.muted))
 		})
-		ui.Button(T("Continue")).Disabled(v.saving).OnClick(func() {
+		actionButton(T("Continue")).Disabled(v.saving).OnClick(func() {
 			track := music.Track{Source: listening.Source, ShowID: book, ID: book + "-" + mark.Chapter, Name: chapter, Resume: true}
 			a.playTrackFrom(name, []music.Track{track}, 0)
 		})
@@ -240,4 +240,3 @@ func (a *app) configureListening(lib *library, legacy string) {
 		})
 	}()
 }
-

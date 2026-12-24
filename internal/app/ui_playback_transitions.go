@@ -74,7 +74,7 @@ func (a *app) transitionDuration(row settingsRow, key, label string, value *int,
 			}
 		}
 		// 180/260ms 作为独立选项保留，不因控件的标准步进被隐式取整。
-		ui.Select(selected, labels).Key(key).Label(label).Style(s.Width(170)).Disabled(disabled).OnChange(func() {
+		glassSelect(selected, labels).Key(key).Label(label).Style(s.Width(170)).Disabled(disabled).OnChange(func() {
 			for index, option := range labels {
 				if option == selected.Peek() {
 					*value = values[index]

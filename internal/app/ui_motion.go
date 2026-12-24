@@ -179,7 +179,7 @@ func (a *app) filterTabs(row ui.Element, count, current int, change func(int), r
 	row.Children(func() {
 		for i := range buttons {
 			active := func() bool { return preview.Get() == i || preview.Get() < 0 && current == i }
-			buttons[i] = render(i, active).Checked(active).Style(s.Pressed(s.Scale(0.97)), roundBtnTransition).OnClick(func() { choose(i) })
+			buttons[i] = choiceGlass(render(i, active), 6, active).Checked(active).Style(s.Pressed(s.Scale(0.97)), roundBtnTransition).OnClick(func() { choose(i) })
 		}
 	})
 	tabGestures(row, buttons, preview, func() int { return current }, choose, &a.pageSwipe)

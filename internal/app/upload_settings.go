@@ -176,13 +176,13 @@ func (a *app) uploadSettings(p palette, row settingsRow, block settingsBlock) {
 		acc := a.uploadAccount(platform.id)
 		row(Tf("%s publishing account", T(platform.name)), a.uploadAccountStatus(platform.id, acc), func() {
 			ui.Row().Style(s.Gap(6), s.Wrap(true)).Children(func() {
-				ui.Button(T("Check")).Key("upload-check-" + platform.id).Disabled(acc.checking).OnClick(func() {
+				actionButton(T("Check")).Key("upload-check-" + platform.id).Disabled(acc.checking).OnClick(func() {
 					a.checkUploadAccount(platform.id)
 				})
-				ui.Button(T("Open Sign-in Page")).Key("upload-signin-" + platform.id).OnClick(func() {
+				actionButton(T("Open Sign-in Page")).Key("upload-signin-" + platform.id).OnClick(func() {
 					a.openUploadSignIn(platform)
 				})
-				ui.Button(T("Creator Center")).Key("upload-creator-" + platform.id).OnClick(func() {
+				actionButton(T("Creator Center")).Key("upload-creator-" + platform.id).OnClick(func() {
 					a.openCreatorPage(platform, platform.manageURL)
 				})
 			})

@@ -264,7 +264,7 @@ func (a *app) sleepTimerControl(kind string, color style.Color, dark, centerAnch
 	if !active {
 		button = iconButton(iconSleep, 16, color, T("Sleep Timer")).Key("sleep-timer").Tooltip(T("Sleep Timer"))
 	} else {
-		button = ui.ButtonBase().Key("sleep-timer").Style(style.Height(28), style.Padding(0, 9, 0, 9), style.Gap(5), style.Radius(999), style.Align(style.Center), style.TextColor(accent)).Label(T("Sleep Timer")).Tooltip(status)
+		button = pressGlass(ui.ButtonBase(), 999).Key("sleep-timer").Style(style.Height(28), style.Padding(0, 9, 0, 9), style.Gap(5), style.Radius(999), style.Align(style.Center), style.TextColor(accent)).Label(T("Sleep Timer")).Tooltip(status)
 		bg := accent.Alpha(0.14)
 		button.Style(style.Background(bg), style.Hover(style.Background(accent.Alpha(0.22))), ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
 		button.Style(style.Pressed(style.Scale(0.94)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
@@ -369,7 +369,7 @@ func (a *app) sleepTimerPopover(panel ui.Element, tick *ui.Signal[int], dark boo
 			}
 			for _, item := range modes {
 				selected := a.sleep.mode == item.mode
-				btn := ui.ButtonBase().Key(item.mode).Style(style.Grow(1), style.Basis(0), style.Height(28), style.Padding(0, 6, 0, 6), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).Disabled(item.disabled).Label(item.label).FocusRing(false)
+				btn := choiceGlass(ui.ButtonBase(), 7, func() bool { return selected }).Key(item.mode).Style(style.Grow(1), style.Basis(0), style.Height(28), style.Padding(0, 6, 0, 6), style.Radius(7), style.Align(style.Center), style.Justify(style.Center)).Disabled(item.disabled).Label(item.label).FocusRing(false)
 				bg := style.Transparent
 				fg := muted
 				if selected {
@@ -398,7 +398,7 @@ func (a *app) sleepTimerPopover(panel ui.Element, tick *ui.Signal[int], dark boo
 	ui.Row().Style(style.Gap(6)).Children(func() {
 		for _, mins := range sleepPresetMinutes {
 			label := Tf("%dm", mins)
-			btn := ui.ButtonBase().Key(mins).Style(style.Grow(1), style.Basis(0), style.Height(30), style.Radius(8), style.Align(style.Center), style.Justify(style.Center)).Label(label).FocusRing(false)
+			btn := pressGlass(ui.ButtonBase(), 8).Key(mins).Style(style.Grow(1), style.Basis(0), style.Height(30), style.Radius(8), style.Align(style.Center), style.Justify(style.Center)).Label(label).FocusRing(false)
 			// 悬停与按下是同一档底色，用状态样式表表达，不再逐帧查询。
 			btn.Style(style.Background(hover), style.Hover(style.Background(press)), style.Pressed(style.Background(press)), style.TextColor(ink)).Children(func() {
 				ui.Text(label).Style(style.FontSize(12), style.FontWeight(600), style.FontFeatures("tnum"), style.SingleLine(true))
@@ -428,7 +428,7 @@ func (a *app) sleepTimerPopover(panel ui.Element, tick *ui.Signal[int], dark boo
 				Placeholder(T("1–720 min")).Key("sleep-custom-minutes").
 				Label(T("Custom minutes")).Style(style.FontSize(12.5), style.Grow(1), style.MinWidth(0))
 			in.OnChange(func() { a.sleep.customError = ""; errText.Set("") })
-			setBtn := ui.ButtonBase().Key("sleep-set").Style(style.Height(30), style.Padding(0, 12, 0, 12), style.Radius(8), style.Align(style.Center), style.Justify(style.Center), style.Background(a.pal.accent), style.TextColor(a.pal.onAccent)).Label(T("Set")).FocusRing(false)
+			setBtn := pressGlass(ui.ButtonBase(), 8).Key("sleep-set").Style(style.Height(30), style.Padding(0, 12, 0, 12), style.Radius(8), style.Align(style.Center), style.Justify(style.Center), style.Background(a.pal.accent), style.TextColor(a.pal.onAccent)).Label(T("Set")).FocusRing(false)
 			setBtn.Children(func() {
 				ui.Text(T("Set")).Style(style.FontSize(12), style.FontWeight(600), style.SingleLine(true))
 			})
@@ -440,7 +440,7 @@ func (a *app) sleepTimerPopover(panel ui.Element, tick *ui.Signal[int], dark boo
 		})
 	})
 	if a.sleep.active {
-		cancelBtn := ui.ButtonBase().Key("sleep-cancel").Style(style.Height(32), style.Radius(8), style.Align(style.Center), style.Justify(style.Center)).
+		cancelBtn := pressGlass(ui.ButtonBase(), 8).Key("sleep-cancel").Style(style.Height(32), style.Radius(8), style.Align(style.Center), style.Justify(style.Center)).
 			Label(T("Cancel Timer")).FocusRing(false)
 		// 悬停与按下是同一档底色，用状态样式表表达。
 		cancelBtn.Style(style.Background(hover), style.Hover(style.Background(press)), style.Pressed(style.Background(press)), style.TextColor(ink)).Children(func() {

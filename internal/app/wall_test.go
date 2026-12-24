@@ -1295,6 +1295,17 @@ func TestWallSettingsApply(t *testing.T) {
 	if a.settings.WallTintLevel != "strong" {
 		t.Errorf("the tint is %q, want strong", a.settings.WallTintLevel)
 	}
+	// 预设和滑杆必须共享同一档位，越过最后一档仍吸附在最近视角。
+	settled(tt)
+	zoom, ok := tt.AccessByRole(ui.RoleSlider, T("View"))
+	if !ok {
+		t.Fatal("no wall zoom slider")
+	}
+	tt.Drag(zoom.Bounds.Center(), ui.Point{X: zoom.Bounds.X + zoom.Bounds.W + 4, Y: zoom.Bounds.Center().Y})
+	tt.Frame()
+	if a.settings.WallScale != 1.25 {
+		t.Fatalf("zoom after drag = %v, want 1.25", a.settings.WallScale)
+	}
 	for _, label := range []string{T("Lights Out"), T("Show Numbers"), T("Follow the Song")} {
 		clickSettingRole(t, tt, ui.RoleSwitch, label)
 		tt.Frame()

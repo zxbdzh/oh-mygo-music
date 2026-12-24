@@ -319,7 +319,7 @@ func (a *app) radioCard(lib *library, compact bool) {
 						if a.radioStarting != "" {
 							label = T("Tuning in…")
 						}
-						pillButton(iconPlay, label, white, s.Hex("#1d1d1f")).Style(s.Radius(18)).Key("start").OnClick(func() {
+						capsuleButton(iconPlay, label, white, s.Hex("#1d1d1f")).Key("start").OnClick(func() {
 							a.playStation(lib, first)
 						})
 					})
@@ -338,7 +338,7 @@ func (a *app) radioCard(lib *library, compact bool) {
 				}
 				ui.Row().Style(s.Gap(14), s.Align(s.Center), s.Margin(controlsGap, 0, 0, -8)).Children(func() {
 					a.likeButton(tr, 20, white.Alpha(0.8))
-					play := ui.ButtonBase().Key("play").Style(s.Width(56), s.Height(56), s.Align(s.Center), s.Justify(s.Center), s.Radius(999), s.Background(white), s.TextColor(s.Hex("#1d1d1f"))).Label(T("Play/Pause"))
+					play := pressGlass(ui.ButtonBase(), 999).Key("play").Style(s.Width(56), s.Height(56), s.Align(s.Center), s.Justify(s.Center), s.Radius(999), s.Background(white), s.TextColor(s.Hex("#1d1d1f"))).Label(T("Play/Pause"))
 					play.Style(s.Pressed(s.Scale(0.92)), s.Hover(s.Scale(1.05)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
 					play.Children(func() { playPause(a.ps.playing.Get, 22) })
 					play.OnClick(func() {

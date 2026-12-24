@@ -117,7 +117,7 @@ func (a *app) releaseNotesRow(v changelogVersion) {
 	p := appPalette
 	open := a.releaseNotesOpen[v.Version]
 	ui.Column().Style(style.Padding(16, 10, 16, 12), style.Gap(6)).Children(func() {
-		head := ui.ButtonBase().Style(style.Gap(8), style.Align(style.Center), style.Padding(0), style.Radius(6), style.Hover(style.Background(p.hover.Over(p.bg))))
+		head := pressGlass(ui.ButtonBase(), 6).Style(style.Gap(8), style.Align(style.Center), style.Padding(0), style.Radius(6), style.Hover(style.Background(p.hover.Over(p.bg))))
 		head.OnClick(func() {
 			a.releaseNotesOpen[v.Version] = !open
 			bump(a.settingsRev)

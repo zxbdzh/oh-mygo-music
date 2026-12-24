@@ -191,9 +191,9 @@ func (a *app) downloadGroupCard(g downloadGroup, p palette) {
 			})
 			ui.ProgressBar(progress / float64(len(g.tasks))).Style(s.Width(110)).Label(fmt.Sprintf("%d%%", int(progress/float64(len(g.tasks))*100)))
 			if running > 0 {
-				ui.Button(T("Pause transfer")).Label(Tf("Pause batch: %s", g.name)).OnClick(func() { a.pauseDownloads(g.tasks) })
+				actionButton(T("Pause transfer")).Label(Tf("Pause batch: %s", g.name)).OnClick(func() { a.pauseDownloads(g.tasks) })
 			} else if paused > 0 {
-				ui.Button(T("Resume transfer")).Label(Tf("Resume batch: %s", g.name)).OnClick(func() { a.resumeDownloads(g.tasks) })
+				actionButton(T("Resume transfer")).Label(Tf("Resume batch: %s", g.name)).OnClick(func() { a.resumeDownloads(g.tasks) })
 			}
 		})
 		if open {

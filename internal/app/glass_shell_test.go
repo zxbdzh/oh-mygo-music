@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -37,6 +38,39 @@ func patternedCover() *image.RGBA {
 		}
 	}
 	return img
+}
+
+// 带文字的开关整行可点，拖出取消不保存，键盘切换和读屏状态始终一致。
+func TestGlassSwitchInput(t *testing.T) {
+	var enabled bool
+	saves := 0
+	tt := ui.NewTester(func() {
+		switchSetting(&enabled, "Overlay", func() { saves++ })
+	}, 220, 90)
+	settled(tt)
+	control, ok := tt.AccessByRole(ui.RoleSwitch, "Overlay")
+	if !ok {
+		t.Fatal("missing switch")
+	}
+	r := control.Bounds
+	label := ui.Point{X: r.X + r.W - 8, Y: r.Center().Y}
+	tt.Press(label, 0)
+	settled(tt)
+	tt.Release(ui.Point{X: label.X, Y: r.Y + r.H + 20})
+	if enabled || saves != 0 {
+		t.Fatal("dragging away saved the switch")
+	}
+	tt.ClickAt(label)
+	settled(tt)
+	if node, ok := tt.AccessByRole(ui.RoleSwitch, "Overlay"); !ok || !node.Checked || !enabled || saves != 1 {
+		t.Fatalf("label click: checked=%v, enabled=%v, saves=%d", node.Checked, enabled, saves)
+	}
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, HighContrast: true})
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if node, ok := tt.AccessByRole(ui.RoleSwitch, "Overlay"); !ok || node.Checked || enabled || saves != 2 {
+		t.Fatalf("keyboard toggle: checked=%v, enabled=%v, saves=%d", node.Checked, enabled, saves)
+	}
 }
 
 // 浏览页封面氛围与正在播放页背景使用独立缓存，切歌或打开关闭播放页不能互相踩踏且静止零帧。
@@ -336,6 +370,74 @@ func TestTopBarNavigationAndBottomScrollClearance(t *testing.T) {
 	settled(tt)
 	if a.route != playlist {
 		t.Fatalf("Forward navigated to %+v, want %+v", a.route, playlist)
+	}
+}
+
+// 同一窗口里切换玻璃和辅助显示，对照实际滑杆、播放键与弹层，避免重启掩盖样式没有刷新的问题。
+func TestGlassControlFrames(t *testing.T) {
+	dir := framesDir(t)
+	defer i18n.SetLanguage(i18n.Language())
+	i18n.SetLanguage(i18n.Chinese)
+	a := newTestApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	previous := glass.OverrideReduceTransparency
+	t.Cleanup(func() { glass.OverrideReduceTransparency = previous })
+	a.settings.applyGlass()
+	fake(a).info.Name = "示例曲库"
+	a.setPlayerVolume(0.62)
+	tracks := framesTracks(a)
+	a.recentTracks = tracks
+	a.pl.Cue(tracks)
+	a.pl.SetLyrics(lyrics.Build("[00:36]日光穿过车窗\n[01:27]站台上落了一地梧桐叶\n[02:02]沿着河岸慢慢走", ""))
+	a.pl.Hold(39 * time.Second)
+	tt := ui.NewTester(a.view, 1120, 820)
+	tt.SetDark(true)
+	save := func(name string) {
+		settled(tt)
+		saveFrame(t, dir, "glass-"+name+".png", tt.Image())
+	}
+	settled(tt)
+	tt.Press(tabPoint(t, tt, T("Pause")), 0)
+	save("home-press")
+	tt.Release(ui.Point{})
+	tt.Key(ui.Cmd, ui.KeyK)
+	save("commands")
+	tt.Key(0, ui.KeyEscape)
+	settled(tt)
+	a.nowPlaying.Set(true)
+	settled(tt)
+	tt.Press(tabPoint(t, tt, T("Play/Pause")), 0)
+	save("play-press")
+	tt.Release(ui.Point{})
+	settled(tt)
+	tt.Press(tabPoint(t, tt, T("Progress")), 0)
+	save("seek")
+	tt.Release(tabPoint(t, tt, T("Progress")))
+	a.nowPlaying.Set(false)
+	a.open(route{page: pageSettings, id: "general"})
+	for _, mode := range []string{"on", "off", "system", "contrast", "light"} {
+		prefs := ui.Preferences{ReduceMotion: true, ReduceTransparency: mode == "system", HighContrast: mode == "contrast"}
+		tt.SetPreferences(prefs)
+		tt.SetDark(mode != "light")
+		a.settings.Appearance = "dark"
+		if mode == "light" {
+			a.settings.Appearance = "light"
+		}
+		if mode == "contrast" || mode == "light" {
+			a.settings.Glass = "on"
+		} else {
+			a.settings.Glass = mode
+		}
+		a.changed()
+		settled(tt)
+		slider, ok := tt.AccessByRole(ui.RoleSlider, T("Backdrop Blur"))
+		if !ok {
+			t.Fatal("missing blur slider")
+		}
+		at := slider.Bounds.Center()
+		tt.Press(at, 0)
+		save("settings-" + mode)
+		tt.Release(at)
 	}
 }
 

@@ -45,7 +45,7 @@ func (a *app) uploadAskDialog() {
 			panel.Style(s.Width(min(510, width-32)), s.Padding(18, 20), s.Gap(12), s.Radius(16), s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline), s.TextColor(p.text))
 			ui.Row().Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 				ui.Text(T("Review public posts")).Style(s.FontSize(18), s.FontWeight(700), s.Grow(1))
-				ui.Button(T("Publishing Settings")).Key("presets").Style(s.FontSize(12)).OnClick(func() {
+				actionButton(T("Publishing Settings")).Key("presets").Style(s.FontSize(12)).OnClick(func() {
 					// 设置现已在主窗口内，离开预览即撤销本次公开确认。
 					open.Set(false)
 					a.uploadAsk = nil
@@ -61,7 +61,7 @@ func (a *app) uploadAskDialog() {
 							continue
 						}
 						checked := ui.NewSignal(uploadTargetChosen(ask.targets, p.id))
-						ui.Checkbox(checked, T(p.name)).Key("ask-" + p.id).OnChange(func() {
+						glassCheckbox(checked, T(p.name)).Key("ask-" + p.id).OnChange(func() {
 							ask.targets = toggleUploadTarget(ask.targets, p.id)
 							bump(changed)
 						})
@@ -94,7 +94,7 @@ func (a *app) uploadAskDialog() {
 										ui.Spacer()
 										for _, platform := range uploadPlatforms {
 											if platform.id == id {
-												ui.Button(T("Creator Center")).Style(s.FontSize(12)).OnClick(func() { a.openCreatorPage(platform, platform.manageURL) })
+												actionButton(T("Creator Center")).Style(s.FontSize(12)).OnClick(func() { a.openCreatorPage(platform, platform.manageURL) })
 											}
 										}
 									}
@@ -119,18 +119,18 @@ func (a *app) uploadAskDialog() {
 				})
 			}
 			if ask.post != nil {
-				ui.Checkbox(agree, T("I checked the account, video, cover and attribution")).Key("upload-agree")
+				glassCheckbox(agree, T("I checked the account, video, cover and attribution")).Key("upload-agree")
 				valid = valid && agreed
 			}
 			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
-				ui.Button(T("Cancel")).Key("upload-ask-cancel").OnClick(func() {
+				actionButton(T("Cancel")).Key("upload-ask-cancel").OnClick(func() {
 					open.Set(false)
 				})
 				ui.Box().Style(s.Grow(1))
 				label := T("Publish publicly")
 				if ask.upload == nil && ask.post == nil {
 					label = T("Export and publish")
-					ui.Button(T("Export only")).Key("export-only").OnClick(func() {
+					actionButton(T("Export only")).Key("export-only").OnClick(func() {
 						ask.run(nil)
 						open.Set(false)
 					})

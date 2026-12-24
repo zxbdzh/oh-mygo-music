@@ -273,7 +273,7 @@ func (a *app) roamStage() {
 					case len(a.roamSelected()) == 0:
 						label = T("Choose Sources")
 					}
-					pillButton(iconPlay, label, white, s.Hex("#1d1d1f")).Key("roam-start").Style(s.Radius(999), s.Hover(s.Background(s.RGB(232, 232, 236)))).OnClick(func() {
+					capsuleButton(iconPlay, label, white, s.Hex("#1d1d1f")).Key("roam-start").Style(s.Hover(s.Background(s.RGB(232, 232, 236)))).OnClick(func() {
 						switch {
 						case a.roam.starting:
 							// 第一批还在路上，再点没有意义。
@@ -286,12 +286,12 @@ func (a *app) roamStage() {
 						}
 					})
 					if len(picks) > 0 || a.roamLive() || a.roam.starting {
-						pillButton(nil, T("Configure Sources"), white.Alpha(0.16), white).Key("roam-configure").Style(s.Radius(999)).OnClick(func() {
+						capsuleButton(nil, T("Configure Sources"), white.Alpha(0.16), white).Key("roam-configure").OnClick(func() {
 							ensureSignal(&a.roam.config).Set(true)
 						})
 					}
 					if a.roamLive() {
-						pillButtonWith(func() { refreshIcon(14, a.refreshing("roam")) }, T("Refresh"), white.Alpha(0.16), white).Key("roam-refresh").Style(s.Radius(999)).Disabled(a.refreshing("roam")).OnClick(func() {
+						pillButtonWith(999, func() { refreshIcon(14, a.refreshing("roam")) }, T("Refresh"), white.Alpha(0.16), white).Key("roam-refresh").Disabled(a.refreshing("roam")).OnClick(func() {
 							a.refreshRoam()
 						})
 					}
@@ -299,7 +299,7 @@ func (a *app) roamStage() {
 				if note := a.roamErrorNote(); note != "" {
 					ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
 						ui.Text(note).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(12), s.TextColor(s.RGB(240, 190, 110)), s.MaxLines(2))
-						retry := ui.ButtonBase().Key("roam-retry").Style(s.Height(28), s.Padding(0, 10, 0, 10), s.Radius(7), s.Align(s.Center), s.Background(white.Alpha(0.16))).Label(T("Retry"))
+						retry := pressGlass(ui.ButtonBase(), 7).Key("roam-retry").Style(s.Height(28), s.Padding(0, 10, 0, 10), s.Radius(7), s.Align(s.Center), s.Background(white.Alpha(0.16))).Label(T("Retry"))
 						retry.Children(func() {
 							ui.Text(T("Retry")).Style(s.FontSize(12), s.TextColor(white))
 						})
@@ -491,7 +491,7 @@ func (a *app) roamPlatforms() {
 		if len(lib.stations) == 0 {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Text(lib.stationsErr).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12.5), s.TextColor(p.muted), s.MaxLines(2))
-				ui.Button(T("Retry")).Label(T("Retry") + " · " + lib.name()).OnClick(func() {
+				actionButton(T("Retry")).Label(T("Retry") + " · " + lib.name()).OnClick(func() {
 					a.loadStations(lib)
 					bump(a.pageRev)
 				})
@@ -593,7 +593,7 @@ func (a *app) roamSourceCard(lib *library) {
 			if len(lib.stations) > 0 || len(picks) > 0 {
 				// 开关是来源的总闸：打开先选第一个站点，关掉清空这个来源的站点。
 				on := ui.NewSignal(len(picks) > 0)
-				ui.Switch(on, "").Label(T("Enabled") + " · " + lib.name()).Key("roam-on-" + lib.id).OnChange(func() {
+				glassSwitch(on, "").Label(T("Enabled") + " · " + lib.name()).Key("roam-on-" + lib.id).OnChange(func() {
 					if on.Peek() {
 						if len(a.roam.picks[lib.id]) == 0 && len(lib.stations) > 0 {
 							a.roamToggle(lib, lib.stations[0].ID)
@@ -639,7 +639,7 @@ func (a *app) roamStationRow(pick roamPick, name, description string, checked bo
 	p := a.pal
 	key := pick.key()
 	ui.Row().Key(pick.widgetKey()).Style(s.Align(s.Center), s.PaddingLeft(20), s.Gap(8), s.MinHeight(32)).Children(func() {
-		station := ui.Checkbox(ui.NewSignal(checked), "").Label(name).Style(s.Grow(1), s.MinWidth(0), s.Shrink(1)).Children(func() {
+		station := glassCheckbox(ui.NewSignal(checked), "").Label(name).Style(s.Grow(1), s.MinWidth(0), s.Shrink(1)).Children(func() {
 			ui.Text(name).Style(s.FontSize(13), s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
 		}).OnChange(func() {
 			a.roamToggle(pick.lib, pick.stID)
@@ -653,7 +653,7 @@ func (a *app) roamStationRow(pick roamPick, name, description string, checked bo
 		}
 		labels := []string{roamWeightLabel(1), roamWeightLabel(2), roamWeightLabel(3)}
 		value := ui.NewSignal(labels[min(3, max(1, a.roam.weights[key]))-1])
-		ui.Select(value, labels).Label(T("How often") + " · " + name).Style(s.Width(120)).OnChange(func() {
+		glassSelect(value, labels).Label(T("How often") + " · " + name).Style(s.Width(120)).OnChange(func() {
 			i := slices.Index(labels, value.Peek())
 			if i < 0 {
 				return

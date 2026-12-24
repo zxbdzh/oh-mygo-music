@@ -44,9 +44,9 @@ func (a *app) speedButton(kind string, color s.Color, dark, centerAnchor bool) {
 	active := math.Abs(speed-1) > 0.001
 	var button ui.Element
 	if !active {
-		button = ui.ButtonBase().Key("speed").Style(s.Height(28), s.Padding(0, 8, 0, 8), s.Radius(999), s.TextColor(color)).Label(T("Playback speed")).Tooltip(T("Playback speed"))
+		button = pressGlass(ui.ButtonBase(), 999).Key("speed").Style(s.Height(28), s.Padding(0, 8, 0, 8), s.Radius(999), s.TextColor(color)).Label(T("Playback speed")).Tooltip(T("Playback speed"))
 	} else {
-		button = ui.ButtonBase().Key("speed").Style(s.Height(28), s.Padding(0, 8, 0, 8), s.Radius(999), s.TextColor(a.pal.accent)).Label(T("Playback speed")).Tooltip(speedText(speed))
+		button = pressGlass(ui.ButtonBase(), 999).Key("speed").Style(s.Height(28), s.Padding(0, 8, 0, 8), s.Radius(999), s.TextColor(a.pal.accent)).Label(T("Playback speed")).Tooltip(speedText(speed))
 		bg := a.pal.accent.Alpha(0.14)
 		button.Style(s.Background(bg), s.Hover(s.Background(a.pal.accent.Alpha(0.22))), ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
 	}
@@ -89,7 +89,7 @@ func (a *app) speedPopover(panel ui.Element, dark bool) {
 	ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
 		for _, v := range playbackSpeeds {
 			selected := math.Abs(v-current) < 0.001
-			btn := ui.ButtonBase().Key(v).Style(s.Height(30), s.Padding(0, 12, 0, 12), s.Radius(8)).Label(speedText(v))
+			btn := choiceGlass(ui.ButtonBase(), 8, func() bool { return selected }).Key(v).Style(s.Height(30), s.Padding(0, 12, 0, 12), s.Radius(8)).Label(speedText(v))
 			bg, fg := s.Transparent, muted
 			switch {
 			case selected:

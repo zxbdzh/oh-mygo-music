@@ -21,7 +21,7 @@ func (a *app) playbackSwitchButton(tr *music.Track, fb player.PlaybackFeedback, 
 	if tr == nil || tr != a.pl.Current() || !a.pl.CanSwitchSource(fb) || strings.TrimSpace(tr.Name) == "" {
 		return
 	}
-	btn := ui.ButtonBase().Key("switch-source").Style(s.Height(24), s.Padding(0, 8, 0, 8), s.Radius(6), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Background(bg), s.TextColor(fg)).Label(T("Switch source"))
+	btn := pressGlass(ui.ButtonBase(), 6).Key("switch-source").Style(s.Height(24), s.Padding(0, 8, 0, 8), s.Radius(6), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Background(bg), s.TextColor(fg)).Label(T("Switch source"))
 	btn.Children(func() { ui.Text(T("Switch source")).Style(s.FontSize(11), s.FontWeight(600), s.SingleLine(true)) })
 	btn.OnClick(func() {
 		a.playbackDetailsOpen = false
@@ -135,7 +135,7 @@ func (a *app) playbackSwitchView() {
 					}
 				})
 				ui.Row().Style(s.Justify(s.End)).Children(func() {
-					ui.Button(T("Close")).Key("close").OnClick(func() {
+					actionButton(T("Close")).Key("close").OnClick(func() {
 						open.Set(false)
 					})
 				})
