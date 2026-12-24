@@ -190,189 +190,193 @@ func roamWeightLabel(weight int) string {
 	}
 }
 
-// roamStatus 是卡片标题下的一句话状态。
-func (a *app) roamStatus() string {
-	switch {
-	case a.roam.starting:
-		return T("Getting recommendations…")
-	case a.roamLive():
-		return T("Roaming")
-	case len(a.roamSelected()) == 0:
-		return T("No sources selected yet")
-	default:
-		return T("Sources play in turn, one after another")
-	}
-}
+const roamColumnGap = 28
 
-// roamPage 是聚合漫游页：顶部状态卡，漫游中再显示当前歌曲，下方是各平台自己的漫游入口。
+func roamStageWidth(w float32) float32 { return min(344, w*.36) }
+
+// 选台和待播共用右栏。只有漫游时才订阅队列变化，播放进度不重建整页。
 func (a *app) roamPage() {
 	a.ensureRoam()
 	a.scrollPage(func() {
-		// 矮窗直接用状态卡上的页名，避免重复标题挤掉首屏的选台入口。
-		// 页面只随 pageRev 重建；换歌、换电台和队列变化要靠这里让舞台跟着换。
 		ui.Dynamic(func() {
 			a.ps.radio.Get()
-			a.ps.track.Get()
-			a.ps.queueRev.Get()
-			a.roamStage()
+			live := a.roamLive()
+			if live {
+				a.ps.track.Get()
+				a.ps.queueRev.Get()
+			}
+			w := a.pageWidth()
+			small := w < 570
+			short := ui.Current().Size().Get().Height < 700
+			width, gap := roamStageWidth(w), float32(roamColumnGap)
+			layout := ui.Row().Style(s.Align(s.Start), s.MarginX(12))
+			if small {
+				layout.Style(s.Direction(s.Vertical), s.Align(s.Stretch))
+				width, gap = w, 14
+			}
+			layout.Style(s.Gap(gap)).Children(func() {
+				a.roamStage(width, small, short)
+				remaining := w
+				body := ui.Column().Style(s.MinWidth(0), s.Gap(12))
+				if !small {
+					body.Style(s.Grow(1), s.Basis(0))
+					remaining -= width + gap
+				}
+				body.Children(func() {
+					if live {
+						a.roamUpcomingList()
+					}
+					a.roamPlatforms(remaining, short)
+				})
+			})
 		})
-		a.roamPlatforms()
 	})
 }
 
-// roamStage 是页首的封面舞台：左边是标题、状态、来源和操作，右边叠着参与混排的封面——
-// 闲置时是各站点的封面，漫游中是当前歌曲和下一首；底色取自同一张封面的光晕。
-func (a *app) roamStage() {
-	size, pad := float32(176), float32(28)
-	// 侧栏可拖宽，按剩下的正文宽度给操作和站名留位置。
-	width := a.pageWidth()
-	compact := compactCollection() || width < 840
-	if width < 600 {
-		size, pad = 88, 16
-	} else if compact {
-		size, pad = 124, 20
-	}
+func (a *app) roamStage(width float32, horizontal, short bool) {
+	p, picks := a.pal, a.roamPicks()
 	var tr *music.Track
 	if a.roamLive() {
 		tr = a.pl.Current()
 	}
-	picks := a.roamPicks()
-	// 底色跟着封面走：漫游中取当前歌曲，闲置时取第一条轨道的站点。
-	art := ""
-	switch {
-	case tr != nil:
-		art = tr.Album.ImageURL
-	case len(picks) > 0:
-		art = a.roamPickArt(picks[0])
+	pad, size, font := float32(22), min(188, width*.55), float32(30)
+	if short || width < 280 {
+		pad, size, font = 14, min(120, width*.52), 22
 	}
-	bg := ui.NewMemo(func() *ui.Bitmap { return backdrop(a.art.watch(sized(art, 600), true)) })
-	in := artIn(bg.Get)
-	stage := ui.Box().Key("roam-stage").Style(s.Padding(pad), s.Radius(24), s.Background(s.Hex("#232328")), s.TextColor(white), s.Shadow(s.BoxShadow{X: 0, Y: 18, Blur: 44, Spread: -16, Color: a.pal.cardShade}))
-	stage.Children(func() {
-		artImage(bg.Get, 24, in)
-		// 压一层暗角，亮封面上文字和按钮也读得清。
-		ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Radius(24), ui.GradientFill(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
-			{Color: s.RGBA(0, 0, 0, 0.5), At: 0},
-			{Color: s.RGBA(0, 0, 0, 0.2), At: 1},
-		}}))
-		ui.Row().Style(s.Gap(pad), s.Align(s.Center)).Children(func() {
-			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(6)).Children(func() {
-				if !compact {
-					ui.Text(T("Blend your sources into one endless station")).Style(s.FontSize(12.5), s.FontWeight(600), s.TextColor(white.Alpha(0.72)))
+	if horizontal {
+		size = min(105, width*.23)
+	}
+	card := ui.Column().Key("roam-stage").Style(s.Width(width), s.NoShrink(true), s.Background(p.subtle), s.Radius(18), s.Padding(pad), s.Gap(pad), s.Align(s.Center))
+	if horizontal {
+		card.Style(s.Direction(s.Horizontal))
+	}
+	card.Children(func() {
+		a.roamLaneCovers(picks, tr, size)
+		details := ui.Column().Style(s.Gap(7), s.MinWidth(0), s.Align(s.Center))
+		if horizontal {
+			details.Style(s.Grow(1), s.Basis(0), s.Align(s.Start))
+		} else {
+			details.Style(s.Width(s.Fill))
+		}
+		details.Children(func() {
+			title, sub := T("Mixed Radio"), T("No sources selected yet")
+			if len(picks) > 0 {
+				sub = Tf("%d stations · %d songs per refresh", len(picks), a.settings.roamBatchOf())
+			}
+			if tr != nil {
+				ui.Text(T("Roaming")).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.accent))
+				title, sub = tr.Name, a.roamSourceName(tr.Source)
+				if artist := tr.ArtistNames(); artist != "" {
+					sub = artist + " · " + sub
 				}
-				pageTitle(T("Mixed Radio"))
-				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					ui.Icon(iconRadio).Style(s.Width(14), s.Height(14), s.TextColor(white.Alpha(0.75)))
-					ui.Text(a.roamStatus()).Style(s.FontSize(13), s.TextColor(white.Alpha(0.75)), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
-				})
-				if tr != nil {
-					a.roamUpcomingLine()
-				} else {
-					a.roamSummary(white.Alpha(0.92), white.Alpha(0.62), white)
-				}
-				ui.Row().Style(s.Wrap(true), s.Gap(10), s.Align(s.Center), s.Margin(10, 0, 0, 0)).Children(func() {
-					label := T("Start Roaming")
-					switch {
-					case a.roam.starting:
-						label = T("Getting ready…")
-					case a.roamLive():
-						label = T("View Playing")
-					case len(a.roamSelected()) == 0:
-						label = T("Choose Sources")
-					}
-					capsuleButton(iconPlay, label, white, s.Hex("#1d1d1f")).Key("roam-start").Style(s.Hover(s.Background(s.RGB(232, 232, 236)))).OnClick(func() {
-						switch {
-						case a.roam.starting:
-							// 第一批还在路上，再点没有意义。
-						case a.roamLive():
-							a.nowPlaying.Set(true)
-						case len(a.roamSelected()) == 0:
-							ensureSignal(&a.roam.config).Set(true)
-						default:
-							a.startRoam()
-						}
-					})
-					if len(picks) > 0 || a.roamLive() || a.roam.starting {
-						capsuleButton(nil, T("Configure Sources"), white.Alpha(0.16), white).Key("roam-configure").OnClick(func() {
-							ensureSignal(&a.roam.config).Set(true)
-						})
-					}
-					if a.roamLive() {
-						pillButtonWith(999, func() { refreshIcon(14, a.refreshing("roam")) }, T("Refresh"), white.Alpha(0.16), white).Key("roam-refresh").Disabled(a.refreshing("roam")).OnClick(func() {
-							a.refreshRoam()
-						})
-					}
-				})
-				if note := a.roamErrorNote(); note != "" {
-					ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
-						ui.Text(note).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(12), s.TextColor(s.RGB(240, 190, 110)), s.MaxLines(2))
-						retry := pressGlass(ui.ButtonBase(), 7).Key("roam-retry").Style(s.Height(28), s.Padding(0, 10, 0, 10), s.Radius(7), s.Align(s.Center), s.Background(white.Alpha(0.16))).Label(T("Retry"))
-						retry.Children(func() {
-							ui.Text(T("Retry")).Style(s.FontSize(12), s.TextColor(white))
-						})
-						retry.OnClick(func() {
-							a.retryRoam()
-						})
-					})
-				}
-			})
-			ui.Box().Style(s.NoShrink(true)).Children(func() {
+			}
+			pageTitle(title).Style(s.FontSize(font), s.MaxWidth(s.Percent(100)), s.SingleLine(true)).TooltipTruncated()
+			ui.Text(sub).Style(s.MaxWidth(s.Percent(100)), s.SingleLine(true), s.FontSize(12), s.TextColor(p.muted)).TooltipTruncated()
+			ui.Row().Style(s.Align(s.Center), s.Wrap(true), s.Gap(6), s.MarginTop(5)).Children(func() {
+				label := T("Start Roaming")
 				switch {
-				case tr != nil:
-					a.radioCovers(tr, "", size)
-				case len(picks) > 0:
-					a.roamLaneCovers(picks, size, compact)
-				default:
-					a.radioCovers(nil, "", size)
+				case a.roam.starting:
+					label = T("Getting ready…")
+				case a.roamLive():
+					label = T("View Playing")
+				case len(picks) == 0:
+					label = T("Choose Sources")
+				}
+				capsuleButton(iconPlay, label, p.text, p.bg).Key("roam-start").Disabled(a.roam.starting).OnClick(func() {
+					if a.roamLive() {
+						a.nowPlaying.Set(true)
+					} else {
+						a.startRoam()
+					}
+				})
+				if a.roamLive() && len(picks) > 0 {
+					busy := a.refreshing("roam")
+					iconButtonWith(func() { refreshIcon(15, busy) }, 15, p.muted, T("Refresh")).Key("roam-refresh").Disabled(busy).OnClick(func() { a.refreshRoam() })
 				}
 			})
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.MarginTop(5)).Children(func() {
+				ui.Box().Style(s.Height(1), s.Background(p.hairline))
+				ui.Row().Style(s.Align(s.Center)).Children(func() {
+					ui.Text(T("How often")).Style(s.FontSize(12), s.TextColor(p.muted), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
+					ui.Spacer()
+					a.sectionMore(T("Configure Sources")).Key("roam-configure").OnClick(func() { ensureSignal(&a.roam.config).Set(true) })
+				})
+				if len(picks) > 0 {
+					a.roamRatio(picks)
+				}
+			})
+			if note := a.roamErrorNote(); note != "" {
+				ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Width(s.Fill)).Children(func() {
+					ui.Text(note).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(amber(p)), s.MaxLines(2)).Tooltip(note)
+					actionButton(T("Retry")).Key("roam-retry").OnClick(a.retryRoam)
+				})
+			}
 		})
 	})
 }
 
-// 每组来源、站名和频率一起换行，过长的单个名称悬停可看全。
-func (a *app) roamSummary(ink, dim, mark s.Color) {
-	ui.Row().Style(s.Wrap(true), s.GapX(14), s.GapY(4), s.Align(s.Center)).Children(func() {
-		for _, lib := range a.roamSelected() {
-			picks := a.roamPicksOf(lib)
-			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MaxWidth(s.Percent(100)), s.MinWidth(0)).Children(func() {
-				ui.Text(lib.name()).Style(s.FontSize(12), s.TextColor(dim), s.NoShrink(true), s.MaxWidth(96), s.SingleLine(true)).TooltipTruncated()
-				ui.Text(a.roamPickName(picks[0])).Style(s.FontSize(13), s.TextColor(ink), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
-				if len(picks) > 1 {
-					ui.Text(fmt.Sprintf("+%d", len(picks)-1)).Style(s.FontSize(11), s.TextColor(mark), s.Padding(2, 6), s.Radius(999), s.Background(mark.Alpha(0.16)))
-				} else if weight := a.roam.weights[picks[0].key()]; weight > 1 {
-					ui.Text("（"+roamWeightLabel(weight)+"）").Style(s.FontSize(12), s.TextColor(dim))
-				}
-			})
+// 刻度表示各站每轮的推荐权重。歌曲不足、去重时的实际播放比例会有差异。
+func (a *app) roamRatio(picks []roamPick) {
+	total := 0
+	for _, pick := range picks {
+		total += min(3, max(1, a.roam.weights[pick.key()]))
+	}
+	p := a.pal
+	colors := []s.Color{p.accent, s.RGB(164, 119, 181), s.RGB(211, 112, 74), s.RGB(40, 158, 143)}
+	ui.Box().Style(s.Height(22)).Draw(func(painter *ui.Painter, r ui.Rect) {
+		x := r.X
+		for i, pick := range picks {
+			n := min(3, max(1, a.roam.weights[pick.key()]))
+			end := x + r.W*float32(n)/float32(total)
+			for tick := x; tick < end-1; tick += 5 {
+				painter.Fill(ui.Rect{X: tick, Y: r.Y, W: min(2, end-tick), H: r.H}, colors[i%len(colors)], 1)
+			}
+			x = end
+		}
+	})
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+		for i, pick := range picks[:min(len(picks), 3)] {
+			ui.Box().Style(s.Width(5), s.Height(5), s.NoShrink(true), s.Radius(3), s.Background(colors[i]))
+			ui.Text(a.roamPickName(pick)).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).Tooltip(pick.lib.name() + " · " + a.roamPickName(pick))
+			if weight := a.roam.weights[pick.key()]; weight > 1 && len(picks) == 1 {
+				ui.Text("（"+roamWeightLabel(weight)+"）").Style(s.FontSize(12), s.TextColor(p.muted))
+			}
+			if i == 2 && len(picks) > 3 {
+				ui.Text(fmt.Sprintf("+%d", len(picks)-3)).Style(s.FontSize(12), s.TextColor(p.accent))
+			}
 		}
 	})
 }
 
-// roamUpcomingLine 写出接下来几首来自哪些平台：聚合漫游的重点就是交错，舞台上直接看得见。
-func (a *app) roamUpcomingLine() {
-	next := a.roamUpcoming(3)
-	if len(next) == 0 {
+func (a *app) roamUpcomingList() {
+	order, at := a.pl.PlayOrder()
+	if at < 0 || at+1 >= len(order) {
 		return
 	}
-	var names []string
-	for _, tr := range next {
-		names = append(names, a.roamSourceName(tr.Source))
-	}
-	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-		ui.Text(T("Up next")).Style(s.FontSize(12), s.TextColor(white.Alpha(0.62)))
-		ui.Text(strings.Join(names, "  ›  ")).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(white.Alpha(0.92)), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
+	ui.Row().Style(s.Align(s.Center)).Children(func() {
+		pageTitle(T("Up next")).Style(s.FontSize(19))
+		ui.Spacer()
+		a.sectionMore(T("See All")).OnClick(func() {
+			a.queueDrawer.shown, a.queueDrawer.topID = 0, 0
+			a.queueOpen.Set(true)
+		})
 	})
-}
-
-// roamUpcoming 是接下来要播的几首歌，按播放顺序。
-func (a *app) roamUpcoming(n int) []music.Track {
-	order, at := a.pl.PlayOrder()
-	queue := a.pl.Queue()
-	var out []music.Track
-	for i := at + 1; i < len(order) && len(out) < n; i++ {
-		out = append(out, queue[order[i]])
-	}
-	return out
+	ui.Column().Style(s.Gap(2), s.MarginBottom(16)).Children(func() {
+		queue := a.pl.Queue()
+		for _, i := range order[at+1 : min(at+9, len(order))] {
+			tr, id := &queue[i], a.pl.QueueEntryID(i)
+			ui.Row().Key(id).Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				// 同一首可能在队列中出现多次，跳转须绑定这一次入队的位置。
+				b := a.coverChoice(a.pal, iconNote, tr.Album.ImageURL, tr.Name, tr.ArtistNames()).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Hover(s.Background(a.pal.hover)))
+				b.ContextMenu(a.songItems(tr, "")).OnClick(func() { a.pl.JumpQueued(id) })
+				ui.Text(a.roamSourceName(tr.Source)).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.MaxWidth(100), s.SingleLine(true)).TooltipTruncated()
+				if tr.Length() > 0 {
+					ui.Text(clock(tr.Length())).Style(s.Width(38), s.FontSize(12), s.TextAlign(s.End), s.TextColor(a.pal.muted))
+				}
+				a.songMoreButton(tr, "", 14, a.pal.muted, T("More"), false)
+			})
+		}
+	})
 }
 
 // roamSourceName 是歌曲所属平台的显示名。
@@ -393,45 +397,34 @@ func (a *app) roamPickArt(pick roamPick) string {
 	return ""
 }
 
-// roamLaneCovers 把参与混排的站点封面叠成一排：每张压住前一张的一截，多出来的记成 +N。
-// 点它等于点「调整来源」。
-func (a *app) roamLaneCovers(picks []roamPick, size float32, compact bool) {
-	shown := 4
-	if compact {
-		shown = 2
+// 用前三张站点封面做唱片叠放，漫游中显示实际正在播放的封面。
+func (a *app) roamLaneCovers(picks []roamPick, tr *music.Track, size float32) {
+	if tr != nil {
+		url := tr.Album.ImageURL
+		a.cover(url, 600, size, 14).Style(a.coverShadow(url)).ContextMenu(a.songItems(tr, ""))
+		return
 	}
-	step := size * 0.46
-	n := min(len(picks), shown)
-	tiles := n
-	if len(picks) > n {
-		tiles++
+	if len(picks) == 0 {
+		a.coverWith("", 0, size, 14, iconRadio)
+		return
 	}
-	stack := ui.ButtonBase().Key("roam-lanes").Style(s.Width(size+step*float32(tiles-1)), s.Height(size), s.Radius(16)).Label(T("Configure Sources"))
-	stack.Style(s.Hover(s.Scale(1.02)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
+	n := min(3, len(picks))
+	step := size * .12
+	stack := ui.ButtonBase().Key("roam-lanes").Style(s.Width(size+step*float32(n-1)), s.Height(size+12), s.Radius(14)).Label(T("Choose Station"))
+	if !ui.Current().Preferences().ReduceMotion {
+		stack.Style(s.Hover(s.Scale(1.025)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
+	}
 	stack.Children(func() {
-		// 从后往前画，前面的盖住后面的。
-		for i := tiles - 1; i >= 0; i-- {
-			// 后面的牌只露出右边一条，没有封面的图标和 +N 记在露出的这一条里居中。
-			inset := float32(0)
-			if i > 0 {
-				inset = size - step
+		for i := n - 1; i >= 0; i-- {
+			url := a.roamPickArt(picks[i])
+			angle := float64(0)
+			if n > 1 {
+				angle = float64(i*8 - 4)
 			}
-			tile := ui.Box().Key(picks[i].widgetKey()).Style(s.Position(s.Absolute), s.Left(step*float32(i)), s.Top(0), s.Width(size), s.Height(size), s.PaddingLeft(inset), s.Radius(16), s.Align(s.Center), s.Justify(s.Center), s.Background(white.Alpha(0.12)), s.Shadow(s.BoxShadow{X: 0, Y: 14, Blur: 30, Spread: -10, Color: s.RGBA(0, 0, 0, 0.5)}))
-			tile.Children(func() {
-				switch {
-				case i >= n:
-					ui.Text(fmt.Sprintf("+%d", len(picks)-n)).Style(s.FontSize(size*0.22), s.FontWeight(700), s.TextColor(white.Alpha(0.9)))
-				case a.roamPickArt(picks[i]) != "":
-					a.coverFill(a.roamPickArt(picks[i]), 400, 16)
-				default:
-					ui.Icon(iconRadio).Style(s.Width(size*0.36), s.Height(size*0.36), s.TextColor(white.Alpha(0.8)))
-				}
-			})
+			a.coverWith(url, 400, size, 13, iconRadio).Key(picks[i].widgetKey()).Style(s.Position(s.Absolute), s.Top(6), s.Left(step*float32(i)), s.Rotate(angle), s.Background(a.pal.sidebar), a.coverShadow(url))
 		}
 	})
-	stack.OnClick(func() {
-		ensureSignal(&a.roam.config).Set(true)
-	})
+	stack.OnClick(func() { ensureSignal(&a.roam.config).Set(true) })
 }
 
 // amber 是来源错误提示的颜色，浅色下深些，深色下亮些。
@@ -468,35 +461,30 @@ func (a *app) roamSourceErr(lib *library) string {
 	return a.roam.errs[picks[0].key()]
 }
 
-// roamPlatforms 是各平台自己的漫游入口：每个有站点的来源一组站点卡，点了播单源电台。
-// 没有站点的平台不在这里占位，要改它们去「调整来源」。
-func (a *app) roamPlatforms() {
-	libs := a.roamSources()
-	if len(libs) == 0 {
-		return
-	}
+// 单独播放与加入混排分开命中，选台不打断当前播放。
+func (a *app) roamPlatforms(width float32, short bool) {
 	p := a.pal
-	heading, reading := false, false
-	for _, lib := range libs {
-		if len(lib.stations) == 0 && lib.stationsErr == "" {
-			reading = reading || !lib.stationsOnce
-			continue
+	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+		pageTitle(T("Listen separately")).Style(s.FontSize(19), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
+		if a.can("stations") {
+			a.sectionMore(T("Radio")).OnClick(func() { a.open(route{page: pageStations}) })
 		}
-		if !heading {
-			a.section(T("Roam One Source"))
-			heading = true
-		}
-		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Margin(0, 6, 10, 0)).Children(func() {
-			ui.Text(lib.name()).Style(s.FontSize(14), s.FontWeight(600), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
-			if lib.signedOut() {
-				ui.Text(T("Sign in to use this source")).Style(s.FontSize(12), s.TextColor(p.muted))
-			} else if len(lib.stations) > 0 {
-				ui.Text(Tf("%d stations", len(lib.stations))).Style(s.FontSize(12), s.TextColor(p.faint))
-			}
-		})
+	})
+	reading, failed := false, false
+	type entry struct {
+		lib *library
+		st  *music.Station
+	}
+	var stations []entry
+	for _, lib := range a.roamSources() {
 		if len(lib.stations) == 0 {
-			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Text(lib.stationsErr).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12.5), s.TextColor(p.muted), s.MaxLines(2))
+			if lib.stationsErr == "" {
+				reading = reading || !lib.stationsOnce
+				continue
+			}
+			failed = true
+			ui.Row().Key(lib.id).Style(s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(lib.name()+" · "+lib.stationsErr).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12.5), s.TextColor(p.muted), s.MaxLines(2)).TooltipTruncated()
 				actionButton(T("Retry")).Label(T("Retry") + " · " + lib.name()).OnClick(func() {
 					a.loadStations(lib)
 					bump(a.pageRev)
@@ -504,18 +492,73 @@ func (a *app) roamPlatforms() {
 			})
 			continue
 		}
-		rowsOnly := slices.ContainsFunc(lib.stations, func(st music.Station) bool { return st.ImageURL == "" })
-		a.stationGrid(lib, rowsOnly)
-		ui.Box().Style(s.Height(18))
+		for i := range lib.stations {
+			stations = append(stations, entry{lib, &lib.stations[i]})
+		}
 	}
-	if heading {
+	if len(stations) == 0 {
+		if reading {
+			ui.Text(T("Reading stations…")).Style(s.TextColor(p.muted))
+		} else if !failed {
+			ui.Text(T("No source has stations yet")).Style(s.TextColor(p.muted))
+		}
 		return
 	}
-	msg := T("No source has stations yet")
-	if reading {
-		msg = T("Reading stations…")
+	compact := short || width < 420
+	cols, gap := max(2, int((width+16)/180)), float32(16)
+	if compact {
+		cols, gap = max(1, int((width+8)/232)), 8
 	}
-	ui.Text(msg).Style(s.FontSize(13), s.TextColor(p.muted), s.Padding(24, 6))
+	ui.Box().Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.Gap(gap)).Children(func() {
+		for _, item := range stations {
+			a.roamStation(item.lib, item.st, compact)
+		}
+	})
+}
+
+func (a *app) roamStation(lib *library, st *music.Station, compact bool) {
+	p := a.pal
+	play := func() { a.playStation(lib, st) }
+	source := lib.name()
+	if lib.signedOut() {
+		source += " · " + T("Sign in to use this source")
+	}
+	add := func() {
+		icon, ink, label := iconPlus, p.muted, Tf("Add to mix: %s", st.Name)
+		if slices.Contains(a.roam.picks[lib.id], st.ID) {
+			icon, ink, label = iconCheck, p.accent, Tf("Remove from mix: %s", st.Name)
+		}
+		b := iconButton(icon, 15, ink, label).Key("mix").Tooltip(label)
+		if icon == iconCheck {
+			b.Style(s.Background(p.accent.Alpha(.1)))
+		}
+		b.OnClick(func() {
+			a.roamToggle(lib, st.ID)
+			bump(a.pageRev)
+		})
+	}
+	tile := ui.Column().Key(roamPick{lib, st.ID}.widgetKey()).Style(s.Gap(8), s.MinWidth(0))
+	if compact {
+		tile.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.PaddingRight(6), s.Radius(10), s.Background(p.subtle))
+	}
+	tile.Children(func() {
+		if compact {
+			a.coverChoice(p, iconRadio, st.ImageURL, st.Name, source).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Hover(s.Background(p.hover))).OnClick(play)
+			add()
+			return
+		}
+		card := a.coverTile(st.ImageURL, iconRadio, 12, play).Label(st.Name).OnClick(play)
+		if st.Description != "" {
+			card.Tooltip(st.Description)
+		}
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Basis(0), s.Gap(2)).Children(func() {
+				ui.Text(st.Name).Style(s.FontSize(14), s.FontWeight(600), s.SingleLine(true)).TooltipTruncated()
+				ui.Text(source).Style(s.TextColor(p.muted), s.FontSize(12), s.SingleLine(true)).TooltipTruncated()
+			})
+			add()
+		})
+	})
 }
 
 // roamConfigView 是来源配置弹层：每个平台一张卡，选站点、频率或关闭。
@@ -523,13 +566,31 @@ func (a *app) roamConfigView() {
 	c := ui.Current()
 	p := a.pal
 	a.dialog(ensureSignal(&a.roam.config), func(backdrop, panel ui.Element) {
-		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
+		// 宽窗让配置面板落在站点栏上，保留封面和混排比例。窄窗居中，仍由对话框管理焦点和 Esc。
+		side := func() bool { return a.route.page == pageRoam && a.pageWidth() >= 860 }
+		backdrop.Style(s.PaddingLeft(func() float32 {
+			if !side() {
+				return 0
+			}
+			return a.sidebarWidth(c.Size().Get().Width) + roamStageWidth(a.pageWidth()) + roamColumnGap
+		}), s.Background(func() s.Color {
+			if side() {
+				return s.RGBA(0, 0, 0, 0.18)
+			}
+			return s.RGBA(0, 0, 0, 0.35)
+		}))
 		// 深色下内容底与遮罩几乎同色，用侧栏底色把面板托起来。
 		surface := p.bg
 		if p.dark {
 			surface = p.sidebar
 		}
-		panel.Style(s.Width(func() float32 { return min(560, max(1, c.Size().Get().Width-40)) }), s.Padding(18), s.Gap(12), s.Radius(18),
+		panel.Style(s.Width(func() float32 {
+			if side() {
+				w := a.pageWidth()
+				return min(620, w-roamStageWidth(w)-roamColumnGap-24)
+			}
+			return min(560, max(1, c.Size().Get().Width-40))
+		}), s.Padding(18), s.Gap(12), s.Radius(18),
 			s.Background(surface), s.BorderWidth(1), s.BorderColor(p.hairline), s.Shadow(s.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, 0.4)}))
 		ui.Row().Key("roam-config-title").Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
@@ -548,6 +609,7 @@ func (a *app) roamConfigView() {
 			segmented(&at, func(i int) {
 				a.settings.RoamBatch = roamBatchOptions[i]
 				a.settings.save()
+				bump(a.pageRev)
 			}, labels...).Label(T("Songs per Refresh"))
 		})
 		// 让站点列表独立滚动，来源再多也留出标题和关闭按钮。

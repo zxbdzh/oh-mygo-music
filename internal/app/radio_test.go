@@ -188,6 +188,7 @@ func TestStationSwitchLongNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	settled(tt)
+	saveHoverFrame(t, tt, "radio-selected")
 	if a.stationAt != 4 || a.pl.Radio() != "" {
 		t.Fatalf("station index %d, radio %q", a.stationAt, a.pl.Radio())
 	}
@@ -259,5 +260,35 @@ func TestRoamStationRetry(t *testing.T) {
 	settled(tt)
 	if len(a.roam.picks["fake"]) != 1 || a.roam.picks["fake"][0] != "mix" {
 		t.Fatal("recovered station did not join the mix")
+	}
+}
+
+// 筛选电台只缩小目录，点击结果后才按原站点 ID 开播。
+func TestStationFilterPlaysMatch(t *testing.T) {
+	a, ch := radioApp()
+	for _, name := range []string{"Dawn", "Noon", "Sunset", "Evening", "午夜电台"} {
+		a.stations = append(a.stations, music.Station{ID: name, Name: name})
+	}
+	fake(a).stationNext = func(id string) ([]music.Track, error) {
+		return sourced(song(id, "Selected"), song("2", "Next"), song("3", "Later")), nil
+	}
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	saveHoverFrame(t, tt, "radio-stations")
+	if err := tt.Click(T("Filter stations")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("wydt")
+	settled(tt)
+	if _, found := tt.AccessByRole(ui.RoleButton, "Dawn"); found || a.pl.Current() != nil {
+		t.Fatal("filter played a station or kept an unrelated result")
+	}
+	saveHoverFrame(t, tt, "radio-filtered")
+	clickPlaying(t, tt, "午夜电台")
+	until(t, ch, func() bool { return a.pl.Radio() != "" })
+	settled(tt)
+	saveHoverFrame(t, tt, "radio-playing")
+	if a.pl.Current().ID != "午夜电台" {
+		t.Fatalf("filtered station played %s", a.pl.Current().ID)
 	}
 }

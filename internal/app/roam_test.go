@@ -318,3 +318,36 @@ func TestRoamConfigPicksStations(t *testing.T) {
 		t.Fatal("turning a source back on should choose its first station")
 	}
 }
+
+// 站点旁的加减只改混排选择，关闭最后一个来源后仍能在原地恢复。
+func TestRoamStationMembership(t *testing.T) {
+	a, _ := radioApp()
+	a.route.page = pageRoam
+	a.pl.Cue(sourced(song("now", "Playing"), song("later", "Later")))
+	tt := ui.NewTester(a.view, 1243, 790)
+	settled(tt)
+	if err := tt.Click(Tf("Remove from mix: %s", "Night Drive")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if !a.settings.RoamClosed[a.id] || len(a.roamPicks()) != 0 {
+		t.Fatal("removing the last station restored its default")
+	}
+	if err := tt.Click(T("Configure Sources")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if !a.roam.config.Peek() {
+		t.Fatal("configuration not reachable without sources")
+	}
+	tt.Key(0, ui.KeyEscape)
+	settled(tt)
+	if err := tt.Click(Tf("Add to mix: %s", "Night Drive")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if a.settings.RoamClosed[a.id] || len(a.roamPicks()) != 1 || a.pl.Current().ID != "now" || a.pl.Radio() != "" {
+		t.Fatal("picking a station should restore it without starting radio")
+	}
+	assertUpcomingIDs(t, a, []string{"now", "later"})
+}
