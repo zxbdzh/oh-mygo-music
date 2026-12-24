@@ -317,7 +317,7 @@ func (a *app) playlistPage() {
 	}, a.resourceSectionRows(pl.Sections)...)
 }
 
-// 歌单、专辑和喜欢列表共用同一个查找栏。续查会替换曲目切片，必须在结果失效时重新取。
+// 曲库与播放历史共用查找栏。续查会替换曲目切片，必须在结果失效时重新取。
 func (a *app) collectionRows(all func() []music.Track, render func([]music.Track, bool), sections ...func()) {
 	s := a.localSearchFor()
 	var pl *music.Playlist
@@ -833,8 +833,8 @@ func (a *app) trackRowsOf(pin func(), tracks func() []music.Track, footers func(
 		switch {
 		case i == 0:
 			ui.Column().Style(style.Padding(leadGap, 0, 0, 0)).Children(func() {
-				// 歌单、专辑和喜欢列表共用的操作栏只在跨过紧凑布局边界或结果变化时重建。
-				if a.route.orderedCollection() {
+				// 使用页内筛选的页面只在跨过紧凑布局边界或结果变化时重建操作。
+				if a.route.orderedCollection() || a.route.page == pageRecent {
 					ui.DynamicOn(compactCollection, func(bool) { ui.DynamicOn(version.Get, func(int) { header() }) })
 				} else {
 					header()

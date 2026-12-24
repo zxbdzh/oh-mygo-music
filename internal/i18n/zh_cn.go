@@ -726,6 +726,8 @@ var zhCN = map[string]string{
 	"Add to Playlist":                        "添加到歌单",
 	"Add to Playlist…":                       "添加到歌单…",
 	"Search Playlists":                       "搜索歌单",
+	"Filter loaded albums":                   "筛选已载入的专辑",
+	"Filter podcasts":                        "筛选播客或主播",
 	"No playlists match":                     "没有匹配的歌单",
 	"Playing %s now":                         "正在插播《%s》",
 	"Playing %s in order":                    "正在按「%s」的顺序播放",

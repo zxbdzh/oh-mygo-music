@@ -476,10 +476,21 @@ func (a *app) showsPage() {
 			a.empty(T("Podcasts you subscribe to will show here"), a.emptySearch("podcasts-empty-search"))
 			return
 		}
-		ui.Box().Style(a.cardGrid(len(lib.subscribed), 150), style.GapX(20), style.GapY(28)).Children(func() {
-			for i := range lib.subscribed {
-				a.showCard(&lib.subscribed[i])
+		q := ensureSignal(&lib.showFilter)
+		a.shelfTools(q, T("Filter podcasts"), func() {
+			ui.Text(T("Subscribed")).Style(style.FontWeight(600), style.FontSize(15))
+		})
+		ui.Dynamic(func() {
+			shows := shelfMatches(q.Get(), lib.subscribed, func(show *music.Show) string { return show.Name + " " + show.Publisher })
+			if len(shows) == 0 {
+				a.empty(T("Nothing found"))
+				return
 			}
+			ui.Box().Style(a.cardGrid(len(shows), 192), style.GapX(20), style.GapY(cardRowGap)).Children(func() {
+				for i := range shows {
+					a.showCard(&shows[i])
+				}
+			})
 		})
 	})
 }

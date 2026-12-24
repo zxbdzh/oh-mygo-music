@@ -113,7 +113,7 @@ func TestHomeHeroesFrames(t *testing.T) {
 	a.stations = []music.Station{{ID: "fm", Name: "私人电台", ImageURL: "cover:1"}, {ID: "drive", Name: "兜风", ImageURL: "cover:2"}, {ID: "quiet", Name: "安静时分", ImageURL: "cover:0"}}
 	tt := ui.NewTester(a.view, 880, 580)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	for _, size := range [][2]float32{{880, 580}, {1040, 690}, {1300, 900}} {
+	for _, size := range [][2]float32{{880, 580}, {1040, 690}, {1243, 790}, {1300, 900}} {
 		tt.Resize(size[0], size[1])
 		for _, dark := range []bool{true, false} {
 			tt.SetDark(dark)

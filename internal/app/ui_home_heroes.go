@@ -36,7 +36,7 @@ func (a *app) homeEntries(feature *music.Section) {
 // 歌名和主操作沿左侧对齐，右边保留完整的方封面。
 func (a *app) homeHero(tr *music.Track) {
 	hovered := ui.NewSignal(false)
-	blurred := ui.NewMemo(func() *ui.Bitmap { return backdrop(a.art.watch(sized(tr.Album.ImageURL, 600), true)) })
+	p := a.pal
 	top, bottom := a.insets()
 	// 矮窗在入口和底栏之间留出三行历史，宽高变化时不切掉主封面。
 	height := func() float32 {
@@ -44,16 +44,18 @@ func (a *app) homeHero(tr *music.Track) {
 	}
 	pad := func() float32 { return height() / 8 }
 	full := []s.Attr{s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Radius(16)}
-	hero := ui.Row().Key("resume").Style(s.Height(height), s.Margin(12, 0, 0, 0), s.Radius(16), s.Align(s.Center), s.Gap(24), s.PaddingX(pad), s.TextColor(white))
+	hero := ui.Row().Key("resume").Style(s.Height(height), s.Margin(12, 0, 0, 0), s.Radius(16), s.Align(s.Center), s.Gap(24), s.PaddingX(pad), s.TextColor(p.text), s.Background(p.subtle))
 	hero.ContextMenu(a.songItems(tr, ""))
 	hero.Children(func() {
-		// 封面没加载好或没有封面时，底先是一块中性的深色渐变。
-		ui.Box().Style(full...).Style(ui.GradientFill(ui.LinearGradient{Angle: 135, Oklab: true, From: s.RGB(84, 84, 92), To: s.RGB(38, 38, 44)}))
-		ui.Box().Style(full...).Children(func() { artImage(blurred.Get, 16, artIn(blurred.Get)) })
-		// 左侧压暗，白字在亮封面上也读得清。
-		ui.Box().Style(full...).Style(ui.GradientFill(ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
-			{Color: s.RGBA(0, 0, 0, 0.70), At: 0}, {Color: s.RGBA(0, 0, 0, 0.58), At: 0.52}, {Color: s.RGBA(0, 0, 0, 0.06), At: 1},
-		}}))
+		// 只在主题底色上叠少量封面色，浅色模式沿用正文对比度。
+		if a.settings.CoverBackdrop {
+			ui.Box().Style(full...).Style(s.Background(func() s.Color {
+				if art := a.art.watch(sized(tr.Album.ImageURL, 600), false); art != nil && !art.failed {
+					return art.tint.Alpha(.12)
+				}
+				return s.Transparent
+			})).PassThrough(true)
+		}
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Text(func() string {
@@ -65,9 +67,9 @@ func (a *app) homeHero(tr *music.Track) {
 						return kicker + " · " + clock(pos)
 					}
 					return kicker
-				}).Style(s.FontSize(12), s.TextColor(white.Alpha(0.78)), s.SingleLine(true))
+				}).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true))
 			})
-			ui.Text(tr.Name).Tooltip(tr.Name).Style(s.Margin(4, 0, 0, 0), s.FontSize(func() float32 { return min(38, 16+height()*0.08) }), s.FontWeight(600), s.SingleLine(true))
+			pageTitle(tr.Name).TooltipTruncated().Style(s.Margin(4, 0, 0, 0), s.FontSize(func() float32 { return min(38, 16+height()*0.08) }), s.FontWeight(600), s.SingleLine(true))
 			sub := tr.ArtistNames()
 			if tr.Album.Name != "" {
 				if sub != "" {
@@ -75,19 +77,19 @@ func (a *app) homeHero(tr *music.Track) {
 				}
 				sub += tr.Album.Name
 			}
-			ui.Text(sub).TooltipTruncated().Style(s.Margin(4, 0, 0, 0), s.FontSize(14), s.TextColor(white.Alpha(0.88)), s.SingleLine(true))
+			ui.Text(sub).TooltipTruncated().Style(s.Margin(4, 0, 0, 0), s.FontSize(14), s.TextColor(p.muted), s.SingleLine(true))
 			ui.Row().Style(s.MarginTop(func() float32 { return pad() - 8 }), s.Gap(16), s.Align(s.Center)).Children(func() {
 				ui.DynamicOn(a.ps.playing.Get, func(playing bool) {
 					icon, text := iconPlay, T("Resume")
 					if playing {
 						icon, text = iconPause, T("Pause")
 					}
-					capsuleButton(icon, text, white, darkPalette.bg).Label(text).Style(s.Height(36), s.Padding(0, 20, 0, 14)).OnClick(a.pl.TogglePlay)
+					capsuleButton(icon, text, p.text, p.bg).Label(text).Style(s.Height(36), s.Padding(0, 20, 0, 14)).OnClick(a.pl.TogglePlay)
 				})
 				ui.DynamicOn(func() *playSource { a.ps.queueRev.Get(); return a.playSource }, func(src *playSource) {
 					// 最近播放已在紧邻的标题里，使用和侧栏相同的历史图标。
 					short := src != nil && src.r.page == pageRecent
-					a.sourceLink(white.Alpha(0.9), short, short)
+					a.sourceLink(p.muted, short, short)
 				})
 			})
 		})
@@ -101,12 +103,7 @@ func (a *app) homeHero(tr *music.Track) {
 		if !ui.Current().Preferences().ReduceMotion {
 			cover.Style(s.Scale(func() float32 { return 1 + 0.02*b2f(hovered.Get()) }))
 		}
-		cover.Style(s.Shadow(func() s.BoxShadow {
-			if hovered.Get() {
-				return s.BoxShadow{Y: 10, Blur: 28, Color: s.RGBA(0, 0, 0, 0.38)}
-			}
-			return s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.30)}
-		}), ui.Animate(&ui.Transition{Pose: true, Shadow: true, Animation: ui.Animation{Duration: 220 * time.Millisecond}}))
+		cover.Style(a.coverShadow(tr.Album.ImageURL), ui.Animate(&ui.Transition{Pose: true, Shadow: true, Animation: ui.Animation{Duration: 220 * time.Millisecond}}))
 		cover.Children(func() { a.coverFill(tr.Album.ImageURL, 600, 10) })
 	})
 }

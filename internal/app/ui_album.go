@@ -194,7 +194,11 @@ func (a *app) savedAlbumsPage() {
 	a.scrollPage(func() {
 		ui.Box().Style(style.Padding(0, 12, 0, 12)).Children(func() { a.heading(a.builtinTitle("savedAlbums"), "") })
 		ui.Box().Style(style.Padding(0, 12, 0, 12)).Children(func() {
-			ui.Dynamic(func() { a.savedRecordViews(lib) })
+			if len(lib.savedAlbums) > 0 {
+				q := ensureSignal(&lib.albumFilter)
+				a.shelfTools(q, T("Filter loaded albums"), func() { a.recordSwitcher(&lib.savedRecords, T("Album grid")) })
+				ui.Dynamic(func() { a.savedRecordViews(lib) })
+			}
 		})
 		a.pageFoot(func() paged { return lib.savedAlbumsPaged }, func() { a.loadSavedAlbums(lib) })
 		if lib.savedAlbumsPaged.loaded && len(lib.savedAlbums) == 0 {
@@ -205,7 +209,7 @@ func (a *app) savedAlbumsPage() {
 
 // albumGrid shows albums as cards, each opening its page.
 func (a *app) albumGrid(albums []music.Album) {
-	ui.Box().Style(a.cardGrid(len(albums), 156), style.GapX(20), style.GapY(28)).Children(func() {
+	ui.Box().Style(a.cardGrid(len(albums), 192), style.GapX(20), style.GapY(28)).Children(func() {
 		for i := range albums {
 			a.albumCard(&albums[i])
 		}

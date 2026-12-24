@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -104,16 +105,22 @@ func (a *app) homeOverview(feature, albums *music.Section, lists []music.Playlis
 			return
 		}
 		a.homeEntries(feature)
-		if tr != nil {
-			a.homeHero(tr)
-		}
-		a.homeRecent(recent)
-		if albums != nil {
-			a.homeAlbums(albums)
+		// 宽窗把最近播放放在续播旁边。只缩短预览，点歌后仍沿完整的历史顺序播放。
+		width := a.pageWidth()
+		if tr != nil && len(recent) > 0 && width >= 820 {
+			// 历史区至多占一半，列数与下方实际列宽保持一致。
+			const colWidth = 278
+			cols := min(4, max(1, int(width/2)/colWidth))
+			ui.Row().Style(s.Gap(26), s.Align(s.Center)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { a.homeHero(tr) })
+				ui.Column().Style(s.Width(float32(cols*colWidth)), s.NoShrink(true)).Children(func() { a.homeRecent(recent, cols) })
+			})
 		} else {
-			a.homeSavedAlbums()
+			if tr != nil {
+				a.homeHero(tr)
+			}
+			a.homeRecent(recent, 0)
 		}
-		a.homeStations()
 		if len(lists) > 0 {
 			a.homeShelf(T("Your Playlists"), func() { a.open(route{page: pagePlaylists}) }, len(lists), func(n int) {
 				for i := range n {
@@ -121,6 +128,12 @@ func (a *app) homeOverview(feature, albums *music.Section, lists []music.Playlis
 				}
 			})
 		}
+		if albums != nil {
+			a.homeAlbums(albums)
+		} else {
+			a.homeSavedAlbums()
+		}
+		a.homeStations()
 	})
 	ui.Box().Style(s.Height(16))
 }
@@ -184,15 +197,17 @@ func (a *app) loadHomeAlbums(lib *library) {
 }
 
 // 最近播放按行从左到右排，截断只影响展示，不裁掉后续队列。
-func (a *app) homeRecent(recent []music.Track) {
+func (a *app) homeRecent(recent []music.Track, cols int) {
 	if len(recent) == 0 {
 		return
 	}
 	a.homeHeading(T("Recently Played"), func() { a.open(route{page: pageRecent}) })
-	cols := min(6, a.columns(260))
-	rows := 2
-	if cols == 2 {
-		rows = 3
+	rows := 3
+	if cols == 0 {
+		cols = min(6, a.columns(260))
+		if cols > 2 {
+			rows = 2
+		}
 	}
 	ui.Box().Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.GapX(16), s.GapY(4)).Children(func() {
 		for i := range min(len(recent), cols*rows, 12) {
@@ -232,7 +247,7 @@ func (a *app) homeRecent(recent []music.Track) {
 // homeHeading 是一排封面的标题；open 非空时，右边给出查看全部的入口。
 func (a *app) homeHeading(title string, open func()) {
 	ui.Row().Style(s.Align(s.Baseline), s.Margin(20, 0, 10, 0)).Children(func() {
-		ui.Text(title).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(19), s.FontWeight(600), s.SingleLine(true), s.LetterSpacing(-0.3)).TooltipTruncated()
+		pageTitle(title).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(19), s.FontWeight(600), s.SingleLine(true), s.LetterSpacing(-0.3)).TooltipTruncated()
 		if open == nil {
 			return
 		}
@@ -250,24 +265,70 @@ func (a *app) sectionMore(label string) ui.Element {
 	})
 }
 
+func (a *app) shelfTools(q *ui.Signal[string], label string, left func()) {
+	ui.Row().Style(s.Align(s.Center), s.Wrap(true), s.Gap(10), s.MarginBottom(18)).Children(func() {
+		left()
+		ui.Spacer()
+		a.filterField(a.pal, 32).Style(s.Width(184)).Children(func() {
+			filterInput(a.pal, q, label, nil, nil)
+		})
+	})
+}
+
+// 只筛选已加载的条目，不能原地改动来源切片，否则切换分类或清空搜索会丢项。
+func shelfMatches[E any](query string, items []E, name func(*E) string) []E {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		return items
+	}
+	var out []E
+	for i := range items {
+		if playlistMatch(q, name(&items[i])) {
+			out = append(out, items[i])
+		}
+	}
+	return out
+}
+
 func (a *app) allPlaylistsPage() {
 	top, bottom := a.insets()
 	ui.ScrollView().Key(a.route).TrackScroll(a.pageScroll).Style(s.Grow(1), a.pagePadding(top+pageGap, pagePad, bottom+32)).Children(func() {
-		a.heading(T("Your Playlists"), "")
-		lists := slices.Concat(a.mine, a.saved)
-		if len(lists) == 0 {
-			ui.Column().Style(s.Align(s.Center), s.Gap(16), s.PaddingTop(40)).Children(func() {
-				ui.Text(T("Playlists you create or save will show here")).Style(s.FontSize(13), s.TextColor(a.pal.muted))
-				if a.can("createPlaylist") {
-					pillButton(iconPlus, T("New Playlist"), a.pal.text, a.pal.bg).OnClick(func() { a.newPlaylist(nil) })
-				}
-			})
+		lib := a.library
+		ui.Row().Style(s.Align(s.Center), s.Gap(12), s.MarginBottom(16)).Children(func() {
+			pageTitle(T("Your Playlists")).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+			if lib.can("createPlaylist") {
+				pillButton(iconPlus, T("New Playlist"), a.pal.text, a.pal.bg).OnClick(func() { a.newPlaylist(nil) })
+			}
+		})
+		if len(lib.mine)+len(lib.saved) == 0 {
+			a.empty(T("Playlists you create or save will show here"))
 			return
 		}
-		ui.Box().Style(a.cardGrid(len(lists), 156), s.GapX(20), s.GapY(cardRowGap)).Children(func() {
-			for i := range lists {
-				a.playlistCard(&lists[i])
+		q, group := ensureSignal(&lib.playlistFilter), ensureSignal(&lib.playlistGroup)
+		a.shelfTools(q, T("Search Playlists"), func() {
+			at := group.Peek()
+			a.browseTabs(&at, group.Set, T("All"), T("Created"), T("Saved")).Key("playlist-group")
+		})
+		ui.Dynamic(func() {
+			var lists []music.Playlist
+			switch group.Get() {
+			case 1:
+				lists = lib.mine
+			case 2:
+				lists = lib.saved
+			default:
+				lists = slices.Concat(lib.mine, lib.saved)
 			}
+			lists = shelfMatches(q.Get(), lists, func(pl *music.Playlist) string { return pl.Name + " " + pl.Owner })
+			if len(lists) == 0 {
+				a.empty(T("No playlists match"))
+				return
+			}
+			ui.Box().Style(a.cardGrid(len(lists), 192), s.GapX(20), s.GapY(cardRowGap)).Children(func() {
+				for i := range lists {
+					a.playlistCard(&lists[i])
+				}
+			})
 		})
 	})
 }
@@ -311,13 +372,16 @@ func (a *app) welcome() {
 
 func (a *app) recentPage() {
 	recent := a.listeningHistory()
-	a.trackRows(recent, true, func() {
-		// 列表本身负责批量操作栏，页头只留进入选择的入口。
-		ui.Row().Style(s.Padding(0, 12), s.Align(s.Center), s.Gap(12)).Children(func() {
-			a.heading(T("Recently Played"), i18n.Songs(len(recent)))
+	a.collectionRows(func() []music.Track { return recent }, func(tracks []music.Track, _ bool) {
+		ui.Row().Style(s.Padding(0, 12, 12, 12), s.Align(s.Center), s.Gap(12)).Children(func() {
+			toolPageTitle(T("Recently Played")).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
+			ui.Text(i18n.Songs(len(recent))).Style(s.FontSize(13), s.TextColor(a.pal.muted))
 			ui.Spacer()
-			if len(recent) > 0 && !a.trackSelectActive() {
-				a.trackSelectButton()
+			if len(tracks) > 0 && !a.trackSelectActive() {
+				capsuleButton(iconShuffle, T("Shuffle"), a.pal.text, a.pal.bg).OnClick(func() {
+					a.playSource = &playSource{title: T("Recently Played"), r: a.route}
+					a.pl.PlayShuffled(tracks)
+				})
 			}
 		})
 		if len(recent) == 0 {

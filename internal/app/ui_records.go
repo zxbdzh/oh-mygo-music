@@ -70,14 +70,17 @@ func (a *app) localRecordPage(pl *music.Playlist) bool {
 
 func (a *app) savedRecordViews(lib *library) {
 	mode := ensureSignal(&lib.savedRecords.mode).Get()
-	if len(lib.savedAlbums) > 0 {
-		ui.Row().Style(s.MarginBottom(12)).Children(func() { a.recordSwitcher(&lib.savedRecords, T("Album grid")) })
-	}
-	if mode == 0 {
-		a.albumGrid(lib.savedAlbums)
+	albums := shelfMatches(lib.albumFilter.Get(), lib.savedAlbums, func(al *music.Album) string {
+		return al.Name + " " + artistNames(al.Artists)
+	})
+	if len(albums) == 0 {
+		a.empty(T("Nothing found"))
 		return
 	}
-	albums := lib.savedAlbums
+	if mode == 0 {
+		a.albumGrid(albums)
+		return
+	}
 	a.records(&lib.savedRecords, mode, len(albums), func(i int) music.Album { return albums[i] }, func(i int) {
 		if a.can("album") && albums[i].ID != "" {
 			a.open(route{page: pageAlbum, id: albums[i].ID, src: lib.id})

@@ -38,6 +38,8 @@ func (a *app) localSearchKey() string {
 		return "playlist:" + a.route.src + ":" + a.route.id
 	case pageLiked:
 		return "liked:" + a.route.src
+	case pageRecent:
+		return "recent:" + a.route.src
 	}
 	return ""
 }

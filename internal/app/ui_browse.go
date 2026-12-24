@@ -117,7 +117,7 @@ func (a *app) browseHeader(page *music.Browse) {
 			if page.Subtitle != "" {
 				ui.Text(page.Subtitle).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.muted), style.LetterSpacing(0.4))
 			}
-			ui.Text(page.Title).Style(style.FontSize(30), style.FontWeight(700), style.LetterSpacing(-0.6))
+			pageTitle(page.Title).Style(style.MaxLines(2)).TooltipTruncated()
 			about()
 		})
 		return
@@ -132,7 +132,7 @@ func (a *app) browseHeader(page *music.Browse) {
 			if page.Subtitle != "" {
 				ui.Text(page.Subtitle).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
 			}
-			ui.Text(page.Title).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
+			pageTitle(page.Title).Style(style.MaxLines(2), style.LineHeight(1.2)).TooltipTruncated()
 			about()
 		})
 	})
@@ -554,7 +554,7 @@ func (a *app) browseHeading(sec *music.Section, margin float32, controls func())
 		}
 	}
 	ui.Row().Style(style.Margin(margin, 12, bottom, 12), style.Align(style.Baseline)).Children(func() {
-		ui.Text(sec.Title).Style(style.FontSize(size), style.FontWeight(weight), style.LetterSpacing(-0.3), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true)).TooltipTruncated()
+		pageTitle(sec.Title).Style(style.FontSize(size), style.FontWeight(weight), style.LetterSpacing(-0.3), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true)).TooltipTruncated()
 		controls()
 		if sec.MorePage != "" {
 			a.sectionMore(moreText).Key("more").OnClick(func() {
@@ -650,7 +650,7 @@ func (a *app) sectionPage() {
 			a.dayCover(sec.Tracks, now)
 			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(collectionInfoGap)).Children(func() {
 				ui.Text(i18n.Today(now)).Style(style.FontSize(12), style.FontWeight(600), style.LetterSpacing(0.3), style.TextColor(p.muted), style.MaxLines(1))
-				ui.Text(title).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
+				pageTitle(title).Style(style.MaxLines(2), style.LineHeight(1.2)).TooltipTruncated()
 				ui.Text(about).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2))
 				ui.Row().Style(style.Wrap(true), style.Gap(10)).Children(func() { a.playButtons(sec.Tracks) })
 			})
