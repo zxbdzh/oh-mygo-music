@@ -10,20 +10,17 @@ import (
 	"mygo-music/internal/music"
 )
 
-// 顶部的入口一行：电台、以墙浏览、登录或添加本地音乐。没有入口就不占位置。
-func (a *app) homeEntries(feature *music.Section) {
+// 登录、添加目录和电台是音源入口，封面墙跟随实际推荐内容。
+func (a *app) homeEntries() {
 	p, lib := a.pal, a.library
 	station := len(lib.stations) > 0
-	if !station && feature == nil && !lib.signedOut() && lib.id != local.ID {
+	if !station && !lib.signedOut() && lib.id != local.ID {
 		return
 	}
 	ui.Row().Style(s.Height(32), s.Align(s.Center), s.Gap(8)).Children(func() {
 		if station {
 			st := &lib.stations[0]
 			capsuleButton(iconWaveform, st.Name, p.subtle, p.text).Style(s.Height(32), s.MaxWidth(200)).OnClick(func() { a.playStation(lib, st) })
-		}
-		if feature != nil {
-			capsuleButton(iconWall, T("Browse as Wall"), p.subtle, p.text).Style(s.Height(32)).OnClick(func() { a.browseWall(feature.Title, feature.Tracks) })
 		}
 		if lib.signedOut() {
 			capsuleButton(iconUser, T("Sign In"), p.text, p.bg).Style(s.Height(32)).OnClick(func() { a.promptSignIn(lib) })

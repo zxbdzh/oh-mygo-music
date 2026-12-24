@@ -344,6 +344,7 @@ const (
 	pageVideoWorks
 	pageVideoEditor
 	pageVideoPublish
+	pageDiscover
 )
 
 type route struct {

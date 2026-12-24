@@ -39,7 +39,7 @@ func (a *app) pageArea() (width, extra float32) {
 		limit = 900
 	case pagePlayStats:
 		limit = 1040
-	case pageSearch, pageSavedAlbums, pagePlaylists, pageBrowse, pageShows, pageStations:
+	case pageSearch, pageSavedAlbums, pagePlaylists, pageBrowse, pageDiscover, pageShows, pageStations, pageVideoWorks:
 		limit = 1440
 	}
 	width = min(room, limit)

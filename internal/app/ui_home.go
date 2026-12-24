@@ -17,19 +17,15 @@ func (a *app) homePage() {
 	top, bottom := a.insets()
 	recent := a.listeningHistory()
 	lists := a.homeLists(a.columns(156))
-	var feature, albums *music.Section
+	var albums *music.Section
 	if lib.home != nil && len(lib.home.Sections) > 0 {
 		page := *lib.home
 		page.Sections = slices.Clone(page.Sections)
 		// 保留源分区下标供详情和翻页使用，上移的分区只从展示副本移走。
 		first := &page.Sections[0]
-		if len(first.Tracks) > 0 {
-			feature = &lib.home.Sections[0]
-			// 本地源的最近播放已由大卡和历史列表展示，不再重复成主卡。
-			if lib.id == local.ID && feature.MorePage == "" && len(recent) > 0 {
-				first.Tracks, first.Title, first.MorePage = nil, "", ""
-				feature = nil
-			}
+		// 本地源的最近播放已由大卡和历史列表展示，不再重复成主卡。
+		if lib.id == local.ID && len(first.Tracks) > 0 && first.MorePage == "" && len(recent) > 0 {
+			first.Tracks, first.Title = nil, ""
 		}
 		seen := make(map[string]bool)
 		for _, pl := range lists {
@@ -60,12 +56,12 @@ func (a *app) homePage() {
 		if albums == nil {
 			a.loadHomeAlbums(lib)
 		}
-		a.browseRows(&page, "", func() { a.homeOverview(feature, albums, lists, recent) })
+		a.browseRows(&page, "", func() { a.homeOverview(albums, lists, recent) })
 		return
 	}
 	a.loadHomeAlbums(lib)
 	ui.ScrollView().Key(a.route).TrackScroll(a.pageScroll).Style(s.Grow(1), s.Padding(top+pageGap, pagePad, bottom+32, pagePad)).ScrollbarInsets(s.Pad(top, 0, bottom, 0)).Children(func() {
-		a.homeOverview(nil, nil, lists, recent)
+		a.homeOverview(nil, lists, recent)
 		// 有内容可看时不重复报错，刷新失败的提示里已带重试入口。
 		if lib.homeErr != "" && lib.home == nil && len(lib.recent) == 0 {
 			ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
@@ -95,8 +91,9 @@ func (a *app) homeLists(limit int) []music.Playlist {
 }
 
 // 首页先给续播和可直接点选的历史，再展示收藏与音源推荐。
-func (a *app) homeOverview(feature, albums *music.Section, lists []music.Playlist, recent []music.Track) {
-	ui.DynamicOn(a.ps.track.Get, func(tr *music.Track) {
+func (a *app) homeOverview(albums *music.Section, lists []music.Playlist, recent []music.Track) {
+	ui.Dynamic(func() {
+		tr := a.ps.track.Get()
 		if tr != nil && tr.Source != "" && tr.Source != a.id {
 			tr = nil
 		}
@@ -104,7 +101,7 @@ func (a *app) homeOverview(feature, albums *music.Section, lists []music.Playlis
 			a.welcome()
 			return
 		}
-		a.homeEntries(feature)
+		a.homeEntries()
 		// 宽窗把最近播放放在续播旁边。只缩短预览，点歌后仍沿完整的历史顺序播放。
 		width := a.pageWidth()
 		if tr != nil && len(recent) > 0 && width >= 820 {

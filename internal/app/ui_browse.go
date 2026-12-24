@@ -296,6 +296,10 @@ func (a *app) browseRows(page *music.Browse, pageID string, header func()) {
 		}
 	}
 	top, bottom := a.insets()
+	padTop := top + pageGap
+	if header == nil && pageID != "" {
+		top, padTop = 0, 0
+	}
 	rows := len(layout) + 1
 	keys := make([]any, rows)
 	keys[0] = "header"
@@ -317,7 +321,9 @@ func (a *app) browseRows(page *music.Browse, pageID string, header func()) {
 		i := ui.Untrack(lr.Index)
 		if i == 0 {
 			ui.Column().Style(style.Padding(0, 12, 0, 12)).Children(func() {
-				header()
+				if header != nil {
+					header()
+				}
 				if len(shortcuts) > 0 {
 					ui.Box().Style(style.Columns(style.Repeat(len(shortcuts), style.Fr(1))), style.Margin(4, -12, 0, -12)).Children(func() {
 						for _, r := range shortcuts {
@@ -359,7 +365,7 @@ func (a *app) browseRows(page *music.Browse, pageID string, header func()) {
 		}
 	})
 	list.Key(a.route).
-		Style(style.Grow(1), a.pagePadding(top+pageGap, pagePad-12, bottom+32)).ScrollbarInsets(style.Pad(top, 0, bottom, 0))
+		Style(style.Grow(1), a.pagePadding(padTop, pagePad-12, bottom+32)).ScrollbarInsets(style.Pad(top, 0, bottom, 0))
 	list.TrackScroll(a.pageScroll)
 	a.trackList = list
 }
