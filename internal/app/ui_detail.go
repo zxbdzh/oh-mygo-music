@@ -58,10 +58,13 @@ func (a *app) detailPage(panel func(), content func(bool)) {
 		row := ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch), style.Justify(style.Center))
 		if split {
 			// 左栏简介先自行滚动，留白和简介边界上剩余的纵向滚动交给曲目列表。
-			scroll := a.pageScroll
 			row.OnScroll(func(ev ui.ScrollEvent) bool {
 				if ev.Mods != 0 || ev.DY == 0 || abs32(ev.DX) > abs32(ev.DY) {
 					return false
+				}
+				scroll := a.pageScroll
+				if d := a.resourceComments; d != nil && a.resourceCommentsOpen.Peek() {
+					scroll = d.comments.scroll
 				}
 				y := min(scroll.MaxY(), max(0, scroll.Y()+ev.DY))
 				if y == scroll.Y() {
@@ -75,7 +78,18 @@ func (a *app) detailPage(panel func(), content func(bool)) {
 			if split {
 				panel()
 			}
-			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MaxWidth(detailListMax+2*pagePad)).Children(func() { content(split) })
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.MaxWidth(detailListMax+2*pagePad)).Children(func() {
+				if !split {
+					content(false)
+					return
+				}
+				// 评论独立跟踪滚动；切回曲目时列表重新绑定原来的 pageScroll 和查找条件。
+				ui.Show(a.resourceCommentsOpen.Get, func() {
+					top, bottom := a.insets()
+					ui.Shortcut(0, ui.KeyEscape, func() { a.resourceCommentsOpen.Set(false) })
+					a.resourceCommentPanel(ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(top+pageGap, pagePad, bottom+pageGap)), true)
+				}, func() { content(true) })
+			})
 		})
 	})
 }

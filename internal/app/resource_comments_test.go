@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -426,6 +427,71 @@ func TestResourceCommentsRetryAndNewDraft(t *testing.T) {
 	}
 }
 
+// 分栏评论能独立排序；切到小窗再返回保留草稿，Esc 回到打开评论前筛过的列表和滚动位置。
+func TestResourceCommentsSplitReturn(t *testing.T) {
+	a, src, ch := resourceCommentApp()
+	resourceCommentPage(a, pagePlaylist)
+	pl := a.playlists["resource"]
+	for i := range 40 {
+		id := fmt.Sprint(i)
+		pl.Tracks = append(pl.Tracks, song(id, "Night "+id))
+	}
+	pl.Tracks = append(pl.Tracks, song("hidden", "Morning"))
+	src.commentsOf = func(string, string, int) (*music.CommentPage, error) {
+		return &music.CommentPage{Comments: []music.Comment{
+			{ID: "new", Text: "New note", Time: 2000, Likes: 1},
+			{ID: "hot", Text: "Top note", Time: 1000, Likes: 99},
+		}}, nil
+	}
+	tt := ui.NewTester(a.view, 1180, 780)
+	settled(tt)
+	clickShortcut(t, tt, T("Search Songs"))
+	settled(tt)
+	tt.Type("Night")
+	settled(tt)
+	a.pageScroll.ScrollTo(0, 240)
+	settled(tt)
+	before := a.pageScroll.Y()
+	first, _ := a.trackList.Visible()
+	clickShortcut(t, tt, T("Comments"))
+	until(t, ch, func() bool { return a.resourceComments.comments.loaded })
+	settled(tt)
+	checkFirst := func(first, second string) {
+		t.Helper()
+		x, ok := tt.Find(first)
+		y, found := tt.Find(second)
+		if !ok || !found || x.Y >= y.Y {
+			t.Fatalf("expected %s before %s, got %v %v", first, second, x, y)
+		}
+	}
+	checkFirst("Top note", "New note")
+	clickShortcut(t, tt, T("Newest"))
+	settled(tt)
+	checkFirst("New note", "Top note")
+	clickShortcut(t, tt, T("Write a comment…"))
+	tt.Type("draft")
+	d := a.resourceComments
+	for _, w := range []float32{760, 1180} {
+		tt.Resize(w, 580)
+		settled(tt)
+		if a.resourceComments != d || d.comments.draft != "draft" || d.comments.list[0].ID != "new" {
+			t.Fatal("resize lost the draft or changed server order")
+		}
+		checkFirst("New note", "Top note")
+	}
+	tt.Key(0, ui.KeyEscape)
+	settled(tt)
+	// 缩窗后每首歌的行高变小，先验同一行；恢复原尺寸再精确对照滚动距离。
+	if row, _ := a.trackList.Visible(); a.resourceComments != nil || first <= 0 || row != first || a.localSearch.query != "Night" {
+		t.Fatalf("return: comments open=%t first=%v (was %v) query=%q", a.resourceComments != nil, row, first, a.localSearch.query)
+	}
+	tt.Resize(1180, 780)
+	settled(tt)
+	if y := a.pageScroll.Y(); y != before {
+		t.Fatalf("scroll at original size: %v, want %v", y, before)
+	}
+}
+
 // MM_FRAMES 保存专辑入口和独立评论面板，用于无窗口目视验收。
 func TestResourceCommentsFrame(t *testing.T) {
 	dir := framesDir(t)
@@ -458,4 +524,9 @@ func TestResourceCommentsFrame(t *testing.T) {
 	tester.SetDark(true)
 	settled(tester)
 	saveFrame(t, dir, "resource-comments-dark.png", tester.Image())
+	for _, width := range []float32{880, 760} {
+		tester.Resize(width, 580)
+		settled(tester)
+		saveFrame(t, dir, fmt.Sprintf("resource-comments-%.0f.png", width), tester.Image())
+	}
 }
