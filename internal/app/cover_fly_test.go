@@ -201,6 +201,8 @@ func TestCoverFollowsMotionSettingChangedLater(t *testing.T) {
 	settled(tt)
 	a.settings.ReduceMotion = true
 	bump(a.settingsRev)
+	// 切换精简动效会重新布局玻璃面板，等新卡片有了尺寸再点击。
+	tt.Frame()
 	tt.ClickAt(flyCardRect(t, tt, a).Center())
 	tt.Frame()
 	if a.route.page != pagePlaylist {
@@ -213,6 +215,7 @@ func TestCoverFollowsMotionSettingChangedLater(t *testing.T) {
 	settled(tt)
 	a.settings.ReduceMotion = false
 	bump(a.settingsRev)
+	tt.Frame()
 	tt.ClickAt(flyCardRect(t, tt, a).Center())
 	tt.Frame()
 	if _, ok := tt.Find("cover-flight"); !ok {

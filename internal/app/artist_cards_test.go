@@ -86,11 +86,15 @@ func TestArtistCardsAreWider(t *testing.T) {
 	detailTester := ui.NewTester(detailApp.view, width, height)
 	detailTester.Frame()
 	detailCard, ok := detailTester.Find(artists[0].Name)
-	if !ok || detailCard.W != artistCard.W {
-		t.Fatalf("详情页歌手卡片宽度为 %v，首页为 %v", detailCard.W, artistCard.W)
+	// 分栏后推荐只占右栏。此宽度能放三张宽卡，不能把第四张挤进来或换行。
+	if !ok || detailCard.W < artistCardMinWidth {
+		t.Fatalf("详情页没有为歌手留足宽度：%v", detailCard)
 	}
-	if _, ok := detailTester.Find(artists[4].Name); ok {
-		t.Fatal("详情页单行歌手推荐多显示了第五张卡片")
+	if last, ok := detailTester.Find(artists[2].Name); !ok || last.Y != detailCard.Y || last.X+last.W > width {
+		t.Fatalf("第三位歌手未完整出现在详情页首行：%v", last)
+	}
+	if _, ok := detailTester.Find(artists[3].Name); ok {
+		t.Fatal("详情页单行歌手推荐多显示了第四张卡片")
 	}
 	t.Logf("宽度（DIP）：首页歌手 %.1f，首页专辑 %.1f，搜索歌手 %.1f，详情歌手 %.1f", artistCard.W, albumCard.W, searchCard.W, detailCard.W)
 
