@@ -1258,6 +1258,8 @@ var zhCN = map[string]string{
 	"Manage music sources, sign-in and plugin permissions": "管理音乐来源、登录状态与插件权限",
 	"Search settings, sources and accounts":                "搜索设置、音源和账号",
 	"Music Folders":                                        "音乐文件夹",
+	"Local Music":                                          "本地音乐",
+	"All Songs":                                            "全部歌曲",
 	"Online Platforms":                                     "在线平台",
 	"Soda Music":                                           "汽水音乐",
 	"Find Plugins":                                         "查找插件",

@@ -103,6 +103,16 @@ func (a *app) queueUndo(previous *playSource, undo func() bool) {
 func (a *app) playSourceName() string {
 	r := a.route
 	switch r.page {
+	case pageBrowse:
+		if r.localSongs() {
+			return T("Local Music")
+		}
+	case pageDiscover:
+		return T("Discover")
+	case pageSection:
+		if sec := a.sectionOf(r); sec != nil {
+			return sec.Title
+		}
 	case pageRecent:
 		return T("Recently Played")
 	case pageSearch:

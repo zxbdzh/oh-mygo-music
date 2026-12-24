@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
+	"mygo-music/internal/local"
 	"mygo-music/internal/music"
 )
 
@@ -20,13 +21,16 @@ import (
 
 // browseData is what the app has of a page, kept as it loads anew.
 type browseData struct {
-	page          *music.Browse
-	at            time.Time // when page came
-	loading       bool
-	err           string
-	pagers        map[int]*pagerState // where the section's pagers rest, by section
-	headingHeight float32             // 实测页头、常用区和探索标题的总高度，不含滚动位移。
-	commonFirst   int                 // 常用模式记卡片位置，不跟随探索区的续批游标。
+	page           *music.Browse
+	at             time.Time // when page came
+	loading        bool
+	err            string
+	playlistFilter *ui.Signal[string]
+	folders        []local.SongFolder
+	folder         string
+	pagers         map[int]*pagerState // where the section's pagers rest, by section
+	headingHeight  float32             // 实测页头、常用区和探索标题的总高度，不含滚动位移。
+	commonFirst    int                 // 常用模式记卡片位置，不跟随探索区的续批游标。
 }
 
 // loadBrowse loads a page, unless it has, or again. One loaded longer than
@@ -48,6 +52,10 @@ func (a *app) loadBrowse(lib *library, page string, again bool) {
 	epoch := lib.pageEpoch
 	go func() {
 		b, err := answered(lib.src.Browse(page))
+		var folders []local.SongFolder
+		if src, ok := lib.src.(*local.Source); ok && page == "songs" && err == nil && len(b.Sections) > 0 {
+			folders = src.SongFolders(b.Sections[0].Tracks)
+		}
 		a.post(func() {
 			if !a.libraryCurrent(lib, epoch) || lib.browses[page] != d {
 				return
@@ -60,6 +68,7 @@ func (a *app) loadBrowse(lib *library, page string, again bool) {
 			}
 			a.sourceResult(lib, "Browse", nil)
 			d.page, d.at = b, time.Now()
+			d.folders = folders
 		})
 	}()
 }
@@ -76,14 +85,52 @@ func (a *app) browsePage() {
 		a.trackSkeleton(a.pageShimmer(), true, func() {})
 		return
 	}
+	if a.route.localSongs() && len(d.page.Sections) > 0 {
+		a.localSongsPage(d)
+		return
+	}
 	if lib.id == "qishui-app-login" && id == "listening-modes" && a.listeningModes(d) {
 		return
 	}
 	if lib.id == "netease" && id == "listen" && a.listenReport(d.page) {
 		return
 	}
+	// 独立歌单目录用本页筛选。多种内容混排、分页器和输入表单仍按来源定义展示。
+	if len(d.page.Sections) == 1 && d.page.ImageURL == "" && d.page.Description == "" {
+		sec := &d.page.Sections[0]
+		if len(sec.Playlists) > 0 && !sec.Pager && !sec.OneRow && sec.Input == nil &&
+			len(sec.Tracks)+len(sec.Albums)+len(sec.Artists)+len(sec.Shows)+len(sec.Stations)+len(sec.Stats)+len(sec.Bars) == 0 {
+			a.browsePlaylists(d, id)
+			return
+		}
+	}
 	ui.Dynamic(func() {
 		a.browseRows(d.page, id, func() { a.browseHeader(d.page) })
+	})
+}
+
+func (a *app) browsePlaylists(d *browseData, id string) {
+	q := ensureSignal(&d.playlistFilter)
+	top, _ := a.insets()
+	ui.Column().Style(a.pagePadding(top+pageGap, pagePad, 0)).Children(func() {
+		a.shelfTools(q, T("Search Playlists"), func() {
+			ui.Column().Style(style.Shrink(1), style.MinWidth(0)).Children(func() {
+				if d.page.Subtitle != "" {
+					ui.Text(d.page.Subtitle).Style(style.FontSize(12), style.TextColor(a.pal.muted), style.SingleLine(true)).TooltipTruncated()
+				}
+				pageTitle(d.page.Title).Style(style.SingleLine(true)).TooltipTruncated()
+			})
+		})
+	})
+	// 输入框留在滚动列表外，连续输入时只更新结果，不能改写来源或它提供的下一页链接。
+	ui.Dynamic(func() {
+		page, sec := *d.page, d.page.Sections[0]
+		sec.Playlists = shelfMatches(q.Get(), sec.Playlists, func(pl *music.Playlist) string { return pl.Name + " " + pl.Owner })
+		if len(sec.Playlists) == 0 {
+			a.empty(T("No playlists match"))
+		}
+		page.Sections = []music.Section{sec}
+		a.browseRows(&page, id, nil)
 	})
 }
 
@@ -651,14 +698,14 @@ func (a *app) sectionPage() {
 	if sec.Subtitle != "" {
 		about += " · " + sec.Subtitle
 	}
-	a.trackRows(sec.Tracks, true, func() {
+	a.collectionRows(func() []music.Track { return sec.Tracks }, func(tracks []music.Track, _ bool) {
 		ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(0, 12, 14, 12)).Children(func() {
 			a.dayCover(sec.Tracks, now)
 			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(collectionInfoGap)).Children(func() {
 				ui.Text(i18n.Today(now)).Style(style.FontSize(12), style.FontWeight(600), style.LetterSpacing(0.3), style.TextColor(p.muted), style.MaxLines(1))
 				pageTitle(title).Style(style.MaxLines(2), style.LineHeight(1.2)).TooltipTruncated()
 				ui.Text(about).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2))
-				ui.Row().Style(style.Wrap(true), style.Gap(10)).Children(func() { a.playButtons(sec.Tracks) })
+				ui.Row().Style(style.Wrap(true), style.Gap(10)).Children(func() { a.playButtons(tracks) })
 			})
 		})
 	})

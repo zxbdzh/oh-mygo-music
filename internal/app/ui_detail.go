@@ -27,6 +27,11 @@ func detailDuration(count int, tracks []music.Track) string {
 
 func (a *app) splitDetail() bool {
 	switch a.route.page {
+	case pageBrowse:
+		if !a.route.localSongs() {
+			return false
+		}
+		fallthrough
 	case pagePlaylist, pageAlbum, pageArtist, pageShow, pageSimilar, pageLiked:
 		// 分栏按实际可用宽度决定，不能把拖宽的侧栏也算进曲目列。
 		size := ui.Current().Size().Get()

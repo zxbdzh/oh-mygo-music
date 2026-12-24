@@ -40,6 +40,12 @@ func (a *app) localSearchKey() string {
 		return "liked:" + a.route.src
 	case pageRecent:
 		return "recent:" + a.route.src
+	case pageBrowse:
+		if a.route.localSongs() {
+			return "local:songs"
+		}
+	case pageSection:
+		return "section:" + a.route.src + ":" + a.route.id + ":" + a.route.query
 	}
 	return ""
 }

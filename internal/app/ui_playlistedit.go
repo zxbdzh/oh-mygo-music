@@ -363,14 +363,14 @@ func (a *app) removeFrom(lib *library, pid string, tr *music.Track) {
 	}()
 }
 
-func (a *app) batchAddButton(tracks []music.Track) {
+func (a *app) batchAddButton(button ui.Element, tracks []music.Track) {
 	lib := a.library
 	pid := ""
 	if a.route.page == pagePlaylist {
 		pid = a.route.id
 	}
 	hasTarget := slices.ContainsFunc(lib.mine, func(pl music.Playlist) bool { return !pl.Fixed && pl.ID != pid })
-	actionButton(T("Add to Playlist")).Style(style.FontSize(12), style.Padding(5, 10)).
+	button.
 		Disabled(len(tracks) == 0 || !hasTarget || a.playlistBatchBusy || !lib.can("addToPlaylist") || lib.signedOut()).
 		OnClick(func() { a.openPlaylistPick(lib, pid, tracks...) })
 }

@@ -156,3 +156,53 @@ func TestSectionPageHeading(t *testing.T) {
 		t.Error("the subtitle doesn't follow the count")
 	}
 }
+
+// 每日推荐的详情播放按钮跟随当前筛选，清空后仍保留完整的音源数据。
+func TestSectionPageFilter(t *testing.T) {
+	a := featureApp("")
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	clickShortcut(t, tt, "For You")
+	settled(tt)
+	clickShortcut(t, tt, T("Search Songs"))
+	settled(tt)
+	tt.Type("乙")
+	settled(tt)
+	clickShortcut(t, tt, T("Shuffle"))
+	if q := a.pl.Queue(); len(q) != 1 || q[0].ID != "2" || len(a.home.Sections[0].Tracks) != 3 {
+		t.Fatalf("filtered queue %+v", q)
+	}
+	settled(tt)
+	clickShortcut(t, tt, T("Clear Search"))
+	settled(tt)
+	clickShortcut(t, tt, T("Select"))
+	settled(tt)
+	clickShortcut(t, tt, "一")
+	settled(tt)
+	clickShortcut(t, tt, T("Shuffle"))
+	if q := a.pl.Queue(); len(q) != 1 || q[0].ID != "1" {
+		t.Fatalf("selection played songs outside the checked rows: %+v", q)
+	}
+}
+
+// 发现页筛选只改变当前目录的展示，连续输入和进入详情时仍命中屏幕上的歌单。
+func TestBrowsePlaylistFilter(t *testing.T) {
+	a := newTestApp()
+	sec := music.Section{Playlists: []music.Playlist{{ID: "1", Name: "白天"}, {ID: "2", Name: "夜航"}}}
+	a.route = route{page: pageBrowse, src: a.id, id: "picks"}
+	a.browses["picks"] = &browseData{page: &music.Browse{Title: "Picks", Sections: []music.Section{sec}}}
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	clickShortcut(t, tt, T("Search Playlists"))
+	tt.Type("y")
+	settled(tt)
+	tt.Type("h")
+	settled(tt)
+	if tt.HasText("白天") || a.browses["picks"].playlistFilter.Peek() != "yh" {
+		t.Fatal("the catalog filter lost its focus or kept hidden items")
+	}
+	clickShortcut(t, tt, "夜航")
+	if a.route.page != pagePlaylist || a.route.id != "2" || len(a.browses["picks"].page.Sections[0].Playlists) != 2 {
+		t.Fatalf("opened %+v", a.route)
+	}
+}
