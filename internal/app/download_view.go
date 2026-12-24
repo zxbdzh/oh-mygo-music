@@ -301,9 +301,9 @@ func (a *app) downloadedPage() {
 		a.downloads.origin = 0
 	}
 	ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Margin(2, 0, 12, 0)).Children(func() {
-		input := ui.TextInput(query).Placeholder(T("Search downloaded songs"))
-		input.Key("downloaded-search").Label(T("Search downloaded songs")).Style(s.Grow(1))
-		input.OnChange(func() { a.downloads.query = query.Peek() })
+		a.filterField(p, 32).Style(s.Grow(1)).Children(func() {
+			filterInput(p, query, T("Search downloaded songs"), func() { a.downloads.query = query.Peek() }, nil).Key("downloaded-search")
+		})
 		choice("downloaded-source", T("Source"), labels, a.downloads.origin, func(i int) { a.downloads.origin = i; bump(a.tasksRev) })
 	})
 	if missing > 0 && !a.downloads.localLoading {

@@ -645,6 +645,17 @@ func TestPlaylistPickSearchesPinyin(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleButton, "红尘客栈"); !ok {
 		t.Fatal("the matched playlist disappeared after resizing")
 	}
+	// 首次 Esc 只清空筛选，空输入时再按交给弹窗。
+	tt.Key(0, ui.KeyEscape)
+	settled(tt)
+	if !a.playlistPick.open.Peek() || a.playlistPick.query != "" {
+		t.Fatal("Escape closed the playlist picker before clearing its filter")
+	}
+	tt.Key(0, ui.KeyEscape)
+	settled(tt)
+	if a.playlistPick.open.Peek() {
+		t.Fatal("an empty filter swallowed the dialog's Escape")
+	}
 }
 
 // 把曲目行拖到侧栏自己的歌单上松手，就把那首歌加入那个歌单。

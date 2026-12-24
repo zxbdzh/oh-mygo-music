@@ -188,6 +188,7 @@ func TestDownloadedLibraryFrames(t *testing.T) {
 			a.downloads.localFiles[tr.ID] = tr
 		}
 		a.open(route{page: pageDownloads})
+		a.downloads.tab = 1
 		tt := ui.NewTester(a.view, size.w, size.h)
 		tt.SetDark(true)
 		settled(tt)

@@ -173,7 +173,9 @@ func (a *app) stagePanel() {
 						switch current {
 						case 0:
 							ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-								ui.TextInput(query).Placeholder(T("Search stage styles")).Key("stage-search").Label(T("Search stage styles")).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.Height(32))
+								a.filterField(p, 32).Style(s.Grow(1)).Children(func() {
+									filterInput(p, query, T("Search stage styles"), nil, nil).Key("stage-search").Style(s.FontSize(12))
+								})
 								groups := []struct{ id, label string }{{"all", N("All")}, {"favorites", N("Favorites")}}
 								groups = append(groups, stageStyleGroups...)
 								groups = append(groups, struct{ id, label string }{"looks", N("My looks")})

@@ -364,22 +364,13 @@ func (a *app) settingsSearch(p palette) {
 		a.pageScroll.ScrollTo(0, 0)
 		bump(a.settingsRev)
 	}
-	clear := func() {
-		if query.Peek() != "" {
-			query.Set("")
-			change()
-		}
-	}
 	a.toolbarSearch(p).Style(mygostyle.Grow(1), mygostyle.MaxWidth(380)).Children(func() {
-		input := ui.TextInputBase(query).OnChange(change)
-		input.Key("settings-search").Ref(&a.settingsSearchBox).OnShortcut(0, ui.KeyEscape, clear)
+		input := filterInput(p, query, T("Search settings, sources and accounts"), change, nil)
+		input.Key("settings-search").Ref(&a.settingsSearchBox).Label(T("Search Settings"))
 		if a.settingsSearchFocus {
 			input.Focus()
 			a.settingsSearchFocus = false
 		}
-		input.Placeholder(T("Search settings, sources and accounts")).Label(T("Search Settings")).Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.PaddingStart(31), mygostyle.FontSize(13))
-		ui.Icon(iconSearch).Style(mygostyle.Width(14), mygostyle.Height(14), mygostyle.TextColor(p.muted), mygostyle.Position(mygostyle.Absolute), mygostyle.Left(10), mygostyle.Top(10)).IgnoreInput(true)
-		ui.Show(func() bool { return query.Get() != "" }, func() { clearSearchButton(p, clear) })
 	})
 }
 

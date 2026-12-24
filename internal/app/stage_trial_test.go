@@ -194,6 +194,12 @@ func TestStageTrialFilterAndSavedLook(t *testing.T) {
 	if err := tt.Click("Search stage styles"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Type("zzz-test")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !a.stagePanelOpen.Peek() || !tt.Focused("Search stage styles") {
+		t.Fatal("clearing a filter should preserve the stage trial and its search focus")
+	}
 	tt.Type("hanabi")
 	tt.Frame()
 	if err := tt.Click("Favorite style Hanabi"); err != nil {

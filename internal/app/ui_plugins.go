@@ -252,44 +252,19 @@ func (a *app) communityResults(p palette) {
 // its button or by hand, the list is of them all again.
 func (a *app) communitySearch(p palette) {
 	d := &a.community
-	// The input fills the field, under its icon, so a click anywhere on the field
-	// focuses it.
-	field := ui.Row().Style(style.Width(240), style.Height(30), style.Radius(8), style.Align(style.Stretch), style.NoShrink(true))
-	field.Style(style.Background(p.hover), style.BorderWidth(1), style.BorderColor(p.hairline),
-		style.Hover(style.BorderColor(p.muted.Alpha(0.45))),
-		style.FocusWithin(style.Background(p.bg), style.BorderColor(p.accent), style.Shadow(style.BoxShadow{Spread: 3, Color: p.accent.Alpha(0.2)})))
-
-	field.Children(func() {
+	a.filterField(p, 30).Style(style.Width(240), style.NoShrink(true)).Children(func() {
 		query := ui.NewSignal(d.query)
-		in := ui.TextInputBase(query)
+		in := filterInput(p, query, T("Search Plugins"), func() {
+			d.query = query.Peek()
+			if strings.TrimSpace(d.query) == "" && d.searched != "" {
+				a.searchCommunity("")
+			}
+		}, nil)
 		in.Key("search-plugins").Ref(&d.box)
 		in.OnSubmit(func() {
 			if q := strings.TrimSpace(d.query); q != d.searched {
 				a.searchCommunity(q)
 			}
-		})
-		in.OnChange(func() {
-			d.query = query.Peek()
-			if strings.TrimSpace(d.query) == "" && d.searched != "" {
-				a.searchCommunity("")
-			}
-		})
-		in.Placeholder(T("Search Plugins")).Style(style.Grow(1), style.MinWidth(0), style.PaddingStart(29), style.PaddingEnd(28), style.FontSize(13)).Label(T("Search Plugins"))
-		ui.Icon(iconSearch).Style(style.Width(13), style.Height(13), style.TextColor(p.muted), style.Position(style.Absolute), style.Left(9), style.Top(8.5)).IgnoreInput(true)
-		ui.Show(func() bool { return query.Get() != "" }, func() {
-			x := pressGlass(ui.ButtonBase(), 11).Key("clear").Style(style.Width(22), style.Height(22), style.Align(style.Center), style.Justify(style.Center), style.Position(style.Absolute), style.Right(4), style.Top(4)).
-				KeepFocus().FocusRing(false).Label(T("Clear Search"))
-
-			x.Children(func() {
-				ui.Box().Style(style.Width(14), style.Height(14), style.Radius(7), style.Align(style.Center), style.Justify(style.Center), style.Background(p.faint), style.Hover(style.Background(p.muted))).Children(func() {
-					ui.Icon(iconX).Style(style.Width(8), style.Height(8), style.TextColor(p.bg))
-				})
-			})
-			x.OnClick(func() {
-				d.query = ""
-				query.Set("")
-				a.searchCommunity("")
-			})
 		})
 	})
 }

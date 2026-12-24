@@ -480,13 +480,9 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 			if mine {
 				label = T("Filter My Playlists")
 			}
-			ui.Row().Style(style.Height(24), style.Radius(6), style.Align(style.Stretch), style.Background(p.hover), style.Margin(2, 4, 2, 4)).Children(func() {
-				input := ui.TextInput(query)
-				input.Placeholder(label).Label(label).OnChange(func() {
-					*filter = query.Peek()
-				})
-				input.Key(fmt.Sprint("filter-", mine)).Style(style.Grow(1), style.MinWidth(0), style.PaddingStart(23), style.FontSize(12))
-				ui.Icon(iconSearch).Style(style.Width(11), style.Height(11), style.TextColor(p.faint), style.Position(style.Absolute), style.Left(7), style.Top(7)).IgnoreInput(true)
+			a.filterField(p, 26).Style(style.Margin(2, 4, 3, 4)).Children(func() {
+				in := filterInput(p, query, label, func() { *filter = query.Peek() }, nil)
+				in.Key(fmt.Sprint("filter-", mine)).Style(style.FontSize(12))
 			})
 		}
 		var pins []string
@@ -499,13 +495,13 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 			if q = strings.ToLower(q); q != "" {
 				var matched []music.Playlist
 				for _, pl := range shown {
-					if strings.Contains(strings.ToLower(pl.Name), q) {
+					if playlistMatch(q, pl.Name) {
 						matched = append(matched, pl)
 					}
 				}
 				shown = matched
 			}
-			if len(shown) == 0 {
+			if len(shown) == 0 && q != "" {
 				ui.Text(T("No playlists found")).Style(style.FontSize(12), style.TextColor(p.faint), style.PaddingX(sidebarSize(8, 7)))
 				return
 			}

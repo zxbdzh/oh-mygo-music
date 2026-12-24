@@ -298,13 +298,13 @@ func (a *app) mvDialogView() {
 				if d.hint != "" {
 					ui.Text(d.hint).Style(style.FontSize(12), style.TextColor(p.muted))
 				}
-				input := draftInput(&d.query)
-				input.Placeholder(T("Song and artist")).Key("mv-query").Style(style.FontSize(13))
-				input.OnSubmit(func() {
-					a.searchMV()
-				})
-				pillButton(iconSearch, T("Search"), p.accent, p.onAccent).Key("mv-search").OnClick(func() {
-					a.searchMV()
+				ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+					a.filterField(p, 36).Style(style.Grow(1)).Children(func() {
+						query := ui.NewSignal(d.query)
+						in := filterInput(p, query, T("Song and artist"), func() { d.query = query.Peek() }, nil)
+						in.OnSubmit(a.searchMV).Key("mv-query")
+					})
+					capsuleButton(iconSearch, T("Search"), p.accent, p.onAccent).Key("mv-search").OnClick(a.searchMV)
 				})
 				ui.DynamicOn(ensureSignal(&d.rev).Get, func(int) {
 					if d.searchErr != "" {

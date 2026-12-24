@@ -271,6 +271,7 @@ func TestSidebarPlaylistFilter(t *testing.T) {
 		{ID: "10", Name: "Commute", Mine: true},
 		{ID: "11", Name: "Sleep", Mine: true},
 		{ID: "12", Name: "commute mix", Mine: true},
+		{ID: "13", Name: "清晨", Mine: true},
 	}
 	a.saved = []music.Playlist{{ID: "20", Name: "Chart", Saved: true}, {ID: "21", Name: "Chill", Saved: true}}
 	tt := ui.NewTester(a.view, 1200, 800)
@@ -317,6 +318,27 @@ func TestSidebarPlaylistFilter(t *testing.T) {
 	}
 	if !shows("Sleep") {
 		t.Error("filtering the saved playlists hid the listener's own")
+	}
+	if err := tt.Click(T("Clear Search")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("chart")
+	settled(tt)
+	if a.savedFilter != "chart" || shows("Chill") {
+		t.Fatal("clearing the saved filter lost the input focus")
+	}
+	if err := tt.Click(T("Filter My Playlists")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("qc")
+	settled(tt)
+	if !shows("清晨") || shows("Sleep") {
+		t.Fatal("the sidebar did not match pinyin initials")
+	}
+	tt.Key(0, ui.KeyEscape)
+	settled(tt)
+	if a.mineFilter != "" || !shows("Sleep") || a.savedFilter != "chart" || shows("Chill") {
+		t.Fatal("Escape should restore only the active list")
 	}
 }
 

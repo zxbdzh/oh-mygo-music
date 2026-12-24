@@ -179,12 +179,12 @@ func (a *app) pageSearchRow(loading bool, placeholder string, more func()) {
 	p := a.pal
 	// 一条窄查找控件，不横贯整页；框尾的 × 清空关键词，空时收起查找栏。
 	ui.Row().Style(style.Height(30), style.Align(style.Center)).Children(func() {
-		// 与插件页的搜索框同尺寸，页面之间保持一套控件。
-		field := ui.Row().Style(style.Width(360), style.Height(30), style.Shrink(1), style.MinWidth(160), style.Radius(8), style.Align(style.Stretch))
-		field.Style(style.Background(p.hover), style.BorderWidth(1), style.BorderColor(p.hairline),
-			style.Hover(style.BorderColor(p.muted.Alpha(0.45))),
-			style.FocusWithin(style.Background(p.bg), style.BorderColor(p.accent), style.Shadow(style.BoxShadow{Spread: 3, Color: p.accent.Alpha(0.2)})))
-		field.Children(func() {
+		a.filterField(p, 30).Style(style.Width(func() float32 {
+			if a.route.page == pagePlaylist {
+				return min(360, a.pageWidth()*0.42)
+			}
+			return 360
+		}), style.MinWidth(160)).Children(func() {
 			// 输入框让出左侧图标和右侧清除按钮的位置；展开时直接接收键盘。
 			query := ui.NewSignal(s.query)
 			change := func() {
@@ -197,34 +197,8 @@ func (a *app) pageSearchRow(loading bool, placeholder string, more func()) {
 					more()
 				}
 			}
-			in := ui.TextInput(query).OnChange(change)
-			in.
-				Placeholder(placeholder).Key("page-search").Ref(&s.box).Style(style.Grow(1), style.MinWidth(0), style.PaddingStart(29), style.PaddingEnd(28), style.FontSize(13)).
-				Label(placeholder).AutoFocus()
-			ui.Icon(iconSearch).Style(style.Width(13), style.Height(13), style.TextColor(p.muted), style.Position(style.Absolute), style.Left(9), style.Top(8.5)).IgnoreInput(true)
-			clear := func() {
-				if query.Peek() == "" {
-					a.closeLocalSearch()
-					return
-				}
-				query.Set("")
-				change()
-			}
-			in.OnShortcut(0, ui.KeyEscape, clear)
-			ui.DynamicOn(func() bool { return query.Get() == "" }, func(empty bool) {
-				label := T("Clear Search")
-				if empty {
-					label = T("Close Search")
-				}
-				x := pressGlass(ui.ButtonBase(), 11).Key("clear-page-search").Style(style.Width(22), style.Height(22), style.Align(style.Center), style.Justify(style.Center), style.Position(style.Absolute), style.Right(4), style.Top(4)).
-					KeepFocus().FocusRing(false).Label(label)
-				x.Children(func() {
-					ui.Box().Style(style.Width(18), style.Height(18), style.Radius(9), style.Align(style.Center), style.Justify(style.Center), style.Hover(style.Background(p.hover))).Children(func() {
-						ui.Icon(iconX).Style(style.Width(9), style.Height(9), style.TextColor(p.muted))
-					})
-				})
-				x.OnClick(clear)
-			})
+			in := filterInput(p, query, placeholder, change, a.closeLocalSearch)
+			in.Key("page-search").Ref(&s.box).AutoFocus()
 		})
 		if loading {
 			ui.Text(T("Loading…")).Style(style.FontSize(12), style.TextColor(p.muted), style.MarginStart(12))
@@ -247,11 +221,11 @@ func (a *app) playlistTools(pl *music.Playlist, s *localSearchState, results *ui
 	}
 	p := a.pal
 	open := ensureSignal(&s.open)
-	ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(10), style.Margin(0, 12, 10, 12)).Children(func() {
-		// 状态随结果更新；查找框只在展开、收起时更换，输入时留在原控件上。
-		// results 的值是刷新次数，不是匹配数；匹配数取这份筛选结果。
-		ui.Dynamic(func() { a.playlistSearchStatus(pl, s, len(*results.Get())) })
-		ui.Spacer()
+	ui.Row().Style(style.Align(style.Center), style.Gap(10), style.Margin(0, 12, 10, 12)).Children(func() {
+		// 长翻译和续查状态只在左侧换行，右侧查找、选择和输入焦点保持原位。
+		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(10)).Children(func() {
+			ui.Dynamic(func() { a.playlistSearchStatus(pl, s, len(*results.Get())) })
+		})
 		ui.DynamicOn(open.Get, func(bool) {
 			if open.Peek() {
 				a.pageSearchRow(false, T("Search in This Playlist"), func() { a.searchMoreIfNeeded(pl, s) })
@@ -262,8 +236,8 @@ func (a *app) playlistTools(pl *music.Playlist, s *localSearchState, results *ui
 			if pl.Name == "" || ui.ShapeText(label, style.FontSize(14), 0).Width > 190 {
 				label = T("Search in This Playlist")
 			}
-			pillButton(iconSearch, label, p.hover.Over(p.bg), p.muted).Key("search-songs").Label(T("Search Songs")).
-				Style(style.Height(30), style.Padding(0, 12), style.Radius(6)).OnClick(a.toggleLocalSearch)
+			capsuleButton(iconSearch, label, p.hover.Over(p.bg), p.muted).Key("search-songs").Label(T("Search Songs")).
+				Style(style.Height(30), style.Padding(0, 12)).OnClick(a.toggleLocalSearch)
 		})
 		a.trackSelectButton()
 	})

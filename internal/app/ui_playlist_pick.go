@@ -137,8 +137,9 @@ func (a *app) playlistPickView() {
 			iconButton(iconX, 16, p.muted, T("Close")).Key("close").OnClick(func() { ensureSignal(&d.open).Set(false) })
 		})
 		input := ui.NewSignal(d.query)
-		ui.TextInput(input).OnChange(func() { d.query = input.Peek() }).Placeholder(T("Search Playlists")).Key("search").Ref(&d.box).
-			Label(T("Search Playlists")).Style(s.FontSize(13))
+		a.filterField(p, 34).Children(func() {
+			filterInput(p, input, T("Search Playlists"), func() { d.query = input.Peek() }, nil).Key("search").Ref(&d.box)
+		})
 		ui.DynamicOn(input.Get, func(value string) {
 			query := strings.ToLower(strings.TrimSpace(value))
 			shown := 0

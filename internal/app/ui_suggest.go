@@ -110,9 +110,70 @@ func (a *app) toolbarSearch(p palette) ui.Element {
 	return field
 }
 
+// 平底面板只给筛选框着色，避免给每个输入框再做一次背景采样。
+func (a *app) filterField(p palette, height float32) ui.Element {
+	radius := float32(7)
+	if a.glassOn(ui.Current()) {
+		radius = height / 2
+	}
+	return ui.Row().Style(style.Height(height), style.MinWidth(0), style.Shrink(1), style.Align(style.Stretch),
+		style.Radius(radius), style.Background(p.hover), style.BorderWidth(1), style.BorderColor(p.hairline),
+		style.Hover(style.BorderColor(p.muted.Alpha(0.45))),
+		style.FocusWithin(style.Background(p.bg), style.BorderColor(p.accent), style.Shadow(style.BoxShadow{Spread: 2, Color: p.accent.Alpha(0.14)})))
+}
+
+func searchIcon(p palette) {
+	ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Bottom(0), style.Width(28),
+		style.Align(style.Center), style.Justify(style.Center)).IgnoreInput(true).Children(func() {
+		ui.Icon(iconSearch).Style(style.Width(13), style.Height(13), style.TextColor(p.muted))
+	})
+}
+
+// 输入和清空共用写回路径。输入法选词时 Esc 留给输入法，关键词为空时留给上层面板。
+func filterInput(p palette, query *ui.Signal[string], label string, change, closeField func()) *ui.TextInputElement {
+	in := ui.TextInputBase(query).Placeholder(label)
+	in.Style(style.Grow(1), style.MinWidth(0), style.PaddingStart(28), style.PaddingEnd(6), style.FontSize(13)).Label(label)
+	if change != nil {
+		in.OnChange(change)
+	}
+	clear := func() {
+		if query.Peek() == "" {
+			if closeField != nil {
+				closeField()
+			}
+			return
+		}
+		query.Set("")
+		if change != nil {
+			change()
+		}
+		in.Focus()
+	}
+	in.OnTextKey(func(k ui.TextKey) bool {
+		if k.Key != ui.KeyEscape || k.Mods != 0 || k.Text() == "" && closeField == nil {
+			return false
+		}
+		clear()
+		return true
+	})
+	searchIcon(p)
+	ui.DynamicOn(func() bool { return query.Get() == "" }, func(empty bool) {
+		if !empty {
+			clearSearchButton(p, clear)
+		} else if closeField != nil {
+			searchDismissButton(p, T("Close Search"), clear)
+		}
+	})
+	return in
+}
+
 func clearSearchButton(p palette, clear func()) {
-	pressGlass(ui.ButtonBase(), 14).Key("clear-search").Style(style.Width(30), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).
-		KeepFocus().FocusRing(false).Label(T("Clear Search")).OnClick(clear).Children(func() {
+	searchDismissButton(p, T("Clear Search"), clear)
+}
+
+func searchDismissButton(p palette, label string, clear func()) {
+	pressGlass(ui.ButtonBase(), 14).Key("clear-search").Style(style.Width(28), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).
+		KeepFocus().FocusRing(false).Label(label).OnClick(clear).Children(func() {
 		ui.Box().Style(style.Width(16), style.Height(16), style.Radius(8), style.Align(style.Center), style.Justify(style.Center), style.Background(p.faint), style.Hover(style.Background(p.muted))).Children(func() {
 			ui.Icon(iconX).Style(style.Width(9), style.Height(9), style.TextColor(p.bg))
 		})
@@ -139,8 +200,8 @@ func (a *app) searchField() {
 			if on && query.Peek() == "" {
 				cb.SetOpen(true)
 			}
-		}).Style(style.Grow(1), style.MinWidth(0), style.PaddingStart(31), style.FontSize(13))
-		ui.Icon(iconSearch).Style(style.Width(14), style.Height(14), style.TextColor(p.muted), style.Position(style.Absolute), style.Left(10), style.Top(10)).IgnoreInput(true)
+		}).Style(style.Grow(1), style.MinWidth(0), style.PaddingStart(28), style.FontSize(13))
+		searchIcon(p)
 		ui.Show(func() bool { return !focus.Get() && query.Get() == "" && a.searched.query == "" }, func() {
 			ui.Text(paletteShortcut("F")).Style(style.FontSize(11), style.TextColor(p.faint), style.Padding(1, 4), style.Margin(6, 8, 6, 0), style.BorderColor(p.hairline), style.BorderWidth(1), style.Radius(4)).IgnoreInput(true)
 		})
