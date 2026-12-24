@@ -96,21 +96,36 @@ func (a *app) loadHotSearches() {
 	}()
 }
 
+// 浏览页和设置页共用顶栏搜索的尺寸与焦点反馈，输入和结果各自管理。
+func (a *app) toolbarSearch(p palette) ui.Element {
+	field := ui.Row().Style(style.Height(36), style.MinWidth(0), style.Shrink(1), style.Align(style.Stretch),
+		style.BorderWidth(1), style.BorderColor(style.Transparent),
+		style.FocusWithin(style.BorderColor(p.accent), style.Shadow(style.BoxShadow{Spread: 3, Color: p.accent.Alpha(0.15)})))
+	if a.glassOn(ui.Current()) {
+		field.Style(style.Radius(18)).Material(glass.Glass{})
+	} else {
+		field.Style(style.Radius(8), style.Background(p.subtle), style.BorderColor(p.hairline),
+			style.FocusWithin(style.Background(p.bg), style.BorderColor(p.accent)))
+	}
+	return field
+}
+
+func clearSearchButton(p palette, clear func()) {
+	pressGlass(ui.ButtonBase(), 14).Key("clear-search").Style(style.Width(30), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).
+		KeepFocus().FocusRing(false).Label(T("Clear Search")).OnClick(clear).Children(func() {
+		ui.Box().Style(style.Width(16), style.Height(16), style.Radius(8), style.Align(style.Center), style.Justify(style.Center), style.Background(p.faint), style.Hover(style.Background(p.muted))).Children(func() {
+			ui.Icon(iconX).Style(style.Width(9), style.Height(9), style.TextColor(p.bg))
+		})
+	})
+}
+
 // searchField 在顶栏显示搜索建议和最近的搜索记录。
 func (a *app) searchField() {
 	p := a.pal
 	rev := ensureSignal(&a.suggestRev)
 	query := ui.NewSignal(a.query)
 	focus := ui.NewSignal(false)
-	field := ui.Row().Style(style.Height(34), style.Width(366), style.MinWidth(135), style.Shrink(1), style.Align(style.Stretch), style.Margin(0, 6, 0, 12))
-	if a.glassOn(ui.Current()) {
-		// 玻璃开启时输入框本身是一块胶囊，不再画底色和描边。
-		field.Style(style.Radius(17), style.BorderWidth(1), style.BorderColor(style.Transparent)).Material(glass.Glass{}).
-			Style(style.FocusWithin(style.BorderColor(p.accent), style.Shadow(style.BoxShadow{Spread: 3, Color: p.accent.Alpha(0.15)})))
-	} else {
-		field.Style(style.Radius(7), style.Background(p.subtle), style.BorderWidth(1), style.BorderColor(p.hairline),
-			style.FocusWithin(style.Background(p.bg), style.BorderColor(p.accent), style.Shadow(style.BoxShadow{Spread: 3, Color: p.accent.Alpha(0.15)})))
-	}
+	field := a.toolbarSearch(p).Style(style.Width(366), style.MinWidth(135), style.Margin(0, 6, 0, 12))
 	field.Children(func() {
 		cb := ui.ComboboxBase(query)
 		cb.Input.Placeholder(T("Songs, artists, albums")).OnChange(func() { a.query = query.Peek() }).OnSubmit(func() {
@@ -125,18 +140,12 @@ func (a *app) searchField() {
 				cb.SetOpen(true)
 			}
 		}).Style(style.Grow(1), style.MinWidth(0), style.PaddingStart(31), style.FontSize(13))
-		ui.Icon(iconSearch).Style(style.Width(14), style.Height(14), style.TextColor(p.muted), style.Position(style.Absolute), style.Left(10), style.Top(9)).IgnoreInput(true)
+		ui.Icon(iconSearch).Style(style.Width(14), style.Height(14), style.TextColor(p.muted), style.Position(style.Absolute), style.Left(10), style.Top(10)).IgnoreInput(true)
 		ui.Show(func() bool { return !focus.Get() && query.Get() == "" && a.searched.query == "" }, func() {
 			ui.Text(paletteShortcut("F")).Style(style.FontSize(11), style.TextColor(p.faint), style.Padding(1, 4), style.Margin(6, 8, 6, 0), style.BorderColor(p.hairline), style.BorderWidth(1), style.Radius(4)).IgnoreInput(true)
 		})
 		ui.Show(func() bool { return query.Get() != "" || a.searched.query != "" && a.searched.src == a.id }, func() {
-			x := pressGlass(ui.ButtonBase(), 14).Key("clear-search").Style(style.Width(28), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).KeepFocus().FocusRing(false).Label(T("Clear Search"))
-			x.Children(func() {
-				ui.Box().Style(style.Width(14), style.Height(14), style.Radius(7), style.Align(style.Center), style.Justify(style.Center), style.Background(p.faint), style.Hover(style.Background(p.muted))).Children(func() {
-					ui.Icon(iconX).Style(style.Width(8), style.Height(8), style.TextColor(p.bg))
-				})
-			})
-			x.OnClick(func() { cb.Close(); query.Set(""); a.clearSearch() })
+			clearSearchButton(p, func() { cb.Close(); query.Set(""); a.clearSearch() })
 		})
 		type searchState struct {
 			query         string

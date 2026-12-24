@@ -832,6 +832,14 @@ func (a *app) dialog(open *ui.Signal[bool], fn func(backdrop, panel ui.Element))
 	a.dialogWith(open, a.pal, fn)
 }
 
+func toolbarGroup(glassy bool, children func()) {
+	if !glassy {
+		children()
+		return
+	}
+	ui.Row().Style(s.Height(36), s.PaddingX(3), s.Radius(18), s.Align(s.Center)).Material(glass.Glass{Interactive: true}).Children(children)
+}
+
 // 顶栏在滚动区之上独占一行，窗口按钮保留自己的可点击区域。
 func (a *app) pageTop() {
 	p, c := a.pal, ui.Current()
@@ -842,14 +850,6 @@ func (a *app) pageTop() {
 	}
 	right := func() float32 { return max(20, c.TitleBar().Get().Right+8) }
 	glassy := a.glassOn(c)
-	// 玻璃开启时相邻控件各并成一块胶囊；关掉时保持原来的摆放。
-	group := func(children func()) {
-		if !glassy {
-			children()
-			return
-		}
-		ui.Row().Style(s.Height(40), s.PaddingX(4), s.Radius(20), s.Align(s.Center)).Material(glass.Glass{Interactive: true}).Children(children)
-	}
 	bar := ui.Row().Key("top-edge").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(top), s.Padding(0, 0, 0, 18), s.PaddingEnd(right), s.Gap(4), s.Align(s.Center))
 	if !glassy {
 		bar.Style(s.Background(s.Palette.Background))
@@ -861,7 +861,7 @@ func (a *app) pageTop() {
 			ui.Box().Key("top-edge-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0)).PassThrough(true).
 				Material(glass.ScrollEdge{Hard: true, Background: s.Palette.Background})
 		}
-		group(func() {
+		toolbarGroup(glassy, func() {
 			ui.DynamicOn(a.pageRev.Get, func(int) {
 				for _, action := range []struct {
 					icon     *ui.SVG
@@ -884,7 +884,7 @@ func (a *app) pageTop() {
 			ui.Show(func() bool { a.pageRev.Get(); return a.can("search") }, a.searchField)
 		})
 		ui.Spacer()
-		group(func() {
+		toolbarGroup(glassy, func() {
 			a.recognitionEntry()
 			iconButton(iconCharts, 16, p.muted, T("Listening Stats")).Tooltip(T("Listening Stats")).OnClick(func() {
 				a.open(route{page: pagePlayStats})

@@ -113,9 +113,9 @@ func glassSelect[V ui.ListValue[string]](selected *ui.Signal[string], options V)
 	return pressGlass(ui.Select(selected, options), 6)
 }
 
-// 开关的标签仍属于同一个点击区；SwitchBase 负责键盘、读屏和用户变更通知。
+// 拖动只预览，松手仍经 SwitchBase 的点击区提交，拖出或被滚动接管都取消。
 func glassSwitch(on *ui.Signal[bool], label string) ui.Element {
-	const width, height = 36, 20
+	const width, height = 40, 22
 	sw := ui.SwitchBase(on).Label(label).Style(s.Radius(height/2), s.Gap(8))
 	if label == "" {
 		sw.Style(s.Width(width), s.Height(height))
@@ -126,6 +126,41 @@ func glassSwitch(on *ui.Signal[bool], label string) ui.Element {
 		})
 	}
 	rtl := ui.Current().Direction() == ui.RightToLeft
+	var start, preview float32
+	var tracking, dragging, commit bool
+	sw.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Button != 0 {
+			return
+		}
+		x := ev.X
+		if rtl {
+			x = sw.Bounds().W - x
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			tracking, start = x >= 0 && x <= width, x
+			dragging, commit = false, false
+		case ui.PointerMove:
+			if tracking && (dragging || abs32(x-start) >= 3) {
+				dragging = true
+				preview = clamp01(b2f(on.Peek()) + (x-start)/(width-height))
+				sw.Repaint()
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			commit = dragging && ev.Kind == ui.PointerRelease && sw.Bounds().Contains(ev.Window)
+			tracking, dragging = false, false
+			sw.Repaint()
+		}
+	}).OnClick(func() {
+		next := !on.Peek()
+		if commit {
+			next, commit = preview >= 0.5, false
+		}
+		if next != on.Peek() {
+			on.Set(next)
+			sw.SetChanged()
+		}
+	})
 	initial := b2f(on.Peek())
 	pos := glassTween{target: initial, value: initial}
 	var held glassTween
@@ -137,7 +172,13 @@ func glassSwitch(on *ui.Signal[bool], label string) ui.Element {
 		}
 		track := ui.Rect{X: x, Y: r.Center().Y - height/2, W: width, H: height}
 		t := p.Theme()
-		k := pos.step(p, on.Peek(), 150*time.Millisecond)
+		k := preview
+		if dragging {
+			// 松手后才从预览位置回弹，静止拖住时不请求动画帧。
+			pos = glassTween{value: k, target: -1}
+		} else {
+			k = pos.step(p, on.Peek(), 150*time.Millisecond)
+		}
 		off := t.Resolve(t.Border).Mix(t.Resolve(t.Text), 0.15)
 		glassy := controlGlass(p)
 		if glassy {
@@ -148,10 +189,10 @@ func glassSwitch(on *ui.Signal[bool], label string) ui.Element {
 		if rtl {
 			k = 1 - k
 		}
-		w, h, face := float32(16), float32(16), white
+		w, h, face := float32(18), float32(18), white
 		if glassy {
 			press := held.step(p, p.Pressed(), 110*time.Millisecond)
-			w, h, face = 19+4*press, 17+press, white.Alpha(0.52-0.18*press)
+			w, h, face = 20+5*press, 18+press, white.Alpha(0.83-0.45*press)
 		}
 		knob := ui.Rect{X: x + 2 + (width-w-4)*k, Y: track.Center().Y - h/2, W: w, H: h}
 		drawSwitchKnob(p, knob, face)
@@ -215,7 +256,7 @@ func (v tabPreview) indicator(mark ui.Element, key any, color s.Color) {
 			if playing {
 				p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + r.H - 2, W: r.W - 12, H: 2}, ink, 1)
 			} else {
-				p.Fill(r, ink, 5)
+				p.Fill(r, ink, r.H/2)
 			}
 			return
 		}

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/plugins/glass"
 	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -77,7 +76,7 @@ func (a *app) saveSlider(slider ui.Element, apply func()) {
 func (a *app) coverBackdropSlider(key, label string, value *float64, disabled bool) {
 	ui.Row().Key(key).Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 		v := ui.NewSignal(float64(*value))
-		slider := glassSlider(v, 0, 100).Key("slider").Step(5).Style(mygostyle.Width(112)).Label(label).Disabled(disabled)
+		slider := glassSlider(v, 0, 100).Key("slider").Step(5).Style(mygostyle.Width(150)).Label(label).Disabled(disabled)
 		a.saveSlider(slider, func() { *value = v.Peek() })
 		ui.Text(func() string { return strconv.Itoa(int(v.Get()+0.5)) + "%" }).Style(mygostyle.Width(36), mygostyle.FontSize(12), mygostyle.TextAlign(mygostyle.End))
 	})
@@ -224,14 +223,10 @@ func (a *app) settingsLayout(p palette, body func()) {
 	sections := a.settingsSections(p)
 	ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Align(mygostyle.Stretch)).Children(func() {
 		width := settingsNavWidth()
-		nav := ui.Column().Style(mygostyle.Width(width), mygostyle.NoShrink(true), mygostyle.Padding(10, 12), mygostyle.Gap(8))
-		// mainView 已监听窗口材质并重建页面，分类栏只取本次的值。
-		if a.glassOn(c) && !c.Vibrancy().Peek() {
-			// 四周让出窗口底色，内边距收到 4，内容宽度不变。
-			nav.Style(mygostyle.Width(width-16), mygostyle.Margin(8, 8, 8, 8), mygostyle.Padding(10, 4), mygostyle.Radius(12)).Material(glass.Glass{Clarity: 0.4})
-		} else {
-			nav.Style(mygostyle.Background(p.sidebar))
-		}
+		// 和曲库侧栏共用实底，选中标记的亮度不会叠加在整块磨砂玻璃上。
+		nav := ui.Column().Style(mygostyle.Width(width-16), mygostyle.Margin(8, 8, 0, 8), mygostyle.NoShrink(true),
+			mygostyle.Padding(8, 6), mygostyle.Gap(6), mygostyle.Radius(12), mygostyle.Overflow(mygostyle.Clip),
+			mygostyle.Background(func() mygostyle.Color { return sidebarSurface(c.Theme()) }))
 		nav.Children(func() {
 			ui.Box().Style(mygostyle.PaddingTop(func() float32 {
 				if c.TitleBar().Get().Left > 0 {
@@ -241,7 +236,7 @@ func (a *app) settingsLayout(p palette, body func()) {
 			})).DragWindow().Children(func() {
 				ui.ButtonBase().Label(T("Home")).OnClick(func() { a.open(route{page: pageHome}) }).Children(a.sidebarBrand)
 			})
-			ui.ScrollView().Key("settings-navigation").Style(mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.Gap(func() float32 {
+			ui.ScrollView().Key("settings-navigation").Style(mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.PaddingEnd(6), mygostyle.Gap(func() float32 {
 				if c.Size().Get().Height < 620 {
 					return 0
 				}
@@ -273,19 +268,18 @@ func (a *app) settingsLayout(p palette, body func()) {
 			})
 		})
 		ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Background(mygostyle.Palette.Background)).Children(func() {
-			ui.Row().Style(mygostyle.Height(topBar()), mygostyle.NoShrink(true), mygostyle.PaddingLeft(20), mygostyle.PaddingRight(func() float32 { return max(20, c.TitleBar().Get().Right+8) }), mygostyle.Gap(10), mygostyle.Align(mygostyle.Center)).DragWindow().Children(func() {
-				// 玻璃开启时导航按钮并成一块胶囊；关掉时保持原来的摆放。
-				navigation := func() {
+			ui.Row().Style(mygostyle.Height(topBar()), mygostyle.NoShrink(true), mygostyle.PaddingLeft(func() float32 {
+				_, extra := a.pageArea()
+				return 24 + extra
+			}),
+				mygostyle.PaddingRight(func() float32 { return max(24, c.TitleBar().Get().Right+8) }),
+				mygostyle.Gap(12), mygostyle.Align(mygostyle.Center)).DragWindow().Children(func() {
+				toolbarGroup(a.glassOn(c), func() {
 					iconButton(iconBack, 16, p.muted, T("Back")).Key("settings-back").Disabled(len(a.history) == 0).OnClick(a.back)
 					iconButton(iconForward, 16, p.muted, T("Forward")).Key("settings-forward").Disabled(len(a.forward) == 0).OnClick(a.goForward)
-					a.navItem(iconHome, T("Back to Home"), route{page: pageHome})
-				}
-				if a.glassOn(c) {
-					ui.Row().Style(mygostyle.Height(40), mygostyle.PaddingX(4), mygostyle.Radius(20), mygostyle.Align(mygostyle.Center)).Material(glass.Glass{Interactive: true}).Children(navigation)
-				} else {
-					navigation()
-				}
-				ui.Box().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.MaxWidth(354)).Children(func() { a.settingsSearch(p) })
+					iconButton(iconHome, 16, p.text, T("Back to Home")).Tooltip(T("Back to Home")).OnClick(func() { a.open(route{page: pageHome}) })
+				})
+				a.settingsSearch(p)
 			})
 			body()
 		})
@@ -313,8 +307,7 @@ func (a *app) settingsContent(p palette) {
 				if query != "" {
 					title = T("Search Results")
 				}
-				// 主内容标题上限 26，与设置各分区层级拉开差距即可。
-				toolPageTitle(title).Style(mygostyle.FontSize(26), mygostyle.MarginBottom(12))
+				toolPageTitle(title).Style(mygostyle.FontSize(23), mygostyle.MarginBottom(10))
 				if query == "" {
 					a.settingsGroup(p, current, "", "")
 					return
@@ -356,34 +349,37 @@ func (a *app) settingsContent(p palette) {
 }
 
 func (a *app) settingsSearch(p palette) {
-	field := ui.Row().Style(mygostyle.Height(32), mygostyle.Radius(8), mygostyle.Align(mygostyle.Stretch), mygostyle.Background(p.hover))
-	if a.glassOn(ui.Current()) {
-		// 玻璃开启时输入框本身是一块胶囊，不再画底色。
-		field.Style(mygostyle.Radius(16), mygostyle.Background(mygostyle.Transparent), mygostyle.BorderWidth(1), mygostyle.BorderColor(mygostyle.Transparent),
-			mygostyle.FocusWithin(mygostyle.BorderColor(p.accent), mygostyle.Shadow(mygostyle.BoxShadow{Spread: 3, Color: p.accent.Alpha(0.15)}))).Material(glass.Glass{})
+	query := ui.NewSignal(a.settingsQuery)
+	change := func() {
+		a.settingsQuery = query.Peek()
+		if a.route.page == pagePlugins {
+			a.settingsSearchFocus = true
+			a.open(route{page: pageSettings, id: a.settingsPage, query: a.settingsQuery})
+		} else if a.route.page == pageSettings {
+			if a.scrolled.route == a.route {
+				a.scrolled.query = a.settingsQuery
+			}
+			a.route.query = a.settingsQuery
+		}
+		a.pageScroll.ScrollTo(0, 0)
+		bump(a.settingsRev)
 	}
-	field.Children(func() {
-		input := draftInputBase(&a.settingsQuery)
-		input.Key("settings-search").Ref(&a.settingsSearchBox)
+	clear := func() {
+		if query.Peek() != "" {
+			query.Set("")
+			change()
+		}
+	}
+	a.toolbarSearch(p).Style(mygostyle.Grow(1), mygostyle.MaxWidth(380)).Children(func() {
+		input := ui.TextInputBase(query).OnChange(change)
+		input.Key("settings-search").Ref(&a.settingsSearchBox).OnShortcut(0, ui.KeyEscape, clear)
 		if a.settingsSearchFocus {
 			input.Focus()
 			a.settingsSearchFocus = false
 		}
-		input.Placeholder(T("Search settings, sources and accounts")).Label(T("Search Settings")).Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.PaddingStart(29), mygostyle.FontSize(13))
-		input.OnChange(func() {
-			if a.route.page == pagePlugins {
-				a.settingsSearchFocus = true
-				a.open(route{page: pageSettings, id: a.settingsPage, query: a.settingsQuery})
-			} else if a.route.page == pageSettings {
-				if a.scrolled.route == a.route {
-					a.scrolled.query = a.settingsQuery
-				}
-				a.route.query = a.settingsQuery
-			}
-			a.pageScroll.ScrollTo(0, 0)
-			bump(a.settingsRev)
-		})
-		ui.Icon(iconSearch).Style(mygostyle.Width(13), mygostyle.Height(13), mygostyle.TextColor(p.muted), mygostyle.Position(mygostyle.Absolute), mygostyle.Left(9), mygostyle.Top(9)).IgnoreInput(true)
+		input.Placeholder(T("Search settings, sources and accounts")).Label(T("Search Settings")).Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.PaddingStart(31), mygostyle.FontSize(13))
+		ui.Icon(iconSearch).Style(mygostyle.Width(14), mygostyle.Height(14), mygostyle.TextColor(p.muted), mygostyle.Position(mygostyle.Absolute), mygostyle.Left(10), mygostyle.Top(10)).IgnoreInput(true)
+		ui.Show(func() bool { return query.Get() != "" }, func() { clearSearchButton(p, clear) })
 	})
 }
 
@@ -420,7 +416,7 @@ func (a *app) settingsGroup(p palette, sec settingsSection, title, query string)
 		ui.Text(title).Style(mygostyle.FontSize(15), mygostyle.FontWeight(600), mygostyle.TextColor(p.text), mygostyle.Margin(20, 0, 8, 0))
 	}
 	all := query == "" || settingsMatch(query, sec.title)
-	ui.Column().Key(sec.id).Dividers(mygostyle.Rule{Width: 1, Color: p.hairline}).Children(func() {
+	ui.Column().Key(sec.id).Children(func() {
 		sec.build(func(label, desc string, control func()) {
 			if all || settingsMatch(query, label, desc) {
 				settingsRowView(p, label, desc, control)
@@ -435,11 +431,10 @@ func (a *app) settingsGroup(p palette, sec settingsSection, title, query string)
 
 func settingsHeading(block settingsBlock, title string, glyph *ui.SVG) {
 	block(title, func() {
-		// 切换明暗模式时设置页仍在原位，标题和行内容要在绘制时一起取色。
-		colors := appPalette
-		ui.Row().Style(mygostyle.Padding(16, 0, 8, 0), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
-			ui.Icon(glyph).Style(mygostyle.Width(16), mygostyle.Height(16), mygostyle.TextColor(colors.muted)).IgnoreInput(true)
-			ui.Text(title).Style(mygostyle.FontSize(17), mygostyle.FontWeight(600), mygostyle.TextColor(colors.text))
+		ui.Row().Style(mygostyle.Padding(16, 0, 6, 0), mygostyle.Gap(7), mygostyle.Align(mygostyle.Center)).Children(func() {
+			ui.Icon(glyph).Style(mygostyle.Width(15), mygostyle.Height(15), mygostyle.TextColor(appPalette.muted)).IgnoreInput(true)
+			ui.Text(title).Style(mygostyle.FontSize(15), mygostyle.FontWeight(650), mygostyle.TextColor(appPalette.text))
+			ui.Box().Style(mygostyle.Grow(1), mygostyle.Height(1), mygostyle.MarginStart(6), mygostyle.Background(appPalette.hairline))
 		})
 	})
 }
@@ -448,14 +443,15 @@ func settingsHeading(block settingsBlock, title string, glyph *ui.SVG) {
 func settingsRowView(p palette, label, desc string, control func()) {
 	size := ui.Current().Size()
 	narrow := func() bool { return size.Get().Width-settingsNavWidth() < 520 }
-	row := ui.Row().Style(mygostyle.PaddingY(12), mygostyle.Gap(16), mygostyle.Align(mygostyle.Center), mygostyle.MinHeight(48),
+	row := ui.Row().Style(mygostyle.Margin(0, -8), mygostyle.Padding(9, 8), mygostyle.Gap(20), mygostyle.Align(mygostyle.Center), mygostyle.MinHeight(46),
+		mygostyle.Radius(8), mygostyle.Hover(mygostyle.Background(p.hover)),
 		mygostyle.When(func() bool { return size.Get().Height <= 705 }, mygostyle.PaddingY(6)),
 		mygostyle.When(narrow, mygostyle.Direction(mygostyle.Vertical), mygostyle.Gap(8), mygostyle.Align(mygostyle.Start)))
 	row.Children(func() {
-		ui.Column().Style(mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.MinWidth(0), mygostyle.Gap(4)).Children(func() {
-			ui.Text(label).Style(mygostyle.FontSize(13.5), mygostyle.FontWeight(500))
+		ui.Column().Style(mygostyle.Grow(1), mygostyle.Shrink(1), mygostyle.MinWidth(0), mygostyle.Gap(3)).Children(func() {
+			ui.Text(label).Style(mygostyle.FontSize(14), mygostyle.FontWeight(500))
 			if desc != "" {
-				ui.Text(desc).Style(mygostyle.FontSize(13), mygostyle.TextColor(p.muted), mygostyle.LineHeight(1.4))
+				ui.Text(desc).Style(mygostyle.FontSize(12.5), mygostyle.TextColor(p.muted), mygostyle.LineHeight(1.35))
 			}
 		})
 		control()
@@ -583,19 +579,13 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		})
 	}
 	add("common", T("Common Settings"), iconSettings, 0, func(row settingsRow, block settingsBlock) {
-		settingsHeading(block, T("General and Appearance"), iconLaptop)
 		appearance(row)
-		settingsHeading(block, T("Playback"), iconVolume)
 		playback(row)
-		settingsHeading(block, T("Lyrics and Visualizers"), iconLyrics)
 		lyricScript(row)
-		settingsHeading(block, T("Downloads and Storage"), iconDownload)
 		downloads(row)
-		settingsHeading(block, T("Sources and Plugins"), iconPlug)
 		sources(row, block)
 	})
 	add("general", T("General and Appearance"), iconLaptop, 0, func(row settingsRow, block settingsBlock) {
-		settingsHeading(block, T("Language and Appearance"), iconSettings)
 		row(T("Language"), "", func() {
 			follow := T("Follow System")
 			names := []string{follow}
@@ -636,6 +626,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 				a.changed()
 			}).Label(T("Reduce Motion")).Key("reduce-motion")
 		})
+		settingsHeading(block, T("Playback Display"), iconAlbum)
 		row(T("Accent Color"), T(s.accentPreset().label), func() {
 			ui.Row().Style(mygostyle.Gap(10)).Children(func() {
 				for _, option := range accentPresets {
@@ -671,7 +662,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			presetHint = T("Turn off Fog Backdrop to adjust the cover")
 		}
 		row(T("Backdrop Presets"), presetHint, func() {
-			ui.Row().Key("backdrop-presets").Style(mygostyle.Gap(5), mygostyle.Align(mygostyle.Center)).Children(func() {
+			ui.Row().Key("backdrop-presets").Style(mygostyle.Wrap(true), mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
 				for _, preset := range []struct {
 					key, label string
 					style      coverBackdropStyle

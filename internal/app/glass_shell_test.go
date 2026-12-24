@@ -73,6 +73,47 @@ func TestGlassSwitchInput(t *testing.T) {
 	}
 }
 
+// 在开关上来回拖动时不会写入中间值，松手回到原侧也不会触发保存。
+func TestGlassSwitchDragCommitsOnce(t *testing.T) {
+	enabled, saves := false, 0
+	tt := ui.NewTester(func() {
+		switchSetting(&enabled, "", func() { saves++ }).Label("Switch")
+	}, 160, 80)
+	settled(tt)
+	r, ok := tt.Find("Switch")
+	if !ok {
+		t.Fatal("switch not found")
+	}
+	left, right := r.Center(), r.Center()
+	left.X, right.X = r.X+8, r.X+r.W-8
+	tt.Press(left, 0)
+	tt.MoveTo(r.Center())
+	settled(tt)
+	if enabled || saves != 0 || tt.FrameRequested() {
+		t.Fatal("drag wrote the preview or kept requesting frames")
+	}
+	tt.MoveTo(right)
+	tt.MoveTo(left)
+	tt.Release(left)
+	if enabled || saves != 0 {
+		t.Fatal("dragging back toggled the switch")
+	}
+	tt.Press(left, 0)
+	tt.MoveTo(right)
+	tt.Release(right)
+	settled(tt)
+	if !enabled || saves != 1 {
+		t.Fatalf("switch after release = %v, saves = %d", enabled, saves)
+	}
+	tt.Press(right, 0)
+	tt.MoveTo(left)
+	tt.Release(ui.Point{X: left.X, Y: r.Y + r.H + 12})
+	tt.Key(0, ui.KeySpace)
+	if enabled || saves != 2 {
+		t.Fatal("cancelled drag interfered with keyboard activation")
+	}
+}
+
 // 浏览页封面氛围与正在播放页背景使用独立缓存，切歌或打开关闭播放页不能互相踩踏且静止零帧。
 func TestBrowseAndNowPlayingBackdropsStayIsolatedAndIdle(t *testing.T) {
 	a := newTestApp()

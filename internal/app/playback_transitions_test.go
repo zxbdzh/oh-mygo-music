@@ -180,6 +180,9 @@ func TestSettingsCategoriesFrame(t *testing.T) {
 	} {
 		a := newTestApp()
 		a.settingsPage = scenario.page
+		if !scenario.dark {
+			a.settings.Appearance = "light"
+		}
 		a.settings.CrossfadeEnabled = true
 		tester := ui.NewTester(a.settingsView, float32(scenario.width), float32(scenario.height))
 		tester.SetDark(scenario.dark)

@@ -780,7 +780,7 @@ func segments(value *int, onChange func(int), swipe *pagerGesture, labels ...str
 }
 
 func sizedSegments(value *int, onChange func(int), swipe *pagerGesture, width float32, labels []string) ui.Element {
-	const height, inset, radius = 24, 2, 6
+	const height, inset, radius = 30, 2, 15
 	sig := ui.NewSignal(*value)
 	preview := newTabPreview()
 	at := func() int {
@@ -804,7 +804,7 @@ func sizedSegments(value *int, onChange func(int), swipe *pagerGesture, width fl
 		})
 		for i, l := range labels {
 			seg := parts.Segment().Style(style.Width(width), style.Height(height-2*inset), style.Align(style.Center), style.Justify(style.Center),
-				style.Radius(radius-1), style.Hover(style.Background(style.RGBA(128, 128, 128, 0.09))), style.Pressed(style.Background(segDivider), style.Scale(0.97)),
+				style.Radius(radius-inset), style.Hover(style.Background(style.RGBA(128, 128, 128, 0.09))), style.Pressed(style.Background(segDivider), style.Scale(0.97)),
 				style.Checked(style.Background(style.Transparent)), roundBtnTransition)
 			buttons[i] = seg
 			seg.Children(func() {

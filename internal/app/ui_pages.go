@@ -36,7 +36,7 @@ func (a *app) pageArea() (width, extra float32) {
 		return room, 0
 	case pageSettings, pagePlugins:
 		room = max(1, w-settingsNavWidth()-48)
-		limit = 1040
+		limit = 900
 	case pagePlayStats:
 		limit = 1040
 	case pageSearch, pageSavedAlbums, pagePlaylists, pageBrowse, pageShows, pageStations:

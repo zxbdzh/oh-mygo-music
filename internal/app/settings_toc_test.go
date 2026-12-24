@@ -90,6 +90,31 @@ func TestSettingsRoutesRestoreSearchAndPosition(t *testing.T) {
 	}
 }
 
+// 清空设置搜索后，历史记录应指向原分类，焦点仍在输入框中。
+func TestSettingsClearSearch(t *testing.T) {
+	a := newTestApp()
+	a.open(route{page: pageSettings, id: "general"})
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	tt.Key(ui.Cmd, ui.KeyF)
+	for _, esc := range []bool{false, true} {
+		tt.Type("fake")
+		settled(tt)
+		if a.route.query != "fake" {
+			t.Fatalf("typing did not reach the category: %+v", a.route)
+		}
+		if esc {
+			tt.Key(0, ui.KeyEscape)
+		} else {
+			clickShortcut(t, tt, T("Clear Search"))
+		}
+		settled(tt)
+		if a.settingsQuery != "" || a.route.query != "" || a.route.id != "general" || !tt.Focused(T("Search Settings")) {
+			t.Fatalf("clear (escape=%v) lost the category or focus: %+v", esc, a.route)
+		}
+	}
+}
+
 // 切换主题和语言会重建主视图，返回时应保留歌单位置、播放进度和队列。
 func TestSettingsReturnToPlayingPlaylist(t *testing.T) {
 	defer i18n.SetLanguage(i18n.Language())
@@ -215,6 +240,9 @@ func TestSettingsV2Frames(t *testing.T) {
 		a.account = &music.Account{ID: "one", Name: "Listener"}
 		a.accountFailed = true
 		a.settings.PluginUpdates = map[string]string{"fake": "1.2.0"}
+		if size.name == "compact" {
+			a.settings.Appearance = "light"
+		}
 		src := &guardedSource{fakeSource: newFakeSource("Radio")}
 		src.perms.Process = plugin.Programs{"helper"}
 		src.perms.Network = []string{"music.example.test"}
