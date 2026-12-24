@@ -1,21 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#164BFF"/>
-      <stop offset=".55" stop-color="#00BFFF"/>
-      <stop offset="1" stop-color="#00E0BF"/>
-    </linearGradient>
-    <linearGradient id="bottom" x1="1" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#00DCC0"/>
-      <stop offset=".48" stop-color="#08A9E8"/>
-      <stop offset="1" stop-color="#1747FF"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FFD24A"/>
-      <stop offset="1" stop-color="#FF8A26"/>
-    </linearGradient>
-  </defs>
-  <path d="M206 690C108 478 205 233 428 164C630 101 835 196 902 391" fill="none" stroke="url(#top)" stroke-linecap="round" stroke-width="112"/>
-  <path d="M818 340C951 468 933 680 796 817C647 966 394 958 257 814C161 713 143 580 187 470" fill="none" stroke="url(#bottom)" stroke-linecap="round" stroke-width="112"/>
-  <path d="M777 588C817 516 861 444 902 392C929 432 942 478 942 531C942 587 922 642 886 686L825 636C844 610 858 583 870 554C838 565 809 577 777 588Z" fill="url(#accent)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640">
+<rect width="640" height="640" rx="142" fill="#FDFDFE"/><path transform="translate(49 94)" fill="#101419" fill-rule="evenodd" d="M 20 258 C 20 154 98 82 188 82 C 224 82 251 92 274 110 C 274 80 265 67 237 60 L 237 52 C 271 48 305 36 346 20 C 336 54 336 77 336 207 C 352 192 371 185 393 185 C 433 185 453 211 453 252 L 451 355 C 451 390 463 396 477 392 L 478 410 C 451 430 415 419 394 388 C 378 368 364 360 345 360 C 295 360 251 417 165 417 C 77 417 20 347 20 258 Z
+       M 86 241 C 86 329 126 384 181 384 C 230 384 275 327 275 251 C 275 176 235 116 182 116 C 126 116 86 167 86 241 Z
+       M 291 341 C 330 321 361 318 393 330 L 394 267 C 394 240 383 229 367 229 C 350 229 337 246 330 271 C 323 297 311 318 291 341 Z"/>
+<path transform="translate(49 94)" fill="#59C3FA" d="M 500 362 L 557 362 L 548 420 L 491 420 Z"/>
 </svg>
