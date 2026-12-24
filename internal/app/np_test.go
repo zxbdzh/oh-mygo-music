@@ -422,17 +422,15 @@ func TestNowPlayingSlidesUpUnlessItGrows(t *testing.T) {
 	}
 }
 
-// In a window taller than wide, the lyrics start under the tabs, the line
-// sung a third of the way down: they started level with the cover, which
-// sits ever lower in the middle of its column as the window grows taller,
-// leaving the top of the window empty and the lines before cut off.
+// 歌词曾偏向右上角。高窗也要用完整的读词区居中，首尾和双语行都要能滚到中间。
 func TestLyricsFillATallWindow(t *testing.T) {
 	var lines []lyrics.Line
 	for i := range 30 {
 		at := time.Duration(i) * 5 * time.Second
 		lines = append(lines, lyrics.Line{At: at, End: at + 5*time.Second, Text: fmt.Sprintf("第%02d句", i)})
 	}
-	for _, size := range [][2]int{{1200, 800}, {750, 1330}, {600, 1400}} {
+	lines[0].Translation = "首句译文"
+	for _, size := range [][2]int{{1180, 780}, {880, 580}, {750, 1330}, {600, 1400}} {
 		a := newTestApp()
 		a.pl.Cue([]music.Track{song("1", "改变", "与非门")})
 		a.pl.SetLyrics(lines)
@@ -442,23 +440,23 @@ func TestLyricsFillATallWindow(t *testing.T) {
 		tt := ui.NewTester(a.view, float32(w), float32(h))
 		settled(tt)
 		settled(tt)
-		tab, ok := tt.Find("Lyrics")
-		if !ok {
-			t.Fatal("no Lyrics tab")
+		pane := find(t, tt, "Lyrics")
+		right := float32(w)
+		if cover, ok := tt.Find("Album Cover"); ok && cover.Y < float32(h)-playerBarHeight {
+			right = cover.X
 		}
-		lit, ok := tt.Find("第15句")
-		if !ok {
-			t.Fatalf("%dx%d: the line sung isn't shown", w, h)
+		if prev := find(t, tt, "第14句"); prev.Y < pane.Y {
+			t.Errorf("%dx%d: previous line clipped at %v", w, h, prev)
 		}
-		cover, _ := tt.Find("Album Cover")
-		// The pane starts level with the cover where the cover fills its
-		// column's height, and right under the tabs where it can't.
-		top := max(cover.Y, tab.Y+tab.H+8)
-		if h > w {
-			top = tab.Y + tab.H + 8
-		}
-		if want := top + (float32(h)-top)*0.3; lit.Y > want+60 {
-			t.Errorf("%dx%d: the line sung is at %v, want about %v, a third of the way down the lyrics", w, h, lit.Y, want)
+		for _, i := range []int{15, 0, len(lines) - 1} {
+			if i != 15 {
+				a.pl.Seek(lines[i].At + time.Second)
+				settled(tt)
+			}
+			lit := find(t, tt, lines[i].Text).Center()
+			if abs32(lit.X-right/2) > 1 || abs32(lit.Y-pane.Center().Y) > 2 {
+				t.Errorf("%dx%d: line %d at %v, want center (%.1f, %.1f)", w, h, i, lit, right/2, pane.Center().Y)
+			}
 		}
 	}
 }
@@ -574,7 +572,7 @@ func TestDrawerCloseStaysInsideANarrowWindow(t *testing.T) {
 
 // 展开右栏后前面的长句会换行，暂停时也要按新行高对齐当前句，不等下一句才纠正。
 func TestLyricsStayAlignedAcrossDrawers(t *testing.T) {
-	a := newTestApp()
+	a := resizableApp(t)
 	a.pl.Cue([]music.Track{song("1", "歌曲")})
 	lines := make([]lyrics.Line, 12)
 	for i := range lines {
@@ -612,6 +610,26 @@ func TestLyricsStayAlignedAcrossDrawers(t *testing.T) {
 		if got := currentY(); abs32(got-start) > 2 {
 			t.Errorf("%s left current lyric at %.1f, want %.1f", button, got, start)
 		}
+		if button == "Queue" {
+			// 等开栏动画彻底停止，再拖宽右栏让前面的歌词重新换行。
+			for range 6 {
+				tt.Frame()
+			}
+			prev := find(t, tt, lines[5].Text)
+			dragHandle(t, tt, T("Resize now playing panel"), -100)
+			if find(t, tt, lines[5].Text).H <= prev.H {
+				t.Fatal("drag did not wrap the previous line")
+			}
+			if got := currentY(); abs32(got-start) > 2 {
+				t.Errorf("resizing the queue moved the current lyric from %.1f to %.1f", start, got)
+			}
+		}
+		if button != "Close Comments" {
+			edge := find(t, tt, T("Resize now playing panel"))
+			if got := find(t, tt, lines[6].Text).Center().X; abs32(got-edge.Center().X/2) > 1 {
+				t.Errorf("%s: current line at %.1f, panel starts at %.1f", button, got, edge.Center().X)
+			}
+		}
 	}
 	// 用户暂停后主动翻词，展开右栏不应抢回当前句。
 	r, ok := tt.Find("Lyrics")
@@ -625,6 +643,10 @@ func TestLyricsStayAlignedAcrossDrawers(t *testing.T) {
 	settled(tt)
 	if !a.lyricReading.Peek() || abs32(a.lyricScroll.Y()-before) > 2 {
 		t.Fatalf("queue interrupted manual reading: offset %.1f -> %.1f", before, a.lyricScroll.Y())
+	}
+	dragHandle(t, tt, T("Resize now playing panel"), 20)
+	if !a.lyricReading.Peek() || abs32(a.lyricScroll.Y()-before) > 2 {
+		t.Fatalf("resizing interrupted manual reading: offset %.1f -> %.1f", before, a.lyricScroll.Y())
 	}
 	clickPlaying(t, tt, "Back to Current Line")
 	if got := currentY(); abs32(got-start) > 2 {

@@ -960,8 +960,12 @@ func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent my
 			return bodyPane == paneLyrics && a.ps.noLyricsLayout && !a.settings.HotComments
 		})
 		pad := max(w*0.095, (w-npMaxWidth)/2)
-		content := ui.Column().Key("pane").Style(mygostyle.Grow(1), mygostyle.Basis(0), mygostyle.MinWidth(0), mygostyle.Overflow(mygostyle.Clip), mygostyle.Padding(0, min(64, w*0.04), 0, 0), mygostyle.PaddingLeft(func() float32 {
-			// 超宽窗限制歌词行长，拖宽右栏后仍给小窗留出读词空间。
+		gap := min(64, w*0.04)
+		content := ui.Column().Key("pane").Style(mygostyle.Grow(1), mygostyle.Basis(0), mygostyle.MinWidth(0), mygostyle.Overflow(mygostyle.Clip), mygostyle.PaddingRight(gap), mygostyle.PaddingLeft(func() float32 {
+			// 封面列已留足右侧空间。歌词两边用相同间距，才会落在窗口左缘和封面或右栏之间的中线。
+			if bodyPane == paneLyrics && !recordOnly.Get() {
+				return gap
+			}
 			available := w - a.railWidth(w)
 			return lerp(pad, max(min(pad, available*0.14), (available-820)/2), drawerMix.Get())
 		}))
@@ -1572,7 +1576,14 @@ func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int], f
 		a.lyricScroll = ui.NewScrollState()
 	}
 	reading := a.lyricReading
-	scroll := ui.ScrollView().Key("lyrics").Style(mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.Padding(h*0.32, 4, h*0.64, 4)).TrackScroll(a.lyricScroll).Label(T("Lyrics")).Focusable()
+	mv := a.mvShown()
+	scroll := ui.ScrollView().Key("lyrics").Style(mygostyle.Grow(1), mygostyle.MinHeight(0)).TrackScroll(a.lyricScroll).Label(T("Lyrics")).Focusable()
+	if !mv {
+		// 首尾也要留够半屏滚动空间，长句换行后仍能把整组原文和译文移到中间。
+		scroll.Style(mygostyle.Width(mygostyle.Fill), mygostyle.MaxWidth(820), mygostyle.AlignSelf(mygostyle.Center), mygostyle.Padding(h/2, 4))
+	} else {
+		scroll.Style(mygostyle.Padding(h*0.32, 4, h*0.64, 4))
+	}
 	read := func() {
 		a.lyricAt = -2
 		reading.Set(true)
@@ -1597,7 +1608,7 @@ func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int], f
 	}
 	defer a.quietCard(dim, h*0.18)
 	font := min(float32(36), max(24, ui.Current().Size().Get().Width*0.028))
-	a.timedLines(scroll, func() []lyrics.Line { return lines }, func() int { return cur }, linesStyle{height: h, size: font, weight: 700, lineHeight: 1.25, shadow: a.mvShown(), lyricTiming: true, interlude: interlude, reading: reading}, func() bool { return quiet }, nil)
+	a.timedLines(scroll, func() []lyrics.Line { return lines }, func() int { return cur }, linesStyle{height: h, size: font, weight: 700, lineHeight: 1.25, shadow: mv, lyricTiming: true, centerLine: !mv, interlude: interlude, reading: reading}, func() bool { return quiet }, nil)
 	ui.Show(reading.Get, func() {
 		// 右下角的小圆钮，只留准星：不压歌词行的开头，停下滚动后淡下去。
 		label := T("Back to Current Line")
@@ -1617,14 +1628,23 @@ type linesStyle struct {
 	quiet       bool
 	shadow      bool
 	lyricTiming bool // 播客字幕复用此视图，但不能套用歌曲歌词偏移。
+	centerLine  bool
 	interlude   bool
 	reading     *ui.Signal[bool]
 }
 
 // 只有当前句跟随右栏宽度变化。手动翻词时移除定位点，保留阅读位置。
-func (a *app) followTimedLine(scroll, line ui.Element, index int, h float32) {
-	const fraction = 0.355
-	ui.DynamicOn(func() int { return a.npDrawer.Get() }, func(drawer int) {
+func (a *app) followTimedLine(scroll, line ui.Element, index int, st linesStyle) {
+	fraction := float32(0.355)
+	if st.centerLine {
+		fraction = 0.5
+	}
+	ui.Dynamic(func() {
+		drawer := a.npDrawer.Get()
+		if st.centerLine && drawer != 0 {
+			// 拖动右栏会让前面的长句换行，即使暂停也要按新布局重新定位当前句。
+			a.widthRev.Get()
+		}
 		smooth := a.lyricAt >= 0 && a.lyricAt != index
 		a.lyricAt = index
 		// 右栏开合或换面板时封面列有 200ms 过渡，歌词可用宽度逐帧变化：只在切换后的过渡里逐帧按实际视口高度对齐，稳定后不再请求帧。
@@ -1669,9 +1689,12 @@ func (a *app) followTimedLine(scroll, line ui.Element, index int, h float32) {
 			ui.OnCleanup(loop.Stop)
 			return
 		}
-		// 锚点从本句中线向下延伸，居中时歌词落在视口的 35.5%。换行后、绘制前即可对齐。
-		anchor := ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(mygostyle.Percent(50)),
-			mygostyle.Height(h*(1-2*fraction))).PassThrough(true)
+		// 普通歌词直接对齐整行。播客字幕保留向下延伸的定位点，让当前句落在视口上部。
+		anchor := line
+		if !st.centerLine {
+			anchor = ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(mygostyle.Percent(50)),
+				mygostyle.Height(st.height*(1-2*fraction))).PassThrough(true)
+		}
 		opts := ui.ScrollIntoViewOptions{Align: mygostyle.Center}
 		if smooth {
 			opts.Animation = &ui.Smooth
@@ -1680,10 +1703,7 @@ func (a *app) followTimedLine(scroll, line ui.Element, index int, h float32) {
 	})
 }
 
-// timedLines fills scroll with lines that follow the track playing at
-// pos: the line at cur lit, and brought to a third of the way down once
-// it changes, but none with cur -1 before the first; a click on one seeks
-// to it. foot, if set, follows the lines.
+// timedLines 跟随当前句，点击行可跳转。首句之前 cur 为 -1 时不高亮。
 func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn func() int, st linesStyle, quietFn func() bool, foot func()) {
 	c := ui.Current()
 	pl := a.pl
@@ -1778,7 +1798,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 
 				line.Children(func() {
 					ui.Show(func() bool { return follow.Get() == i }, func() {
-						a.followTimedLine(scroll, line, i, st.height)
+						a.followTimedLine(scroll, line, i, st)
 					})
 					// The line fades at paint time without rebuilding styles.
 					text := ui.Column().Style(
