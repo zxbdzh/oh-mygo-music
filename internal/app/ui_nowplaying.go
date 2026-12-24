@@ -1572,7 +1572,7 @@ func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int], f
 		a.lyricScroll = ui.NewScrollState()
 	}
 	reading := a.lyricReading
-	scroll := ui.ScrollView().Key("lyrics").Style(mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.Padding(h*0.32, 8, h*0.64, 0)).TrackScroll(a.lyricScroll).Label(T("Lyrics")).Focusable()
+	scroll := ui.ScrollView().Key("lyrics").Style(mygostyle.Grow(1), mygostyle.MinHeight(0), mygostyle.Padding(h*0.32, 4, h*0.64, 4)).TrackScroll(a.lyricScroll).Label(T("Lyrics")).Focusable()
 	read := func() {
 		a.lyricAt = -2
 		reading.Set(true)
@@ -1710,6 +1710,12 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 		}
 	})
 
+	// 歌词和译文共用中线，播客字幕仍从行首读起。
+	align := mygostyle.Start
+	if st.lyricTiming {
+		align = mygostyle.Center
+	}
+
 	black := mygostyle.RGB(0, 0, 0)
 	scroll.Mask(ui.Mask{Image: ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
 		{Color: mygostyle.Transparent, At: 0}, {Color: black, At: 0.14}, {Color: black, At: 0.8}, {Color: mygostyle.Transparent, At: 1},
@@ -1761,7 +1767,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 				}, ui.Animation{Duration: 240 * time.Millisecond, NonMotion: true})
 
 				line := ui.ButtonBase().Key(i).Style(
-					mygostyle.Direction(mygostyle.Vertical), mygostyle.Align(mygostyle.Start),
+					mygostyle.Direction(mygostyle.Vertical), mygostyle.Align(align),
 					mygostyle.Padding(10, 12), mygostyle.Radius(12), mygostyle.Gap(6),
 					mygostyle.Hover(mygostyle.Background(a.readingInk().Alpha(0.06))),
 					mygostyle.Origin(0, 0.5),
@@ -1776,7 +1782,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 					})
 					// The line fades at paint time without rebuilding styles.
 					text := ui.Column().Style(
-						mygostyle.Align(mygostyle.Start), mygostyle.Gap(6),
+						mygostyle.Align(align), mygostyle.TextAlign(align), mygostyle.Gap(6),
 						ui.LiveOpacity(alpha),
 					)
 					// 当前句保持清晰，暂停、翻词或悬停时也清除模糊。
@@ -1913,7 +1919,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 						}
 						// 圆点直径 0.3em、间距 0.18em，整组以自己的中心缩放。
 						d, gap := 0.3*st.size, 0.18*st.size
-						cx, cy := r.X+12+(3*d+2*gap)/2, r.Y-3
+						cx, cy := r.X+r.W/2, r.Y-3
 						for k, o := range dots {
 							half := d * scale / 2
 							x := cx + (float32(k)-1)*(d+gap)*scale

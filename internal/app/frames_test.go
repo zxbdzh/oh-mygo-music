@@ -281,6 +281,11 @@ func TestNowPlayingBilingualFrame(t *testing.T) {
 	tt.Resize(880, 580)
 	settled(tt)
 	saveFrame(t, dir, "bilingual-880.png", tt.Image())
+
+	// 前奏时，三个点、短句和较长的译文应共用一条中线。
+	a.pl.SetLyrics(lyrics.Build("[00:25]まもなく到着します", "[00:25]列车即将到站，请带好随身物品，注意脚下的站台间隙"))
+	settled(tt)
+	saveFrame(t, dir, "bilingual-intro.png", tt.Image())
 }
 
 // With MM_FRAMES set, saves Mixed Radio before and while roaming.
