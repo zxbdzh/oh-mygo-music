@@ -1,13 +1,9 @@
 package app
 
 import (
-	"bytes"
-	"image"
-	"image/png"
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -17,15 +13,6 @@ import (
 
 	"mygo-music/internal/sharecard"
 )
-
-// 卡面只显示 32 像素，和侧栏共用加粗的小字形。
-var shareStatsLogo = sync.OnceValue(func() image.Image {
-	logo, err := png.Decode(bytes.NewReader(smallBrandPNG))
-	if err != nil {
-		return nil
-	}
-	return logo
-})
 
 type statsRecapState struct {
 	period playStatsPeriod
@@ -443,8 +430,6 @@ func (a *app) statsShareCardPNG(period playStatsPeriod, d playStatsRecap) ([]byt
 	}
 	card := sharecard.StatsCard{
 		Title:       a.statsRecapTitleFor(period),
-		Logo:        shareStatsLogo(),
-		BrandMark:   T("Note"),
 		TopLabel:    T("Most Played"),
 		ArtistLabel: T("Top Artists"),
 		Total:       formatListenDuration(d.Sum.TotalMs),

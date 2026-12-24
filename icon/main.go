@@ -29,10 +29,10 @@ func main() {
 	write("resources/icon-dev.png", app)
 	write("website/public/icon.png", app)
 
-	// 托盘、侧栏、回顾卡和网站导航均以小尺寸展示。
+	// 托盘、侧栏、分享卡和网站导航均以小尺寸展示。
 	small := mark.SVG(mark.Tile + mark.Small)
 	write("website/public/favicon.svg", small)
-	write("internal/app/tray/tray.png", encode(ui.MustParseSVG(small).Image(256, 256, nil)))
+	write("resources/icon-small.png", encode(ui.MustParseSVG(small).Image(256, 256, nil)))
 	write("internal/app/tray/tray-template.png", encode(mark.Template(36)))
 }
 

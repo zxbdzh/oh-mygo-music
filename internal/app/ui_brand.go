@@ -35,7 +35,7 @@ func init() {
 }
 
 var brandMark = func() *ui.Bitmap {
-	bitmap, err := ui.DecodeBitmap(smallBrandPNG)
+	bitmap, err := ui.DecodeBitmap(resources.SmallIcon)
 	if err != nil {
 		panic("decode app icon: " + err.Error())
 	}

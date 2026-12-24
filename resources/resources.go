@@ -7,6 +7,11 @@ import _ "embed"
 //go:embed icon.png
 var Icon []byte
 
+// SmallIcon 使用加粗字形，供托盘、侧栏和分享卡缩放。
+//
+//go:embed icon-small.png
+var SmallIcon []byte
+
 // Apple Music https://apps.apple.com/cn/app/id1108187390
 //
 //go:embed apple-music.png

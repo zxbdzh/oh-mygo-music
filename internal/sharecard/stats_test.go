@@ -11,7 +11,7 @@ import (
 // 分享图固定 720x1280，能直接保存，不依赖窗口。
 func TestRenderStatsCard(t *testing.T) {
 	data, err := RenderStats(StatsCard{
-		Title: "2026 Review", BrandMark: "M", TopLabel: "Most Played", ArtistLabel: "Artists",
+		Title: "2026 Review", TopLabel: "Most Played", ArtistLabel: "Artists",
 		Total: "12 hr 40 min", Meta: "48 plays · 32 songs",
 		Metrics: [][2]string{{"Active", "18 days"}, {"Streak", "4 days"}, {"New", "12 songs"}},
 		TopSong: "Song", TopSongDetail: "12 plays", TopArtist: "Artist",

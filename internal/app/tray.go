@@ -6,6 +6,8 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
+
+	"mygo-music/resources"
 )
 
 // The app's icon in the menu bar on macOS, as the settings choose
@@ -17,11 +19,6 @@ import (
 //
 //go:embed tray/tray-template.png
 var trayTemplate []byte
-
-// 托盘、侧栏和回顾卡共用小尺寸版，避免缩小标准字形后丢失细线。
-//
-//go:embed tray/tray.png
-var smallBrandPNG []byte
 
 // appIcons are where the app's icon shows on macOS, with their names: the
 // Dock and the menu bar, the Dock alone, or the menu bar alone.
@@ -73,7 +70,7 @@ func (a *app) changeAppIcon() {
 func (a *app) applyTray() {
 	switch show := a.startupTray || showsTray(a.settings); {
 	case show && a.tray == nil:
-		icon, template := smallBrandPNG, false
+		icon, template := resources.SmallIcon, false
 		menu := a.trayMenu()
 		if runtime.GOOS == "darwin" {
 			icon, template = trayTemplate, true

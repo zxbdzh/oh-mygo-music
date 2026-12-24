@@ -29,10 +29,10 @@ func TestFooterKeepsTitleClearOfDraggedQR(t *testing.T) {
 			// 与 footer 相同的纵向排布：文字块在页脚里居中。
 			top := height - 64 - footerHeight + max(0, (footerHeight-block)/2)
 			box := card.qrBox(qrSize)
-			brandTop := box.Min.Y + (qrSize-16)/2
+			brandTop := box.Min.Y + (qrSize-brandSize)/2
 			occupied := map[string]image.Rectangle{
 				"QR":    box,
-				"brand": image.Rect(brandLeft, brandTop, brandLeft+brandWidth, brandTop+24),
+				"brand": image.Rect(brandLeft, brandTop, brandLeft+brandWidth, brandTop+brandSize),
 			}
 			for name, rect := range occupied {
 				if rect.Max.Y <= top || rect.Min.Y >= top+block {
@@ -42,6 +42,26 @@ func TestFooterKeepsTitleClearOfDraggedQR(t *testing.T) {
 					t.Errorf("%s at %v: %s %v overlaps the title area x=%d..%d", template, qr, name, rect, left, left+width)
 				}
 			}
+		}
+	}
+}
+
+// 不带链接和大字报左下放码时，长歌名也要给右侧完整的图文署名留位。
+func TestFooterKeepsTitleClearOfSignature(t *testing.T) {
+	painter, err := newCardPainter(CardWidth, 1200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer painter.close()
+	for _, card := range []Card{{Template: "ticket"}, {Template: "poster", URL: "https://example.com/song"}} {
+		card.Square, card.Title = true, strings.Repeat("Northern Lights ", 5)
+		_, size, err := card.qrCode()
+		if err != nil {
+			t.Fatal(err)
+		}
+		left, width, _, brandLeft := painter.footerMetrics(card, size)
+		if width <= 0 || left+width > brandLeft || brandLeft+brandWidth > CardWidth {
+			t.Errorf("%s: title %d..%d, signature %d..%d", card.Template, left, left+width, brandLeft, brandLeft+brandWidth)
 		}
 	}
 }
