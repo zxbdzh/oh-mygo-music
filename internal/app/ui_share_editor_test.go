@@ -111,6 +111,9 @@ func TestShareEditorMessageZoom(t *testing.T) {
 		t.Fatal("missing preview without lyrics")
 	}
 	clickShare(t, tt, "Add Message")
+	if tab, ok := tt.AccessNamed("Templates"); !ok || !tab.Disabled {
+		t.Fatal("template switching was not locked when editing started")
+	}
 	tt.Type("A ")
 	tt.Resize(1280, 840)
 	tt.Frame()
@@ -139,6 +142,9 @@ func TestShareEditorMessageZoom(t *testing.T) {
 		}
 	}
 	clickShare(t, tt, "Apply")
+	if tab, ok := tt.AccessNamed("Templates"); !ok || tab.Disabled {
+		t.Fatal("template switching stayed locked after applying the message")
+	}
 	until(t, posted, func() bool { tt.Frame(); return draft.preview != nil && !draft.rendering })
 	if draft.edits.message != "A note" || draft.edits.signature != "From me" || draft.onlineRevision != 0 || len(draft.png) == 0 {
 		t.Fatalf("private edits failed: %+v", draft.edits)

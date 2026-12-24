@@ -177,7 +177,7 @@ func (sheet *shareSheet) locked(draft *shareDraft) bool {
 
 func (a *app) shareHeader(draft *shareDraft, sheet *shareSheet, wide bool) {
 	p := a.pal
-	zoom := sheet.zoom.Get()
+	zoom, expanded := sheet.zoom.Get(), sheet.expanded.Get()
 	ui.Row().Style(style.Height(56), style.Align(style.Center), style.PaddingX(14), style.Gap(10)).Children(func() {
 		a.cover(draft.track.Album.ImageURL, 1200, 34, 7)
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
@@ -207,7 +207,7 @@ func (a *app) shareHeader(draft *shareDraft, sheet *shareSheet, wide bool) {
 				a.shareAction(T("Enlarge Preview"), nil, false, false).OnClick(func() { sheet.zoom.Set(true) })
 			}
 			label, icon := T("Expand Editor"), iconFullScreen
-			if sheet.expanded.Get() {
+			if expanded {
 				label, icon = T("Restore Editor"), iconExitFullScreen
 			}
 			a.shareAction(label, icon, false, false).KeepFocus().OnClick(func() { sheet.expanded.Set(!sheet.expanded.Peek()) })
@@ -224,11 +224,12 @@ func (a *app) shareTabs(draft *shareDraft, sheet *shareSheet, wide bool) {
 		start = 1
 	}
 	page := max(0, sheet.activePage(draft)-start)
+	disabled := draft.inShareTrial() || sheet.edit.Get() != nil
 	ui.Row().Style(style.Padding(12, 10, 6, 10), style.Justify(style.Center)).Children(func() {
 		sizedSegments(&page, func(i int) {
 			sheet.page = i + start
 			bump(a.shareRev)
-		}, nil, 300/float32(len(labels)), labels).Disabled(draft.inShareTrial() || sheet.edit.Get() != nil)
+		}, nil, 300/float32(len(labels)), labels).Disabled(disabled)
 	})
 }
 
