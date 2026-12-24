@@ -58,7 +58,7 @@ func RenderStats(card StatsCard) ([]byte, error) {
 	const left, width = 52, StatsCardWidth - 104
 	nameX := left + 30 + 10
 	if card.Logo != nil {
-		// 与安装包共用同一份图标，不另画近似标识。
+		// 直接缩放调用方传入的小尺寸标志，避免在卡面重复描绘字形。
 		draw.CatmullRom.Scale(painter.image, image.Rect(left, 56, left+32, 88), card.Logo, card.Logo.Bounds(), draw.Over, nil)
 		nameX = left + 32 + 10
 	} else {

@@ -16,12 +16,11 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/sharecard"
-	"mygo-music/resources"
 )
 
-// 分享图用安装包里的同一份图标，解码一次后重复使用。
+// 卡面只显示 32 像素，和侧栏共用加粗的小字形。
 var shareStatsLogo = sync.OnceValue(func() image.Image {
-	logo, err := png.Decode(bytes.NewReader(resources.Icon))
+	logo, err := png.Decode(bytes.NewReader(smallBrandPNG))
 	if err != nil {
 		return nil
 	}
