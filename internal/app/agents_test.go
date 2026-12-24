@@ -624,7 +624,8 @@ func TestAgentGetsStats(t *testing.T) {
 	t.Cleanup(func() { playStatsFile = old })
 	now := time.Now()
 	for _, ev := range []playStatsEvent{
-		{At: now.Add(-time.Hour), Source: "fake", TrackID: "1", Title: "One", Heard: 180000},
+		// 今天这条不能往回挪一小时：刚过零点的运行会把它算到昨天，周期性失败。
+		{At: now, Source: "fake", TrackID: "1", Title: "One", Heard: 180000},
 		{At: now.Add(-48 * time.Hour), Source: "fake", TrackID: "2", Title: "Two", Heard: 300000},
 		{At: now.AddDate(0, -2, 0), Source: "fake", TrackID: "3", Title: "Three", Heard: 420000},
 	} {
