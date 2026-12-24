@@ -32,6 +32,8 @@ type localSearchState struct {
 // localSearchKey 是当前页面在搜索状态里的身份；不在可搜索页面时为空。
 func (a *app) localSearchKey() string {
 	switch a.route.page {
+	case pageAlbum:
+		return "album:" + a.route.src + ":" + a.route.id
 	case pagePlaylist:
 		return "playlist:" + a.route.src + ":" + a.route.id
 	case pageLiked:
@@ -180,10 +182,7 @@ func (a *app) pageSearchRow(loading bool, placeholder string, more func()) {
 	// 一条窄查找控件，不横贯整页；框尾的 × 清空关键词，空时收起查找栏。
 	ui.Row().Style(style.Height(30), style.Align(style.Center)).Children(func() {
 		a.filterField(p, 30).Style(style.Width(func() float32 {
-			if a.route.page == pagePlaylist {
-				return min(360, a.pageWidth()*0.42)
-			}
-			return 360
+			return min(300, a.listWidth()*.38)
 		}), style.MinWidth(160)).Children(func() {
 			// 输入框让出左侧图标和右侧清除按钮的位置；展开时直接接收键盘。
 			query := ui.NewSignal(s.query)
@@ -214,27 +213,34 @@ func (a *app) noMatchNote() {
 	})
 }
 
-// 进度和续查状态紧邻播放操作；查找框就地替换「在歌单中查找」，标题和列表不动。
-func (a *app) playlistTools(pl *music.Playlist, s *localSearchState, results *ui.Memo[*[]music.Track]) {
-	if len(pl.Tracks) == 0 && pl.TrackCount == 0 {
-		return
+// 结果和状态可独立更新，保持输入焦点、选区和输入法组合状态。
+func (a *app) collectionTools(pl *music.Playlist, s *localSearchState, results *ui.Memo[*[]music.Track], all func() []music.Track) {
+	label := T("Filter Tracks")
+	var more func()
+	switch a.route.page {
+	case pagePlaylist:
+		label = T("Search in This Playlist")
+		more = func() { a.searchMoreIfNeeded(pl, s) }
+	case pageLiked:
+		label = T("Search in Liked Songs")
+		lib := a.library
+		ui.DynamicOn(s.results.Get, func(int) {
+			if strings.TrimSpace(s.query) != "" && lib.likedPaged.more && !lib.likedPaged.loading && lib.likedPaged.err == "" {
+				a.loadLikedPage(lib)
+			}
+		})
 	}
 	p := a.pal
 	open := ensureSignal(&s.open)
 	ui.Row().Style(style.Align(style.Center), style.Gap(10), style.Margin(0, 12, 10, 12)).Children(func() {
 		// 长翻译和续查状态只在左侧换行，右侧查找、选择和输入焦点保持原位。
 		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(10)).Children(func() {
-			ui.Dynamic(func() { a.playlistSearchStatus(pl, s, len(*results.Get())) })
+			ui.Dynamic(func() { a.playlistSearchStatus(pl, s, len(all()), len(*results.Get())) })
 		})
 		ui.DynamicOn(open.Get, func(bool) {
 			if open.Peek() {
-				a.pageSearchRow(false, T("Search in This Playlist"), func() { a.searchMoreIfNeeded(pl, s) })
+				a.pageSearchRow(a.route.page == pageLiked && a.likedPaged.loading, label, more)
 				return
-			}
-			label := Tf("Find in “%s”", pl.Name)
-			// 长歌单名不把选择入口挤到下一行。
-			if pl.Name == "" || ui.ShapeText(label, style.FontSize(14), 0).Width > 190 {
-				label = T("Search in This Playlist")
 			}
 			capsuleButton(iconSearch, label, p.hover.Over(p.bg), p.muted).Key("search-songs").Label(T("Search Songs")).
 				Style(style.Height(30), style.Padding(0, 12)).OnClick(a.toggleLocalSearch)
@@ -249,22 +255,30 @@ func (a *app) playlistTools(pl *music.Playlist, s *localSearchState, results *ui
 }
 
 // playlistSearchStatus 是操作栏左侧的标题、匹配数和续查状态。
-func (a *app) playlistSearchStatus(pl *music.Playlist, s *localSearchState, matches int) {
+func (a *app) playlistSearchStatus(pl *music.Playlist, s *localSearchState, checked, matches int) {
 	p := a.pal
-	checked := len(pl.Tracks)
 	if strings.TrimSpace(s.query) == "" {
-		ui.Text(T("Songs")).Style(style.FontSize(20), style.FontWeight(700), style.LetterSpacing(-0.3))
+		ui.Text(T("Songs")).Style(style.FontSize(15), style.FontWeight(650))
 	} else {
-		count := ui.Text(Tf("Checked %d / %d · %d matches", checked, max(checked, pl.TrackCount), matches)).Style(style.FontSize(12.5), style.FontWeight(600))
+		total := checked
+		if pl != nil {
+			total = max(total, pl.TrackCount)
+		}
+		count := ui.Text(Tf("Checked %d / %d · %d matches", checked, total, matches)).Style(style.FontSize(12.5), style.FontWeight(600))
 		if matches > 0 {
 			count.Tooltip(T("Play one song, then resume the queue"))
 		}
 	}
-	if rest := pl.TrackCount - checked; rest > 0 {
+	if pl == nil {
+		return
+	}
+	if rest := pl.TrackCount - len(pl.Tracks); rest > 0 {
 		_, paged := a.library.src.(music.PlaylistPager)
 		switch {
 		case s.noMore || !paged || !a.library.can("playlistTracks"):
-			ui.Text(Tf("%d more songs are not loaded", rest)).Style(style.FontSize(12), style.TextColor(p.muted))
+			if strings.TrimSpace(s.query) != "" {
+				ui.Text(Tf("%d more songs are not loaded", rest)).Style(style.FontSize(12), style.TextColor(p.muted))
+			}
 		case s.moreErr != "":
 			actionButton(T("Retry")).Key("search-more").Style(style.Height(26), style.Padding(0, 10), style.FontSize(12)).KeepFocus().OnClick(func() {
 				a.loadMorePlaylistTracks(pl, s)

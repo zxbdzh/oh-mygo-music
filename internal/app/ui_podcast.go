@@ -237,82 +237,90 @@ func (a *app) showPage() {
 	}
 	show := d.show
 	cur := a.pl.Current()
-	a.scrollPage(func() {
-		// 与专辑、歌手、歌单一致：页头放进取自封面的色卡，文字跟着卡片明暗。
-		cp := a.collectionPalette()
-		ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(10, 18), style.Margin(0, 12, 8, 12), style.Radius(20), style.TextColor(cp.text), style.Background(a.detailColor(show.ImageURL)), hoverColor120).Children(func() {
-			ui.Box().Style(style.Width(collectionArtSize), style.Height(collectionArtSize), style.NoShrink(true), style.Radius(14), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
-				a.coverFillWith(show.ImageURL, 600, 14, iconPodcast)
-			})
-			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(collectionInfoGap)).Children(func() {
-				ui.Text(T("Podcast")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(cp.accent))
-				pageTitle(show.Name).Style(style.MaxLines(2), style.LineHeight(1.2)).TooltipTruncated()
-				// Who publishes it opens their page, if the source has one.
-				ui.RichText(func() {
-					if show.Publisher != "" {
-						if show.PublisherPage != "" {
-							a.link(show.Publisher, cp.muted, cp.text, route{page: pageBrowse, id: show.PublisherPage}, nil)
-						} else {
-							ui.Text(show.Publisher)
-						}
-						if show.EpisodeCount > 0 {
-							ui.Text(" · ")
-						}
-					}
-					if n := show.EpisodeCount; n > 0 {
-						ui.Text(episodeCount(n))
-					}
-				}).Style(style.FontSize(13), style.TextColor(cp.muted))
-				if desc := strings.TrimSpace(show.Description); desc != "" {
-					ui.Text(strings.ReplaceAll(desc, "\n", " ")).Style(style.FontSize(12.5), style.TextColor(cp.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0)).TooltipTruncated()
+	info := func() {
+		// Who publishes it opens their page, if the source has one.
+		ui.RichText(func() {
+			if show.Publisher != "" {
+				if show.PublisherPage != "" {
+					a.link(show.Publisher, p.muted, p.text, route{page: pageBrowse, id: show.PublisherPage}, nil)
+				} else {
+					ui.Text(show.Publisher)
 				}
-				ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center), style.Margin(2, 0, 0, 0)).Children(func() {
-					a.resourceCommentsButton("show", show.ID, show.Name)
-					// 有续播章时大按钮直接写章节名，点一下从上次的位置开始。
-					playLabel := T("Play")
-					if i := resumeIndex(d.episodes); i >= 0 {
-						playLabel = d.episodes[i].Name
-					}
-					a.playAction(playLabel).Key("play").Style(style.MaxWidth(style.Fill)).TooltipTruncated().OnClick(func() {
-						a.playEpisodes(d)
+				if show.EpisodeCount > 0 {
+					ui.Text(" · ")
+				}
+			}
+			if n := show.EpisodeCount; n > 0 {
+				ui.Text(episodeCount(n))
+			}
+		}).Style(style.FontSize(13), style.TextColor(p.muted))
+		if desc := strings.TrimSpace(show.Description); desc != "" {
+			ui.Text(strings.ReplaceAll(desc, "\n", " ")).Style(style.FontSize(12.5), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0)).TooltipTruncated()
+		}
+	}
+	actions := func() {
+		// 有续播章时大按钮直接写章节名，点一下从上次的位置开始。
+		playLabel := T("Play")
+		if i := resumeIndex(d.episodes); i >= 0 {
+			playLabel = d.episodes[i].Name
+		}
+		a.playAction(playLabel).Key("play").Style(style.MaxWidth(style.Fill)).TooltipTruncated().OnClick(func() {
+			a.playEpisodes(d)
+		})
+		a.resourceCommentsButton("show", show.ID, show.Name)
+		if a.can("subscribeShow") {
+			icon, label := iconPlus, T("Subscribe")
+			if show.Subscribed {
+				icon, label = iconCheck, T("Subscribed")
+			}
+			a.collectionAction(icon, label).Key("subscribe").Disabled(d.subscribing).OnClick(func() {
+				a.toggleSubscribe(lib, d)
+			})
+		}
+	}
+	a.detailPage(func() {
+		a.detailPanel(show.ImageURL, lib.name()+" · "+T("Podcast"), show.Name, info, actions)
+	}, func(split bool) {
+		a.scrollPage(func() {
+			if !split {
+				ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Margin(0, 12, 8, 12)).Children(func() {
+					ui.Box().Style(style.Width(collectionArtSize), style.Height(collectionArtSize), style.NoShrink(true), style.Radius(14), a.coverShadow(show.ImageURL)).Children(func() {
+						a.coverFillWith(show.ImageURL, 600, 14, iconPodcast)
 					})
-					if a.can("subscribeShow") {
-						icon, label := iconPlus, T("Subscribe")
-						if show.Subscribed {
-							icon, label = iconCheck, T("Subscribed")
-						}
-						pillButton(icon, label, cp.hover.Over(cp.bg), cp.text).Key("subscribe").Disabled(d.subscribing).OnClick(func() {
-							a.toggleSubscribe(lib, d)
-						})
+					ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(collectionInfoGap)).Children(func() {
+						ui.Text(T("Podcast")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
+						pageTitle(show.Name).Style(style.MaxLines(2), style.LineHeight(1.2)).TooltipTruncated()
+						info()
+						ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center), style.MarginTop(2)).Children(actions)
+					})
+				})
+			}
+			ui.Row().Style(style.Align(style.Center), style.Margin(0, 12, 8, 12)).Children(func() {
+				a.section(T("Episodes")).Style(style.Margin(0), style.Grow(1))
+				if len(d.episodes) > 0 && !a.trackSelectActive() {
+					a.trackSelectButton()
+				}
+			})
+			if a.trackSelectActive() && len(d.episodes) > 0 {
+				a.trackSelectionBar(d.episodes)
+			}
+			for i := range d.episodes {
+				a.episodeRow(d, i, cur)
+			}
+			a.pageFoot(func() paged { return d.page }, func() { a.loadEpisodes(lib, id) })
+			if d.page.loaded && len(d.episodes) == 0 {
+				a.empty(T("No episodes yet"))
+			}
+			// 猜你喜欢放在目录之后；来源没给就整段不出现。
+			if len(d.related) > 0 {
+				a.section(T("You might also like"))
+				ui.Box().Style(a.cardGrid(len(d.related), 150), style.GapX(20), style.GapY(24), style.Margin(0, 12, 12, 0)).Children(func() {
+					for i := range d.related {
+						a.showCard(&d.related[i])
 					}
 				})
-			})
-		})
-		ui.Row().Style(style.Align(style.Center), style.Margin(12, 12, 8, 12)).Children(func() {
-			a.section(T("Episodes")).Style(style.Margin(0), style.Grow(1))
-			if len(d.episodes) > 0 && !a.trackSelectActive() {
-				a.trackSelectButton()
 			}
 		})
-		if a.trackSelectActive() && len(d.episodes) > 0 {
-			a.trackSelectionBar(d.episodes)
-		}
-		for i := range d.episodes {
-			a.episodeRow(d, i, cur)
-		}
-		a.pageFoot(func() paged { return d.page }, func() { a.loadEpisodes(lib, id) })
-		if d.page.loaded && len(d.episodes) == 0 {
-			a.empty(T("No episodes yet"))
-		}
-		// 猜你喜欢放在目录之后；来源没给就整段不出现。
-		if len(d.related) > 0 {
-			a.section(T("You might also like"))
-			ui.Box().Style(a.cardGrid(len(d.related), 150), style.GapX(20), style.GapY(24), style.Margin(0, 12, 12, 0)).Children(func() {
-				for i := range d.related {
-					a.showCard(&d.related[i])
-				}
-			})
-		}
 	})
 }
 

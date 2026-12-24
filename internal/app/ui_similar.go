@@ -98,10 +98,20 @@ func (a *app) similarPage() {
 		})
 		return
 	}
-	a.trackRows(d.tracks, false, func() { a.similarHeader(d) }, func() {
-		if len(d.tracks) == 0 {
-			a.empty(T("No similar songs"))
-		}
+	a.detailPage(func() {
+		a.detailPanel(d.seed.Album.ImageURL, T("Similar Songs"), d.seed.Name, func() {
+			ui.Text(artistNames(d.seed.Artists)).Style(style.TextColor(a.pal.muted), style.MaxLines(2)).TooltipTruncated()
+		}, func() { a.playButtons(d.tracks) })
+	}, func(split bool) {
+		a.trackRows(d.tracks, true, func() {
+			if !split {
+				a.similarHeader(d)
+			}
+		}, func() {
+			if len(d.tracks) == 0 {
+				a.empty(T("No similar songs"))
+			}
+		})
 	})
 }
 

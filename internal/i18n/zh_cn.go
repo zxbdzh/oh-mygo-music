@@ -743,6 +743,7 @@ var zhCN = map[string]string{
 	"Search in Liked Songs":                  "在我喜欢的音乐中搜索",
 	"No songs match":                         "没有匹配的歌曲",
 	"%d / %d":                                "%d / %d",
+	"Loaded %d / %d songs":                   "已载入 %d / %d 首",
 	"%d more songs are not loaded":           "还有 %d 首没载入",
 	"Couldn't load more songs":               "无法载入更多歌曲",
 	"Added to Liked Songs":                   "已添加到我喜欢的音乐",

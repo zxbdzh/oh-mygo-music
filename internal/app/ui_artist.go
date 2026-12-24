@@ -189,37 +189,51 @@ func (a *app) artistPage() {
 		}
 		a.artistTab = d.tab
 	}()
-	header := func() { a.artistHeader(d) }
-	tab := d.tab
-	switch {
-	case len(d.page.Tracks) == 0:
-		tab = artistAlbums
-	case len(d.page.Albums) == 0:
-		tab = artistSongs
-	}
-	if tab == artistAlbums {
-		a.scrollPage(func() {
-			header()
-			a.albumGrid(d.page.Albums)
-			if len(d.page.Albums) == 0 {
-				a.empty(T("No albums"))
+	a.detailPage(func() { a.artistHeader(d, true) }, func(split bool) {
+		header := func() {
+			if !split {
+				a.artistHeader(d, false)
 			}
-			if rows := a.resourceSectionRows(d.page.Sections); len(rows) != 0 {
-				ui.Column().Key("artist-sections").Style(style.Margin(28, 0, 0, 0)).Children(func() {
-					for _, row := range rows {
-						row()
-					}
-				})
+			if len(d.page.Tracks) > 0 && len(d.page.Albums) > 0 {
+				a.browseTabs(&d.tab, func(i int) {
+					d.tab = i
+					bump(a.pageRev)
+				}, T("Songs"), T("Albums")).Key("tab").Style(style.Margin(0, 12, 10, 12), style.AlignSelf(style.Start))
+			} else if len(d.page.Tracks) > 0 {
+				a.section(T("Songs")).Style(style.Margin(0, 12, 10, 12))
 			}
-		})
-		return
-	}
-	// 没有专辑时只显示歌曲列表，推荐仍需有可达的入口。
-	if len(d.page.Albums) == 0 {
-		a.trackRows(d.page.Tracks, true, header, a.resourceSectionRows(d.page.Sections)...)
-		return
-	}
-	a.trackRows(d.page.Tracks, true, header)
+		}
+		tab := d.tab
+		switch {
+		case len(d.page.Tracks) == 0:
+			tab = artistAlbums
+		case len(d.page.Albums) == 0:
+			tab = artistSongs
+		}
+		if tab == artistAlbums {
+			a.scrollPage(func() {
+				header()
+				a.albumGrid(d.page.Albums)
+				if len(d.page.Albums) == 0 {
+					a.empty(T("No albums"))
+				}
+				if rows := a.resourceSectionRows(d.page.Sections); len(rows) != 0 {
+					ui.Column().Key("artist-sections").Style(style.Margin(28, 0, 0, 0)).Children(func() {
+						for _, row := range rows {
+							row()
+						}
+					})
+				}
+			})
+			return
+		}
+		// 没有专辑时只显示歌曲列表，推荐仍需有可达的入口。
+		if len(d.page.Albums) == 0 {
+			a.trackRows(d.page.Tracks, true, header, a.resourceSectionRows(d.page.Sections)...)
+			return
+		}
+		a.trackRows(d.page.Tracks, true, header)
+	})
 }
 
 // scrollPage scrolls a page of cards and rows, inset as one of tracks is:
@@ -255,63 +269,55 @@ func (a *app) empty(msg string, actions ...emptyAction) {
 	})
 }
 
-func (a *app) artistHeader(d *artistData) {
-	p := a.collectionPalette()
+func (a *app) artistHeader(d *artistData, split bool) {
+	p := a.pal
 	ar := &d.page.Artist
 	songs := d.page.Tracks
 	lib := a.library
+	info := func() {
+		var meta []string
+		if len(songs) > 0 {
+			meta = append(meta, i18n.Songs(len(songs)))
+		}
+		if n := len(d.page.Albums); n == 1 {
+			meta = append(meta, T("1 album"))
+		} else if n > 1 {
+			meta = append(meta, Tf("%d albums", n))
+		}
+		if len(meta) > 0 {
+			ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(13), style.TextColor(p.muted))
+		}
+	}
+	actions := func() {
+		if len(songs) > 0 {
+			a.playButtons(songs)
+		}
+		if a.can("followArtist") {
+			icon, label := iconPlus, T("Follow")
+			if ar.Following {
+				icon, label = iconCheck, T("Following")
+			}
+			a.collectionAction(icon, label).Key("follow").OnClick(func() {
+				a.toggleFollow(lib, d)
+			})
+		}
+	}
+	kind := lib.name() + " · " + T("Artist")
+	if split {
+		a.detailPanel(ar.ImageURL, kind, ar.Name, info, actions)
+		return
+	}
 	size := collectionArtSize
-	ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Padding(12, 16), style.When(compactCollection, style.PaddingY(6)), style.Radius(16), style.TextColor(p.text), style.Background(a.detailColor(ar.ImageURL)), hoverColor120).Children(func() {
-		ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(999), style.Shadow(style.BoxShadow{Y: 9, Blur: 24, Spread: -6, Color: p.cardShade})).Children(func() {
+	ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Margin(0, 12, 12, 12)).Children(func() {
+		ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(999), a.coverShadow(ar.ImageURL)).Children(func() {
 			a.coverFillWith(ar.ImageURL, 600, 999, iconUser)
 		})
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
-			ui.Text(lib.name()+" · "+T("Artist")).Style(style.FontSize(12), style.TextColor(p.muted), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(kind).Style(style.FontSize(12), style.TextColor(p.muted), style.FontWeight(600), style.SingleLine(true))
 			ui.Text(ar.Name).Style(style.Font(titleFont), style.FontSize(func() float32 { return min(30, max(26, size()*.21+5)) }), style.FontWeight(600), style.LetterSpacing(-0.6), style.SingleLine(true)).TooltipTruncated()
-			var meta []string
-			if len(songs) > 0 {
-				meta = append(meta, i18n.Songs(len(songs)))
-			}
-			if n := len(d.page.Albums); n == 1 {
-				meta = append(meta, T("1 album"))
-			} else if n > 1 {
-				meta = append(meta, Tf("%d albums", n))
-			}
-			if len(meta) > 0 {
-				ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(13), style.TextColor(p.muted))
-			}
-			ui.DynamicOn(compactCollection, func(bool) {
-				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(6), style.MarginTop(4)).Children(func() {
-					if len(songs) > 0 {
-						a.playButtons(songs)
-					}
-					if a.can("followArtist") {
-						icon, label := iconPlus, T("Follow")
-						if ar.Following {
-							icon, label = iconCheck, T("Following")
-						}
-						capsuleButton(icon, label, p.text.Alpha(.12), p.text).Style(style.Hover(style.Background(p.text.Alpha(.2)))).Key("follow").OnClick(func() {
-							a.toggleFollow(lib, d)
-						})
-					}
-				})
-			})
+			info()
+			ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(6), style.MarginTop(4)).Children(actions)
 		})
-	})
-	title := T("Songs")
-	if d.tab == artistAlbums || len(songs) == 0 {
-		title = T("Albums")
-	}
-	// 矮窗让页头和分区间距先收紧，第五首仍完整留在底栏渐隐区上方。
-	ui.Row().Style(style.Align(style.Center), style.Margin(16, 0, 8, 0), style.When(compactCollection, style.Margin(10, 0, 6, 0))).Children(func() {
-		ui.Text(title).Style(style.FontSize(19), style.FontWeight(600), style.LetterSpacing(-0.3))
-		ui.Spacer()
-		if len(songs) > 0 && len(d.page.Albums) > 0 {
-			a.browseTabs(&d.tab, func(i int) {
-				d.tab = i
-				bump(a.pageRev)
-			}, T("Songs"), T("Albums")).Key("tab")
-		}
 	})
 }
 

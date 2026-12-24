@@ -177,13 +177,35 @@ func TestDetailDuration(t *testing.T) {
 	}
 }
 
-// 设置 MM_FRAMES 后目视检查三种作品详情在分栏和窄窗中的操作与文字。
+// 专辑筛选中点歌只插播匹配项，下一首仍从旧队列播放。
+func TestDetailAlbumFilterInsert(t *testing.T) {
+	a := newTestApp()
+	tracks := framesTracks(a)
+	album := tracks[0].Album
+	a.albums[album.ID] = &albumData{album: &music.AlbumPage{Album: album, Tracks: tracks}}
+	a.route = route{page: pageAlbum, src: a.id, id: album.ID}
+	a.pl.Cue(sourced(song("now", "Before"), song("later", "After")))
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	if err := tt.Click(T("Search Songs")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	tt.Type("slow tide")
+	settled(tt)
+	if err := tt.Click(tracks[1].Name); err != nil {
+		t.Fatal(err)
+	}
+	assertUpcomingIDs(t, a, []string{"now", tracks[1].ID, "later"})
+}
+
+// 核对详情栏在横排、分栏和明暗主题中的操作、封面和文字。
 func TestDetailFrames(t *testing.T) {
 	dir := framesDir(t)
 	language := i18n.Language()
 	i18n.SetLanguage(i18n.Chinese)
 	t.Cleanup(func() { i18n.SetLanguage(language) })
-	for _, page := range []string{"playlist", "album", "artist"} {
+	for _, page := range []string{"playlist", "album", "artist", "liked", "show", "similar"} {
 		a := newTestApp()
 		tracks := framesTracks(a)
 		tracks[0].Name += " (Live)"
@@ -201,10 +223,21 @@ func TestDetailFrames(t *testing.T) {
 		case "artist":
 			a.artists[ar.ID] = &artistData{page: &music.ArtistPage{Artist: ar, Tracks: tracks, Albums: []music.Album{al}}}
 			a.route = route{page: pageArtist, src: "fake", id: ar.ID}
+		case "liked":
+			tracks[3].Album.ImageURL = "cover:3"
+			giveCover(a, "cover:3", coverImage(a.pal.accent, a.pal.muted))
+			a.likedList, a.likedPaged.loaded = tracks, true
+			a.route = route{page: pageLiked, src: a.id}
+		case "show":
+			a.shows["daily"] = &showData{show: &music.Show{ID: "daily", Name: "城市里的声音", Publisher: "午夜电台", ImageURL: "cover:0", EpisodeCount: len(tracks)}, episodes: tracks, page: paged{loaded: true}}
+			a.route = route{page: pageShow, src: a.id, id: "daily"}
+		case "similar":
+			a.similar["seed"] = &similarData{seed: tracks[0], tracks: tracks[1:], loaded: true}
+			a.route = route{page: pageSimilar, src: a.id, id: "seed"}
 		}
 		tt := ui.NewTester(a.view, 1240, 760)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-		for _, size := range [][2]int{{1240, 760}, {1440, 900}, {880, 580}} {
+		for _, size := range [][2]int{{1243, 790}, {760, 580}, {1440, 900}, {880, 580}} {
 			tt.Resize(float32(size[0]), float32(size[1]))
 			tt.SetDark(size[0] == 1440)
 			settled(tt)

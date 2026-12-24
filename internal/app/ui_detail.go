@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -25,18 +26,11 @@ func detailDuration(count int, tracks []music.Track) string {
 }
 
 func (a *app) splitDetail() bool {
-	size := ui.Current().Size().Get()
-	// 加宽窗口不能反而丢掉歌手列；以扣除面板和三处页边距后的净宽为准。
-	if size.Width-sidebarWidth-3*pagePad-detailPanelWidth() < trackColumnsMin || size.Height < 680 {
-		return false
-	}
 	switch a.route.page {
-	case pagePlaylist:
-		pl := a.playlists[a.route.id]
-		return pl != nil && pl.ImageURL != "" && len(pl.Tracks) > 0
-	case pageAlbum:
-		d := a.albums[a.route.id]
-		return d != nil && d.album != nil && d.album.Album.ImageURL != "" && len(d.album.Tracks) > 0
+	case pagePlaylist, pageAlbum, pageArtist, pageShow, pageSimilar, pageLiked:
+		// 分栏按实际可用宽度决定，不能把拖宽的侧栏也算进曲目列。
+		size := ui.Current().Size().Get()
+		return size.Height >= 550 && size.Width-a.sidebarWidth(size.Width)-3*pagePad-detailPanelWidth() >= 416
 	}
 	return false
 }
@@ -46,20 +40,16 @@ const detailListMax = 1240
 
 func detailPanelWidth() float32 {
 	size := ui.Current().Size().Get()
-	// 矮窗先为操作行留足宽度，再按剩余高度缩小封面。
-	return max(308, min(448, (size.Width-sidebarWidth)*0.28, size.Height-452))
+	return max(156, min(292, (size.Width-navWidth(size.Width))*.222, size.Height-410))
 }
 
 // 歌单下方的推荐和歌曲表使用同一列宽，翻页距离也不能含左侧封面。
 func (a *app) listWidth() float32 {
 	w := a.pageWidth()
-	if a.route.page != pagePlaylist {
-		return w
-	}
 	if a.splitDetail() {
-		w -= pagePad + detailPanelWidth()
+		return min(detailListMax, w-pagePad-detailPanelWidth())
 	}
-	return min(detailListMax, w)
+	return w
 }
 
 // 只在跨过分栏边界时重建列表，搜索框和虚拟行仍由右栏管理。
@@ -87,80 +77,83 @@ func collectionInfoGap() float32 {
 	return 10
 }
 
-// 封面取色时沿用播放页的深底和浅色文字，白色封面也不会冲淡按钮。
-func (a *app) collectionPalette() palette {
-	if !a.settings.CoverBackdrop {
-		return a.pal
-	}
-	var url string
-	switch a.route.page {
-	case pagePlaylist:
-		if pl := a.playlists[a.route.id]; pl != nil {
-			url = pl.ImageURL
+// 只给封面附近染色，文字和操作始终使用当前明暗主题。
+func (a *app) coverShadow(url string) style.Attr {
+	p := a.pal
+	return style.Shadow(func() style.BoxShadow {
+		shade := p.cardShade
+		if a.settings.CoverBackdrop && url != "" {
+			if art := a.art.watch(sized(url, 600), false); art != nil && !art.failed {
+				shade = art.tint.Alpha(.24)
+			}
 		}
-	case pageAlbum:
-		if d := a.albums[a.route.id]; d != nil && d.album != nil {
-			url = d.album.Album.ImageURL
-		}
-	case pageArtist:
-		if d := a.artists[a.route.id]; d != nil && d.page != nil {
-			url = d.page.Artist.ImageURL
-		}
-	case pageShow:
-		if d := a.library.shows[a.route.id]; d != nil && d.show != nil {
-			url = d.show.ImageURL
-		}
-	}
-	if url != "" {
-		p := darkPalette
-		p.muted = p.text.Alpha(0.82)
-		return p
-	}
-	return a.pal
-}
-
-func (a *app) detailColor(url string) func() style.Color {
-	p := a.collectionPalette()
-	return func() style.Color {
-		if url == "" || !a.settings.CoverBackdrop {
-			return p.subtle
-		}
-		art := a.art.watch(sized(url, 600), false)
-		if art == nil || art.failed {
-			return p.hover.Over(p.bg)
-		}
-		deep, _ := backdropColors(art.tint)
-		return deep
-	}
+		return style.BoxShadow{Y: 8, Blur: 24, Spread: -5, Color: shade}
+	})
 }
 
 func (a *app) detailPanel(url, kind, title string, info, actions func()) {
-	p := a.collectionPalette()
+	p := a.pal
 	top, bottom := a.insets()
 	size := ui.Current().Size()
 	height := func() float32 { return size.Get().Height - top - bottom - 2*pageGap }
-	font := func() float32 { return min(35, detailPanelWidth()*0.085+3, height()*0.055+2) }
-	// 卡片按内容收尾。简介溢出时仅滚动上半部，操作始终留在卡内。
+	font := func() float32 { return min(30, detailPanelWidth()*.08+8) }
+	radius, icon := float32(12), iconNote
+	switch a.route.page {
+	case pageArtist:
+		radius, icon = 999, iconUser
+	case pageShow:
+		icon = iconPodcast
+	}
+	// 简介可以滚动，播放和其他操作独立留在封面下方。
 	ui.Column().Style(style.Width(detailPanelWidth), style.MaxHeight(height), style.AlignSelf(style.Start), style.NoShrink(true),
-		style.Margin(top+pageGap, 0, bottom+pageGap, pagePad), style.Radius(16), style.TextColor(p.text), style.Background(a.detailColor(url)),
-		ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 220 * time.Millisecond}})).Children(func() {
-		ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0), style.Padding(18, 18, 0, 18)).Children(func() {
-			// 矮窗仍容得下两行标题、创建者、时长和一行简介。
-			cover := func() float32 { return min(detailPanelWidth()-36, height()-282) }
-			artBox := ui.Box().Style(style.Width(cover), style.AlignSelf(style.Center), style.AspectRatio(1), style.Radius(13),
-				style.Shadow(style.BoxShadow{Y: 8, Blur: 22, Spread: -6, Color: p.cardShade}), style.Overflow(style.Clip))
-			a.flyHeader(artBox, url, 13)
+		style.Margin(top+pageGap, 0, bottom+pageGap, pagePad), style.TextColor(p.text)).Children(func() {
+		ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+			cover := func() float32 { return min(detailPanelWidth(), max(96, height()-240)) }
+			artBox := ui.Box().Style(style.Width(cover), style.AspectRatio(1), style.Radius(radius), a.coverShadow(url), style.Overflow(style.Clip))
+			if a.route.page == pagePlaylist || a.route.page == pageAlbum {
+				a.flyHeader(artBox, url, radius)
+			}
+			if a.route.page == pagePlaylist {
+				pl := a.playlists[a.route.id]
+				artBox.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
+			}
 			artBox.Children(func() {
+				if a.route.page == pageLiked {
+					a.likedCover()
+					return
+				}
 				art := ui.Box().Style(style.Grow(1))
 				if !ui.Current().Preferences().ReduceMotion {
 					art.Style(style.Hover(style.Scale(1.025)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
 				}
-				art.Children(func() { a.coverFill(url, 600, 13) })
+				art.Children(func() { a.coverFillWith(url, 600, radius, icon) })
 			})
-			ui.Text(kind).Style(style.Margin(21, 0, 6, 0), style.FontSize(12), style.FontWeight(600), style.TextColor(p.muted), style.SingleLine(true))
-			ui.Text(title).Style(style.Font(titleFont), style.FontSize(font), style.FontWeight(600), style.LetterSpacing(-0.6), style.LineHeight(1.2), style.MaxLines(2)).TooltipTruncated()
-			ui.Column().Style(style.Margin(12, 0, 0, 0), style.Gap(8), style.FontSize(13)).Children(info)
+			ui.Text(kind).Style(style.Margin(16, 0, 5, 0), style.FontSize(12), style.FontWeight(600), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
+			pageTitle(title).Style(style.FontSize(font), style.LineHeight(1.22), style.MaxLines(2)).TooltipTruncated()
+			ui.Column().Style(style.MarginTop(8), style.Gap(5), style.FontSize(13)).Children(info)
 		})
-		ui.Row().Style(style.NoShrink(true), style.Wrap(true), style.Align(style.Center), style.Padding(18), style.Gap(6)).Children(actions)
+		ui.Row().Style(style.NoShrink(true), style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Center), style.MarginTop(16), style.GapY(6)).Children(actions)
+	})
+}
+
+// 四张不同的收藏封面可以拼图，缺少素材时用心形占位。
+func (a *app) likedCover() {
+	var urls []string
+	for _, tr := range a.likedList {
+		if url := tr.Album.ImageURL; url != "" && !slices.Contains(urls, url) {
+			urls = append(urls, url)
+			if len(urls) == 4 {
+				break
+			}
+		}
+	}
+	if len(urls) < 4 {
+		a.coverFillWith("", 0, 12, iconHeartFill)
+		return
+	}
+	ui.Box().Style(style.Columns(style.Repeat(2, style.Fr(1))), style.Gap(3), style.Width(style.Fill)).Children(func() {
+		for i, url := range urls {
+			ui.Box().Key(i).Style(style.AspectRatio(1)).Children(func() { a.coverFill(url, 240, 7) })
+		}
 	})
 }

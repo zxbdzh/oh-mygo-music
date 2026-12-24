@@ -64,19 +64,14 @@ func (a *app) albumPage() {
 		a.trackSkeleton(s, false, func() { a.playlistHeaderSkeleton(s) })
 		return
 	}
-	a.detailPage(func() { a.albumHeader(d, true) }, func(split bool) {
-		a.trackRows(d.album.Tracks, false, func() {
-			if !split {
-				a.albumHeader(d, false)
-			}
-		})
+	a.collectionRows(func() []music.Track { return d.album.Tracks }, func(tracks []music.Track, split bool) {
+		a.albumHeader(d, tracks, split)
 	})
 }
 
-func (a *app) albumHeader(d *albumData, split bool) {
-	p := a.collectionPalette()
+func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
+	p := a.pal
 	al := &d.album.Album
-	tracks := d.album.Tracks
 	info := func() {
 		if len(al.Artists) > 0 {
 			ui.RichText(func() {
@@ -92,11 +87,11 @@ func (a *app) albumHeader(d *albumData, split bool) {
 				}
 			}).Style(style.FontSize(14), style.FontWeight(600), style.MaxLines(2)).Tooltip(artistNames(al.Artists))
 		}
-		meta := []string{i18n.Songs(len(tracks))}
+		meta := []string{i18n.Songs(len(d.album.Tracks))}
 		if al.Released != "" {
 			meta = append([]string{al.Released}, meta...)
 		}
-		if duration := detailDuration(len(tracks), tracks); duration != "" {
+		if duration := detailDuration(len(d.album.Tracks), d.album.Tracks); duration != "" {
 			meta = append(meta, duration)
 		}
 		ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2))
@@ -119,11 +114,10 @@ func (a *app) albumHeader(d *albumData, split bool) {
 		return
 	}
 	size, gap := playlistCoverLayout(ui.Untrack(compactCollection))
-	ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.Padding(8, 14), style.Margin(0, 12, 6, 12),
-		style.Radius(16), style.TextColor(p.text), style.Background(a.detailColor(al.ImageURL)), hoverColor120).Children(func() {
+	ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.PaddingY(6), style.Margin(0, 12, 8, 12)).Children(func() {
 		cover := a.cover(al.ImageURL, 600, size, 9)
 		a.flyHeader(cover, al.ImageURL, 9)
-		cover.Style(style.NoShrink(true), style.Shadow(style.BoxShadow{Y: 6, Blur: 16, Spread: -4, Color: p.cardShade}))
+		cover.Style(style.NoShrink(true), a.coverShadow(al.ImageURL))
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(al.Name).Style(style.Font(titleFont), style.FontSize(26), style.FontWeight(600), style.LetterSpacing(-0.4), style.SingleLine(true)).TooltipTruncated()
 			info()

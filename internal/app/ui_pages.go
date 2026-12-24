@@ -18,7 +18,7 @@ import (
 const pagePad = 32
 
 const (
-	trackColumnsMin   = 752
+	trackColumnsMin   = 594
 	artistColumnWidth = 132
 	trackRowHeight    = 48
 	trackArtSize      = 35
@@ -31,7 +31,7 @@ func (a *app) pageArea() (width, extra float32) {
 	room := max(1, w-a.sidebarWidth(w)-2*pagePad)
 	limit := float32(detailListMax)
 	switch a.route.page {
-	case pageHome, pagePlaylist, pageAlbum, pageStatsRecap:
+	case pageHome, pagePlaylist, pageAlbum, pageArtist, pageShow, pageSimilar, pageLiked, pageStatsRecap:
 		// 首页按实际空间排版，作品详情和回顾页已有独立的分栏或宽度上限。
 		return room, 0
 	case pageSettings, pagePlugins:
@@ -64,31 +64,34 @@ func (a *app) wideTrackLayout() bool {
 }
 
 func (a *app) showTrackColumns() bool {
-	if a.route.page == pagePlaylist {
+	if a.route.page == pageAlbum {
+		return false
+	}
+	if a.splitDetail() {
 		return a.listWidth() >= trackColumnsMin
 	}
-	return a.route.page != pageAlbum && a.wideTrackLayout()
+	return a.wideTrackLayout()
 }
 
 func (a *app) trackArtistWidth() float32 {
-	if a.route.page == pagePlaylist {
-		return a.listWidth() * 0.22
+	if a.splitDetail() {
+		return a.listWidth() * .195
 	}
 	return max(artistColumnWidth, a.listWidth()*0.19)
 }
 
 // 充足的高度用来放大封面；宽而矮的窗口优先保留可见曲数。
 func (a *app) largeTrackRows() bool {
-	if a.route.page == pagePlaylist || a.route.page == pageAlbum {
-		return a.splitDetail()
-	}
 	size := ui.Current().Size().Get()
+	if a.splitDetail() {
+		return size.Height >= 740
+	}
 	return size.Height >= 780 && size.Width >= 1320
 }
 
 func (a *app) trackHeight() float32 {
 	if a.largeTrackRows() {
-		return 56
+		return 54
 	}
 	return trackRowHeight
 }
@@ -309,41 +312,60 @@ func (a *app) playlistPage() {
 	if a.localRecordPage(pl) {
 		return
 	}
-	// 查找状态跟着歌单走；输入、清空和续查都只更新结果。
+	a.collectionRows(func() []music.Track { return pl.Tracks }, func(tracks []music.Track, split bool) {
+		a.playlistHeader(pl, tracks, split)
+	}, a.resourceSectionRows(pl.Sections)...)
+}
+
+// 歌单、专辑和喜欢列表共用同一个查找栏。续查会替换曲目切片，必须在结果失效时重新取。
+func (a *app) collectionRows(all func() []music.Track, render func([]music.Track, bool), sections ...func()) {
 	s := a.localSearchFor()
+	var pl *music.Playlist
+	if a.route.page == pagePlaylist {
+		pl = a.playlists[a.route.id]
+	}
 	// 两栏共用同一份结果，避免每次输入都做两遍拼音匹配。
 	results := ui.NewMemo(func() *[]music.Track {
 		s.results.Get()
-		tracks := filterTracks(s.query, pl.Tracks)
+		tracks := filterTracks(s.query, all())
 		return &tracks
 	})
 	a.detailPage(func() {
 		ui.DynamicOn(results.Get, func(tracks *[]music.Track) {
-			a.playlistHeader(pl, *tracks, true)
+			render(*tracks, true)
 		})
 	}, func(split bool) {
 		header := func() {
 			if !split {
-				a.playlistHeader(pl, *results.Peek(), false)
+				render(*results.Peek(), false)
 			}
-			a.localRecordSwitch(pl)
+			if pl != nil {
+				a.localRecordSwitch(pl)
+			}
 		}
 		// 操作栏和列头固定在列表上方，查找框展开、往下滚动时都看得见。
-		pin := func() { a.playlistTools(pl, s, results) }
+		pin := func() {
+			if len(all()) > 0 || pl != nil && pl.TrackCount > 0 {
+				a.collectionTools(pl, s, results, all)
+			}
+		}
 		noMatch := func() {
 			if len(*results.Get()) == 0 {
 				a.noMatchNote()
 			}
 		}
 		// 搜索时只留「没有匹配」，普通推荐区块不参与。
-		sections := a.resourceSectionRows(pl.Sections)
 		footers := func() []func() {
 			if strings.TrimSpace(s.query) != "" {
+				if a.route.page == pageLiked {
+					// 喜欢列表的页脚还承载续查和失败重试，筛选时也要保留。
+					return append([]func(){noMatch}, sections...)
+				}
 				return []func(){noMatch}
 			}
 			return sections
 		}
-		a.trackRowsOf(false, pin, func() []music.Track { return *results.Get() }, footers, true, header)
+		a.trackRowsOf(pin, func() []music.Track { return *results.Get() }, footers, a.route.page != pageAlbum, header)
 	})
 }
 
@@ -360,14 +382,18 @@ func playlistCoverLayout(compact bool) (size, gap float32) {
 }
 
 func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, split bool) {
-	p := a.collectionPalette()
+	p := a.pal
 	count := max(pl.TrackCount, len(pl.Tracks))
 	meta := []string{a.library.name(), T("Playlist")}
 	if pl.Owner != "" {
 		meta = append(meta, pl.Owner)
 	}
 	stats := len(meta)
-	meta = append(meta, i18n.Songs(count))
+	if count > len(pl.Tracks) {
+		meta = append(meta, Tf("Loaded %d / %d songs", len(pl.Tracks), count))
+	} else {
+		meta = append(meta, i18n.Songs(count))
+	}
 	if duration := detailDuration(count, pl.Tracks); duration != "" {
 		meta = append(meta, duration)
 	}
@@ -387,12 +413,10 @@ func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, split boo
 	}
 	if split {
 		a.detailPanel(pl.ImageURL, strings.Join(meta[:2], " · "), pl.Name, func() {
-			ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
-				if pl.Owner != "" {
-					ui.Text(pl.Owner).Style(style.FontSize(14), style.FontWeight(600), style.Shrink(1), style.MinWidth(0), style.SingleLine(true)).TooltipTruncated()
-				}
-				ui.Text(strings.Join(meta[stats:], " · ")).Style(style.SingleLine(true), style.NoShrink(true), style.TextColor(p.muted))
-			})
+			if pl.Owner != "" {
+				ui.Text(pl.Owner).Style(style.FontWeight(600), style.SingleLine(true)).TooltipTruncated()
+			}
+			ui.Text(strings.Join(meta[stats:], " · ")).Style(style.TextColor(p.muted), style.MaxLines(2)).TooltipTruncated()
 			if desc := strings.TrimSpace(pl.Description); desc != "" {
 				size := ui.Current().Size()
 				lines := func() int {
@@ -412,11 +436,10 @@ func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, split boo
 	if compact {
 		title, pad, margin = 21, 5, 8
 	}
-	ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.Padding(pad, 16), style.Margin(0, 12, margin, 12),
-		style.Radius(16), style.TextColor(p.text), style.Background(a.detailColor(pl.ImageURL)), hoverColor120).Children(func() {
+	ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.PaddingY(pad), style.Margin(0, 12, margin, 12)).Children(func() {
 		cover := a.cover(pl.ImageURL, 600, size, 8)
 		a.flyHeader(cover, pl.ImageURL, 8)
-		cover.Style(style.NoShrink(true), style.Shadow(style.BoxShadow{Y: 5, Blur: 14, Spread: -4, Color: p.cardShade}))
+		cover.Style(style.NoShrink(true), a.coverShadow(pl.ImageURL)).ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(pl.Name).Style(style.Font(titleFont), style.FontSize(title), style.FontWeight(600), style.LetterSpacing(-0.4), style.SingleLine(true)).TooltipTruncated()
 			info := strings.Join(meta, " · ")
@@ -430,30 +453,24 @@ func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, split boo
 }
 
 func playlistActionSize() float32 {
-	return min(42, detailPanelWidth()*0.105)
+	return min(36, max(28, detailPanelWidth()/6))
 }
 
 func (a *app) collectionAction(icon *ui.SVG, label string) ui.Element {
-	p := a.collectionPalette()
-	if (a.route.orderedCollection() || a.route.page == pageArtist) && (ui.Untrack(compactCollection) || ui.Untrack(a.splitDetail)) {
-		b := iconButton(icon, 16, p.text, label).Tooltip(label)
-		if a.route.page != pageLiked {
-			b.Style(style.Width(playlistActionSize), style.Height(playlistActionSize),
-				style.Background(p.text.Alpha(0.10)), style.Hover(style.Background(p.text.Alpha(0.2))))
-		}
-		return b
+	p := a.pal
+	if ui.Untrack(a.splitDetail) || (a.route.orderedCollection() || a.route.page == pageArtist) && ui.Untrack(compactCollection) {
+		return iconButton(icon, 16, p.muted, label).Tooltip(label).Style(style.Width(playlistActionSize), style.Height(playlistActionSize))
 	}
 	return pillButton(icon, label, style.Transparent, p.muted).Style(style.Padding(0, 10))
 }
 
 func (a *app) playAction(label string) ui.Element {
-	p := a.collectionPalette()
-	b := pillButton(iconPlay, label, p.text, p.bg)
-	if a.route.page == pagePlaylist || a.route.page == pageAlbum || a.route.page == pageArtist {
-		// 封面取色后，卡片可能和窗口主题明暗相反，悬停色也要取自卡片。
-		b.Style(style.Radius(999), style.Padding(0, 18), style.Hover(style.Background(p.text.Mix(p.bg, 0.10))))
+	p := a.pal
+	b := capsuleButton(iconPlay, label, p.text, p.bg)
+	if a.route.orderedCollection() || a.route.page == pageArtist || a.route.page == pageShow || a.route.page == pageSimilar {
+		b.Style(style.Hover(style.Background(p.text.Mix(p.bg, .10))))
 		if ui.Untrack(a.splitDetail) {
-			b.Style(style.Grow(1), style.MaxWidth(196), style.Height(func() float32 { return max(36, playlistActionSize()) }))
+			b.Style(style.Width(style.Fill), style.Justify(style.Center), style.Padding(0, 8))
 		}
 		if !ui.Current().Preferences().ReduceMotion {
 			b.Style(style.Hover(style.Scale(1.025)))
@@ -499,7 +516,7 @@ func (a *app) batchDownloadButtons(tracks []music.Track) {
 			a.downloadBatch(tracks)
 		})
 	}
-	if a.route.page != pagePlaylist {
+	if !a.route.orderedCollection() {
 		a.trackSelectButton()
 	}
 }
@@ -522,7 +539,7 @@ func (a *app) trackSelectButton() {
 		label, icon = T("Done"), iconX
 	}
 	var b ui.Element
-	if a.route.page == pageAlbum || a.route.page == pageArtist {
+	if a.route.page == pageArtist {
 		b = a.collectionAction(icon, label)
 	} else {
 		b = pillButton(icon, label, style.Transparent, a.pal.muted).Style(style.Padding(0, 7), style.Height(30))
@@ -582,74 +599,38 @@ func (a *app) trackSelectionBar(tracks []music.Track) {
 // likedPage lists the songs the listener likes, loaded a page at a time.
 func (a *app) likedPage() {
 	lib := a.library
-	// 查找栏从页头的放大镜展开；播放按钮作用于这一帧过滤后的列表。
-	s := a.localSearchFor()
-	searchOpen := ensureSignal(&s.open).Get()
-	var tracks []music.Track
-	header := func() {
-		p := a.pal
-		ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(0, 12, 14, 12)).Children(func() {
-			ui.Box().Style(style.Width(collectionArtSize), style.Height(collectionArtSize), style.NoShrink(true), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade}), style.TextColor(white), ui.GradientFill(ui.LinearGradient{Angle: 135, Oklab: true, From: style.Oklch(0.72, 0.17, 10), To: style.Oklch(0.58, 0.22, 350)})).
-				Children(func() {
-					heart := func() float32 { return collectionArtSize() * .4 }
-					ui.Icon(iconHeartFill).Style(style.Width(heart), style.Height(heart))
-				})
-			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(collectionInfoGap)).Children(func() {
-				ui.Text(T("Playlist")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
-				ui.Text(a.builtinTitle("liked")).Style(style.Font(titleFont), style.FontSize(30), style.FontWeight(600), style.SingleLine(true), style.LetterSpacing(-0.6))
-				if lib.likedPaged.loaded {
-					ui.Text(i18n.Songs(len(lib.likedList))).Style(style.FontSize(13), style.TextColor(p.muted))
-				}
-				if len(tracks) > 0 {
-					ui.Row().Style(style.Wrap(true), style.Gap(10)).Children(func() {
-						a.playButtons(tracks)
-						color := p.muted
-						if searchOpen {
-							color = p.accent
-						}
-						iconButton(iconSearch, 16, color, T("Search Songs")).Key("search-songs").OnClick(func() {
-							a.toggleLocalSearch()
-						})
-					})
-				}
-			})
-		})
-	}
 	if !lib.likedPaged.loaded {
 		if lib.likedPaged.err != "" {
 			a.centered(lib.likedPaged.err, func() { a.loadLikedPage(lib) })
 			return
 		}
-		a.trackSkeleton(a.pageShimmer(), true, header)
+		s := a.pageShimmer()
+		a.trackSkeleton(s, true, func() { a.playlistHeaderSkeleton(s) })
 		return
 	}
-	footer := func() {
+	a.collectionRows(func() []music.Track { return lib.likedList }, func(tracks []music.Track, split bool) {
+		title := a.builtinTitle("liked")
+		info := func() {
+			ui.Text(i18n.Songs(len(lib.likedList))).Style(style.FontSize(13), style.TextColor(a.pal.muted))
+		}
+		actions := func() { a.playButtons(tracks) }
+		if split {
+			a.detailPanel("", lib.name(), title, info, actions)
+			return
+		}
+		ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(0, 12, 14, 12)).Children(func() {
+			ui.Box().Style(style.Width(collectionArtSize), style.AspectRatio(1), style.NoShrink(true)).Children(a.likedCover)
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(collectionInfoGap)).Children(func() {
+				pageTitle(title).Style(style.SingleLine(true))
+				info()
+				ui.Row().Style(style.Wrap(true), style.Gap(6)).Children(actions)
+			})
+		})
+	}, func() {
 		a.pageFoot(func() paged { return lib.likedPaged }, func() { a.loadLikedPage(lib) })
 		if len(lib.likedList) == 0 {
 			a.empty(T("Songs you like will show here"), a.emptySearch("liked-empty-search"))
-		} else if searchOpen && len(tracks) == 0 && strings.TrimSpace(s.query) != "" {
-			a.noMatchNote()
 		}
-	}
-	if !searchOpen {
-		tracks = lib.likedList
-		a.trackRows(tracks, true, header, footer)
-		return
-	}
-	ui.Column().Style(style.Grow(1)).Children(func() {
-		top, _ := a.insets()
-		ui.Row().Style(a.pagePadding(top+pageGap, pagePad-12, pageGap)).Children(func() {
-			a.pageSearchRow(lib.likedPaged.loading || lib.likedPaged.more, T("Search in Liked Songs"), nil)
-		})
-		ui.DynamicOn(s.results.Get, func(int) {
-			tracks = filterTracks(s.query, lib.likedList)
-			// 有查询时把剩下的页也加载完，搜索才覆盖整个喜欢列表。
-			if strings.TrimSpace(s.query) != "" && lib.likedPaged.more &&
-				!lib.likedPaged.loading && lib.likedPaged.err == "" {
-				a.loadLikedPage(lib)
-			}
-			a.trackRowsFixed(tracks, true, header, footer)
-		})
 	})
 }
 
@@ -747,23 +728,7 @@ func (a *app) freshenLiked(lib *library) {
 // trackRows lists tracks under a header, which scrolls with them; a click
 // plays the list from the track clicked.
 func (a *app) trackRows(tracks []music.Track, covers bool, header func(), footer ...func()) {
-	a.trackRowsIn(false, nil, tracks, covers, header, footer...)
-}
-
-// trackRowsFixed is trackRows under a bar that stays at the top of the page:
-// the list takes the room the bars over the page would otherwise leave it.
-func (a *app) trackRowsFixed(tracks []music.Track, covers bool, header func(), footer ...func()) {
-	a.trackRowsIn(true, nil, tracks, covers, header, footer...)
-}
-
-// trackRowsPinned is trackRows with a bar of its own that stays at the top of
-// the list while the rows scroll under it.
-func (a *app) trackRowsPinned(tracks []music.Track, covers bool, header, pin func(), footer ...func()) {
-	a.trackRowsIn(false, pin, tracks, covers, header, footer...)
-}
-
-func (a *app) trackRowsIn(fixed bool, pin func(), tracks []music.Track, covers bool, header func(), footer ...func()) {
-	a.trackRowsOf(fixed, pin, func() []music.Track { return tracks }, func() []func() { return footer }, covers, header)
+	a.trackRowsOf(nil, func() []music.Track { return tracks }, func() []func() { return footer }, covers, header)
 }
 
 // listRowKey 让歌曲行和页脚在结果变化后整体重做：它们记着当时的列表和位置。
@@ -774,16 +739,13 @@ type listRowKey struct {
 
 // trackRowsOf 列出 tracks 给出的歌。列表只建一次：结果变化时歌曲行和页脚整体重做，
 // 表头行和固定行留在原位，固定行里的查找框不会随输入重建。
-func (a *app) trackRowsOf(fixed bool, pin func(), tracks func() []music.Track, footers func() []func(), covers bool, header func()) {
+func (a *app) trackRowsOf(pin func(), tracks func() []music.Track, footers func() []func(), covers bool, header func()) {
 	// A song's menu can take it out of the playlist it is listed in.
 	var pid string
 	if a.route.page == pagePlaylist {
 		pid = a.route.id
 	}
 	top, bottom := a.insets()
-	if fixed {
-		top = 0
-	}
 	// 固定行排在表头之后、歌曲之前；没有固定行时歌曲紧跟表头。
 	lead := 1
 	if pin != nil {
@@ -792,7 +754,7 @@ func (a *app) trackRowsOf(fixed bool, pin func(), tracks func() []music.Track, f
 	// 有固定行时列表顶到顶栏下面，固定行贴住顶栏，中间不漏出滚上来的歌曲；
 	// 表头自己补上原来那段间距。
 	padTop, leadGap := float32(pageGap), float32(0)
-	if pin != nil && !fixed {
+	if pin != nil {
 		padTop, leadGap = 0, pageGap
 	}
 	// 结果每变一次代号加一；歌曲行和页脚带上代号，表头和固定行不带。
@@ -984,7 +946,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 	}
 	row.Children(func() {
 		fadeLayer(p.accent.Alpha(0.12), selectedLayer, 6)
-		fadeLayer(p.accent.Alpha(0.055), playingLayer, 6)
+		fadeLayer(p.accent.Alpha(0.09), playingLayer, 6)
 		followLayer(p.hover, hoverLayer, 6)
 		lead := ui.Box().Style(style.Width(26), style.Align(style.Center), style.Justify(style.Center))
 		onLead := ui.NewSignal(false)
