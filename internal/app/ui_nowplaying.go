@@ -1779,7 +1779,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 						mygostyle.Align(mygostyle.Start), mygostyle.Gap(6),
 						ui.LiveOpacity(alpha),
 					)
-					// 当前句和相邻句保持清晰，暂停、翻词或悬停时也清除模糊。
+					// 当前句保持清晰，暂停、翻词或悬停时也清除模糊。
 					var soft *ui.Animated
 					if st.lyricTiming {
 						soft = ui.AnimateTo(func() float32 {
@@ -1787,8 +1787,8 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 							if cur < 0 || hovered.Get() || !a.ps.playing.Get() || (st.reading != nil && st.reading.Get()) {
 								return 0
 							}
-							// 隔两句起按字号逐级虚化，小窗的细笔画不会过早糊成一片。
-							distance := max(0, abs32(float32(i-cur))-1)
+							// 双语长句换行后，视口可能只剩前后两句。相邻句轻微虚化，往外每句再加字号的 5%。
+							distance := max(0, abs32(float32(i-cur))-0.3)
 							return min(5, distance*st.size*0.05)
 						}, ui.Animation{Duration: 220 * time.Millisecond, NonMotion: true})
 					}

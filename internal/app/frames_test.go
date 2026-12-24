@@ -256,6 +256,33 @@ func TestNowPlayingFrame(t *testing.T) {
 	}
 }
 
+// 双语长句换行后，屏幕可能只能放下当前句和前后各一句，用同一位置对照播放与翻词。
+func TestNowPlayingBilingualFrame(t *testing.T) {
+	dir := framesDir(t)
+	a := newTestApp()
+	tracks := framesTracks(a)
+	giveCover(a, tracks[0].Album.ImageURL, coverImage(s.RGB(224, 28, 94), s.RGB(45, 33, 51)))
+	a.pl.Cue(tracks)
+	a.pl.SetLyrics(lyrics.Build(
+		"[00:00]駅前の案内板\n[00:05]新しい時刻表\n[00:10]この電車は次の駅で急行の通過を待ちます\n[00:15]次の停車駅は中央公園です\n[00:20]お降りの方は右側のドアをご利用ください\n[00:25]バスの乗り場は東口の階段を降りたところです\n[00:30]忘れ物にご注意ください",
+		"[00:00]站前指示牌\n[00:05]新时刻表\n[00:10]本次列车将在下一站等候快车通过\n[00:15]下一站是中央公园\n[00:20]下车的乘客请使用右侧车门\n[00:25]从东口下楼梯即可到达公交站\n[00:30]请随身携带好物品",
+	))
+	a.pl.Hold(17 * time.Second)
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneLyrics)
+	tt := ui.NewTester(a.view, 1180, 780)
+	tt.SetDark(true)
+	settled(tt)
+	saveFrame(t, dir, "bilingual-1180.png", tt.Image())
+	a.lyricReading.Set(true)
+	settled(tt)
+	saveFrame(t, dir, "bilingual-reading.png", tt.Image())
+	a.lyricReading.Set(false)
+	tt.Resize(880, 580)
+	settled(tt)
+	saveFrame(t, dir, "bilingual-880.png", tt.Image())
+}
+
 // With MM_FRAMES set, saves Mixed Radio before and while roaming.
 func TestRoamFrame(t *testing.T) {
 	dir := framesDir(t)
