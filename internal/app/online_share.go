@@ -71,7 +71,7 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		if existing != draft.backgroundTask && existing.key == taskKey &&
 			existing.state == backgroundTaskRunning && !existing.removed && existing.open != nil {
 			existing.open()
-			ensureSignal(&a.sharing.open).Set(false)
+			a.sharing.closeSheet()
 			existing.hidden = false
 			return
 		}
@@ -148,7 +148,7 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 			return draft.exporting || len(draft.png) == 0 || draft.pngURL != a.shareCardURL(draft)
 		}},
 	}
-	ensureSignal(&draft.open).Set(false)
+	draft.closeSheet()
 	go func() {
 		defer cancel()
 		// 查询放在下载之前，重新打开面板或重启应用也能直接复用服务端的有效快照。

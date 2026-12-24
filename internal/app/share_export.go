@@ -52,7 +52,7 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 				task.state, task.status = backgroundTaskFailed, T("Could not verify share. Retry or open to edit.")
 				task.retry = func() { a.retryBackgroundShare(draft) }
 				// 面板让出位置，失败任务卡和重试入口不被遮住。
-				ensureSignal(&draft.open).Set(false)
+				draft.closeSheet()
 				return
 			}
 			task.status = T("Online link ready")

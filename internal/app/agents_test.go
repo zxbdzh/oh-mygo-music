@@ -832,6 +832,10 @@ func TestAgentSharesCard(t *testing.T) {
 	if info, err := os.Stat(got.Path); err != nil || info.Size() == 0 {
 		t.Errorf("no card at %s: %v", got.Path, err)
 	}
+	// 用完即收：面板收起时缩略图填充也停下，不留后台渲染。
+	if a.sharing == nil || a.sharing.thumbFill != nil {
+		t.Error("the share sheet was closed with its thumbnails still filling")
+	}
 }
 
 // 代理能按舞台当前外观导出视频，直接定好路径，不用文件对话框。

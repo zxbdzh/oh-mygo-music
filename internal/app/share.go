@@ -151,7 +151,7 @@ func (a *app) openShare(track music.Track) {
 	}
 	if a.sharing != nil {
 		a.stopSharePreview(a.sharing)
-		ensureSignal(&a.sharing.open).Set(false)
+		a.sharing.closeSheet()
 	}
 	draft := &shareDraft{
 		open: ui.NewSignal(true), track: track, selected: make(map[int]bool),
@@ -386,6 +386,13 @@ func (draft *shareDraft) stopThumbFill() {
 	}
 }
 
+// closeSheet 用代码收起分享页，并停掉还在跑的缩略图填充：面板视图没挂载时没人替它取消，
+// 剩下的模板会白渲染完。
+func (draft *shareDraft) closeSheet() {
+	ensureSignal(&draft.open).Set(false)
+	draft.stopThumbFill()
+}
+
 // renderShareCard 是缩略图的渲染入口，测试替换它来观察填充在途被取消。
 var renderShareCard = sharecard.Render
 
@@ -461,7 +468,7 @@ func decodeShareThumb(data []byte) (*ui.Bitmap, error) {
 func (a *app) openBackgroundShare(draft *shareDraft) {
 	if a.sharing != nil && a.sharing != draft {
 		a.stopSharePreview(a.sharing)
-		ensureSignal(&a.sharing.open).Set(false)
+		a.sharing.closeSheet()
 	}
 	// 已提交任务保留独立快照，重新编辑不能反过来改变它的结果或重试参数。
 	if !draft.onlinePublishing {

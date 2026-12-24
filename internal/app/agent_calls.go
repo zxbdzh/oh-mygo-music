@@ -2862,14 +2862,14 @@ func (c *agentCall) shareCard(args json.RawMessage) (any, error) {
 			return nil, e
 		}
 		if renderErr != nil {
-			c.main(func() { ensureSignal(&draft.open).Set(false) })
+			c.main(draft.closeSheet)
 			return nil, fmt.Errorf("the card can't be made: %v", renderErr)
 		}
 		if len(png) > 0 && !rendering {
 			break
 		}
 		if time.Now().After(deadline) {
-			c.main(func() { ensureSignal(&draft.open).Set(false) })
+			c.main(draft.closeSheet)
 			return nil, errors.New("the card took too long to make")
 		}
 		select {
@@ -2894,7 +2894,7 @@ func (c *agentCall) shareCard(args json.RawMessage) (any, error) {
 	c.main(func() {
 		c.did(T("Saved a share card"))
 		// 代理用完即收，不留一扇挡在窗口前的面板。
-		ensureSignal(&draft.open).Set(false)
+		draft.closeSheet()
 	})
 	return shareOut{Path: path, Title: tr.Name}, nil
 }
