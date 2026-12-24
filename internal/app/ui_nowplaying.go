@@ -673,7 +673,7 @@ func (a *app) nowPlayingView(pane int, video bool) {
 		body.Children(func() { a.nowPlayingBody(pane, video, tr, art, accent, w, h, pointerIn) })
 		if a.mvShown() {
 			if label := a.mvFailureLabel(tr); label != "" {
-				right := func() float32 { return 24 + a.mvDrawerInset(w) }
+				right := func() float32 { return 24 + a.playingDrawerInset(w) }
 				ui.Row().Key("mv-failure").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Right(right), mygostyle.Bottom(playerBarHeight+8), mygostyle.Height(36)).Children(func() {
 					pillButton(iconVideo, label, mygostyle.RGBA(8, 11, 16, 0.72), white.Alpha(0.9)).Key("mv-failure-open").Label(label).OnClick(func() {
 						a.openMVDialog(tr)
@@ -938,21 +938,15 @@ func (a *app) nowPlayingMore(tr *music.Track, pane int, video bool, fg mygostyle
 }
 
 func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent mygostyle.Color, w, h float32) {
-	// 窄窗展开右栏时优先留足歌词空间。
-	coverVisible := func(drawer bool) bool { return w >= 720 && h >= 310 && (!drawer || w >= 1100) }
-	// 右栏开合用 200ms 过渡：封面列收窄淡出、歌词左缘跟着滑，不在一帧内重排。
+	// 歌词留在左侧，右侧同一个位置在唱片和待播、评论之间切换。
+	withCover := w >= 720 && h >= 310
 	drawerMix := ui.AnimateTo(func() float32 {
 		if a.npDrawer.Get() != 0 {
 			return 1
 		}
 		return 0
 	}, ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut})
-	coverMix := ui.AnimateTo(func() float32 {
-		if coverVisible(a.npDrawer.Get() != 0) {
-			return 1
-		}
-		return 0
-	}, ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseInOut})
+	coverMix := func() float32 { return 1 - drawerMix.Get() }
 	top := a.playingToolsHeight()
 	bodyPane := pane
 	if drawerPane(pane) {
@@ -960,48 +954,19 @@ func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent my
 	}
 	reading := ui.Row().Key("np-reading").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(top), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0), mygostyle.Align(mygostyle.Stretch))
 	a.npMotion.apply(reading).Children(func() {
-		// 只有确认无词后才把曲目信息移到右侧。请求失败和间奏热评仍需要原来的歌词区。
+		// 只有确认无词后才把曲目信息移到歌词位置。请求失败和间奏热评仍需要原来的歌词区。
 		recordOnly := ui.NewMemo(func() bool {
 			a.ps.lyricsRev.Get()
 			return bodyPane == paneLyrics && a.ps.noLyricsLayout && !a.settings.HotComments
 		})
-		type coverLayout struct{ drawer, record bool }
-		ui.DynamicOn(func() coverLayout { return coverLayout{a.npDrawer.Get() != 0, recordOnly.Get()} }, func(layout coverLayout) {
-			// 封面列始终留着、收窄到 0 就让位：过渡期间不重建分支，里面的信号读取都在跟踪范围内。
-			padClosed := max(w*0.08, (w-npMaxWidth)/2)
-			sizeClosed := min(w*0.304, (h-top)*0.61, 454)
-			if layout.record {
-				sizeClosed = min(w*0.37, (h-top)*0.8, 512)
-			}
-			// 右栏宽度可以拖动：开合过渡和封面大小都按此刻的宽度算，拖的时候不跳。
-			padOpen := func() float32 { return max(w*0.045, (w-a.railWidth(w)-npMaxWidth)/2) }
-			sizeOpen := func() float32 { return min(sizeClosed, (w-a.railWidth(w))*0.34) }
-			pad := func() float32 { return lerp(padClosed, padOpen(), drawerMix.Get()) }
-			coverSize := func() float32 { return lerp(sizeClosed, sizeOpen(), drawerMix.Get()) }
-			ui.Column().Key("np-cover-column").Style(mygostyle.Width(func() float32 { return (coverSize() + pad()) * coverMix.Get() }), mygostyle.NoShrink(true), mygostyle.Padding(0, 0, 20, 0), mygostyle.PaddingLeft(func() float32 { return pad() * coverMix.Get() }), mygostyle.Justify(mygostyle.Center), ui.LiveOpacity(coverMix)).PassThrough(true).Children(func() {
-				a.npMorph(ui.Box().Key("cover-morph").Style(mygostyle.Width(func() float32 { return coverSize() * coverMix.Get() }), mygostyle.Height(func() float32 { return coverSize() * coverMix.Get() }))).Children(func() {
-					a.npCover(func() *artwork { return art }, func() float32 { return coverSize() * coverMix.Get() }, func() mygostyle.Color { return accent })
-				})
-				if !layout.record {
-					// 收窄时曲目信息保持原宽、被外层裁掉，不在窄列里重新折行。
-					a.npRise(ui.Box().Key("np-credit-clip").Style(mygostyle.Width(func() float32 { return coverSize() * coverMix.Get() }), mygostyle.Overflow(mygostyle.Clip)), 1).Children(func() {
-						ui.Column().Key("np-credit").Style(mygostyle.Width(func() float32 { return coverSize() }), mygostyle.Gap(4), mygostyle.Margin(20, 0, 0, 0)).Children(func() {
-							a.playingCredits(tr, min(28, coverSize()/11), accent)
-						})
-					})
-				}
-			})
-		})
-		content := ui.Column().Key("pane").Style(mygostyle.Grow(1), mygostyle.Basis(0), mygostyle.MinWidth(0), mygostyle.Overflow(mygostyle.Clip), mygostyle.Padding(0, 16, 0, 0), mygostyle.PaddingLeft(func() float32 {
-			// 封面列淡出淡入时歌词左缘跟着滑，不在一帧内重排。
-			with := min(112, w*0.072)
-			if a.npDrawer.Get() != 0 {
-				with = min(100, max(46, w*0.042))
-			}
-			return lerp(20, with, coverMix.Get())
+		pad := max(w*0.095, (w-npMaxWidth)/2)
+		content := ui.Column().Key("pane").Style(mygostyle.Grow(1), mygostyle.Basis(0), mygostyle.MinWidth(0), mygostyle.Overflow(mygostyle.Clip), mygostyle.Padding(0, min(64, w*0.04), 0, 0), mygostyle.PaddingLeft(func() float32 {
+			// 超宽窗限制歌词行长，拖宽右栏后仍给小窗留出读词空间。
+			available := w - a.railWidth(w)
+			return lerp(pad, max(min(pad, available*0.14), (available-820)/2), drawerMix.Get())
 		}))
 		a.npRise(content, 2).Children(func() {
-			ui.Show(func() bool { return !recordOnly.Get() && !coverVisible(a.npDrawer.Get() != 0) }, func() {
+			ui.Show(func() bool { return !recordOnly.Get() && (!withCover || a.npDrawer.Get() != 0) }, func() {
 				ui.DynamicOn(a.ps.radio.Get, func(r string) {
 					if r != "" {
 						a.radioChip(r)
@@ -1030,6 +995,32 @@ func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent my
 				})
 			}
 		})
+		// 只给封面和右栏预留一次宽度。开合时不重建歌词，也不让两列同时挤压它。
+		ui.DynamicOn(recordOnly.Get, func(record bool) {
+			size := min(w*0.315, (h-top)*0.61, 454)
+			if record {
+				size = min(w*0.37, (h-top)*0.8, 512)
+			}
+			closed := size + pad
+			if !withCover {
+				closed = 0
+			}
+			width := func() float32 { return lerp(closed, a.railWidth(w), drawerMix.Get()) }
+			artSize := func() float32 { return size * coverMix() }
+			ui.Column().Key("np-cover-column").Style(mygostyle.Width(width), mygostyle.NoShrink(true), mygostyle.PaddingBottom(20), mygostyle.Justify(mygostyle.Center), ui.LiveOpacity(coverMix)).PassThrough(true).Children(func() {
+				// 动画完成后移除收起的控件，避免 Tab 焦点停在看不见的收藏或歌手链接上。
+				ui.Show(func() bool { return withCover && coverMix() > 0 }, func() {
+					a.npMorph(ui.Box().Key("cover-morph").Style(mygostyle.Width(artSize), mygostyle.Height(artSize))).Children(func() {
+						a.npCover(func() *artwork { return art }, artSize, func() mygostyle.Color { return accent })
+					})
+					if !record {
+						a.npRise(ui.Column().Key("np-credit").Style(mygostyle.Width(size), mygostyle.Gap(4), mygostyle.Margin(20, 0, 0, 0)), 1).Children(func() {
+							a.playingCredits(tr, min(28, size/11), accent)
+						})
+					}
+				})
+			})
+		})
 		ui.Show(func() bool { return a.npDrawer.Get() != 0 }, func() { a.nowPlayingDrawer(tr, w) })
 	})
 	a.nowPlayingTools(tr, bodyPane, false)
@@ -1055,7 +1046,7 @@ func (a *app) songReadingPane(tr *music.Track) int {
 	return paneLyrics
 }
 
-func (a *app) mvDrawerInset(w float32) float32 {
+func (a *app) playingDrawerInset(w float32) float32 {
 	if a.npDrawer.Get() != 0 {
 		return a.railWidth(w)
 	}
@@ -1089,7 +1080,7 @@ func (a *app) mvBody(tr *music.Track, w, h float32, pointerIn *ui.Signal[bool], 
 	if !a.mv.watching && (!a.settings.MVHideLyrics || !video) {
 		top := a.playingToolsHeight()
 		// 只更新歌词的可用宽度，展开右栏时保留当前行和手动翻词的位置。
-		available := func() float32 { return w - a.mvDrawerInset(w) }
+		available := func() float32 { return w - a.playingDrawerInset(w) }
 		left := func() float32 { return max((available()-620)/2, 24) }
 		width := func() float32 { return min(available()-48, 620) }
 		lyrics := ui.Column().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(top), mygostyle.Left(left), mygostyle.Width(width), mygostyle.Bottom(playerBarHeight))

@@ -169,12 +169,13 @@ func TestQueueStaysAsATrackIsPlayed(t *testing.T) {
 	if got := a.pl.Current().Name; got != "歌05" {
 		t.Fatalf("playing %q, want 歌05", got)
 	}
-	// The tracks before it are still listed, as they were.
-	for _, s := range []string{"歌01", "歌04", "歌06", "歌09"} {
-		if !tt.HasText(s) {
-			t.Errorf("missing %q in %q", s, tt.Texts())
-		}
+	// 右栏顶部新增了当前曲目；列表是虚拟的，滚到后段再检查后续曲目。
+	for _, name := range []string{"歌01", "歌04", "歌06"} {
+		find(t, tt, name)
 	}
+	tt.Scroll(find(t, tt, "歌04").Center(), 0, 300)
+	settled(tt)
+	find(t, tt, "歌09")
 }
 
 // The app chooses Now Playing's pane before it makes the player: it
@@ -266,10 +267,7 @@ func TestCmdNumberChoosesTab(t *testing.T) {
 	}
 }
 
-// pullNowPlaying opens Now Playing on the queue and pulls it down from the
-// gap between the cover and the queue, by dy over steps moves 16 ms apart,
-// and lets go after rest: the pointer still for that long, it throws
-// nothing.
+// 从歌词区与待播栏之间的留白下拉，松手前停留的时间决定是否算快划。
 func pullNowPlaying(t *testing.T, dy float32, steps int, rest time.Duration) (*app, *ui.Tester) {
 	t.Helper()
 	a := newTestApp()
@@ -279,12 +277,9 @@ func pullNowPlaying(t *testing.T, dy float32, steps int, rest time.Duration) (*a
 	a.npPane.Set(paneQueue)
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
-	// 封面宽度随窗口变化，从封面与列表之间的空隙起拖，避开切歌手势。
-	cover, ok := tt.Find("Album Cover")
-	if !ok {
-		t.Fatal("missing album cover")
-	}
-	x, y := cover.X+cover.W+56, cover.Y+cover.H/2
+	// 右栏已替代大封面，从分隔条的歌词一侧起拖，避开调整栏宽的手势。
+	rail := find(t, tt, T("Resize now playing panel"))
+	x, y := rail.X-24, rail.Y+rail.H/3
 	tt.Press(ui.Point{X: x, Y: y}, 0)
 	// MoveTo 每次自带一帧，额外推进时钟会把快划测成慢拖。
 	for i := 1; i <= steps; i++ {
@@ -668,7 +663,7 @@ func TestUpNextModesRoundTrip(t *testing.T) {
 // 打开和合上右栏时封面列都要经过中间大小，而不是在一帧内消失或出现。
 func TestDrawerFadesTheCoverOut(t *testing.T) {
 	a, tt, _ := playingApp()
-	// 宽度在 720 与 1100 之间：右栏展开时封面要让位给歌词。
+	// 普通播放页展开右栏后，待播与评论占用原来唱片的位置。
 	tt.Resize(1000, 700)
 	a.nowPlaying.Set(true)
 	settled(tt)
@@ -676,7 +671,7 @@ func TestDrawerFadesTheCoverOut(t *testing.T) {
 	if !ok {
 		t.Fatal("no cover before the drawer opens")
 	}
-	// 右栏里也有一张小封面，只认左侧那一列。
+	// 只追踪大封面过渡，不把右栏中的小图当作原来的唱片。
 	inPlace := func(r ui.Rect) bool { return r.X <= before.X+before.W }
 	// 一帧一帧往前走，看封面有没有停在中间大小的那一帧。
 	inBetween := func() bool {
