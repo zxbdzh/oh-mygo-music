@@ -484,9 +484,10 @@ func (a *app) mountWebStage(tr *music.Track, w float32) bool {
 				return
 			}
 		}
-		ui.WebView(s.view).Key("folia-stage").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Bottom(0), mygostyle.Left(0), mygostyle.Right(func() float32 {
-			return a.stageSideInset(c.Size().Get().Width)
-		}))
+		// 与原生歌词用同一对边距，网页不能截获编辑器或待播栏的点击。
+		ui.WebView(s.view).Key("folia-stage").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Bottom(0),
+			mygostyle.Left(func() float32 { return a.stageEditorInset(c.Size().Get().Width) }),
+			mygostyle.Right(func() float32 { return a.playingDrawerInset(c.Size().Get().Width) }))
 	})
 	if !a.stageControls.fullScreen {
 		ui.Box().Key("stage-top-drag").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Height(topBar())).DragWindow()

@@ -43,11 +43,9 @@ const stageTwoColumnWidth = 584
 
 func stageSideWidth(width float32) float32 { return min(368, max(300, width*.28)) }
 
-func (a *app) stageSideInset(width float32) float32 {
-	if a.npDrawer.Get() != 0 {
-		return a.railWidth(width)
-	}
-	if a.stagePanelOpen.Get() && !a.stagePreviewExpanded() {
+// 打开待播或评论时，暂停显示左侧编辑器，舞台只需给右栏留空。
+func (a *app) stageEditorInset(width float32) float32 {
+	if a.npDrawer.Get() == 0 && a.stagePanelOpen.Get() && !a.stagePreviewExpanded() {
 		return stageSideWidth(width)
 	}
 	return 0
@@ -60,17 +58,11 @@ func (a *app) stagePreviewExpanded() bool {
 
 // stagePanelPalette 让样式面板和舞台顶栏用同一套明暗判据：舞台是浅色配色时面板跟着浅，否则保持深色。
 func (a *app) stagePanelPalette() palette {
-	if a.stageChromeLightPeek() {
-		if ui.Current().Theme().Dark {
-			return lightPalette
-		}
-		return a.pal
-	}
-	return a.settings.playingPalette()
+	return a.settings.readingPalette(!a.stageChromeLightPeek())
 }
 
 func (a *app) stagePanel() {
-	c, p := ui.Current(), a.stagePanelPalette()
+	c := ui.Current()
 	previous := ui.NewSignal[*stageTrialState](nil)
 	ui.Watch(func() stageSong {
 		if !a.stagePanelOpen.Get() || !a.nowPlaying.Get() || a.npPane.Get() != paneStage {
@@ -106,7 +98,15 @@ func (a *app) stagePanel() {
 		catalog := ui.NewSignal(0)
 		scroll := ui.NewScrollState()
 		showPanel := func() {
-			panel := ui.Column().Key("stage-side").Style(s.Position(s.Absolute), s.Top(a.playingToolsHeight()), s.Bottom(playerBarHeight), s.Right(0),
+			// 窗口与舞台可以一明一暗，按钮、输入框和菜单也要用面板的主题。
+			p := a.stagePanelPalette()
+			panel := ui.Themed(func() *ui.Theme {
+				ensureSignal(&a.themesRev).Get()
+				if p.dark {
+					return a.themes[1]
+				}
+				return a.themes[0]
+			}).Key("stage-side").Style(s.Position(s.Absolute), s.Top(a.playingToolsHeight()), s.Bottom(playerBarHeight), s.Left(0),
 				s.Width(func() float32 { return stageSideWidth(c.Size().Get().Width) }), s.Padding(12, 15), s.Gap(10), s.Background(p.bg), s.TextColor(p.text), s.BorderWidth(1), s.BorderColor(p.hairline))
 			panel.OnPointerMove(func(_, _ float32) { keyboard.Set(false) })
 			panel.OnHover(func(in bool) {
@@ -228,12 +228,13 @@ func (a *app) stagePanel() {
 		}
 		ui.Overlay(func() {
 			ui.Shortcut(0, ui.KeyEscape, a.stageBack)
-			// 只临时移开编辑控件，试用、当前页签、搜索词和滚动位置仍归右栏持有。
+			// 只临时移开编辑控件，试用、当前页签、搜索词和滚动位置仍归编辑栏持有。
 			ui.Show(func() bool { return a.npDrawer.Get() == 0 }, func() {
 				ui.DynamicOn(a.stagePreviewExpanded, func(expanded bool) {
 					if expanded {
+						p := a.stagePanelPalette()
 						pillButton(iconBack, T("Back to adjustments"), p.bg, p.text).
-							Style(s.Position(s.Absolute), s.Right(18), s.Top(a.playingToolsHeight()+8)).OnClick(a.stageBack)
+							Style(s.Position(s.Absolute), s.Left(18), s.Top(a.playingToolsHeight()+8)).OnClick(a.stageBack)
 						return
 					}
 					showPanel()
@@ -244,7 +245,7 @@ func (a *app) stagePanel() {
 			look := a.stageLookSnapshot()
 			name := ui.NewSignal(look.Name)
 			backdrop.Style(s.Background(s.RGBA(0, 0, 0, .4)))
-			panel.Style(s.Width(340), s.Padding(20), s.Gap(14), s.Radius(14), s.Background(p.bg), s.TextColor(p.text))
+			panel.Style(s.Width(340), s.Padding(20), s.Gap(14), s.Radius(14), s.Background(a.pal.bg), s.TextColor(a.pal.text))
 			ui.Text(T("Save look")).Style(s.FontSize(17), s.FontWeight(700))
 			save := func() {
 				if text := strings.TrimSpace(name.Peek()); text != "" {

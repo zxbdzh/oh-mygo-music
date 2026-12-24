@@ -147,7 +147,7 @@ func TestStageAssignedLookSurvivesCatalogChanges(t *testing.T) {
 	}
 }
 
-// 放大看只收起右栏，返回仍可编辑，第二次退出才放弃本次换样式。
+// 放大看只收起编辑栏，返回仍可编辑，第二次退出才放弃本次换样式。
 func TestStageTrialExpandThenDiscard(t *testing.T) {
 	a, _ := stagePreviewSong()
 	a.settings.StageFavorites = map[string]bool{"hanabi": true}
@@ -225,6 +225,7 @@ func TestStageTrialFilterAndSavedLook(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	saveHoverFrame(t, tt, "stage-trial-save")
 	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +275,7 @@ func TestStageTrialAdjustmentsPerSong(t *testing.T) {
 	}
 }
 
-// 输出右栏画面供人工检查舞台与控制区的尺寸。
+// 输出编辑栏画面供人工检查舞台与控制区的尺寸。
 func TestStageTrialPanelFrame(t *testing.T) {
 	dir := framesDir(t)
 	previous := i18n.Language()

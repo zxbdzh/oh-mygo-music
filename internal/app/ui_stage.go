@@ -116,10 +116,10 @@ func (a *app) stageView(tr *music.Track, accent mygostyle.Color, tick *ui.Signal
 	lines = a.stageLyricsWith(tr, lines, look.Language)
 	sz := c.Size().Get()
 	w, h := sz.Width, sz.Height
-	side := a.stageSideInset(w)
-	w -= side
+	left, right := a.stageEditorInset(w), a.playingDrawerInset(w)
+	w -= left + right
 	f := min(64, max(36, w*0.045)) * look.FontScale
-	box := ui.Box().Key("stage").Style(mygostyle.Grow(1), mygostyle.MarginEnd(side), mygostyle.Overflow(mygostyle.Clip))
+	box := ui.Box().Key("stage").Style(mygostyle.Grow(1), mygostyle.MarginStart(left), mygostyle.MarginEnd(right), mygostyle.Overflow(mygostyle.Clip))
 	if bounds := box.LayoutBounds(); bounds.W > 0 && bounds.H > 0 {
 		h = bounds.H
 	} else {
