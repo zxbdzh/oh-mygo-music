@@ -168,7 +168,7 @@ func (a *app) browseContent() {
 
 // 筛选条保留各自的外形；预览不改业务值，松开后由页面重建结果。
 func (a *app) filterTabs(row ui.Element, count, current int, change func(int), render func(int, func() bool) ui.Element) {
-	preview := ui.NewSignal(-1)
+	preview := newTabPreview()
 	choose := func(i int) {
 		if i != current {
 			a.browseMotion.switchTab(current, i)
@@ -186,24 +186,33 @@ func (a *app) filterTabs(row ui.Element, count, current int, change func(int), r
 }
 
 // 原按钮保留单击、键盘和无障碍操作；只有拖到别项再松手才代它提交一次。
-func tabGestures(group ui.Element, buttons []ui.Element, preview *ui.Signal[int], current func() int, choose func(int), swipe *pagerGesture) {
+func tabGestures(group ui.Element, buttons []ui.Element, preview tabPreview, current func() int, choose func(int), swipe *pagerGesture) {
 	for i, button := range buttons {
 		button.OnPointer(func(ev ui.PointerEvent) {
 			if ev.Button != 0 {
 				return
 			}
 			target := -1
+			var drift float32
 			for j, item := range buttons {
-				if item.Bounds().Contains(ev.Window) {
+				r := item.Bounds()
+				if r.Contains(ev.Window) {
 					target = j
+					// 选中块只向相邻项伸展，首尾不能越过轨道。
+					drift = min(1, max(-1, (ev.Window.X-r.Center().X)*2/r.W))
+					if j == 0 && drift < 0 || j == len(buttons)-1 && drift > 0 {
+						drift = 0
+					}
 					break
 				}
 			}
 			switch ev.Kind {
 			case ui.PointerPress, ui.PointerMove:
 				preview.Set(target)
+				preview.drift.Set(drift)
 			case ui.PointerCancel, ui.PointerRelease:
 				preview.Set(-1)
+				preview.drift.Set(0)
 				if ev.Kind == ui.PointerRelease && target >= 0 && target != i && target != current() {
 					choose(target)
 				}

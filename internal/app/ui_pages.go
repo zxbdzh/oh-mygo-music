@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -285,6 +286,16 @@ func (a *app) coverPlayButton(shown *ui.Signal[bool], play func()) {
 	b := ui.ButtonBase().Key("play").Style(style.Position(style.Absolute), style.Bottom(8), style.Right(8), style.Width(48), style.Height(48), style.Radius(999), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(white), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.RGBA(0, 0, 0, 0.3)})).Label(T("Play")).FocusRing(false)
 
 	coverPlayLook(b, shown.Get)
+	pressGlass(b, 999)
+	// 只有露出封面图像的按钮需要采样背景，静止和悬停时沿用原来的暗底。
+	held := ui.NewSignal(false)
+	c := ui.Current()
+	b.OnPress(held.Set).MaterialFunc(func() ui.Material {
+		if held.Get() && a.glassOn(c) {
+			return glass.Glass{Style: glass.Clear, Tint: style.RGBA(0, 0, 0, 0.38)}
+		}
+		return nil
+	})
 	b.Children(func() { ui.Icon(iconPlay).Style(style.Width(18), style.Height(18), style.Margin(0, 0, 0, 2)) })
 	b.OnClick(func() {
 		play()

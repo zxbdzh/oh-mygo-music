@@ -134,6 +134,24 @@ func TestBarVolumeIdleFrameBudget(t *testing.T) {
 	}
 }
 
+// 拖住进度或长按播放键时，透镜和高光到位后不应持续请求帧。
+func TestPlayerGlassIdleFrameBudget(t *testing.T) {
+	a, tt, _ := playingApp()
+	settled(tt)
+	for _, label := range []string{T("Progress"), T("Play/Pause")} {
+		at := tabPoint(t, tt, label)
+		tt.Press(at, 0)
+		tt.MoveTo(ui.Point{X: at.X + 8, Y: at.Y})
+		if n := framesAt(a, tt, 0); n > 1 {
+			t.Errorf("holding %s requested %d frames per second", label, n)
+		}
+		tt.Release(ui.Point{X: at.X, Y: at.Y - 90})
+		if n := framesAt(a, tt, 0); n > 1 {
+			t.Errorf("releasing %s requested %d frames per second", label, n)
+		}
+	}
+}
+
 // Now Playing asks for frames only as fast as what it shows changes. The
 // Tester runs timers as it settles a frame, so this counts only what does
 // not change for a while: a frame log of the app (MYGO_FRAME_STATS) measures

@@ -32,6 +32,8 @@ func (a *app) view() {
 	a.watchStale()
 	// 玻璃开启时菜单改在窗口里画（系统菜单做不了玻璃），面板填玻璃材质；关掉回到系统菜单。
 	presentMenus := func() {
+		// 让动态创建的通用控件与窗口外壳共用同一档透明度。
+		a.settings.applyGlass()
 		if a.glassOn(c) {
 			ui.MenuMaterial = func() ui.Material { return glass.Glass{} }
 			c.SetMenuPresentation(ui.PopoverMenus)
@@ -117,10 +119,10 @@ func (a *app) mainView() {
 	npOpen := ui.NewMemo(func() bool { return a.nowPlaying.Get() && (a.ps.track.Get() != nil || a.wallBrowse != nil) })
 	npCovered := ui.NewMemo(func() bool { return npOpen.Get() && a.npAtRest(true) })
 	root.Children(func() {
-		type backgroundMode struct{ backdrop, vibrancy bool }
+		type backgroundMode struct{ backdrop, vibrancy, glass bool }
 		ui.DynamicOn(func() backgroundMode {
 			a.settingsRev.Get()
-			return backgroundMode{a.settings.CoverBackdrop, vib.Get()}
+			return backgroundMode{a.settings.CoverBackdrop, vib.Get(), a.glassOn(c)}
 		}, func(mode backgroundMode) {
 			ui.Show(func() bool { return !npCovered.Get() }, func() {
 				page := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
@@ -140,7 +142,7 @@ func (a *app) mainView() {
 						}, func() {
 							// 顶栏的硬边缘延伸到面板周围，避免 8px 留白露出另一档封面色；面板自己盖住它，栏底的细线只落在留白里。
 							width := func() float32 { return a.sidebarWidth(c.Size().Get().Width) }
-							if a.glassOn(c) {
+							if mode.glass {
 								top, _ := a.insets()
 								ui.Box().Key("side-gap-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(width), s.Height(top)).
 									PassThrough(true).Material(glass.ScrollEdge{Hard: true, Background: s.Palette.Background})
@@ -785,6 +787,9 @@ func shellGlass(dark bool, lightAlpha, darkAlpha float32) (res struct{ tint, bor
 // glassOn 报告玻璃材质此刻会不会透出下面的内容：设置选了「开」，
 // 或选了「跟随系统」而系统开着透明效果。
 func (a *app) glassOn(c *ui.Context) bool {
+	if c.Preferences().HighContrast {
+		return false
+	}
 	switch a.settings.glassMode() {
 	case "on":
 		return true

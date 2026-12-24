@@ -122,7 +122,7 @@ func (a *app) stagePanel() {
 			panel.Children(func() {
 				// 字更宽的平台上选项和尾部图标放不进一行，整行会溢出把按钮推出面板；放不下时让尾部图标换行。
 				ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Wrap(true)).Children(func() {
-					preview := ui.NewSignal(-1)
+					preview := newTabPreview()
 					choose := func(i int) {
 						motion.switchTab(tab.Peek(), i)
 						tab.Set(i)

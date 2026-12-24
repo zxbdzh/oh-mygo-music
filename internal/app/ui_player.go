@@ -141,6 +141,7 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		s.Repaint()
 	})
 
+	lens, trail := sliderLens(s, st.held, st.v)
 	hot := ui.NewMemo(func() bool { return hovered.Get() || st.held.Get() })
 	thick := ui.AnimateTo(func() float32 {
 		if hot.Get() {
@@ -191,7 +192,7 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		// 主题色（播放页的强调色）不能直接混色：框架把主题色按黑色混，彗尾会变成一条黑。
 		// 先解析成此刻主题下的实色，已播放的那段才是强调色。
 		theme := p.Theme()
-		fill, smoke = theme.Resolve(fill), theme.Resolve(smoke)
+		fill, smoke := theme.Resolve(fill), theme.Resolve(smoke)
 		mixProgress, mixRemaining, mixing := pl.Mixing()
 		at := st.v.Peek()
 		if !st.active {
@@ -237,7 +238,9 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 			p.Fill(ui.Rect{X: head + band.W - glow/2, Y: cy - glow/2, W: glow, H: glow}, fill.Alpha(0.55+0.45*float32(mixProgress)), glow/2)
 			p.RepaintAfter(16 * time.Millisecond)
 		}
-		if knob > 0.01 {
+		if t := lens.Peek(); t > 0.01 && dur > 0 && controlGlass(p) {
+			drawSliderLens(p, r, frac, t, abs32(frac-trail.Peek()/float32(dur)), fill, true)
+		} else if knob > 0.01 {
 			k := 12 * knob
 			p.Shadow(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, k/2, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.3))
 			p.Fill(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, fill, k/2)
@@ -532,18 +535,9 @@ func (a *app) volumeSlider(color, track style.Color, width float32) {
 		s.OnHover(hover.Set).OnPress(press.Set).OnScroll(a.scrollVolume)
 		thick := ui.AnimateTo(func() float32 { return 4 + b2f(hover.Get() || press.Get()) }, ui.Snappy)
 		a.holdStageControls(press)
-		reveal := ui.Spring(func() float32 { return b2f(press.Get()) }, ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.16})
-		// 只用滞后的距离估算拖速。音量和填充终点始终取实时值，滚轮与快捷键不启动动画。
-		trail := ui.NewAnimated(float32(v.Peek()), ui.Animation{Duration: 120 * time.Millisecond})
-		ui.Watch(v.Get, func(value, _ float64) {
-			if press.Peek() {
-				trail.Set(float32(value))
-			} else {
-				trail.Jump(float32(value))
-			}
-		})
+		reveal, trail := sliderLens(s, press, v)
 		glassy := a.glassOn(ui.Current())
-		ui.Effect(func() { thick.Get(); v.Get(); reveal.Get(); trail.Get(); s.Repaint() })
+		ui.Effect(func() { thick.Get(); v.Get(); s.Repaint() })
 		s.Draw(func(p *ui.Painter, r ui.Rect) {
 			thick, v := thick.Peek(), float32(v.Peek())
 			y := r.Y + (r.H-thick)/2
@@ -552,15 +546,31 @@ func (a *app) volumeSlider(color, track style.Color, width float32) {
 				p.Fill(ui.Rect{X: r.X, Y: y, W: max(thick, r.W*v), H: thick}, color, thick/2)
 			}
 			if t := reveal.Peek(); t > 0.01 {
-				stretch := min(1, float32(math.Abs(float64(v-trail.Peek())))*12)
-				drawVolumeLens(p, r, v, t, stretch, color, glassy)
+				drawSliderLens(p, r, v, t, abs32(v-trail.Peek()), p.Theme().Resolve(color), glassy)
 			}
 		})
 	})
 }
 
+// 只在按下时追踪拖动的滞后距离来估算拉伸。播放时钟、滚轮和快捷键不启动跟随动画。
+func sliderLens(bar ui.Element, held *ui.Signal[bool], value *ui.Signal[float64]) (*ui.Animated, *ui.Animated) {
+	reveal := ui.Spring(func() float32 { return b2f(held.Get()) }, ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.16})
+	trail := ui.NewAnimated(0, ui.Animation{Duration: 120 * time.Millisecond})
+	ui.Watch(held.Get, func(_, _ bool) {
+		trail.Jump(float32(value.Peek()))
+	})
+	ui.Watch(value.Get, func(v, _ float64) {
+		if held.Peek() {
+			trail.Set(float32(v))
+		}
+	})
+	ui.Effect(func() { reveal.Get(); trail.Get(); bar.Repaint() })
+	return reveal, trail
+}
+
 // 透镜只覆盖轨道，端点收在条内，以免压住旁边的静音和更多按钮。
-func drawVolumeLens(p *ui.Painter, r ui.Rect, value, t, stretch float32, color style.Color, glassy bool) {
+func drawSliderLens(p *ui.Painter, r ui.Rect, value, t, lag float32, color style.Color, glassy bool) {
+	stretch := min(1, lag*12)
 	head, cy := r.X+r.W*value, r.Y+r.H/2
 	if !glassy || p.Preferences().HighContrast {
 		rad := 6 * t
@@ -856,7 +866,7 @@ func (a *app) playerBar() {
 							ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(npFromRadius), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.38)), style.TextColor(white)).Children(func() {
 								ui.Icon(iconDown).Style(style.Width(18), style.Height(18), style.Rotate(glyph))
 								if tr.Album.ImageURL != "" {
-									badge := ui.ButtonBase().Key("bar-save-cover").Style(style.Position(style.Absolute), style.Right(1), style.Bottom(1), style.Width(20), style.Height(20), style.Radius(6), style.Background(style.RGBA(0, 0, 0, 0.62)), style.Align(style.Center), style.Justify(style.Center)).Label(T("Save Cover")).Tooltip(T("Save Cover"))
+									badge := pressGlass(ui.ButtonBase(), 6).Key("bar-save-cover").Style(style.Position(style.Absolute), style.Right(1), style.Bottom(1), style.Width(20), style.Height(20), style.Radius(6), style.Background(style.RGBA(0, 0, 0, 0.62)), style.Align(style.Center), style.Justify(style.Center)).Label(T("Save Cover")).Tooltip(T("Save Cover"))
 									badge.Children(func() { ui.Icon(iconSaveCover).Style(style.Width(13), style.Height(13), style.TextColor(white)) })
 									badge.OnClick(func() { a.saveCover(tr) })
 								}
@@ -941,7 +951,7 @@ func (a *app) playerBar() {
 			if tr != nil && tr.ShowID != "" {
 				label, glyph = T("About This Episode"), paneShow
 			}
-			button := ui.ButtonBase().Key("lyrics").Label(label).Tooltip(label).Disabled(tr == nil).Style(style.Width(30), style.Height(30), style.Align(style.Center), style.Justify(style.Center), style.Radius(6), style.TextColor(ink), style.Hover(style.Background(p.hover)))
+			button := pressGlass(ui.ButtonBase(), 6).Key("lyrics").Label(label).Tooltip(label).Disabled(tr == nil).Style(style.Width(30), style.Height(30), style.Align(style.Center), style.Justify(style.Center), style.Radius(6), style.TextColor(ink), style.Hover(style.Background(p.hover)))
 			barButton(button)
 			button.Children(func() { paneGlyph(glyph, 16) })
 			button.OnClick(func() {

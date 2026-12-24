@@ -370,7 +370,7 @@ func iconButtonWith(icon func(), size float32, color style.Color, label string) 
 
 // iconButtonDyn is an iconButton whose icon, color, and label follow functions.
 func iconButtonDyn(icon func() *ui.SVG, size float32, color func() style.Color, label func() string) ui.Element {
-	b := ui.ButtonBase().Style(
+	b := pressGlass(ui.ButtonBase(), 999).Style(
 		style.Width(size+16), style.Height(size+16),
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Radius(999),
@@ -446,7 +446,7 @@ func playPause(playing func() bool, size float32) {
 
 // roundButton is the button of iconButton, without its icon.
 func roundButton(size float32, color style.Color, label string) ui.Element {
-	return ui.ButtonBase().Style(
+	return pressGlass(ui.ButtonBase(), 999).Style(
 		style.Width(size+16), style.Height(size+16),
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Radius(999),
@@ -488,7 +488,7 @@ func pillButton(icon *ui.SVG, label string, bg, fg style.Color) ui.Element {
 
 // pillButtonWith is a pillButton showing what icon draws before its label.
 func pillButtonWith(icon func(), label string, bg, fg style.Color) ui.Element {
-	b := ui.ButtonBase().Style(
+	b := pressGlass(ui.ButtonBase(), 7).Style(
 		style.Height(36), style.Padding(0, 15), style.Gap(8),
 		style.Radius(7), style.Align(style.Center),
 		style.TextColor(fg), style.Background(bg),
@@ -509,7 +509,7 @@ func pillButtonWith(icon func(), label string, bg, fg style.Color) ui.Element {
 
 // pillButtonDyn is a pillButton whose icon and label can change reactively.
 func pillButtonDyn(icon func() *ui.SVG, label func() string, bg, fg style.Color) ui.Element {
-	b := ui.ButtonBase().Style(
+	b := pressGlass(ui.ButtonBase(), 7).Style(
 		style.Height(36), style.Padding(0, 15), style.Gap(8),
 		style.Radius(7), style.Align(style.Center),
 		style.TextColor(fg), style.Background(bg),
@@ -774,7 +774,7 @@ func segments(value *int, onChange func(int), swipe *pagerGesture, labels ...str
 func sizedSegments(value *int, onChange func(int), swipe *pagerGesture, width float32, labels []string) ui.Element {
 	const height, inset, radius = 24, 2, 6
 	sig := ui.NewSignal(*value)
-	preview := ui.NewSignal(-1)
+	preview := newTabPreview()
 	at := func() int {
 		if i := preview.Get(); i >= 0 {
 			return i
@@ -790,16 +790,9 @@ func sizedSegments(value *int, onChange func(int), swipe *pagerGesture, width fl
 				return
 			}
 			key := segmentMark{labels[0], labels[len(labels)-1]}
-			ui.Box().Key(i).Style(style.Position(style.Absolute), style.ZIndex(-1), style.Width(width), style.Height(height-2*inset),
-				style.Top(inset), style.Left(inset+float32(i)*width), style.Radius(radius-1), style.Background(segCapsule),
-				ui.Animate(&ui.Transition{Match: key, Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.08}}})).
-				PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
-				if !p.Theme().Dark {
-					p.Shadow(r, radius-1, 0, 0.5, 1, 0, style.RGBA(0, 0, 0, 0.2))
-					p.Shadow(r, radius-1, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.06))
-					p.Fill(r, p.Theme().Resolve(segCapsule), radius-1)
-				}
-			})
+			mark := ui.Box().Key(i).Style(style.Position(style.Absolute), style.Width(width), style.Height(height-2*inset),
+				style.Top(inset), style.Left(inset+float32(i)*width))
+			preview.indicator(mark, key, segCapsule)
 		})
 		for i, l := range labels {
 			seg := parts.Segment().Style(style.Width(width), style.Height(height-2*inset), style.Align(style.Center), style.Justify(style.Center),

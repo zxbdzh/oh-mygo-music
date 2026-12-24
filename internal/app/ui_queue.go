@@ -262,7 +262,7 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 			}
 			return T("Close Queue")
 		}
-		// 右栏自带页签：文字加下划线，不占顶栏。
+		// 页签宽度随文字和评论数变化，关闭键始终留在右侧。
 		ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Padding(2, 6, 0, 6)).Children(func() {
 			a.playingTabs(ink, a.drawerTabs(tr), a.npDrawer)
 			ui.Spacer()

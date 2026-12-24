@@ -100,7 +100,7 @@ func (a *app) paneMotion(pane *ui.Signal[int]) contentMotion {
 	return motion
 }
 
-type playingUnderline bool
+type playingSelector bool
 
 func (a *app) playingViewTabs(fg s.Color) {
 	a.playingTabs(fg, a.viewTabs(), a.npPane)
@@ -109,11 +109,11 @@ func (a *app) playingViewTabs(fg s.Color) {
 // 保留顶栏图标和右栏文字两种外形，按当前可用的真实顺序拖选。
 func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int]) {
 	drawer := pane == a.npDrawer
-	gap, lineGap := float32(6), float32(2)
+	gap := float32(4)
 	if drawer {
-		gap, lineGap = 12, 4
+		gap = 2
 	}
-	preview := ui.NewSignal(-1)
+	preview := newTabPreview()
 	current := func() int { return tabIndex(tabs, pane.Peek()) }
 	choose := func(i int) { a.choosePane(tabs[i].pane) }
 	buttons := make([]ui.Element, len(tabs))
@@ -137,27 +137,24 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int]) {
 				}
 				return fg.Alpha(0.58)
 			}
-			ui.Column().Key(tab.pane).Style(s.Align(s.Center), s.Gap(lineGap), s.NoShrink(true)).Children(func() {
-				width := s.Width(16)
-				if drawer {
-					width = s.Width(s.Fill)
-					buttons[i] = ui.ButtonBase().Label(tab.label).Style(s.Gap(4), s.Align(s.Center), s.TextColor(ink),
-						s.Hover(s.TextColor(fg)), s.Pressed(s.Scale(0.97)), roundBtnTransition).Children(func() {
-						ui.Text(tab.label).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
-						if tab.pane == paneComments {
-							a.commentBadge(fg)
-						}
-					})
-				} else {
-					buttons[i] = iconButtonWith(func() { paneGlyph(tab.pane, 19) }, 19, fg, tab.label).
-						Style(s.TextColor(ink)).Tooltip(tab.label)
-				}
-				buttons[i].OnClick(func() { choose(i) })
-				ui.Box().Style(width, s.Height(2)).PassThrough(true).Children(func() {
-					ui.Show(active, func() {
-						ui.Box().Style(s.Width(s.Fill), s.Height(2), s.Radius(1), s.Background(fg),
-							ui.Animate(&ui.Transition{Match: playingUnderline(drawer), Animation: contentEase})).PassThrough(true)
-					})
+			if drawer {
+				buttons[i] = ui.ButtonBase().Key(tab.pane).Label(tab.label).Style(s.Gap(4), s.Height(30), s.Padding(0, 6),
+					s.Align(s.Center), s.Radius(15), s.NoShrink(true), s.TextColor(ink), s.Hover(s.TextColor(fg)),
+					s.Pressed(s.Scale(0.97)), roundBtnTransition).Children(func() {
+					ui.Text(tab.label).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
+					if tab.pane == paneComments {
+						a.commentBadge(fg)
+					}
+				})
+			} else {
+				buttons[i] = ui.ButtonBase().Key(tab.pane).Label(tab.label).Tooltip(tab.label).Style(s.Width(36), s.Height(34),
+					s.Justify(s.Center), s.Align(s.Center), s.Radius(17), s.TextColor(ink), s.Hover(s.TextColor(fg)),
+					s.Pressed(s.Scale(0.96)), roundBtnTransition).Children(func() { paneGlyph(tab.pane, 19) })
+			}
+			buttons[i].Checked(active).OnClick(func() { choose(i) }).Children(func() {
+				ui.Show(active, func() {
+					mark := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0))
+					preview.indicator(mark, playingSelector(drawer), fg)
 				})
 			})
 		}

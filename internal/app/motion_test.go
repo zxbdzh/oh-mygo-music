@@ -119,7 +119,7 @@ func TestSelectionFeedbackSettles(t *testing.T) {
 	}
 }
 
-// 右栏先移动下划线，松开才换内容，窄窗仍能操作。
+// 右栏先移动选中块，松开才换内容，窄窗仍能操作。
 func TestPlayingTabFrames(t *testing.T) {
 	dir := framesDir(t)
 	previous := i18n.Language()
