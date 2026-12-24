@@ -10,6 +10,7 @@ import (
 	"os"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -40,6 +41,12 @@ func TestAnimatedWebPCover(t *testing.T) {
 // thumbnail of a 4000-pixel cover took some 120 MB to load.
 func TestBigCoverThumbnailSkipsFullBitmap(t *testing.T) {
 	const n = 2000
+	// Record every allocation, so that the budget counts this load alone:
+	// TotalAlloc is the whole process's, and counts a cover still rendering
+	// in the background too.
+	rate := runtime.MemProfileRate
+	runtime.MemProfileRate = 1
+	defer func() { runtime.MemProfileRate = rate }()
 	src := image.NewRGBA(image.Rect(0, 0, n, n))
 	for y := range n {
 		for x := range n {
@@ -52,11 +59,9 @@ func TestBigCoverThumbnailSkipsFullBitmap(t *testing.T) {
 	}
 	src = nil
 
-	runtime.GC()
-	var before, after runtime.MemStats
-	runtime.ReadMemStats(&before)
+	before := artOfAlloc()
 	bmp, img, _, err := artOf(data.Bytes(), 96)
-	runtime.ReadMemStats(&after)
+	after := artOfAlloc()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,10 +71,42 @@ func TestBigCoverThumbnailSkipsFullBitmap(t *testing.T) {
 	if r := img.Bounds(); r.Dx() != 96 || r.Dy() != 96 {
 		t.Errorf("image is %v, want 96×96", r)
 	}
+	if after <= before {
+		t.Fatal("the memory profile counted nothing for artOf")
+	}
 	// Decoding the JPEG takes some 1.5 bytes a pixel and scaling it some
 	// 1.5 more; a full RGBA bitmap took 4, and decoding it again 1.5.
-	if got, budget := after.TotalAlloc-before.TotalAlloc, uint64(4*n*n); got > budget {
+	if got, budget := after-before, uint64(4*n*n); got > budget {
 		t.Errorf("loading a 96-pixel thumbnail of a %d-pixel cover allocated %d bytes, budget %d", n, got, budget)
+	}
+}
+
+// artOfAlloc returns the bytes allocated so far by artOf and what it calls, as
+// the memory profile counts them. It can miss a few hundred kilobytes the
+// sampling interval in force before the test left unrecorded.
+func artOfAlloc() uint64 {
+	runtime.GC() // the profile only knows of freed objects after a collection
+	for size := 1024; ; size *= 2 {
+		records := make([]runtime.MemProfileRecord, size)
+		n, ok := runtime.MemProfile(records, true)
+		if !ok {
+			continue // more records than fit: read again into a bigger buffer
+		}
+		var total uint64
+		for _, record := range records[:n] {
+			frames := runtime.CallersFrames(record.Stack())
+			for {
+				frame, more := frames.Next()
+				if strings.HasSuffix(frame.Function, "/internal/app.artOf") {
+					total += uint64(record.AllocBytes)
+					break
+				}
+				if !more {
+					break
+				}
+			}
+		}
+		return total
 	}
 }
 
