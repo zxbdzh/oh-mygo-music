@@ -9,6 +9,8 @@ import (
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/math/fixed"
+
+	"mygo-music/internal/i18n"
 )
 
 func bookLayout(layout cardLayout, footer int) cardLayout {
@@ -25,9 +27,11 @@ func (p *cardPainter) bookPaper(layout cardLayout, theme cardTheme) {
 		p.overlay(image.Rect(x, page.Min.Y+22, x+1, page.Max.Y-22), alpha(theme.muted, 40))
 	}
 	p.overlay(image.Rect(page.Min.X+22, 106, page.Max.X-22, 108), alpha(theme.muted, 130))
-	stamp := image.Rect(989, 71, 1054, 97)
+	label := i18n.T("Ex Libris")
+	width := max(65, font.MeasureString(p.face(17, true, false), label).Ceil()+16)
+	stamp := image.Rect(1054-width, 71, 1054, 97)
 	p.frame(stamp, 2, theme.accent)
-	p.text("藏書", 17, true, stamp.Min.X, stamp.Min.Y+2, stamp.Dx(), theme.accent, true)
+	p.text(label, 17, true, stamp.Min.X, stamp.Min.Y+2, stamp.Dx(), theme.accent, true)
 }
 
 // 手动换行一定开新列；组合符和连接序列跟随前一字，不因列容量刚好用满而拆开。

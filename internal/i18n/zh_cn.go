@@ -33,6 +33,7 @@ var zhCN = map[string]string{
 	"Cyber":            "赛博",
 	"Ink Wash":         "水墨",
 	"Threadbound Book": "古籍",
+	"Ex Libris":        "藏書",
 	"Bamboo Slips":     "竹简",
 	"Dunhuang":         "敦煌",
 	"Sticker":          "贴纸",
