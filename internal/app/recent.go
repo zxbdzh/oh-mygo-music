@@ -1,6 +1,10 @@
 package app
 
-import "mygo-music/internal/music"
+import (
+	"time"
+
+	"mygo-music/internal/music"
+)
 
 const recentLimit = 100
 
@@ -24,19 +28,49 @@ func mergeRecent(groups ...[]music.Track) []music.Track {
 	return recent
 }
 
+// 时间只保留到最近播放列表的上限。启动读盘晚于点歌完成时，优先用本次会话的记录。
+func (a *app) setRecent(tracks []music.Track, dates map[trackKey]time.Time) {
+	at := make(map[trackKey]time.Time, len(tracks))
+	for _, tr := range tracks {
+		key := trackKey{tr.Source, tr.ID}
+		at[key] = a.recentAt[key]
+		if dates[key].After(at[key]) {
+			at[key] = dates[key]
+		}
+	}
+	a.recentTracks, a.recentAt = tracks, at
+}
+
+// 按本地自然日分组。平台只给歌曲、没给时间的条目仍在「全部」中。
+func recentDay(at, now time.Time) int {
+	if at.IsZero() {
+		return 0
+	}
+	y, m, d := now.Date()
+	today := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+	switch {
+	case !at.Before(today):
+		return 1
+	case !at.Before(today.AddDate(0, 0, -1)):
+		return 2
+	default:
+		return 3
+	}
+}
+
 func (a *app) loadListeningHistory() {
 	generation := a.recentGeneration
 	go func() {
 		events, _ := readPlayStats()
 		var tracks []music.Track
-		seen := make(map[trackKey]bool)
+		dates := make(map[trackKey]time.Time)
 		for i := len(events) - 1; i >= 0 && len(tracks) < recentLimit; i-- {
 			e := events[i]
 			key := trackKey{e.Source, e.TrackID}
-			if seen[key] || e.Source == "" || e.TrackID == "" {
+			if _, ok := dates[key]; ok || e.Source == "" || e.TrackID == "" {
 				continue
 			}
-			seen[key] = true
+			dates[key] = e.At
 			tr := music.Track{Source: e.Source, ID: e.TrackID, Name: e.Title, Duration: e.Duration,
 				Album: music.Album{ID: e.AlbumID, Name: e.Album, ImageURL: e.Cover}}
 			for j, name := range e.Artists {
@@ -55,7 +89,7 @@ func (a *app) loadListeningHistory() {
 			if generation != a.recentGeneration {
 				return // 清除记录期间完成的读取不能把旧记录放回来。
 			}
-			a.recentTracks = mergeRecent(a.recentTracks, tracks)
+			a.setRecent(mergeRecent(a.recentTracks, tracks), dates)
 			if a.route.page == pageHome || a.route.page == pageRecent {
 				bump(a.pageRev)
 			}

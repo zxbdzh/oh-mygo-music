@@ -369,10 +369,17 @@ func (a *app) welcome() {
 
 func (a *app) recentPage() {
 	recent := a.listeningHistory()
+	search := a.localSearchFor()
+	search.hasDates = slices.ContainsFunc(recent, func(tr music.Track) bool {
+		return !a.recentAt[trackKey{tr.Source, tr.ID}].IsZero()
+	})
+	if !search.hasDates {
+		search.recentDay = 0
+	}
 	a.collectionRows(func() []music.Track { return recent }, func(tracks []music.Track, _ bool) {
 		ui.Row().Style(s.Padding(0, 12, 12, 12), s.Align(s.Center), s.Gap(12)).Children(func() {
 			toolPageTitle(T("Recently Played")).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
-			ui.Text(i18n.Songs(len(recent))).Style(s.FontSize(13), s.TextColor(a.pal.muted))
+			ui.Text(i18n.Songs(len(tracks))).Style(s.FontSize(13), s.TextColor(a.pal.muted))
 			ui.Spacer()
 			if len(tracks) > 0 && !a.trackSelectActive() {
 				capsuleButton(iconShuffle, T("Shuffle"), a.pal.text, a.pal.bg).OnClick(func() {

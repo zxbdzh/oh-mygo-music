@@ -118,7 +118,8 @@ func (a *app) setupPlayStats() {
 		}
 		// 写盘失败不打断播放，下次还能继续记。
 		_ = appendPlayStats(ev)
-		a.recentTracks = mergeRecent([]music.Track{end.Track}, a.recentTracks)
+		key := trackKey{ev.Source, ev.TrackID}
+		a.setRecent(mergeRecent([]music.Track{end.Track}, a.recentTracks), map[trackKey]time.Time{key: ev.At})
 		if a.route.page == pageHome || a.route.page == pageRecent {
 			bump(a.pageRev)
 		}
@@ -514,6 +515,8 @@ func (a *app) clearPlayStats() {
 	a.statsPage.events = nil
 	a.recentGeneration++
 	a.recentTracks = nil
+	a.recentAt = nil
+	a.localSearch.recentDay = 0
 	a.statsPage.loaded = false
 	a.clearStatsConfirm = false
 	a.say(T("Listening history cleared"))

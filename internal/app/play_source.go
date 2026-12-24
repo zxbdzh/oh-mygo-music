@@ -27,13 +27,13 @@ func (r route) orderedCollection() bool {
 	return r.page == pagePlaylist || r.page == pageAlbum || r.page == pageLiked
 }
 
-// 搜索结果和局部筛选中的单曲只插播，原队列的来源仍然可回访。
+// 搜索、回顾和局部筛选的单曲只插播，原队列的来源仍然可回访。
 func (a *app) insertOnPick() bool {
-	if a.route.page == pageSearch {
+	if a.route.page == pageSearch || a.route.page == pageStatsRecap {
 		return true
 	}
 	s := &a.localSearch
-	return s.key != "" && s.key == a.localSearchKey() && strings.TrimSpace(s.query) != ""
+	return s.key != "" && s.key == a.localSearchKey() && (s.recentDay != 0 || strings.TrimSpace(s.query) != "")
 }
 
 func (a *app) playQueueFrom(title string, tracks []music.Track, start int) {

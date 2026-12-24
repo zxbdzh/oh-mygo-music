@@ -331,6 +331,16 @@ func (a *app) collectionRows(all func() []music.Track, render func([]music.Track
 	results := ui.NewMemo(func() *[]music.Track {
 		s.results.Get()
 		tracks := filterTracks(s.query, all())
+		if s.recentDay != 0 {
+			now := ui.Current().Now()
+			var byDay []music.Track
+			for _, tr := range tracks {
+				if recentDay(a.recentAt[trackKey{tr.Source, tr.ID}], now) == s.recentDay {
+					byDay = append(byDay, tr)
+				}
+			}
+			tracks = byDay
+		}
 		return &tracks
 	})
 	a.detailPage(func() {
@@ -359,7 +369,7 @@ func (a *app) collectionRows(all func() []music.Track, render func([]music.Track
 		}
 		// 搜索时只留「没有匹配」，普通推荐区块不参与。
 		footers := func() []func() {
-			if strings.TrimSpace(s.query) != "" {
+			if s.recentDay != 0 || strings.TrimSpace(s.query) != "" {
 				if a.route.page == pageLiked {
 					// 喜欢列表的页脚还承载续查和失败重试，筛选时也要保留。
 					return append([]func(){noMatch}, sections...)
@@ -829,6 +839,9 @@ func (a *app) trackRowsOf(pin func(), tracks func() []music.Track, footers func(
 					if a.route.page == pageSearch && a.settings.SearchAll {
 						ui.Text(T("Source")).Style(style.Width(102))
 					}
+					if a.route.page == pageRecent && a.localSearch.hasDates {
+						ui.Text(T("Last played")).Style(style.Width(104), style.SingleLine(true))
+					}
 					ui.Box().Style(style.Width(32))
 					if plays {
 						ui.Text(T("Plays")).Style(style.Width(76), style.TextAlign(style.End), style.SingleLine(true))
@@ -1067,6 +1080,16 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 					a.sourceIcon(lib, p.muted)
 				}
 				ui.Text(source).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+			})
+		}
+		if a.route.page == pageRecent && a.localSearch.hasDates {
+			at := a.recentAt[trackKey{tr.Source, tr.ID}].Local()
+			ui.Show(a.showTrackColumns, func() {
+				label, detail := "—", ""
+				if !at.IsZero() {
+					label, detail = i18n.Ago(at, ui.Current().Now()), at.Format("2006-01-02 15:04")
+				}
+				ui.Text(label).Style(style.Width(104), style.SingleLine(true), style.FontSize(12.5), style.TextColor(p.muted)).Tooltip(detail)
 			})
 		}
 		a.rowHeart(row, tr, rested, selecting)
