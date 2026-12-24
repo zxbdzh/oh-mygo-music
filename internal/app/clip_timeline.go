@@ -18,6 +18,7 @@ type clipTimeline struct {
 	lead, tail                              time.Duration
 	fadeInMs, fadeOutMs                     int
 	wave                                    []float32
+	overview, detail                        clipWaveColumns
 	loading, playing                        bool
 	waveError, playError                    string
 	onSeek                                  func(time.Duration)

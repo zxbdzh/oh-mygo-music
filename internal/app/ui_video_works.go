@@ -361,46 +361,6 @@ func (a *app) videoEditorPage() {
 		v := w.Versions[i]
 		panel := a.videoPanelWidth(width)
 		refresh := func() { a.saveVideoEditorDraft(d); bump(choices) }
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(12)).Children(func() {
-			ui.Row().Style(s.Gap(8), s.Height(30), s.Align(s.Center)).Children(func() {
-				ui.Text(videoShape(d.portrait)).Style(s.FontSize(14), s.FontWeight(650))
-				ui.Text(videoResolution(v, d.portrait)).Style(s.FontSize(12), s.TextColor(p.muted), s.NoShrink(true), s.SingleLine(true))
-				ui.Spacer()
-				if d.portrait {
-					ui.Text(T("Fit landscape video")).Style(s.FontSize(12), s.TextColor(p.muted), s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
-					switchSetting(&guide, T("Show overlays"), func() { bump(choices) })
-				} else {
-					ui.Text("30 FPS").Style(s.FontSize(12), s.TextColor(p.muted))
-				}
-			})
-			a.videoCanvas(w, d.portrait, width-panel-16, height-144, nil, guide, preview)
-			start, end := d.previewRange()
-			position := preview.position
-			if end > start {
-				preview.timeline(a)
-				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
-					ui.Text(func() string { return clock(clipSliderTime(position.Get())) }).Style(s.FontSize(12))
-					glassSlider(position, start.Seconds(), end.Seconds()).Key("video-position").Label(T("Video preview position")).Style(s.Grow(1)).OnChange(func() {
-						preview.seek(a, clipSliderTime(position.Peek()))
-					})
-					ui.Text(clock(end)).Style(s.FontSize(12), s.TextColor(p.muted))
-				})
-			}
-			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-				ui.Text(videoTimeRange(w, w.Versions[i])).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
-				if d.cover == "frame" {
-					ui.Text(T("Cover")+" · "+shareClipTime(d.coverAt)).Style(s.FontSize(12), s.FontWeight(600), s.SingleLine(true))
-				}
-				actionButton(T("Use Frame as Cover")).Key("video-frame").Disabled(end <= start || w.busy()).OnClick(func() {
-					if w.busy() {
-						return
-					}
-					d.cover = "frame"
-					d.coverAt = max(start, min(clipSliderTime(position.Peek()), end-(time.Second/stageVideoFPS+time.Millisecond-1).Truncate(time.Millisecond)))
-					refresh()
-				})
-			})
-		})
 		ui.Column().Style(s.Width(panel), s.NoShrink(true), s.Gap(12), s.Padding(14), s.Radius(12), s.Background(p.sidebar)).Children(func() {
 			ui.DynamicOn(func() bool { a.tasksRev.Get(); return w.busy() }, func(busy bool) {
 				if busy {
@@ -496,6 +456,46 @@ func (a *app) videoEditorPage() {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.End)).Children(func() {
 					actionButton(T("Export Both")).Key("video-both").OnClick(func() { a.exportVideoWork(d, -1) })
 					pillButton(iconDownload, Tf("Export %s", videoShape(d.portrait)), p.text, p.bg).Key("video-one").OnClick(func() { a.exportVideoWork(d, videoVersionIndex(d.portrait)) })
+				})
+			})
+		})
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(12)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Height(30), s.Align(s.Center)).Children(func() {
+				ui.Text(videoShape(d.portrait)).Style(s.FontSize(14), s.FontWeight(650))
+				ui.Text(videoResolution(v, d.portrait)).Style(s.FontSize(12), s.TextColor(p.muted), s.NoShrink(true), s.SingleLine(true))
+				ui.Spacer()
+				if d.portrait {
+					ui.Text(T("Fit landscape video")).Style(s.FontSize(12), s.TextColor(p.muted), s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
+					switchSetting(&guide, T("Show overlays"), func() { bump(choices) })
+				} else {
+					ui.Text("30 FPS").Style(s.FontSize(12), s.TextColor(p.muted))
+				}
+			})
+			a.videoCanvas(w, d.portrait, width-panel-16, height-144, nil, guide, preview)
+			start, end := d.previewRange()
+			position := preview.position
+			if end > start {
+				preview.timeline(a)
+				ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Text(func() string { return clock(clipSliderTime(position.Get())) }).Style(s.FontSize(12))
+					glassSlider(position, start.Seconds(), end.Seconds()).Key("video-position").Label(T("Video preview position")).Style(s.Grow(1)).OnChange(func() {
+						preview.seek(a, clipSliderTime(position.Peek()))
+					})
+					ui.Text(clock(end)).Style(s.FontSize(12), s.TextColor(p.muted))
+				})
+			}
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text(videoTimeRange(w, w.Versions[i])).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
+				if d.cover == "frame" {
+					ui.Text(T("Cover")+" · "+shareClipTime(d.coverAt)).Style(s.FontSize(12), s.FontWeight(600), s.SingleLine(true))
+				}
+				actionButton(T("Use Frame as Cover")).Key("video-frame").Disabled(end <= start || w.busy()).OnClick(func() {
+					if w.busy() {
+						return
+					}
+					d.cover = "frame"
+					d.coverAt = max(start, min(clipSliderTime(position.Peek()), end-(time.Second/stageVideoFPS+time.Millisecond-1).Truncate(time.Millisecond)))
+					refresh()
 				})
 			})
 		})

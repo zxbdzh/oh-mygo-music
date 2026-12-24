@@ -132,12 +132,26 @@ func (t *clipTimeline) waveBin(pos time.Duration) int {
 	return int(float64(pos) / float64(t.duration) * float64(len(t.wave)))
 }
 
-// 每列取覆盖区间的真实最大峰值；没有数据或完全静音时不补柱子。
-func (t *clipTimeline) paintPeaks(p *ui.Painter, r ui.Rect, at, span time.Duration, selected, normal s.Color) {
-	if !t.hasWave() {
-		return
+type clipWaveColumns struct {
+	source   *float32
+	at, span time.Duration
+	peaks    []float32
+}
+
+// 每份分析结果只读。拖动切点只改变颜色，全曲和局部视窗分别复用列峰值。
+func (t *clipTimeline) waveColumns(at, span time.Duration, n int) []float32 {
+	c := &t.detail
+	if at == 0 && span == t.duration {
+		c = &t.overview
 	}
-	n := max(1, int(r.W/2.5))
+	if c.source == &t.wave[0] && c.at == at && c.span == span && len(c.peaks) == n {
+		return c.peaks
+	}
+	c.source, c.at, c.span = &t.wave[0], at, span
+	if cap(c.peaks) < n {
+		c.peaks = make([]float32, n)
+	}
+	c.peaks = c.peaks[:n]
 	for i := range n {
 		pos := at + span*time.Duration(i)/time.Duration(n)
 		lo := min(len(t.wave)-1, t.waveBin(pos))
@@ -146,9 +160,22 @@ func (t *clipTimeline) paintPeaks(p *ui.Painter, r ui.Rect, at, span time.Durati
 		for _, v := range t.wave[lo:hi] {
 			peak = max(peak, v)
 		}
+		c.peaks[i] = peak
+	}
+	return c.peaks
+}
+
+// 每列取覆盖区间的真实最大峰值；没有数据或完全静音时不补柱子。
+func (t *clipTimeline) paintPeaks(p *ui.Painter, r ui.Rect, at, span time.Duration, selected, normal s.Color) {
+	if !t.hasWave() {
+		return
+	}
+	n := max(1, int(r.W/2.5))
+	for i, peak := range t.waveColumns(at, span, n) {
 		if !(peak > 0) {
 			continue
 		}
+		pos := at + span*time.Duration(i)/time.Duration(n)
 		color := normal
 		if pos >= t.start && pos < t.end {
 			color = selected

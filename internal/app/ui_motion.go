@@ -120,37 +120,43 @@ func (a *app) browseContent() {
 			return s.Transform{X: motion.x.Get() + 26*pull.Get()}
 		}))
 		wrap.Children(func() { ui.DynamicOn(a.pageRev.Get, func(int) { a.content() }) })
-		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).
-			HitTest(func(x, y float32, r ui.Rect) bool { return armed != 0 }).
-			OnPointer(func(ev ui.PointerEvent) {
-				if ev.Kind == ui.PointerPress {
-					start, edge, armed = ev.Window, armed, 0
-					return
-				}
-				if edge == 0 {
-					return
-				}
-				dx, dy := ev.Window.X-start.X, ev.Window.Y-start.Y
-				if ev.Kind == ui.PointerCancel || abs32(dy) > max(10, abs32(dx)) {
-					edge = 0
+		drag := func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerPress {
+				start, edge, armed = ev.Window, armed, 0
+				return
+			}
+			if edge == 0 {
+				return
+			}
+			dx, dy := ev.Window.X-start.X, ev.Window.Y-start.Y
+			if ev.Kind == ui.PointerCancel || abs32(dy) > max(10, abs32(dx)) {
+				edge = 0
+				pull.Set(0)
+				return
+			}
+			distance := -float32(edge) * dx
+			if ev.Kind == ui.PointerRelease {
+				dir := edge
+				edge = 0
+				if distance >= threshold {
+					pull.Jump(0)
+					turn(dir)
+				} else {
 					pull.Set(0)
-					return
 				}
-				distance := -float32(edge) * dx
-				if ev.Kind == ui.PointerRelease {
-					dir := edge
-					edge = 0
-					if distance >= threshold {
-						pull.Jump(0)
-						turn(dir)
-					} else {
-						pull.Set(0)
-					}
-					return
-				}
-				pull.Jump(-float32(edge) * min(1.25, max(0, distance/threshold)))
-			})
+				return
+			}
+			pull.Jump(-float32(edge) * min(1.25, max(0, distance/threshold)))
+		}
 		for _, dir := range []int{-1, 1} {
+			// 原生网页按手势层的矩形避让，HitTest 返回 false 也会挡住预览，故只覆盖两侧边缘。
+			side := s.Left(0)
+			if dir > 0 {
+				side = s.Right(0)
+			}
+			ui.Box().Style(s.Position(s.Absolute), side, s.Width(gutter), s.Top(0), s.Bottom(0)).
+				HitTest(func(x, y float32, r ui.Rect) bool { return armed == dir }).
+				OnPointer(drag)
 			ui.Show(func() bool { return pull.Get()*float32(dir) < 0 }, func() {
 				icon, side := iconBack, s.Left(10)
 				if dir > 0 {
