@@ -194,7 +194,7 @@ func (a *app) stationsPage() {
 			return
 		}
 		ui.Box().Style(s.Height(20))
-		a.stationGrid(lib)
+		a.stationGrid(lib, false)
 	})
 }
 
@@ -231,12 +231,15 @@ func (a *app) stationSwitch(lib *library) {
 	})
 }
 
-// 矮窗把站名移到封面旁边，保留整行可点的切台入口。
-func (a *app) stationGrid(lib *library) {
-	ui.DynamicOn(func() bool { return ui.Current().Size().Get().Height < 780 }, func(short bool) {
+// 矮窗和缺封面的来源用同一组紧凑行，切换来源时各列仍然对齐。
+func (a *app) stationGrid(lib *library, rowsOnly bool) {
+	ui.DynamicOn(func() bool { return rowsOnly || ui.Current().Size().Get().Height < 780 }, func(short bool) {
 		width, gap := float32(156), float32(20)
 		if short {
 			width, gap = 184, 10
+			if a.route.page == pageRoam {
+				width = 220
+			}
 		}
 		ui.Box().Style(a.cardGrid(len(lib.stations), width), s.Gap(gap)).Children(func() {
 			for i := range lib.stations {

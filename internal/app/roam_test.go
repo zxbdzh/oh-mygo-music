@@ -144,7 +144,7 @@ func TestRoamErrorNoteOnlyWhenTheWholeSourceFails(t *testing.T) {
 	a.roam = roamState{
 		picks: map[string][]string{"fake": {"fm", "heart"}, "wave": {"suixin"}},
 		errs: map[string]string{
-			roamLane("fake", "fm"):      "推荐暂不可用",
+			roamLane("fake", "fm"):     "推荐暂不可用",
 			roamLane("wave", "suixin"): "登录已过期",
 		},
 	}
@@ -208,6 +208,44 @@ func TestRoamReadsOldSinglePickSettings(t *testing.T) {
 	}
 	if _, ok := a.roam.weights["fake"]; ok {
 		t.Fatal("the source-wide weight was kept beside the station's")
+	}
+}
+
+// 缩窗后，长站名和多张封面应给首排选台入口留出空间，仍能用键盘配置来源。
+func TestRoamCompactSources(t *testing.T) {
+	a, _ := radioApp()
+	a.route.page = pageRoam
+	long := "Late Night Radio · A Different Station for Every Hour of the Night"
+	a.stations[0].Name = long
+	for _, name := range []string{"Dawn", "Noon", "Sunset", "Evening", "Midnight"} {
+		a.stations = append(a.stations, music.Station{ID: name, Name: name})
+	}
+	a.settings.RoamPicks = map[string][]string{}
+	for _, st := range a.stations {
+		a.settings.RoamPicks[a.id] = append(a.settings.RoamPicks[a.id], st.ID)
+	}
+	tt := ui.NewTester(a.view, 1280, 800)
+	settled(tt)
+	tt.Resize(760, 580)
+	settled(tt)
+	saveHoverFrame(t, tt, "roam-long-stations")
+	station, ok := tt.AccessByRole(ui.RoleButton, "Dawn")
+	if !ok || station.Offscreen || station.Bounds.Y+station.Bounds.H > 580-playerBarHeight || station.Bounds.X+station.Bounds.W > 760 {
+		t.Fatalf("首排站点被截断 %+v", station)
+	}
+	if err := tt.Focus(T("Configure Sources")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	settled(tt)
+	pick, ok := tt.AccessByRole(ui.RoleCheckBox, long)
+	if !ok || !pick.Checked {
+		t.Fatal("缩窗后不能从键盘进入来源配置")
+	}
+	tt.ClickAt(pick.Bounds.Center())
+	settled(tt)
+	if got := a.settings.RoamPicks[a.id]; len(got) != 5 || slices.Contains(got, a.stations[0].ID) || a.pl.Current() != nil {
+		t.Fatalf("修改来源误播或误改了其他站点 %v", got)
 	}
 }
 

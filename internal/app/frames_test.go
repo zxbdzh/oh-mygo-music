@@ -148,6 +148,37 @@ func framesTracks(a *app) []music.Track {
 	return tracks
 }
 
+// 以相同的窄窗对照几种曲库页的页头、列表和首屏操作。
+func TestCollectionListFrames(t *testing.T) {
+	dir := framesDir(t)
+	prev := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	t.Cleanup(func() { i18n.SetLanguage(prev) })
+	for _, page := range []struct {
+		kind pageKind
+		name string
+	}{{pageLiked, "liked"}, {pageSimilar, "similar"}, {pageRecent, "recent"}, {pagePlaylists, "playlists"}, {pageStations, "radio"}} {
+		a := newTestApp()
+		without(a, "isLiked")
+		tracks := framesTracks(a)
+		a.likedList, a.likedPaged.loaded, a.recent = tracks, true, tracks
+		a.route = route{page: page.kind, src: a.id}
+		if page.kind == pageSimilar {
+			a.route.id = tracks[0].ID
+			a.similar[tracks[0].ID] = &similarData{seed: tracks[0], tracks: tracks[1:], loaded: true}
+		}
+		a.stationsOnce = true
+		for _, tr := range tracks {
+			a.mine = append(a.mine, music.Playlist{ID: tr.ID, Name: tr.Name, ImageURL: tr.Album.ImageURL, Mine: true})
+			a.stations = append(a.stations, music.Station{ID: tr.ID, Name: tr.Name, ImageURL: tr.Album.ImageURL})
+		}
+		tt := ui.NewTester(a.view, 880, 580)
+		tt.SetDark(true)
+		settled(tt)
+		saveFrame(t, dir, "collection-"+page.name+".png", tt.Image())
+	}
+}
+
 // 设置 MM_FRAMES 后保存歌单及专辑入口的明暗主题与悬停效果，供目视验收。
 func TestPlaylistFrame(t *testing.T) {
 	dir := framesDir(t)

@@ -224,7 +224,12 @@ func (a *app) roamPage() {
 // 闲置时是各站点的封面，漫游中是当前歌曲和下一首；底色取自同一张封面的光晕。
 func (a *app) roamStage() {
 	size, pad := float32(176), float32(28)
-	if compactCollection() {
+	// 侧栏可拖宽，按剩下的正文宽度给操作和站名留位置。
+	width := a.pageWidth()
+	compact := compactCollection() || width < 840
+	if width < 600 {
+		size, pad = 88, 16
+	} else if compact {
 		size, pad = 124, 20
 	}
 	var tr *music.Track
@@ -252,11 +257,13 @@ func (a *app) roamStage() {
 		}}))
 		ui.Row().Style(s.Gap(pad), s.Align(s.Center)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(6)).Children(func() {
-				ui.Text(T("Blend your sources into one endless station")).Style(s.FontSize(12.5), s.FontWeight(600), s.TextColor(white.Alpha(0.72)))
+				if !compact {
+					ui.Text(T("Blend your sources into one endless station")).Style(s.FontSize(12.5), s.FontWeight(600), s.TextColor(white.Alpha(0.72)))
+				}
 				pageTitle(T("Mixed Radio"))
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 					ui.Icon(iconRadio).Style(s.Width(14), s.Height(14), s.TextColor(white.Alpha(0.75)))
-					ui.Text(a.roamStatus()).Style(s.FontSize(13), s.TextColor(white.Alpha(0.75)), s.SingleLine(true))
+					ui.Text(a.roamStatus()).Style(s.FontSize(13), s.TextColor(white.Alpha(0.75)), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
 				})
 				if tr != nil {
 					a.roamUpcomingLine()
@@ -314,7 +321,7 @@ func (a *app) roamStage() {
 				case tr != nil:
 					a.radioCovers(tr, "", size)
 				case len(picks) > 0:
-					a.roamLaneCovers(picks, size)
+					a.roamLaneCovers(picks, size, compact)
 				default:
 					a.radioCovers(nil, "", size)
 				}
@@ -323,22 +330,20 @@ func (a *app) roamStage() {
 	})
 }
 
-// roamSummary 是参与漫游的来源和站点，一行写完：来源名用淡色，站点名用亮色。
+// 每组来源、站名和频率一起换行，过长的单个名称悬停可看全。
 func (a *app) roamSummary(ink, dim, mark s.Color) {
-	ui.Row().Style(s.Wrap(true), s.Gap(7), s.Align(s.Center)).Children(func() {
-		for i, lib := range a.roamSelected() {
-			if i > 0 {
-				ui.Text("·").Style(s.FontSize(12), s.TextColor(dim))
-			}
+	ui.Row().Style(s.Wrap(true), s.GapX(14), s.GapY(4), s.Align(s.Center)).Children(func() {
+		for _, lib := range a.roamSelected() {
 			picks := a.roamPicksOf(lib)
-			ui.Text(lib.name()).Style(s.FontSize(12), s.TextColor(dim))
-			ui.Text(a.roamPickName(picks[0])).Style(s.FontSize(13), s.TextColor(ink))
-			if len(picks) == 1 && a.roam.weights[picks[0].key()] > 1 {
-				ui.Text("（"+roamWeightLabel(a.roam.weights[picks[0].key()])+"）").Style(s.FontSize(12), s.TextColor(dim))
-			}
-			if len(picks) > 1 {
-				ui.Text(fmt.Sprintf("+%d", len(picks)-1)).Style(s.FontSize(11), s.TextColor(mark), s.Padding(2, 6), s.Radius(999), s.Background(mark.Alpha(0.16)))
-			}
+			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MaxWidth(s.Percent(100)), s.MinWidth(0)).Children(func() {
+				ui.Text(lib.name()).Style(s.FontSize(12), s.TextColor(dim), s.NoShrink(true), s.MaxWidth(96), s.SingleLine(true)).TooltipTruncated()
+				ui.Text(a.roamPickName(picks[0])).Style(s.FontSize(13), s.TextColor(ink), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
+				if len(picks) > 1 {
+					ui.Text(fmt.Sprintf("+%d", len(picks)-1)).Style(s.FontSize(11), s.TextColor(mark), s.Padding(2, 6), s.Radius(999), s.Background(mark.Alpha(0.16)))
+				} else if weight := a.roam.weights[picks[0].key()]; weight > 1 {
+					ui.Text("（"+roamWeightLabel(weight)+"）").Style(s.FontSize(12), s.TextColor(dim))
+				}
+			})
 		}
 	})
 }
@@ -349,14 +354,13 @@ func (a *app) roamUpcomingLine() {
 	if len(next) == 0 {
 		return
 	}
-	ui.Row().Style(s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+	var names []string
+	for _, tr := range next {
+		names = append(names, a.roamSourceName(tr.Source))
+	}
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 		ui.Text(T("Up next")).Style(s.FontSize(12), s.TextColor(white.Alpha(0.62)))
-		for i, tr := range next {
-			if i > 0 {
-				ui.Text("›").Style(s.FontSize(12), s.TextColor(white.Alpha(0.45)))
-			}
-			ui.Text(a.roamSourceName(tr.Source)).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(white.Alpha(0.92)), s.SingleLine(true))
-		}
+		ui.Text(strings.Join(names, "  ›  ")).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(white.Alpha(0.92)), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
 	})
 }
 
@@ -391,15 +395,18 @@ func (a *app) roamPickArt(pick roamPick) string {
 
 // roamLaneCovers 把参与混排的站点封面叠成一排：每张压住前一张的一截，多出来的记成 +N。
 // 点它等于点「调整来源」。
-func (a *app) roamLaneCovers(picks []roamPick, size float32) {
-	const shown = 4
+func (a *app) roamLaneCovers(picks []roamPick, size float32, compact bool) {
+	shown := 4
+	if compact {
+		shown = 2
+	}
 	step := size * 0.46
 	n := min(len(picks), shown)
 	tiles := n
 	if len(picks) > n {
 		tiles++
 	}
-	stack := ui.ButtonBase().Key("roam-lanes").Style(s.Width(size+step*float32(tiles-1)), s.Height(size)).Label(T("Configure Sources")).FocusRing(false)
+	stack := ui.ButtonBase().Key("roam-lanes").Style(s.Width(size+step*float32(tiles-1)), s.Height(size), s.Radius(16)).Label(T("Configure Sources"))
 	stack.Style(s.Hover(s.Scale(1.02)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
 	stack.Children(func() {
 		// 从后往前画，前面的盖住后面的。
@@ -435,7 +442,6 @@ func amber(p palette) s.Color {
 	return s.RGB(150, 100, 20)
 }
 
-// roamErrorNote 把各来源的错误合成一段，格式与 myMusic 一致：来源：错误。
 // roamErrorNote 把整条来源都取不到歌的错误合成一段，格式与 myMusic 一致：来源：错误。
 // 只有部分站点失败时不占这条汇总，各自的卡片里已经有一行。
 func (a *app) roamErrorNote() string {
@@ -481,7 +487,7 @@ func (a *app) roamPlatforms() {
 			heading = true
 		}
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Margin(0, 6, 10, 0)).Children(func() {
-			ui.Text(lib.name()).Style(s.FontSize(14), s.FontWeight(600))
+			ui.Text(lib.name()).Style(s.FontSize(14), s.FontWeight(600), s.Shrink(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
 			if lib.signedOut() {
 				ui.Text(T("Sign in to use this source")).Style(s.FontSize(12), s.TextColor(p.muted))
 			} else if len(lib.stations) > 0 {
@@ -498,12 +504,8 @@ func (a *app) roamPlatforms() {
 			})
 			continue
 		}
-		// 站点没有封面时不摆灰色大方块，改成紧凑的行。
-		if slices.ContainsFunc(lib.stations, func(st music.Station) bool { return st.ImageURL == "" }) {
-			a.roamStationRows(lib)
-		} else {
-			a.stationGrid(lib)
-		}
+		rowsOnly := slices.ContainsFunc(lib.stations, func(st music.Station) bool { return st.ImageURL == "" })
+		a.stationGrid(lib, rowsOnly)
 		ui.Box().Style(s.Height(18))
 	}
 	if heading {
@@ -514,18 +516,6 @@ func (a *app) roamPlatforms() {
 		msg = T("Reading stations…")
 	}
 	ui.Text(msg).Style(s.FontSize(13), s.TextColor(p.muted), s.Padding(24, 6))
-}
-
-// roamStationRows 是没有封面的站点的入口：一排紧凑的行，点一行播这个站点。
-func (a *app) roamStationRows(lib *library) {
-	ui.Box().Style(a.cardGrid(len(lib.stations), 220), s.Gap(8)).Children(func() {
-		for i := range lib.stations {
-			st := &lib.stations[i]
-			a.coverChoice(a.pal, iconRadio, st.ImageURL, st.Name, st.Description).
-				Key(st.ID).Style(s.Background(a.pal.subtle), s.Hover(s.Background(a.pal.hover)), hoverColor120).
-				OnClick(func() { a.playStation(lib, st) })
-		}
-	})
 }
 
 // roamConfigView 是来源配置弹层：每个平台一张卡，选站点、频率或关闭。
