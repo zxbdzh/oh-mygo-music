@@ -27,7 +27,7 @@ type clipEditor struct {
 	ctx             context.Context
 	cancel          context.CancelFunc
 	audio           *player.ClipPreview
-	request         int
+	opening         bool
 	from, to        time.Duration
 	path, recording string
 	tempDir         string
@@ -324,7 +324,16 @@ func (e *clipEditor) loadWave(a *app) {
 			path, recording = pl.Cache.CachedClipPath(tr, quality)
 		}
 		if path == "" && src != nil && e.ctx.Err() == nil {
-			if st, err := src.Stream(tr.ID, quality); err == nil && st != nil && (tr.PlaybackID == "" || st.PlaybackID == tr.PlaybackID) {
+			var st *music.Stream
+			var err error
+			if s, ok := src.(interface {
+				StreamContext(context.Context, string, string) (*music.Stream, error)
+			}); ok {
+				st, err = s.StreamContext(e.ctx, tr.ID, quality)
+			} else {
+				st, err = src.Stream(tr.ID, quality)
+			}
+			if err == nil && st != nil && e.ctx.Err() == nil && (tr.PlaybackID == "" || st.PlaybackID == tr.PlaybackID) {
 				if file, ok := music.PathOf(st.URL); ok {
 					path, recording = file, st.PlaybackID
 				} else if canPrepare && e.ctx.Err() == nil {
@@ -405,11 +414,16 @@ func (e *clipEditor) openAudio(a *app) {
 		t.redraw()
 		return
 	}
-	request := e.request
+	// 同一编辑器只打开一次文件。停止后又试听时，复用在途解码器，play 按最新范围定位。
+	if e.opening {
+		return
+	}
+	e.opening = true
 	go func() {
 		audio, err := player.OpenClipPreview(path, from, to)
 		a.post(func() {
-			if !e.current(a) || request != e.request {
+			e.opening = false
+			if !e.current(a) || !t.playing {
 				if audio != nil {
 					audio.Close()
 				}
@@ -420,6 +434,11 @@ func (e *clipEditor) openAudio(a *app) {
 				return
 			}
 			if err != nil {
+				// 旧范围定位失败时，新选段仍可能正常打开；范围未变时直接报错，避免循环重试。
+				if from != e.from || to != e.to {
+					e.openAudio(a)
+					return
+				}
 				t.playing, t.playError = false, T("Could not preview clip")
 				t.redraw()
 				return
@@ -467,7 +486,6 @@ func (e *clipEditor) tick(a *app) {
 }
 
 func (e *clipEditor) pause(a *app) {
-	e.request++
 	if e.audio != nil {
 		e.audio.Pause()
 	}

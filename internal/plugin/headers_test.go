@@ -1,6 +1,8 @@
 package plugin
 
 import (
+	"context"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -72,6 +74,22 @@ export function stream() {
 	}
 	if st.Headers["Cookie"] != "a=1" || st.Headers["x-client"] != "own" || st.Headers["X-Client"] != "" {
 		t.Errorf("headers %v", st.Headers)
+	}
+}
+
+// 取消剪辑请求不能影响后续请求，正常响应仍应合并音源声明的请求头。
+func TestClipStreamContext(t *testing.T) {
+	p := load(t, `{"id":"x","permissions":{"network":["api.example.com"]},
+  "requestHeaders":[{"hosts":["api.example.com"],"headers":{"X-Client":"clip"}}]}`, `
+export function stream() { return { url: "https://api.example.com/audio/1.mp3", type: "mp3" }; }`)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := p.StreamContext(ctx, "1", ""); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled stream returned %v", err)
+	}
+	st, err := p.StreamContext(t.Context(), "1", "")
+	if err != nil || st.Headers["X-Client"] != "clip" {
+		t.Fatalf("stream after cancellation: %v, %v", st, err)
 	}
 }
 

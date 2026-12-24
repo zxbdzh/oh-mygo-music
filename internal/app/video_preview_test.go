@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -414,5 +415,75 @@ func TestVideoClipLateAudio(t *testing.T) {
 	e.t.onCancel()
 	if a.pl.Playing() || e.audio != nil {
 		t.Fatal("取消剪辑错误恢复了已更换的队列项")
+	}
+}
+
+// 停止后立刻改听结尾，旧请求成功时应复用解码器，失败时也不能把错误算到新选段上。
+func TestVideoClipRestartDuringOpen(t *testing.T) {
+	for _, first := range []string{"success", "failure"} {
+		t.Run(first, func(t *testing.T) {
+			a, tt, posted := videoPreviewFixture(t)
+			if err := tt.Click(T("Clip")); err != nil {
+				t.Fatal(err)
+			}
+			settled(tt)
+			e := a.videoPreview.editor
+			until(t, posted, func() bool { return !e.t.loading })
+			if first == "failure" {
+				// 用非法起点确定性地触发旧请求失败，保留同一份可试听文件。
+				e.listen(a, -time.Second, time.Second)
+			} else {
+				e.t.listen(-1)
+			}
+			e.t.stop()
+			e.t.listen(1)
+			runPost(t, posted)
+			if first == "failure" {
+				if e.audio != nil || !e.t.playing || !a.pl.Playing() {
+					t.Fatal("stale error interrupted the new preview or paused the original track")
+				}
+				runPost(t, posted)
+			}
+			if e.audio == nil || !e.audio.Playing() || e.audio.Position() < e.t.end-3*time.Second || a.pl.Playing() {
+				t.Fatal("pending decoder did not start the latest range")
+			}
+			e.t.stop()
+			if !a.pl.Playing() {
+				t.Fatal("stopping preview did not resume the original track")
+			}
+		})
+	}
+}
+
+type waitingClipSource struct {
+	music.Source
+	started chan struct{}
+}
+
+func (s waitingClipSource) StreamContext(ctx context.Context, id, quality string) (*music.Stream, error) {
+	close(s.started)
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// 关闭剪辑页应中止等待中的音源请求，迟到回调不能抢占原曲。
+func TestVideoClipCancelStream(t *testing.T) {
+	a, tt, posted := videoPreviewFixture(t)
+	started := make(chan struct{})
+	p := a.videoPreview
+	p.job.src = waitingClipSource{p.job.src, started}
+	if err := tt.Click(T("Clip")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("source did not receive the editor context")
+	}
+	p.editor.t.onCancel()
+	runPost(t, posted)
+	if p.editor != nil || !a.pl.Playing() {
+		t.Fatal("late response changed playback after closing the editor")
 	}
 }

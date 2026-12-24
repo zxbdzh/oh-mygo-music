@@ -56,13 +56,16 @@ func AnalyzeClip(ctx context.Context, path string) ([]float32, error) {
 	}
 	dl.analysis = ctx
 	decoded, err := openStream(dl, 0)
+	if err == nil {
+		// 打开期间也可能取消，返回前仍需释放已经取得的解码器。
+		defer decoded.Close()
+	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer decoded.Close()
 	peaks, frames, err := readClipPeaks(ctx, decoded)
 	if err != nil {
 		return nil, err

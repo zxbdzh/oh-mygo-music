@@ -416,8 +416,19 @@ func (p *Plugin) LyricsContext(ctx context.Context, id string) (*music.Lyrics, e
 }
 
 func (p *Plugin) Stream(id, quality string) (*music.Stream, error) {
+	return p.stream(context.Background(), id, quality, true)
+}
+
+// StreamContext 让剪辑页关闭时中止插件请求，不必等到播放请求超时。
+func (p *Plugin) StreamContext(ctx context.Context, id, quality string) (*music.Stream, error) {
+	return p.stream(ctx, id, quality, false)
+}
+
+func (p *Plugin) stream(ctx context.Context, id, quality string, recoverLegacyTimeout bool) (*music.Stream, error) {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
 	var s music.Stream
-	if err := p.call("stream", map[string]string{"id": id, "quality": quality}, &s); err != nil {
+	if err := p.callWithContext(ctx, "stream", map[string]string{"id": id, "quality": quality}, &s, recoverLegacyTimeout); err != nil {
 		return nil, err
 	}
 	// The plugin's requestHeaders for audio go with it, under what the
