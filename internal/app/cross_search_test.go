@@ -395,3 +395,85 @@ func TestCrossSearchKeepsNamesAndIsolatesAccountErrors(t *testing.T) {
 		t.Fatalf("按音源筛选后插播了错误版本：%+v", got)
 	}
 }
+
+// 联搜歌单按支持的音源续页，右键入队和打开详情都不能串到当前音源的同号歌单。
+func TestCrossSearchPlaylistOrigin(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue(sourced(song("now", "Playing")))
+	a.settings.SearchAll = true
+	ch := posts(a)
+	fake(a).search = func(string, music.SearchKind, int) (*music.SearchResult, error) {
+		return &music.SearchResult{Playlists: []music.Playlist{{ID: "same", Name: "Local list"}}}, nil
+	}
+	unsupported := newFakeSource("songs-only")
+	delete(unsupported.caps, "playlist")
+	addFake(a, unsupported)
+	other := newFakeSource("Other")
+	other.search = func(_ string, kind music.SearchKind, offset int) (*music.SearchResult, error) {
+		if kind != music.SearchPlaylists {
+			return nil, errors.New("unexpected search kind")
+		}
+		if offset == 0 {
+			return &music.SearchResult{Playlists: []music.Playlist{{ID: "1", Name: "First list"}}, More: true}, nil
+		}
+		if offset != 1 {
+			return nil, errors.New("wrong offset")
+		}
+		return &music.SearchResult{Playlists: []music.Playlist{{ID: "same", Name: "Other list"}}}, nil
+	}
+	lib := addFake(a, other)
+	lib.playlists["same"] = &music.Playlist{ID: "same", Name: "Other list", Tracks: []music.Track{song("track", "Track")}}
+	a.open(route{page: pageSearch, query: "list", kind: music.SearchPlaylists})
+	tt := ui.NewTester(a.view, 880, 580)
+	tt.Frame()
+	until(t, ch, func() bool { return a.cross != nil && a.cross.settled() })
+	settled(tt)
+	if len(a.cross.groups) != 2 {
+		t.Fatal("queried a source without playlist support")
+	}
+	clickPlaying(t, tt, "Load More")
+	until(t, ch, a.cross.settled)
+	settled(tt)
+	saveHoverFrame(t, tt, "search-playlists")
+	if err := tt.RightClick("Other list"); err != nil {
+		t.Fatal(err)
+	}
+	if err := chooseMenuItem(tt, "Add to Queue"); err != nil {
+		t.Fatal(err)
+	}
+	q := a.pl.Queue()
+	if len(q) != 2 || q[1].Source != "Other" || q[1].ID != "track" || a.id != "fake" || a.pl.Current().ID != "now" {
+		t.Fatalf("wrong source or interrupted playback: %+v", q)
+	}
+	settled(tt)
+	clickPlaying(t, tt, "Other list")
+	if a.route.page != pagePlaylist || a.route.src != "Other" || a.route.id != "same" {
+		t.Fatalf("opened %+v", a.route)
+	}
+}
+
+// 保留搜索类别，只有切回缺少该能力的音源才回退到歌曲。
+func TestCrossSearchScopeKeepsKind(t *testing.T) {
+	a := catalogApp()
+	ch := posts(a)
+	fake(a).search = func(string, music.SearchKind, int) (*music.SearchResult, error) {
+		return &music.SearchResult{Albums: []music.Album{{ID: "8", Name: "迷跡波"}}}, nil
+	}
+	a.open(route{page: pageSearch, query: "MyGO", kind: music.SearchTracks})
+	tt := ui.NewTester(a.view, 1243, 790)
+	settled(tt)
+	saveHoverFrame(t, tt, "search-songs")
+	clickPlaying(t, tt, "Albums")
+	settled(tt)
+	clickPlaying(t, tt, "All Sources")
+	tt.Frame()
+	until(t, ch, func() bool { return a.cross != nil && a.cross.settled() })
+	if a.cross.kind != music.SearchAlbums || a.route.kind != music.SearchAlbums {
+		t.Fatal("changing scope lost the album category")
+	}
+	settled(tt)
+	clickPlaying(t, tt, "This Source")
+	if a.route.kind != music.SearchAlbums || a.settings.SearchAll {
+		t.Fatal("switching back lost the album category")
+	}
+}

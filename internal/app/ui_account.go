@@ -563,11 +563,15 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 }
 
 // 从侧栏、推荐卡片或详情加入的都是整张歌单，不能受当前页筛选影响。
-func (a *app) playlistMenu(m *ui.Menu, pl *music.Playlist) {
-	lib, id := a.library, pl.ID
+func (a *app) queuePlaylistItem(m *ui.Menu, lib *library, id string) {
 	m.Item(T("Add to Queue")).Icon(menuIcon(iconQueue)).Disabled(lib.queuingPl[id] || id == "").OnClick(func() {
 		a.queuePlaylist(lib, id)
 	})
+}
+
+func (a *app) playlistMenu(m *ui.Menu, pl *music.Playlist) {
+	id := pl.ID
+	a.queuePlaylistItem(m, a.library, id)
 	mine := a.editable(id)
 	if mine == nil {
 		if a.isSaved(pl) && a.can("savePlaylist") {

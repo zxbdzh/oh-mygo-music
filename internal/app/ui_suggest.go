@@ -234,9 +234,25 @@ func (a *app) searchField() {
 				rev.Get()
 				q, s := strings.TrimSpace(query.Get()), &a.suggestions
 				option := func(key, label string, weight int) {
-					row := cb.Item(label).Style(style.Height(26), style.Padding(0, 8), style.Radius(6), style.Align(style.Center), style.Checked(style.Background(p.press))).Label(label)
+					row := cb.Item(label).Style(style.Height(34), style.Padding(0, 10), style.Gap(9), style.Radius(7), style.Align(style.Center), style.Checked(style.Background(p.press))).Label(label)
 					row.Children(func() {
+						glyph := iconSearch
+						switch {
+						case strings.HasPrefix(key, "history:"):
+							glyph = iconHistory
+						case key == "clear":
+							glyph = iconTrash
+						}
+						ui.Icon(glyph).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(p.muted))
 						ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Weight(weight)), style.TextColor(p.text), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+						if key == "query" {
+							scope := a.library.name()
+							if a.settings.SearchAll {
+								scope = T("All Sources")
+							}
+							ui.Spacer()
+							ui.Text(scope).Style(style.FontSize(11), style.TextColor(p.muted), style.MaxWidth(100), style.SingleLine(true))
+						}
 					})
 					row.OnClick(func() { cb.Close(); a.choose(key, q); query.Set(a.query) })
 				}

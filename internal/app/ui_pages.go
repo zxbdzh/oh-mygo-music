@@ -813,7 +813,7 @@ func (a *app) trackRowsOf(pin func(), tracks func() []music.Track, footers func(
 						album = T("Album / Version")
 					}
 					ui.Text(album).Style(style.Grow(2), style.Basis(0), style.MinWidth(0))
-					if a.route.page == pageSearch {
+					if a.route.page == pageSearch && a.settings.SearchAll {
 						ui.Text(T("Source")).Style(style.Width(102))
 					}
 					ui.Box().Style(style.Width(32))
@@ -1046,7 +1046,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 				})
 			}
 		})
-		if a.route.page == pageSearch {
+		if a.route.page == pageSearch && a.settings.SearchAll {
 			lib := a.trackLib(tr)
 			source := lib.name()
 			ui.Row().Style(style.Width(102), style.Align(style.Center), style.Gap(6)).Tooltip(source).Children(func() {

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -12,11 +13,17 @@ import (
 
 // searchKinds are the kinds of search, as their tabs show them, and what the
 // source has to have for the kind's results to go anywhere.
-var searchKinds = []struct {
+type searchKind struct {
 	kind  music.SearchKind
 	label string
 	needs string
-}{
+}
+
+func (k searchKind) available(lib *library) bool {
+	return lib.can("search") && (k.needs == "" || lib.can(k.needs))
+}
+
+var searchKinds = []searchKind{
 	{music.SearchTracks, N("Songs"), ""},
 	{music.SearchArtists, N("Artists"), "artist"},
 	{music.SearchAlbums, N("Albums"), "album"},
@@ -37,7 +44,7 @@ func (a *app) search(q string) {
 		return
 	}
 	kind := a.searched.kind
-	if kind == "" {
+	if kind == "" || !a.settings.SearchAll && !canSearchKind(a.library, kind) {
 		kind = music.SearchTracks
 	}
 	a.searchFor(route{page: pageSearch, src: a.id, query: q, kind: kind})
@@ -68,12 +75,40 @@ func (a *app) loadSearch(r route, again bool) {
 	if lib != a.library {
 		all = lib.lastSearchAll
 	}
-	if all && r.kind == music.SearchTracks {
+	if all {
+		if again {
+			a.cross = nil
+		}
 		return
 	}
 	d := &searchData{}
 	lib.searches[r] = d
 	a.moreResults(lib, r, d)
+}
+
+func canSearchKind(lib *library, kind music.SearchKind) bool {
+	for _, k := range searchKinds {
+		if k.kind == kind {
+			return k.available(lib)
+		}
+	}
+	return false
+}
+
+// 各分类都按已收到的条数续页。来源未填 ID 时，仍须能回到原平台播放。
+func appendSearchPage(lib *library, dst *music.SearchResult, page *paged, res *music.SearchResult) {
+	for _, tr := range res.Tracks {
+		if tr.Source == "" {
+			tr.Source = lib.id
+		}
+		dst.Tracks = append(dst.Tracks, tr)
+	}
+	dst.Albums = append(dst.Albums, res.Albums...)
+	dst.Artists = append(dst.Artists, res.Artists...)
+	dst.Playlists = append(dst.Playlists, res.Playlists...)
+	dst.Shows = append(dst.Shows, res.Shows...)
+	dst.More = res.More
+	page.loaded, page.more = true, res.More && res.Len() > 0
 }
 
 // moreResults loads the next page of a search. A search done again has
@@ -98,18 +133,7 @@ func (a *app) moreResults(lib *library, r route, d *searchData) {
 				return
 			}
 			a.sourceResult(lib, "Search", nil)
-			for _, tr := range res.Tracks {
-				if tr.Source == "" {
-					tr.Source = lib.id
-				}
-				d.res.Tracks = append(d.res.Tracks, tr)
-			}
-			d.res.Albums = append(d.res.Albums, res.Albums...)
-			d.res.Artists = append(d.res.Artists, res.Artists...)
-			d.res.Playlists = append(d.res.Playlists, res.Playlists...)
-			d.res.Shows = append(d.res.Shows, res.Shows...)
-			// A server can claim more while sending none.
-			d.page.loaded, d.page.more = true, res.More && res.Len() > 0
+			appendSearchPage(lib, &d.res, &d.page, res)
 		})
 	}()
 }
@@ -136,8 +160,7 @@ func (a *app) clearSearchHistory() {
 
 func (a *app) searchPage() {
 	r := a.route
-	// 跨源首版只做歌曲；其它分类仍按当前来源搜索。
-	if a.settings.SearchAll && r.kind == music.SearchTracks {
+	if a.settings.SearchAll {
 		a.crossSearchPage()
 		return
 	}
@@ -200,25 +223,11 @@ func (a *app) searchEmpty(d *searchData) {
 	}
 }
 
-func (a *app) searchHeading(sub string, hasSongs bool) {
-	// 标题在上、来源与数量在下：主标题和说明不再挤在一行，窄窗也留得住范围控件。
-	ui.Row().Style(style.Align(style.Center), style.Gap(16), style.Margin(0, 12, 12, 12)).Children(func() {
-		ui.Column().Style(style.Gap(4), style.Shrink(1), style.MinWidth(0)).Children(func() {
-			ui.Text(a.route.query).Style(style.Font(titleFont), style.FontSize(func() float32 {
-				if a.wideTrackLayout() {
-					return 30
-				}
-				return 26
-			}), style.FontWeight(600), style.MaxWidth(300), style.SingleLine(true), style.MinWidth(0), style.Shrink(1)).Tooltip(a.route.query)
-			ui.Text(sub).Style(style.FontSize(12.5), style.TextColor(a.pal.muted), style.SingleLine(true), style.MaxWidth(148), style.NoShrink(true)).Tooltip(sub)
-		})
-		if hasSongs && !a.trackSelectActive() {
-			ui.DynamicOn(a.searchPlayHint, func(hint string) {
-				ui.Text(hint).Style(style.FontSize(12), style.TextColor(a.pal.muted), style.SingleLine(true), style.Grow(1), style.Basis(0), style.MinWidth(122)).Tooltip(hint)
-			})
-		} else {
-			ui.Spacer()
-		}
+func (a *app) searchHeading(sub string) {
+	ui.Row().Style(style.Align(style.Center), style.Gap(12), style.Margin(0, 12, 14, 12)).Children(func() {
+		toolPageTitle(a.route.query).Style(style.SingleLine(true), style.MinWidth(40), style.Shrink(1)).TooltipTruncated()
+		ui.Text(sub).Style(style.FontSize(12.5), style.TextColor(a.pal.muted), style.SingleLine(true), style.MaxWidth(180), style.Shrink(1), style.MinWidth(0)).TooltipTruncated()
+		ui.Spacer()
 		ui.Row().Style(style.NoShrink(true)).Children(a.searchScopeControl)
 	})
 }
@@ -243,9 +252,32 @@ func (a *app) searchPlayHint() string {
 	return T("Play one song")
 }
 
-func (a *app) searchTools(tracks []music.Track, filters func()) {
-	ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(8), style.Margin(0, 12, 8, 12)).Children(func() {
-		filters()
+func (a *app) searchTools(tracks []music.Track) {
+	r := a.route
+	var kinds []music.SearchKind
+	var labels []string
+	at := 0
+	for _, k := range searchKinds {
+		if k.available(a.library) || a.settings.SearchAll && slices.ContainsFunc(a.libs, k.available) {
+			if k.kind == r.kind {
+				at = len(kinds)
+			}
+			kinds = append(kinds, k.kind)
+			labels = append(labels, T(k.label))
+		}
+	}
+	if len(kinds) < 2 && len(tracks) == 0 {
+		return
+	}
+	ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(6), style.Margin(0, 12, 10, 12)).Children(func() {
+		if len(kinds) >= 2 {
+			a.browseTabs(&at, func(i int) {
+				at = i
+				r.kind = kinds[i]
+				a.resetPagePosition(r)
+				a.show(r)
+			}, labels...).Key("kind")
+		}
 		if len(tracks) == 0 {
 			return
 		}
@@ -271,31 +303,48 @@ func (a *app) searchHeader(d *searchData) {
 			sub += " · " + i18n.Songs(len(tracks))
 		}
 	}
-	a.searchHeading(sub, len(tracks) > 0)
-	var kinds []music.SearchKind
-	var labels []string
-	at := 0
-	for _, k := range searchKinds {
-		if k.needs == "" || a.can(k.needs) {
-			if k.kind == r.kind {
-				at = len(kinds)
-			}
-			kinds = append(kinds, k.kind)
-			labels = append(labels, T(k.label))
-		}
+	a.searchHeading(sub)
+	a.searchTools(tracks)
+	if len(tracks) > 0 && !a.trackSelectActive() {
+		a.relatedResults(&tracks[0])
+		a.insertHint()
 	}
-	if len(kinds) >= 2 || len(tracks) != 0 {
-		a.searchTools(tracks, func() {
-			if len(kinds) >= 2 {
-				a.browseTabs(&at, func(i int) {
-					at = i
-					r.kind = kinds[at]
-					a.resetPagePosition(r)
-					a.show(r)
-				}, labels...).Key("kind")
-			}
+}
+
+func (a *app) insertHint() {
+	ui.Row().Style(style.Align(style.Center), style.Gap(6), style.Margin(0, 12, 10, 12), style.TextColor(a.pal.muted)).Children(func() {
+		ui.Icon(iconQueue).Style(style.Width(14), style.Height(14))
+		ui.DynamicOn(a.searchPlayHint, func(hint string) {
+			ui.Text(hint).Style(style.FontSize(12), style.SingleLine(true), style.Shrink(1), style.MinWidth(0)).TooltipTruncated()
 		})
+	})
+}
+
+// 只使用首条匹配已有的关联信息，输入或翻页都不额外向音源发起搜索。
+func (a *app) relatedResults(tr *music.Track) {
+	lib := a.trackLib(tr)
+	var artist *music.Artist
+	if lib.can("artist") && len(tr.Artists) > 0 && tr.Artists[0].ID != "" && tr.Artists[0].Name != "" {
+		artist = &tr.Artists[0]
 	}
+	album := lib.can("album") && tr.Album.ID != "" && tr.Album.Name != ""
+	if artist == nil && !album {
+		return
+	}
+	ui.Row().Style(style.Margin(0, 12, 10, 12), style.Gap(12)).Children(func() {
+		if artist != nil {
+			a.searchLink(lib, pageArtist, artist.ID, artist.Name, artist.ImageURL, T("Related artist"), iconUser)
+		}
+		if album {
+			a.searchLink(lib, pageAlbum, tr.Album.ID, tr.Album.Name, tr.Album.ImageURL, T("Related album"), iconAlbum)
+		}
+	})
+}
+
+func (a *app) searchLink(lib *library, page pageKind, id, name, cover, note string, glyph *ui.SVG) ui.Element {
+	return a.coverChoice(a.pal, glyph, cover, name, note).
+		Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Background(a.pal.subtle), style.Hover(style.Background(a.pal.hover)), hoverColor120).
+		OnClick(func() { a.openPage(route{page: page, src: lib.id, id: id}) })
 }
 
 // artistCard is an artist's round photo over their name, opening their page.

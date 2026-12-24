@@ -3,8 +3,6 @@ package app
 import (
 	"errors"
 	"fmt"
-	"image"
-	"image/draw"
 	"os"
 	"slices"
 	"testing"
@@ -285,7 +283,9 @@ func TestSearchPopupFrames(t *testing.T) {
 			tt := ui.NewTester(a.view, 1000, 600)
 			tt.SetDark(dark)
 			tt.Frame()
-			tt.Click("Search")
+			if err := tt.Click(T("Search")); err != nil {
+				t.Fatal(err)
+			}
 			if typed {
 				tt.Type("迷跡")
 				tt.Frame()
@@ -293,13 +293,8 @@ func TestSearchPopupFrames(t *testing.T) {
 			}
 			tt.Advance(time.Second)
 			tt.Frame()
-			img := tt.Image()
-			s := float32(img.Bounds().Dx()) / 1000
-			crop := image.Rect(0, 0, int((sidebarWidth+60)*s), int(360*s))
-			out := image.NewRGBA(image.Rect(0, 0, crop.Dx(), crop.Dy()))
-			draw.Draw(out, out.Bounds(), img, crop.Min, draw.Src)
 			name := fmt.Sprintf("search-dark%v-typed%v.png", dark, typed)
-			saveFrame(t, dir, name, out)
+			saveFrame(t, dir, name, tt.Image())
 		}
 	}
 }

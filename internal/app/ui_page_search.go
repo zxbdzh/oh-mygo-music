@@ -76,6 +76,9 @@ func queryWords(query string) []string {
 
 // searchWords 是当前查找栏里要标出的词；查找栏收起或没有输入时为空。
 func (a *app) searchWords() []string {
+	if a.route.page == pageSearch {
+		return queryWords(a.route.query)
+	}
 	s := &a.localSearch
 	// 别的页面沿用歌单留下的状态，不标。
 	if s.key != a.localSearchKey() || s.open == nil || !s.open.Peek() {
