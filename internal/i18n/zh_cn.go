@@ -1973,9 +1973,12 @@ var zhCN = map[string]string{
 	"Coding Agents": "编程智能体",
 	"Try asking an agent to “play something calm while I refactor”, “tell me about this song” or “make a playlist of 90s Britpop”.": "试着对智能体说：“重构的时候放点舒缓的音乐”“介绍一下这首歌”或“做一个 90 年代英伦摇滚歌单”。",
 	"Start a new session of it to use MyGo Music": "开启新会话即可使用 MyGo Music",
-	"Add to Queue":       "添加到播放队列",
-	"Playing next":       "将在下一首播放",
-	"Added to the queue": "已添加到播放队列",
+	"Add to Queue":                       "加入待播",
+	"Playing next":                       "将在下一首播放",
+	"Added to the queue":                 "已添加到播放队列",
+	"Adding playlist to queue…":          "正在将歌单加入待播…",
+	"Added %s to queue":                  "已将 %s 加入待播",
+	"No playable songs in this playlist": "歌单里没有可播放的歌曲",
 
 	"The suggestion is on screen: adding it is the user's click": "建议已显示在窗口里，加进歌单由用户自己点",
 

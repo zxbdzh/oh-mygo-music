@@ -595,6 +595,8 @@ func TestFixedPlaylist(t *testing.T) {
 	if err := chooseMenuItem(tt, "Delete Playlist…"); err == nil {
 		t.Error("the sidebar offered to delete the fixed playlist")
 	}
+	// 固定歌单允许加入待播，检查完禁止的编辑项后要关掉仍打开的菜单。
+	closeMenu(tt)
 	tt.Frame()
 	// 直接改 route 不会通知已挂载的页面，和用户一样从侧栏打开固定歌单。
 	if err := tt.Click("我喜欢的音乐"); err != nil {

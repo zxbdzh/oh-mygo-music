@@ -438,8 +438,7 @@ func TestCommentsGoWithoutCapability(t *testing.T) {
 	}
 }
 
-// The menus of a playlist offer what the source can do of renaming and deleting,
-// and no menu at all without either.
+// 歌单管理菜单跟随音源的编辑能力，加入待播和置顶仍可独立使用。
 func TestPlaylistMenuGoesWithoutCapability(t *testing.T) {
 	menu := func(t *testing.T, a *app, tt *ui.Tester) []string {
 		t.Helper()
@@ -471,7 +470,7 @@ func TestPlaylistMenuGoesWithoutCapability(t *testing.T) {
 	}
 	a.deleting.open.Set(false)
 	without(a, "deletePlaylist")
-	// 置顶和排序是本机操作，不靠音源；音源什么都做不了时，菜单里只剩它们。
+	// 本机操作不依赖音源是否允许重命名或删除。
 	for _, item := range menu(t, a, tt) {
 		if item == "Rename…" || item == "Delete Playlist…" {
 			t.Errorf("offered %q without being able to", item)

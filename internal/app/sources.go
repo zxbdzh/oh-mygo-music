@@ -101,6 +101,7 @@ type library struct {
 
 	playlists map[string]*music.Playlist
 	loadingPl map[string]bool
+	queuingPl map[string]bool
 	plAt      map[string]time.Time // when each playlist loaded was asked for
 	freshPl   map[string]bool      // the loaded playlists being asked for anew
 	plErr     map[string]string
@@ -161,6 +162,7 @@ func (l *library) forgetPages() {
 	l.homeLoading = false
 	l.playlists = map[string]*music.Playlist{}
 	l.loadingPl = map[string]bool{}
+	l.queuingPl = map[string]bool{}
 	l.plAt = map[string]time.Time{}
 	l.freshPl = map[string]bool{}
 	l.plErr = map[string]string{}

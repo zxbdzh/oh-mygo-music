@@ -172,6 +172,7 @@ func (a *app) playlistCard(pl *music.Playlist) {
 	r := route{page: pagePlaylist, id: id}
 	var art ui.Element
 	card := a.coverCard(pl.Name, pl.ImageURL, playlistLine(pl), func() { a.loadPlaylist(lib, id, true) }, func(got ui.Element) { art = got; a.flyCard(got, r, pl.ImageURL) })
+	card.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
 	card.OnClick(func() {
 		a.flyFrom(art, pl.ImageURL, r, a.playlists[id] != nil)
 		a.open(r)
@@ -380,8 +381,8 @@ func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, split boo
 			}
 			a.collectionAction(icon, label).Key("save").OnClick(func() { a.toggleSaved(*pl) })
 		}
-		if mine := a.editable(pl.ID); mine != nil && (a.can("renamePlaylist") || a.can("deletePlaylist")) {
-			a.collectionAction(iconMore, T("More")).Key("more").Menu(func(m *ui.Menu) { a.playlistMenu(m, mine) })
+		if len(pl.Tracks) > 0 || a.editable(pl.ID) != nil && (a.can("renamePlaylist") || a.can("deletePlaylist")) {
+			a.collectionAction(iconMore, T("More")).Key("more").Menu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
 		}
 	}
 	if split {

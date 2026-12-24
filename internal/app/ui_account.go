@@ -553,17 +553,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 					})
 					ui.Text(pl.Name).Style(style.FontSize(13), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 				})
-				switch {
-				case mine && pl.Fixed:
-				case mine:
-					b.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
-				case !mine && a.can("savePlaylist"):
-					b.ContextMenu(func(m *ui.Menu) {
-						m.Item(T("Remove from Saved")).OnClick(func() {
-							a.toggleSaved(*pl)
-						})
-					})
-				}
+				b.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
 				b.OnClick(func() {
 					a.open(route{page: pagePlaylist, id: pl.ID})
 				})
@@ -572,10 +562,21 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 	})
 }
 
-// playlistMenu has what can be done with a playlist of the listener's: pin it
-// to the top, move it among the pinned, or, as far as the source can, rename
-// or delete it.
+// 从侧栏、推荐卡片或详情加入的都是整张歌单，不能受当前页筛选影响。
 func (a *app) playlistMenu(m *ui.Menu, pl *music.Playlist) {
+	lib, id := a.library, pl.ID
+	m.Item(T("Add to Queue")).Icon(menuIcon(iconQueue)).Disabled(lib.queuingPl[id] || id == "").OnClick(func() {
+		a.queuePlaylist(lib, id)
+	})
+	mine := a.editable(id)
+	if mine == nil {
+		if a.isSaved(pl) && a.can("savePlaylist") {
+			m.Item(T("Remove from Saved")).OnClick(func() { a.toggleSaved(*pl) })
+		}
+		return
+	}
+	pl = mine
+	m.Separator()
 	pins := a.pinsOf()
 	at := slices.Index(pins, pl.ID)
 	if at > 0 {
