@@ -42,6 +42,7 @@ type Card struct {
 	Square             bool
 	Cover              image.Image
 	Lines              []Line
+	Message, Byline    string
 	QR                 QRPlacement
 	Palette            CardPalette
 	Font               CardFont
@@ -90,8 +91,16 @@ func (card Card) qrBox(size int) image.Rectangle {
 		left := int(math.Round(float64(card.QR.X) * CardWidth))
 		top := int(math.Round(float64(card.QR.Y) * float64(height)))
 		// 预览和导出共用这里，拖到边缘时整体回收，静区不会被裁切。
-		left = max(QRMargin, min(left, CardWidth-QRMargin-size))
-		top = max(QRMargin, min(top, height-QRMargin-size))
+		snap := func(value, limit int) int {
+			switch {
+			case value < QRMargin+32:
+				return QRMargin
+			case value > limit-QRMargin-32:
+				return limit - QRMargin
+			}
+			return value
+		}
+		left, top = snap(left, CardWidth-size), snap(top, height-size)
 		return image.Rect(left, top, left+size, top+size)
 	}
 	right := CardWidth - 88
@@ -106,14 +115,24 @@ func (card Card) qrBox(size int) image.Rectangle {
 	return image.Rect(right-size, height-64-size, right, height-64)
 }
 
-// QRRect 返回最终 PNG 里二维码块的像素矩形（含静区），供预览定位可拖动区域。
-// ok 为 false 表示卡片没有可用的链接。
-func (card Card) QRRect() (image.Rectangle, bool) {
-	code, size, err := card.qrCode()
-	if err != nil || code == nil {
-		return image.Rectangle{}, false
+// 按最终行高避开整段正文（含译文、寄语和落款），让二维码旁的角标也留在安全带内。
+func (card Card) avoidText(box image.Rectangle, layout cardLayout, top, height int) QRPlacement {
+	const gap = 20
+	start := QRMargin
+	if card.Template == "story" {
+		start = layout.top // 片头保留歌名与艺人
 	}
-	return card.qrBox(size), true
+	if box.Min.Y >= start && (height == 0 || box.Max.Y+gap <= top || box.Min.Y >= top+height+gap) {
+		return card.QR
+	}
+	// 优先选最近的一侧。下方的页脚会按二维码位置重新为曲名让位。
+	above := top - gap - box.Dy()
+	below := card.cardHeight() - 64 - box.Dy()
+	y := below
+	if above >= start && box.Min.Y-above < below-box.Min.Y {
+		y = max(start, min(above, box.Min.Y))
+	}
+	return QRPlacement{Set: true, X: card.QR.X, Y: float32(y) / float32(card.cardHeight())}
 }
 
 // PageURL 只接受来源给出的网页地址；播放地址或文件路径不能用作缺省替代。
@@ -348,13 +367,24 @@ func (painter *cardPainter) textHeightWithFont(text string, size int, bold, seri
 }
 
 func (painter *cardPainter) lyricBlock(lines []Line, layout cardLayout, top int, paint bool) int {
+	hasHighlight := false
+	for _, line := range lines {
+		hasHighlight = hasHighlight || line.Highlight
+	}
 	for index, line := range lines {
 		if index > 0 {
 			top += 24
 		}
 		size, bold := layout.size, layout.bold
-		if line.Text == "…" {
+		ink := layout.ink
+		switch {
+		case line.Text == "…":
 			size, bold = 30, false
+		case line.Highlight:
+			size = size * 6 / 5
+		case hasHighlight:
+			size, bold = max(24, size*4/5), false
+			ink = blend(layout.ink, layout.muted, 0.7)
 		}
 		face := painter.face(size, bold, layout.serif)
 		rows := wrap(line.Text, face, layout.width)
@@ -368,13 +398,13 @@ func (painter *cardPainter) lyricBlock(lines []Line, layout cardLayout, top int,
 				balanceLyricPair(line.Text, rows, face, layout.width)
 			}
 			var marker color.NRGBA
-			if len(lines) == 1 && len(rows) <= 2 && line.Text != "…" {
+			if line.Highlight || len(lines) == 1 && len(rows) <= 2 && line.Text != "…" {
 				marker = layout.marker
 			}
 			if layout.shadow {
 				painter.drawLines(rows, face, step, layout.left+1, top+3, layout.width, color.NRGBA{0, 0, 0, 170}, layout.center, color.NRGBA{})
 			}
-			painter.drawLines(rows, face, step, layout.left, top, layout.width, layout.ink, layout.center, marker)
+			painter.drawLines(rows, face, step, layout.left, top, layout.width, ink, layout.center, marker)
 		}
 		top += len(rows) * step
 		if line.Translation != "" {
@@ -554,24 +584,22 @@ func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight i
 	footer := height - 64 - footerHeight
 	layout.bottom = footer - 68
 	lightSurface := theme.palette == PaletteLight || theme.palette == PaletteMonochrome
-	// 先确定文字可用高度，四种可变版式缩字试排时不必反复缩放原图、绘制阴影。
+	// 先确定各模板能容纳的高度，缩字试排时不必反复缩放原图、绘制阴影。
 	switch card.Template {
 	case "cinema":
+		frame := image.Rect(0, 70, 1200, footer-42)
+		layout.top, layout.bottom = 140, frame.Max.Y-54
+		if !layout.fits(lyricHeight) {
+			return layout
+		}
 		background := color.NRGBA{11, 15, 17, 255}
 		if theme.palette != PaletteFollowCover {
 			background = theme.paper
 		}
 		painter.fill(painter.image.Bounds(), background)
-		frame := image.Rect(0, 70, 1200, footer-42)
 		painter.artwork(card.Cover, frame, 0)
 		painter.cinematicShade(frame, theme.dark, 0)
-		layout.top, layout.bottom = 140, frame.Max.Y-54
 	case "vinyl":
-		ambient := theme.paper
-		if !lightSurface {
-			ambient = theme.dark
-		}
-		painter.ambient(card.Cover, ambient, !lightSurface)
 		side := 474
 		if card.Square {
 			side = 310
@@ -585,21 +613,21 @@ func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight i
 		}
 		artTop += max(0, (layout.bottom-artTop-side-52-lyricHeight)/3)
 		artLeft := (1200 - side*17/10) / 2
-		painter.record(card.Cover, artLeft+side*6/5, artTop+side/2, side/2)
 		sleeve := image.Rect(artLeft, artTop, artLeft+side, artTop+side)
+		layout.top = sleeve.Max.Y + 52
+		if !layout.fits(lyricHeight) {
+			return layout
+		}
+		ambient := theme.paper
+		if !lightSurface {
+			ambient = theme.dark
+		}
+		painter.ambient(card.Cover, ambient, !lightSurface)
+		painter.record(card.Cover, artLeft+side*6/5, artTop+side/2, side/2)
 		painter.shadow(sleeve, 4, 26)
 		painter.artwork(card.Cover, sleeve, 4)
 		painter.sleeveLight(sleeve)
-		layout.top = sleeve.Max.Y + 52
 	case "polaroid":
-		painter.ambient(card.Cover, theme.paper, false)
-		paper := image.Rect(48, 36, 1152, height-28)
-		painter.shadow(paper, 6, 20)
-		paperColor := color.NRGBA{253, 253, 249, 255}
-		if theme.palette != PaletteFollowCover {
-			paperColor = theme.paper
-		}
-		painter.rounded(paper, 6, paperColor)
 		photoHeight := min(790, layout.bottom-88-lyricHeight-74)
 		if card.Square {
 			photoHeight = min(540, photoHeight)
@@ -608,10 +636,30 @@ func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight i
 			photoHeight = min(1024, layout.bottom-118)
 		}
 		photo := image.Rect(88, 78, 1112, 78+max(220, photoHeight))
+		layout.top = photo.Max.Y + 40
+		if !layout.fits(lyricHeight) {
+			return layout
+		}
+		painter.ambient(card.Cover, theme.paper, false)
+		paper := image.Rect(48, 36, 1152, height-28)
+		painter.shadow(paper, 6, 20)
+		paperColor := color.NRGBA{253, 253, 249, 255}
+		if theme.palette != PaletteFollowCover {
+			paperColor = theme.paper
+		}
+		painter.rounded(paper, 6, paperColor)
 		painter.artwork(card.Cover, photo, 1)
 		painter.overlay(image.Rect(photo.Min.X, photo.Max.Y-2, photo.Max.X, photo.Max.Y), color.NRGBA{14, 25, 22, 30})
-		layout.top = photo.Max.Y + 40
 	case "ticket":
+		bannerHeight := min(570, layout.bottom-66-lyricHeight-96)
+		if lyricHeight == 0 {
+			bannerHeight = layout.bottom - 124
+		}
+		banner := image.Rect(74, 66, 1126, 66+max(224, bannerHeight))
+		layout.top = banner.Max.Y + 58
+		if !layout.fits(lyricHeight) {
+			return layout
+		}
 		painter.fill(painter.image.Bounds(), theme.paper)
 		paper := image.Rect(50, 42, 1150, height-30)
 		painter.shadow(paper, 24, 16)
@@ -620,14 +668,8 @@ func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight i
 			paperColor = theme.paper
 		}
 		painter.rounded(paper, 24, paperColor)
-		bannerHeight := min(570, layout.bottom-66-lyricHeight-96)
-		if lyricHeight == 0 {
-			bannerHeight = layout.bottom - 124
-		}
-		banner := image.Rect(74, 66, 1126, 66+max(224, bannerHeight))
 		painter.artwork(card.Cover, banner, 13)
 		painter.cinematicShade(banner, theme.dark, 13)
-		layout.top = banner.Max.Y + 58
 	case "poster":
 		coverSide := 290
 		coverTop := 88
@@ -714,7 +756,6 @@ func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight i
 		painter.textWithFont(card.Title, titleSize, true, layout.serif, headerLeft, headerTop, headerWidth, layout.ink, false)
 		painter.text(card.Artist, artistSize, false, headerLeft, artistTop, headerWidth, layout.muted, false)
 	default:
-		painter.ambient(card.Cover, theme.paper, false)
 		side, artTop := 624, 88
 		if card.Square {
 			side, artTop = 400, 70
@@ -725,10 +766,14 @@ func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight i
 		side = min(side, max(280, layout.bottom-artTop-64-lyricHeight))
 		artTop += max(0, (layout.bottom-artTop-side-64-lyricHeight)/3)
 		art := image.Rect((1200-side)/2, artTop, (1200+side)/2, artTop+side)
+		layout.top = art.Max.Y + 54
+		if !layout.fits(lyricHeight) {
+			return layout
+		}
+		painter.ambient(card.Cover, theme.paper, false)
 		painter.shadow(art, 18, 24)
 		painter.rounded(art.Inset(-10), 24, color.NRGBA{255, 255, 255, 200})
 		painter.artwork(card.Cover, art, 16)
-		layout.top = art.Max.Y + 54
 	}
 	painter.grain(0.7)
 	painter.footer(card, layout, footer, qrSize, theme)
@@ -774,8 +819,48 @@ func (layout cardLayout) fits(lyricHeight int) bool {
 	return layout.top >= 0 && lyricHeight <= layout.bottom-layout.top
 }
 
+// 寄语和落款与歌词共用一次试排，放不下时整体缩排，不截断用户文字。
+func (painter *cardPainter) cardText(card Card, lines []Line, layout cardLayout, top int, paint bool) int {
+	top = painter.lyricBlock(lines, layout, top, paint)
+	if card.Message == "" && card.Byline == "" {
+		return top
+	}
+	if len(lines) > 0 {
+		if paint {
+			x := layout.left
+			if layout.center {
+				x += (layout.width - 48) / 2
+			}
+			painter.overlay(image.Rect(x, top+14, x+48, top+17), alpha(layout.muted, 170))
+		}
+		top += 36
+	}
+	size := min(36, max(24, layout.translationSize+4))
+	for i, line := range []string{card.Message, card.Byline} {
+		if line == "" {
+			continue
+		}
+		ink := layout.ink
+		if i == 1 {
+			if card.Message != "" {
+				top += 6
+			}
+			size, ink = max(20, size*3/4), layout.muted
+		}
+		if paint {
+			if layout.shadow {
+				painter.text(line, size, false, layout.left+1, top+2, layout.width, color.NRGBA{0, 0, 0, 160}, layout.center)
+			}
+			top = painter.text(line, size, false, layout.left, top, layout.width, ink, layout.center)
+		} else {
+			top += painter.textHeight(line, size, false, layout.width)
+		}
+	}
+	return top
+}
+
 func layoutFits(painter *cardPainter, card Card, height, qrSize int, lines []Line, layout cardLayout, theme cardTheme) (cardLayout, int, bool) {
-	lyricHeight := painter.lyricBlock(lines, layout, 0, false)
+	lyricHeight := painter.cardText(card, lines, layout, 0, false)
 	_, _, footerHeight, _ := painter.footerMetrics(card, qrSize)
 	if lyricHeight > height-420 || footerHeight > height-420 {
 		return layout, lyricHeight, false
@@ -787,12 +872,18 @@ func layoutFits(painter *cardPainter, card Card, height, qrSize int, lines []Lin
 
 // Render 直接生成最终分辨率 PNG，预览也使用这些像素，不依赖测试器或桌面截图。
 func Render(card Card) ([]byte, error) {
+	data, _, err := RenderWithQR(card)
+	return data, err
+}
+
+// RenderWithQR 一并返回成图中的实际落点，预览拖动框不会再按用户松手前的请求位置猜测。
+func RenderWithQR(card Card) ([]byte, image.Rectangle, error) {
 	height := card.cardHeight()
 	painter := &cardPainter{image: image.NewRGBA(image.Rect(0, 0, CardWidth, height)), faces: make(map[faceKey]font.Face)}
 	defer painter.close()
 	code, qrSize, err := card.qrCode()
 	if err != nil {
-		return nil, err
+		return nil, image.Rectangle{}, err
 	}
 	theme := themeForCard(card)
 	layout := scaledTypography(typography(card.Template, theme), card.TextSize)
@@ -815,7 +906,8 @@ func Render(card Card) ([]byte, error) {
 		minimum.translationSize = min(minimum.translationSize, layout.floorTranslation)
 	}
 	// 先在当前字号档内缩小，保留用户完整选择的歌词。
-	for {
+	var box image.Rectangle
+	for moved := false; ; {
 		composed, lyricHeight, fits := layoutFits(painter, card, height, qrSize, lines, layout, theme)
 		if fits {
 			layout = composed
@@ -824,29 +916,45 @@ func Render(card Card) ([]byte, error) {
 			if layout.middle {
 				top = layout.top + space/2
 			}
-			if card.Template == "cinema" {
+			if card.Template == "cinema" || card.Template == "story" {
 				top = layout.bottom - lyricHeight
+			}
+			if code != nil {
+				box = card.qrBox(qrSize)
+				if card.QR.Set {
+					if safe := card.avoidText(box, layout, top, lyricHeight); safe != card.QR {
+						// 挪入页脚可能改变标题行数；二次仍冲突则回到模板默认安全位。
+						if moved {
+							safe = QRPlacement{}
+						}
+						card.QR, moved = safe, true
+						continue
+					}
+				}
+			}
+			if card.Template == "cinema" {
 				// 只有字幕区始终是暗底，页脚仍用所选配色的文字色。
 				layout.ink, layout.muted = color.NRGBA{255, 244, 216, 255}, color.NRGBA{222, 227, 224, 255}
 				if lyricHeight > 0 {
 					// 选句变多时字幕会向上延伸，暗部必须一起跟随，避免亮色人像吞掉译文。
 					painter.subtitleShade(image.Rect(0, max(70, top-140), 1200, layout.bottom+54), top)
 				}
-			} else if card.Template == "story" {
-				// 封面故事的歌词放在底部，避开封面标题与视觉中心。
-				top = layout.bottom - lyricHeight
 			}
-			painter.lyricBlock(lines, layout, top, true)
+			painter.cardText(card, lines, layout, top, true)
 			break
 		}
 		var shrunk bool
 		layout, shrunk = shrinkTypography(layout, minimum)
 		if !shrunk {
-			return nil, ErrCapacity
+			if code != nil && card.QR.Set {
+				// 手动落点挤窄页脚时，不能把原本可导出的卡片误报为容量不足。
+				card.QR = QRPlacement{}
+				continue
+			}
+			return nil, image.Rectangle{}, ErrCapacity
 		}
 	}
 	if code != nil {
-		box := card.qrBox(qrSize)
 		left, qrTop, right := box.Min.X, box.Min.Y, box.Max.X
 		painter.rounded(image.Rect(left-5, qrTop-5, right+5, qrTop+qrSize+5), 10, color.NRGBA{255, 255, 255, 255})
 		// 逐模块整数缩放并保留四格静区；此版本 qr.Image 的 At 不处理 Scale。
@@ -869,7 +977,7 @@ func Render(card Card) ([]byte, error) {
 	}
 	var output bytes.Buffer
 	if err := png.Encode(&output, painter.image); err != nil {
-		return nil, err
+		return nil, image.Rectangle{}, err
 	}
-	return output.Bytes(), nil
+	return output.Bytes(), box, nil
 }

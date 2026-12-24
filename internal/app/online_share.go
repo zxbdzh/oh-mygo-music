@@ -117,12 +117,7 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 	draft.metadata = &metadata
 	draft.shareCover = cover
 	if draft.cardSnapshot == nil {
-		presentation := a.sharePresentation(draft)
-		card := sharecard.Card{Title: draft.track.Name, Artist: draft.track.ArtistNames(),
-			Template: presentation.template, Square: presentation.square,
-			Cover: draft.cover, Lines: a.shareFragment(draft), QR: draft.qrPlacement()}
-		// 快照要带上四个外观开关，否则发布后的预览和后台交付会退回默认样子。
-		presentation.appearance(&card)
+		card := a.shareImageCard(draft)
 		draft.cardSnapshot = &card
 	}
 	generation := task.generation
@@ -133,7 +128,7 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		}
 		// 只停止本机处理和等待，不能把已交给服务端的分享冒充为已撤销。
 		draft.onlinePublishing = false
-		defer a.shareChanged(draft)
+		defer a.sharePublishFinished(draft)
 		draft.onlineError, draft.status = context.Canceled, task.status
 		task.retry = func() { a.retryBackgroundShare(draft) }
 	}
@@ -427,13 +422,21 @@ func (a *app) shareUploadProgress(task *backgroundTask, generation uint64) func(
 	}
 }
 
+// 发布中途重开的是只读任务；解锁前切到副本，以免下一次修改仍在渲染已提交的旧图。
+func (a *app) sharePublishFinished(draft *shareDraft) {
+	a.shareChanged(draft)
+	if a.sharing == draft && ensureSignal(&draft.open).Peek() {
+		a.openBackgroundShare(draft)
+	}
+}
+
 func (a *app) finishOnlineShare(draft *shareDraft, result *shareResult, err error, generation uint64, snapshot string) {
 	a.post(func() {
 		task := draft.backgroundTask
 		if task == nil || task.removed || task.generation != generation || task.state != backgroundTaskRunning || a.quitting {
 			return
 		}
-		defer a.shareChanged(draft)
+		defer a.sharePublishFinished(draft)
 		draft.onlinePublishing = false
 		draft.onlineError = err
 		if err != nil {

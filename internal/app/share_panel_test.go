@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"errors"
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,19 +45,22 @@ func openPanelApp(t *testing.T, first string) (*app, *shareDraft, *ui.Tester, ch
 	return a, a.sharing, tester, posted
 }
 
-// 点缩略图切换模板，和文字下拉走同一条更新路径，模板选择写进设置。
+// 来回切换模板只取本轮的成图，不重复渲染九张预览。
 func TestShareThumbnailSwitchesTemplate(t *testing.T) {
 	a, draft, tester, posted := panelApp(t)
+	vinyl := draft.previews["vinyl"]
+	if len(vinyl.data) == 0 || vinyl.rect.Empty() {
+		t.Fatal("missing vinyl preview or QR placement")
+	}
 	if err := tester.Click("Vinyl"); err != nil {
 		t.Fatal(err)
 	}
 	if a.settings.CardTemplate != "vinyl" || a.sharePresentation(draft).template != "vinyl" {
 		t.Fatalf("thumbnail did not switch the template: %q", a.settings.CardTemplate)
 	}
-	until(t, posted, func() bool { tester.Frame(); return len(draft.thumbs) == len(cardTemplates) })
-	// 换模板后当前模板的缩略图也换成新卡片，而不是留着旧图。
-	if draft.thumbs["vinyl"] == nil {
-		t.Fatal("no thumbnail for the newly chosen template")
+	until(t, posted, func() bool { tester.Frame(); return !draft.rendering })
+	if len(draft.png) == 0 || &draft.png[0] != &vinyl.data[0] || draft.qrRect != vinyl.rect || draft.thumbs["vinyl"] != vinyl.bitmap || draft.thumbFill != nil {
+		t.Fatal("switching templates did not reuse the rendered PNG, QR and thumbnail")
 	}
 	// 点回极简：设置和草稿都跟着回到默认模板。
 	if err := tester.Click("Minimal"); err != nil {
@@ -64,6 +68,80 @@ func TestShareThumbnailSwitchesTemplate(t *testing.T) {
 	}
 	if a.settings.CardTemplate != "" || a.sharePresentation(draft).template != "" {
 		t.Fatalf("thumbnail did not switch the template back: %q", a.settings.CardTemplate)
+	}
+}
+
+// 方形候选必须使用实际导出画幅，切回竖版后不能复用方图或旧容量。
+func TestShareSquareThumbnailsMatchExport(t *testing.T) {
+	a, draft, tester, posted := openPanelApp(t, strings.Repeat("A", 12))
+	until(t, posted, func() bool { tester.Frame(); return len(draft.png) > 0 })
+	// 十二行在黑胶竖版有空间，方形的封面与页脚之间却放不下。
+	draft.edits.breaks = map[int]string{0: strings.Repeat("A\n", 11) + "A"}
+	chooseShareMenuItem(t, tester, "Card Size", "Square (1:1)")
+	until(t, posted, func() bool { tester.Frame(); return len(draft.thumbs)+len(draft.thumbCapacity) == len(cardTemplates) })
+	if !draft.thumbCapacity["vinyl"] || draft.thumbs["vinyl"] != nil {
+		t.Fatal("a portrait thumbnail hid the square vinyl capacity error")
+	}
+	for id, thumb := range draft.thumbs {
+		if w, h := thumb.Size(); w != h {
+			t.Fatalf("%q square thumbnail is %dx%d", id, w, h)
+		}
+	}
+	cached := draft.previews["note"]
+	if len(cached.data) == 0 {
+		t.Fatal("no square note preview")
+	}
+	a.chooseCardTemplate(draft, draft.presentation, "note")
+	until(t, posted, func() bool { tester.Frame(); return !draft.rendering })
+	if len(draft.png) == 0 || &draft.png[0] != &cached.data[0] {
+		t.Fatal("square export did not reuse the thumbnail source")
+	}
+	if w, h := draft.preview.Size(); w != h || w != sharecard.CardWidth {
+		t.Fatalf("wrong export size: %dx%d", w, h)
+	}
+	chooseShareMenuItem(t, tester, "Card Size", "Portrait (3:4)")
+	if draft.previews != nil || draft.thumbs != nil || draft.thumbCapacity != nil {
+		t.Fatal("switching ratio kept square previews")
+	}
+	until(t, posted, func() bool { tester.Frame(); return draft.thumbs["vinyl"] != nil || draft.thumbCapacity["vinyl"] })
+	if draft.thumbs["vinyl"] == nil {
+		t.Fatal("a square capacity error hid the portrait vinyl thumbnail")
+	}
+}
+
+// 寄语、署名、重点和手动换行仅用于图片；复制与线上快照仍使用未编辑的歌词。
+func TestShareImageEditsStayLocal(t *testing.T) {
+	a, draft, tester, posted := openPanelApp(t, "First")
+	until(t, posted, func() bool { tester.Frame(); return len(draft.png) > 0 })
+	before := draft.png
+	if ready := draft.previews[draft.presentation.template]; len(ready.data) == 0 || &ready.data[0] != &before[0] {
+		t.Fatal("the main preview was not reusable until its thumbnail arrived")
+	}
+	metadata, err := a.onlineShareMetadata(draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := shareRequestSnapshot(metadata, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft.edits = shareEdits{highlight: 1, breaks: map[int]string{0: "Fi\nrst"}, message: "My message", signature: "Someone", date: "12.24"}
+	a.requestShareRender()
+	if draft.thumbs != nil || draft.previews != nil || len(draft.png) != 0 {
+		t.Fatal("old image still available while editing")
+	}
+	until(t, posted, func() bool { tester.Frame(); return len(draft.png) > 0 })
+	card := draft.thumbSource
+	if bytes.Equal(before, draft.png) || card.Message != "My message" || !strings.Contains(card.Byline, "12.24") || !strings.Contains(card.Byline, "Someone") ||
+		len(card.Lines) != 1 || !card.Lines[0].Highlight || card.Lines[0].Text != "Fi\nrst" {
+		t.Fatalf("missing edits in PNG source: %+v", card)
+	}
+	after, err := a.onlineShareMetadata(draft)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := shareRequestSnapshot(after, nil); err != nil || got != key || sharecard.Text(a.shareFragment(draft)) != "First\nOne" {
+		t.Fatal("picture-only edits leaked into online metadata or copied lyrics")
 	}
 }
 
@@ -122,6 +200,25 @@ func TestShareThumbsInvalidateOnContentChange(t *testing.T) {
 	until(t, posted, func() bool { tester.Frame(); return len(draft.thumbs) == len(cardTemplates) })
 	if len(draft.thumbCapacity) != 0 {
 		t.Fatalf("short lyrics did not fit every template: %v", draft.thumbCapacity)
+	}
+}
+
+// 关面板期间歌词才返回时，重开同一份草稿不能卡在加载中或丢掉寄语。
+func TestShareReopenAfterLyricsArrivedWhileClosed(t *testing.T) {
+	a, draft, tester, posted := openPanelApp(t, "First")
+	draft.edits.message = "Keep this note"
+	draft.closeSheet()
+	runPost(t, posted)
+	if draft.rendering || draft.thumbFill != nil {
+		t.Fatal("a closed draft started rendering")
+	}
+	a.openShare(draft.track)
+	if draft.loading {
+		t.Fatal("reopened draft is waiting for a result that already arrived")
+	}
+	until(t, posted, func() bool { tester.Frame(); return len(draft.png) > 0 })
+	if draft.thumbSource.Message != "Keep this note" || len(draft.thumbSource.Lines) != 1 {
+		t.Fatal("reopened preview lost the message or the loaded lyrics")
 	}
 }
 
@@ -234,12 +331,12 @@ func TestShareThumbsStopWhenPanelClosesMidFill(t *testing.T) {
 	defer func() { renderShareCard = previous }()
 	var renders atomic.Int32
 	started, release := make(chan struct{}), make(chan struct{})
-	renderShareCard = func(sharecard.Card) ([]byte, error) {
+	renderShareCard = func(sharecard.Card) ([]byte, image.Rectangle, error) {
 		if renders.Add(1) == 1 {
 			close(started)
 			<-release
 		}
-		return nil, errors.New("stopped")
+		return nil, image.Rectangle{}, errors.New("stopped")
 	}
 	a.fillShareThumbs(draft, draft.renderSerial, sharecardCardForTest(draft), nil)
 	<-started
@@ -249,6 +346,45 @@ func TestShareThumbsStopWhenPanelClosesMidFill(t *testing.T) {
 	until(t, posted, func() bool { return draft.thumbFill == nil })
 	if renders.Load() != 1 {
 		t.Fatalf("rendered %d templates after the panel closed", renders.Load())
+	}
+}
+
+// 发布后从同一首歌重开编辑，私有寄语只改变编辑器图片，旧任务保留发布时的图。
+func TestShareReopenedEditsKeepPublishedImage(t *testing.T) {
+	for _, when := range []string{"during", "after"} {
+		t.Run(when, func(t *testing.T) {
+			a, tester, posted, uploads := onlineCardOutputApp(t)
+			until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+			original := a.sharing
+			original.edits = shareEdits{message: "For you", breaks: map[int]string{1: "A\nB"}}
+			a.requestShareRender()
+			until(t, posted, func() bool { tester.Frame(); return len(original.png) > 0 })
+			if err := tester.Click("Create Listen Link"); err != nil {
+				t.Fatal(err)
+			}
+			if when == "during" {
+				a.openShare(original.track)
+			}
+			awaitShareSucceeded(t, a, tester, posted)
+			if original.cardSnapshot == nil || original.cardSnapshot.Message != "For you" {
+				t.Fatal("message missing from published image snapshot")
+			}
+			if when == "after" {
+				a.openShare(original.track)
+			}
+			editor := a.sharing
+			t.Cleanup(editor.closeSheet)
+			editor.edits.message = "Changed"
+			delete(editor.edits.breaks, 1)
+			a.requestShareRender()
+			until(t, posted, func() bool { tester.Frame(); return len(editor.png) > 0 })
+			if editor.thumbSource.Message != "Changed" || len(original.png) == 0 || bytes.Equal(editor.png, original.png) || original.edits.breaks[1] == "" || original.cardSnapshot.Message != "For you" {
+				t.Fatal("edited card reused or mutated the published snapshot")
+			}
+			if editor.pngURL != original.onlineURL || uploads.Load() != 1 {
+				t.Fatal("a local edit changed the listening link")
+			}
+		})
 	}
 }
 

@@ -110,13 +110,16 @@ func TestRenderQRCodeAtCustomPosition(t *testing.T) {
 	}{
 		{"top left", false, sharecard.QRPlacement{X: 0, Y: 0, Set: true}, image.Pt(sharecard.QRMargin, sharecard.QRMargin)},
 		{"bottom right clamp", false, sharecard.QRPlacement{X: 2, Y: 2, Set: true}, image.Pt(sharecard.CardWidth-sharecard.QRMargin, 1600-sharecard.QRMargin)},
-		{"square middle", true, sharecard.QRPlacement{X: .5, Y: .5, Set: true}, image.Pt(600, 600)},
+		{"square clear of lyrics", true, sharecard.QRPlacement{X: .5, Y: .25, Set: true}, image.Pt(600, 300)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			card := frameCard("", test.square)
 			card.QR = test.qr
-			box, ok := card.QRRect()
-			if !ok {
+			data, box, err := sharecard.RenderWithQR(card)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if box.Empty() {
 				t.Fatal("no QR box")
 			}
 			if test.name == "bottom right clamp" {
@@ -125,10 +128,6 @@ func TestRenderQRCodeAtCustomPosition(t *testing.T) {
 				}
 			} else if box.Min != test.wantMin {
 				t.Fatalf("QR box starts at %v, want %v", box.Min, test.wantMin)
-			}
-			data, err := sharecard.Render(card)
-			if err != nil {
-				t.Fatal(err)
 			}
 			decoded, err := png.Decode(bytes.NewReader(data))
 			if err != nil {
@@ -145,6 +144,27 @@ func TestRenderQRCodeAtCustomPosition(t *testing.T) {
 	}
 }
 
+// 拖到方形便签正文中间时要避开重点句、译文和寄语，不能只移动预览里的蓝框。
+func TestDraggedQRAvoidsEditedCardText(t *testing.T) {
+	card := frameCard("note", true)
+	card.Lines[0].Highlight = true
+	card.Message, card.Byline = "Keep this moment.", "A friend"
+	card.QR = sharecard.QRPlacement{X: .48, Y: .35, Set: true}
+	data, box, err := sharecard.RenderWithQR(card)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 方形便签的正文居中排在纸上；中部这一条应始终留给文字。
+	if box.Empty() || box.Overlaps(image.Rect(0, 380, 1200, 576)) {
+		t.Fatalf("QR still covers the text: %v", box)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertQR(t, img, card.URL)
+}
+
 // 未拖动时二维码保持在模板原来的右下角，老卡片的构图不因新功能改变。
 func TestRenderQRCodeKeepsDefaultCorner(t *testing.T) {
 	for _, test := range []struct {
@@ -152,9 +172,9 @@ func TestRenderQRCodeKeepsDefaultCorner(t *testing.T) {
 		right    int
 	}{{"", 1112}, {"cinema", 1112}, {"vinyl", 1112}, {"polaroid", 1088}, {"ticket", 1088}} {
 		card := frameCard(test.template, false)
-		box, ok := card.QRRect()
-		if !ok {
-			t.Fatalf("%q: no QR box", test.template)
+		_, box, err := sharecard.RenderWithQR(card)
+		if err != nil || box.Empty() {
+			t.Fatalf("%q: missing QR box: %v", test.template, err)
 		}
 		if box.Max.X != test.right || box.Max.Y != 1600-64 {
 			t.Fatalf("%q: QR box = %v, want right %d and bottom %d", test.template, box, test.right, 1600-64)
