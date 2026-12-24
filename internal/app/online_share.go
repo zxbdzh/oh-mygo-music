@@ -37,9 +37,9 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		draft.status = T("Could not connect to share service")
 		return
 	}
-	// 草稿在上次发布后被编辑过时，旧快照已不能代表本次发布，必须重新生成。
-	if !a.onlineLinkMatchesDraft(draft) {
-		draft.metadata, draft.cardSnapshot, draft.shareCover = nil, nil, nil
+	// 任务重试沿用当时的图片和歌曲信息，只有编辑稿需要按新选项重建快照。
+	if draft.cardSnapshot == nil && !a.onlineLinkMatchesDraft(draft) {
+		draft.metadata, draft.shareCover = nil, nil
 	}
 	metadata, err := a.onlineShareMetadata(draft)
 	if err != nil {
@@ -70,9 +70,10 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 	for _, existing := range a.backgroundTasks {
 		if existing != draft.backgroundTask && existing.key == taskKey &&
 			existing.state == backgroundTaskRunning && !existing.removed && existing.open != nil {
-			existing.open()
-			a.sharing.closeSheet()
+			// 同一份线上数据可以对应多张不同的图片，不用旧任务替换当前编辑器。
 			existing.hidden = false
+			a.say(T("This link is already being prepared in Background Tasks."))
+			bump(a.tasksRev)
 			return
 		}
 	}
@@ -97,7 +98,8 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	draft.onlinePublishing, draft.onlineError, draft.status = true, nil, T("Checking existing shares…")
 	task := draft.backgroundTask
-	if task == nil || task.removed {
+	// 已成功的任务仍可领取原图；只有失败或取消后的重试才复用任务行。
+	if task == nil || task.removed || task.state == backgroundTaskSucceeded {
 		summary := T("Online Sharing")
 		if artists := draft.track.ArtistNames(); artists != "" {
 			summary += " · " + artists
@@ -425,6 +427,16 @@ func (a *app) shareUploadProgress(task *backgroundTask, generation uint64) func(
 // 发布中途重开的是只读任务；解锁前切到副本，以免下一次修改仍在渲染已提交的旧图。
 func (a *app) sharePublishFinished(draft *shareDraft) {
 	a.shareChanged(draft)
+	// 重试用原任务的快照；只把发布状态同步给后来改过的草稿，不用旧图覆盖它。
+	if editor := a.findShareDraft(draft.track, draft.backgroundTask); editor != nil {
+		editor.onlinePublishing, editor.onlineError, editor.status = false, draft.onlineError, draft.status
+		editor.onlineURL, editor.onlineID = draft.onlineURL, draft.onlineID
+		editor.onlinePublishedRevision, editor.onlinePublishedSnapshot = draft.onlinePublishedRevision, draft.onlinePublishedSnapshot
+		editor.onlineRequestKey, editor.onlineRequestSnapshot = draft.onlineRequestKey, draft.onlineRequestSnapshot
+		if a.sharing == editor && ensureSignal(&editor.open).Peek() {
+			a.requestShareRender()
+		}
+	}
 	if a.sharing == draft && ensureSignal(&draft.open).Peek() {
 		a.openBackgroundShare(draft)
 	}
@@ -479,12 +491,15 @@ func (a *app) retryBackgroundShare(draft *shareDraft) {
 	draft.onlineError = nil
 	draft.onlineURL = ""
 	draft.onlinePublishedSnapshot = ""
-	if draft.backgroundTask != nil {
-		draft.backgroundTask.state = backgroundTaskRunning
-		draft.backgroundTask.status = T("Preparing share…")
-		draft.backgroundTask.hidden = false
-	}
+	// 通过重复检查、真正发起发布后才能标为运行中，否则原任务将无法再重试。
 	a.publishOnlineShare(draft)
+	// 已有编辑稿时，重试期间继续显示这份草稿，但锁定编辑，避免并发提交到同一任务。
+	if draft.onlinePublishing {
+		if editor := a.findShareDraft(draft.track, draft.backgroundTask); editor != nil {
+			editor.onlinePublishing, editor.status = true, draft.status
+			a.shareChanged(editor)
+		}
+	}
 }
 
 func (a *app) onlineShareMetadata(draft *shareDraft) (shareMetadata, error) {

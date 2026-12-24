@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -123,6 +124,9 @@ func (a *app) removeBackgroundTask(task *backgroundTask) {
 		}
 		defer bump(a.tasksRev)
 		task.removed = true
+		if task.kind == backgroundTaskShare {
+			a.parkedShares = slices.DeleteFunc(a.parkedShares, func(d *shareDraft) bool { return d.backgroundTask == task })
+		}
 		copy(a.backgroundTasks[index:], a.backgroundTasks[index+1:])
 		a.backgroundTasks[len(a.backgroundTasks)-1] = nil
 		a.backgroundTasks = a.backgroundTasks[:len(a.backgroundTasks)-1]

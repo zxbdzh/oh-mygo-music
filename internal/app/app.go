@@ -562,6 +562,7 @@ type app struct {
 	videoWorkPath   string
 	nextVideoWork   uint64
 	sharing         *shareDraft
+	parkedShares    []*shareDraft
 	queueOpen       *ui.Signal[bool]
 	queueButton     ui.Element
 	queueDrawer     queueViewState

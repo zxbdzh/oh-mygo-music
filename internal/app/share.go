@@ -139,34 +139,66 @@ func (draft *shareDraft) clipRange() (time.Duration, time.Duration, bool) {
 	return shareClipRange(draft.lines, draft.selected, draft.track.Length(), draft.timingReliable)
 }
 
+// 任务入口只认自己的版本；歌曲入口优先恢复最近编辑的同来源草稿。
+func (a *app) findShareDraft(track music.Track, task *backgroundTask) *shareDraft {
+	matches := func(d *shareDraft) bool {
+		if task != nil {
+			return d.backgroundTask == task && d.cardSnapshot == nil
+		}
+		return track.ID != "" && d.track.Source == track.Source && d.track.ID == track.ID &&
+			(track.PlaybackID == "" || d.track.PlaybackID == track.PlaybackID)
+	}
+	if a.sharing != nil && matches(a.sharing) {
+		return a.sharing
+	}
+	for _, draft := range a.parkedShares {
+		if matches(draft) {
+			return draft
+		}
+	}
+	return nil
+}
+
+// 只在内存中留最近四份未发布的改稿；已发布的随任务移除。候选图不跨面板保留。
+func (a *app) switchShareDraft(next *shareDraft) {
+	old := a.sharing
+	if old == next {
+		return
+	}
+	if old != nil {
+		a.stopSharePreview(old)
+		old.closeSheet()
+		if old.cardSnapshot == nil && !old.exporting {
+			old.preview, old.png = nil, nil
+		}
+		e := old.edits
+		if old.backgroundTask != nil || old.onlineRevision != 0 || old.qr != nil || e.highlight != 0 ||
+			len(e.breaks) != 0 || e.message != "" || e.signature != "" || e.date != "" {
+			a.parkedShares = append([]*shareDraft{old}, a.parkedShares...)
+		}
+	}
+	local := 0
+	a.parkedShares = slices.DeleteFunc(a.parkedShares, func(d *shareDraft) bool {
+		if d == next {
+			return true
+		}
+		if task := d.backgroundTask; task != nil {
+			return task.removed || task == next.backgroundTask
+		}
+		local++
+		return local > 4
+	})
+	a.sharing = next
+}
+
 func (a *app) openShare(track music.Track) {
 	if track.Source == "" && a.library != nil {
 		track.Source = a.library.id
 	}
 	track.Artists = slices.Clone(track.Artists)
-	// 同一首歌再次打开时接回上次的草稿：已生成的链接、后台任务和编辑选择都还在，
-	// 不必重新点「生成收听链接」，任务列表也不会堆出重复条目。
-	if old := a.sharing; old != nil && old.track.ID == track.ID && old.track.Source == track.Source {
-		a.stopSharePreview(old)
-		if task := old.backgroundTask; task != nil && !task.removed {
-			// 同曲从列表重开也要脱离发布快照，否则面板可编辑，成图却始终是旧内容。
-			if old.cardSnapshot != nil && !old.onlinePublishing {
-				a.openBackgroundShare(old)
-				return
-			}
-		} else {
-			// 任务已被清除后不能再把它当作可复制的发布结果。
-			old.backgroundTask, old.metadata, old.shareClient, old.shareCover = nil, nil, nil, nil
-			old.cardSnapshot = nil
-		}
-		ensureSignal(&old.open).Set(true)
-		a.sharing = old
-		a.requestShareRender()
+	if old := a.findShareDraft(track, nil); old != nil {
+		a.openBackgroundShare(old)
 		return
-	}
-	if a.sharing != nil {
-		a.stopSharePreview(a.sharing)
-		a.sharing.closeSheet()
 	}
 	draft := &shareDraft{
 		open: ui.NewSignal(true), track: track, selected: make(map[int]bool),
@@ -181,7 +213,7 @@ func (a *app) openShare(track music.Track) {
 			draft.track.PlaybackID = current.PlaybackID
 		}
 	}
-	a.sharing = draft
+	a.switchShareDraft(draft)
 	a.loadShareLyrics(draft)
 	a.loadShareCover(draft)
 	a.requestShareRender()
@@ -212,10 +244,10 @@ func (a *app) loadShareLyrics(draft *shareDraft) {
 		lines := lyrics.FromSource(answer)
 		a.post(func() {
 			// 同曲重开会复用草稿。关闭期间也要结束加载，但过期请求不能覆盖新歌词。
-			if a.sharing != draft || draft.loadSerial != serial {
+			if draft.loadSerial != serial {
 				return
 			}
-			if fromSource && ensureSignal(&draft.open).Peek() && a.libOf(lib.id) == lib {
+			if a.sharing == draft && fromSource && ensureSignal(&draft.open).Peek() && a.libOf(lib.id) == lib {
 				a.sourceResult(lib, "Lyrics", err)
 			}
 			draft.loading, draft.loadError = false, err
@@ -228,7 +260,9 @@ func (a *app) loadShareLyrics(draft *shareDraft) {
 					}
 				}
 			}
-			a.requestShareRender()
+			if a.sharing == draft {
+				a.requestShareRender()
+			}
 		})
 	}()
 }
@@ -298,11 +332,10 @@ func (a *app) loadShareCover(draft *shareDraft) {
 		a.art.load(key, load)
 		a.post(func() {
 			a.art.letGo(key, load)
-			if a.sharing != draft {
-				return
-			}
 			draft.coverLoading, draft.coverError, draft.cover = false, load.err, load.img
-			a.requestShareRender()
+			if a.sharing == draft {
+				a.requestShareRender()
+			}
 		})
 	}()
 }
@@ -399,11 +432,11 @@ func (a *app) requestShareRenderFor(draft *shareDraft) {
 			bitmap, err = ui.DecodeBitmap(data)
 		}
 		a.post(func() {
-			if a.sharing != draft && draft.backgroundTask == nil {
+			draft.rendering = false
+			if a.sharing != draft && draft.cardSnapshot == nil {
 				return
 			}
 			defer a.shareChanged(draft)
-			draft.rendering = false
 			// 连续操作最多保留一个渲染任务，过期结果只触发最新快照，不回写旧图片。
 			if serial != draft.renderSerial || revision != draft.onlineRevision {
 				a.requestShareRenderFor(draft)
@@ -549,12 +582,18 @@ func decodeShareThumb(data []byte) (*ui.Bitmap, error) {
 }
 
 func (a *app) openBackgroundShare(draft *shareDraft) {
-	if a.sharing != nil && a.sharing != draft {
-		a.stopSharePreview(a.sharing)
-		a.sharing.closeSheet()
+	if task := draft.backgroundTask; task != nil {
+		if task.removed {
+			// 清除任务后不能再用它领取发布结果。
+			draft.backgroundTask, draft.metadata, draft.shareClient, draft.shareCover = nil, nil, nil, nil
+			draft.cardSnapshot = nil
+		} else if editor := a.findShareDraft(draft.track, task); editor != nil {
+			draft = editor
+		}
 	}
-	// 已提交任务保留独立快照，重新编辑不能反过来改变它的结果或重试参数。
-	if !draft.onlinePublishing {
+	a.stopSharePreview(draft)
+	// 只在第一次离开发布快照时复制，之后重新打开沿用已应用的本地编辑。
+	if draft.cardSnapshot != nil && !draft.onlinePublishing {
 		draft.closeSheet()
 		editor := *draft
 		editor.selected = maps.Clone(draft.selected)
@@ -577,7 +616,7 @@ func (a *app) openBackgroundShare(draft *shareDraft) {
 		draft = &editor
 	}
 	ensureSignal(&draft.open).Set(true)
-	a.sharing = draft
+	a.switchShareDraft(draft)
 	a.requestShareRenderFor(draft)
 }
 

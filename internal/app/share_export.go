@@ -42,6 +42,8 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 				err = errShareUnavailable
 			}
 			if err != nil {
+				task.state, task.status = backgroundTaskFailed, T("Could not verify share. Retry or open to edit.")
+				task.retry = func() { a.retryBackgroundShare(draft) }
 				// 编辑页里发现分享已在服务端消失时直接按当前草稿重新准备；
 				// 任务卡上的快速复制只报告失败，避免用户没看到界面就重新上传。
 				if errors.Is(err, errShareUnavailable) && ensureSignal(&draft.open).Get() {
@@ -49,8 +51,6 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 					return
 				}
 				draft.onlineError = err
-				task.state, task.status = backgroundTaskFailed, T("Could not verify share. Retry or open to edit.")
-				task.retry = func() { a.retryBackgroundShare(draft) }
 				// 面板让出位置，失败任务卡和重试入口不被遮住。
 				draft.closeSheet()
 				return
@@ -162,10 +162,10 @@ func (a *app) savePreparedShareImage(draft *shareDraft) {
 					a.say(T("Could not save display preferences"))
 				}
 			}
+			draft.exporting = false
 			if a.sharing != draft && draft.backgroundTask == nil {
 				return
 			}
-			draft.exporting = false
 			defer a.shareChanged(draft)
 			switch {
 			case err != nil:
@@ -220,10 +220,10 @@ func (a *app) copyPreparedShareImage(draft *shareDraft) {
 	go func() {
 		err := copy(data)
 		a.post(func() {
+			draft.exporting = false
 			if a.sharing != draft && draft.backgroundTask == nil {
 				return
 			}
-			draft.exporting = false
 			defer a.shareChanged(draft)
 			draft.status = T("Image copied")
 			if err != nil {
