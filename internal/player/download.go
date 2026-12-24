@@ -58,7 +58,8 @@ func (p *Player) FindSongWithStream(src music.Source, t music.Track, quality str
 			return nil, err
 		}
 	}
-	if st == nil || st.URL == "" {
+	// 缓存未命中后的重新解析也必须核对录音，不能把旧切点用在新版或未知版本上。
+	if st == nil || st.URL == "" || t.PlaybackID != "" && t.PlaybackID != st.PlaybackID {
 		return nil, music.ErrUnavailable
 	}
 	s := &Song{Type: songType(st.Type), Quality: st.Quality, PlaybackID: st.PlaybackID, st: st}

@@ -48,6 +48,9 @@ type download struct {
 	closed bool
 	// onDisk says the song is a whole file, to walk through at will.
 	onDisk bool
+
+	// 仅离线波形分析设置，解码时可提前取消且不计算频谱。
+	analysis context.Context
 }
 
 // startDownload fetches url, of size bytes if known and with headers, into
@@ -250,6 +253,9 @@ func (d *download) Progress() float64 {
 // waitFor waits until n bytes are in, or the download ended, and returns
 // how many there are.
 func (d *download) waitFor(n int64) int64 {
+	if d.analysis != nil && d.analysis.Err() != nil {
+		return 0
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for d.n < n && !d.done {
@@ -305,6 +311,11 @@ type downloadReader struct {
 }
 
 func (r *downloadReader) Read(p []byte) (int, error) {
+	if r.d.analysis != nil {
+		if err := r.d.analysis.Err(); err != nil {
+			return 0, err
+		}
+	}
 	d := r.d
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -348,6 +359,11 @@ func openStream(dl *download, durationMs int64) (stream, error) {
 		}
 	}
 	off := id3Size(dl)
+	if dl.analysis != nil {
+		if err := dl.analysis.Err(); err != nil {
+			return nil, err
+		}
+	}
 	if dl.waitFor(off+7) >= off+4 {
 		head := dl.peek(off, 7)
 		switch string(head[:4]) {
@@ -426,7 +442,7 @@ func openMP3Stream(dl *download, durationMs int64) (*mp3Stream, error) {
 		// A source that doesn't say how long it is.
 		s.frames = s.estimateFrames()
 	}
-	s.spec = newSpectrum(s.rate)
+	s.spec = dl.newSpectrum(s.rate)
 	return s, nil
 }
 
@@ -688,6 +704,13 @@ type spectrum struct {
 type measured struct {
 	chunk int64
 	bands [Bands]float32
+}
+
+func (d *download) newSpectrum(rate int) *spectrum {
+	if d.analysis != nil {
+		return nil
+	}
+	return newSpectrum(rate)
 }
 
 func newSpectrum(rate int) *spectrum {

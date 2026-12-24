@@ -75,6 +75,19 @@ func (s streamer) Stream(id, quality string) (*music.Stream, error) {
 	return &st, nil
 }
 
+// 缓存落空后重新解析时，也不得把另一版录音交给已固定切点的调用方。
+func TestFindSongRejectsChangedRecording(t *testing.T) {
+	p := New(func(func()) {})
+	track := music.Track{Source: "src", ID: "song", PlaybackID: "take-A"}
+	for _, id := range []string{"take-B", ""} {
+		st := &music.Stream{PlaybackID: id, URL: "https://example.invalid/song.mp3", Type: "mp3"}
+		if song, err := p.FindSongWithStream(nil, track, "high", st); !errors.Is(err, music.ErrUnavailable) || song != nil {
+			t.Fatalf("resolved a different recording %q: %v", id, err)
+		}
+	}
+}
+
+// 缓存里有旧录音时须重新解析当前录音。
 func TestFindSongDoesNotUseAnotherCachedPlaybackVersion(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("selected recording"))

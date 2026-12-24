@@ -22,6 +22,11 @@ type downloadFile struct {
 }
 
 func (f *downloadFile) ReadAt(b []byte, off int64) (int, error) {
+	if f.dl.analysis != nil {
+		if err := f.dl.analysis.Err(); err != nil {
+			return 0, err
+		}
+	}
 	f.dl.waitFor(off + int64(len(b)))
 	f.dl.mu.Lock()
 	defer f.dl.mu.Unlock()
@@ -86,7 +91,7 @@ func openDecoded(dl *download, open func(io.ReadSeeker) (audio.Decoder, error)) 
 	if d.Channels() != 2 {
 		return nil, errors.New("player: not stereo")
 	}
-	return &decodedStream{Decoder: d, dl: dl, spec: newSpectrum(d.SampleRate()), drop: dl.Close}, nil
+	return &decodedStream{Decoder: d, dl: dl, spec: dl.newSpectrum(d.SampleRate()), drop: dl.Close}, nil
 }
 
 // openMP4Stream opens an .m4a, of ALAC, FLAC or AAC. One cut into fragments,

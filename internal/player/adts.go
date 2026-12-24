@@ -81,7 +81,7 @@ func openADTSStream(dl *download, start, durationMs int64) (*adtsStream, error) 
 	} else if durationMs > 0 {
 		s.frames = durationMs * int64(rate) / 1000
 	}
-	s.spec = newSpectrum(rate)
+	s.spec = dl.newSpectrum(rate)
 	return s, nil
 }
 
