@@ -189,7 +189,7 @@ func testToneWAV(rate int, seconds float64) []byte {
 
 // 截取片段只对音频输入定位，完整导出不能带上次片段的起止参数。
 func TestAudioRangeArgs(t *testing.T) {
-	if got := audioRangeArgs("audio", 1250*time.Millisecond, 3550*time.Millisecond); !slices.Equal(got, []string{"-ss", "1.250", "-i", "audio", "-t", "3.550"}) {
+	if got := audioRangeArgs("audio", 1250*time.Millisecond, 3550*time.Millisecond); !slices.Equal(got, []string{"-ss", "1.250", "-t", "3.550", "-i", "audio"}) {
 		t.Fatalf("片段参数 %v", got)
 	}
 	if got := audioRangeArgs("audio", 0, 0); !slices.Equal(got, []string{"-i", "audio"}) {

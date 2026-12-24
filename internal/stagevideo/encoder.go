@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -53,7 +54,7 @@ func stageVideoFilter(width, height int) string {
 
 // CoverFrame 从成片开头选一张代表帧。缺少专辑封面或重启后补投时不用重新录制。
 func CoverFrame(ctx context.Context, ffmpeg, video string) ([]byte, error) {
-	return coverFrame(ctx, ffmpeg, video, -1)
+	return coverFrame(ctx, ffmpeg, video, -1, "thumbnail=15")
 }
 
 // CoverFrameAt 按成片时间提取指定帧，零表示第一帧。
@@ -61,17 +62,25 @@ func CoverFrameAt(ctx context.Context, ffmpeg, video string, at time.Duration) (
 	if at < 0 {
 		return nil, fmt.Errorf("invalid cover time")
 	}
-	return coverFrame(ctx, ffmpeg, video, at)
+	return coverFrame(ctx, ffmpeg, video, at, "")
 }
 
-func coverFrame(ctx context.Context, ffmpeg, video string, at time.Duration) ([]byte, error) {
+// CoverFrameIndex 提取零基的成片帧号，避免 30 FPS 时间被毫秒舍入后落到后一帧。
+func CoverFrameIndex(ctx context.Context, ffmpeg, video string, frame int) ([]byte, error) {
+	if frame < 0 {
+		return nil, fmt.Errorf("invalid cover frame")
+	}
+	return coverFrame(ctx, ffmpeg, video, -1, fmt.Sprintf("select=eq(n\\,%d)", frame))
+}
+
+func coverFrame(ctx context.Context, ffmpeg, video string, at time.Duration, filter string) ([]byte, error) {
 	args := []string{"-nostdin", "-v", "error", "-threads", "2"}
 	if at >= 0 {
 		args = append(args, "-ss", strconv.FormatFloat(at.Seconds(), 'f', 3, 64))
 	}
 	args = append(args, "-i", video, "-an")
-	if at < 0 {
-		args = append(args, "-vf", "thumbnail=15")
+	if filter != "" {
+		args = append(args, "-vf", filter)
 	}
 	args = append(args, "-frames:v", "1", "-c:v", "mjpeg", "-q:v", "2", "-f", "image2pipe", "-")
 	cmd := exec.CommandContext(ctx, ffmpeg, args...)
@@ -105,8 +114,28 @@ func StartEncoder(ctx context.Context, ffmpeg, audioPath, outputPath string, wid
 
 // StartEncoderRange 从指定时间开始读取音频，时长为零时沿用整首。
 func StartEncoderRange(ctx context.Context, ffmpeg, audioPath, outputPath string, width, height, fps int, title, artist string, start, duration time.Duration) (*Encoder, error) {
+	return StartEncoderRangeWithFade(ctx, ffmpeg, audioPath, outputPath, width, height, fps, title, artist, start, duration, 0, 0)
+}
+
+// ValidateFade 校验整数毫秒淡化，单端最多 3000ms，合计不得超过片长。
+func ValidateFade(duration time.Duration, fadeInMs, fadeOutMs int) error {
+	if fadeInMs < 0 || fadeInMs > 3000 || fadeOutMs < 0 || fadeOutMs > 3000 {
+		return fmt.Errorf("stagevideo: audio fades must be between 0 and 3000 milliseconds")
+	}
+	if fadeInMs+fadeOutMs > 0 && (duration <= 0 || time.Duration(fadeInMs+fadeOutMs)*time.Millisecond > duration) {
+		return fmt.Errorf("stagevideo: audio fades exceed the clip duration")
+	}
+	return nil
+}
+
+// StartEncoderRangeWithFade 在片段零点施加音频淡化。淡化非零时必须提供片长，
+// 参数无效时在创建文件或启动 ffmpeg 前返回错误，零淡化沿用原编码参数。
+func StartEncoderRangeWithFade(ctx context.Context, ffmpeg, audioPath, outputPath string, width, height, fps int, title, artist string, start, duration time.Duration, fadeInMs, fadeOutMs int) (*Encoder, error) {
 	if start < 0 || duration < 0 {
 		return nil, fmt.Errorf("invalid audio range")
+	}
+	if err := ValidateFade(duration, fadeInMs, fadeOutMs); err != nil {
+		return nil, err
 	}
 	if fps <= 0 {
 		fps = 30
@@ -123,9 +152,15 @@ func StartEncoderRange(ctx context.Context, ffmpeg, audioPath, outputPath string
 	}
 	args := []string{
 		"-hide_banner", "-loglevel", "error", "-y",
-		"-f", "image2pipe", "-framerate", strconv.Itoa(fps), "-i", "-",
+		// 小尺寸或纯色的 JPEG 首帧不足以可靠探测编码，直接声明管道的实际格式。
+		"-f", "image2pipe", "-c:v", "mjpeg", "-framerate", strconv.Itoa(fps), "-i", "-",
 	}
 	args = append(args, audioRangeArgs(audioPath, start, duration)...)
+	args = append(args, audioFadeArgs(duration, fadeInMs, fadeOutMs)...)
+	// 已选段的画面由采样器精确计数；只在整首时用较短的轨道收尾。
+	if duration == 0 {
+		args = append(args, "-shortest")
+	}
 	args = append(args,
 		"-map", "0:v:0", "-map", "1:a:0",
 		// WebView 截图可能比目标少一两像素，统一缩放到输出画幅。
@@ -133,7 +168,7 @@ func StartEncoderRange(ctx context.Context, ffmpeg, audioPath, outputPath string
 		// 下载的 LGPL 构建只有 OpenH264；系统 ffmpeg 通常只有 libx264。
 		"-c:v", stageVideoCodec(ffmpeg), "-b:v", "8M", "-pix_fmt", "yuv420p",
 		"-c:a", "aac", "-b:a", "192k",
-		"-shortest", "-movflags", "+faststart",
+		"-movflags", "+faststart",
 		"-metadata", "title="+title, "-metadata", "artist="+artist,
 		temp,
 	)
@@ -155,17 +190,41 @@ func StartEncoderRange(ctx context.Context, ffmpeg, audioPath, outputPath string
 	return encoder, nil
 }
 
-// -ss 只定位第二路音频输入，-t 限制输出长度，两者都不能移动截图的时间轴。
+// 整毫秒保留原参数格式，逐帧切点保留纳秒，避免两端各舍入一次改变片长。
+func ffmpegTime(at time.Duration) string {
+	precision := 3
+	if at%time.Millisecond != 0 {
+		precision = 9
+	}
+	return strconv.FormatFloat(at.Seconds(), 'f', precision, 64)
+}
+
+// -ss 和 -t 都只限制音频输入。输出级 -t 会按视频时间基取整，丢掉不足一帧的片尾。
 func audioRangeArgs(audioPath string, start, duration time.Duration) []string {
 	var args []string
 	if start > 0 {
-		args = append(args, "-ss", strconv.FormatFloat(start.Seconds(), 'f', 3, 64))
+		args = append(args, "-ss", ffmpegTime(start))
 	}
-	args = append(args, "-i", audioPath)
 	if duration > 0 {
-		args = append(args, "-t", strconv.FormatFloat(duration.Seconds(), 'f', 3, 64))
+		args = append(args, "-t", ffmpegTime(duration))
 	}
-	return args
+	return append(args, "-i", audioPath)
+}
+
+// 淡出从片段末尾倒推，-ss 已将音频输入重置到片段零点。
+func audioFadeArgs(duration time.Duration, fadeInMs, fadeOutMs int) []string {
+	var filters []string
+	if fadeInMs > 0 {
+		filters = append(filters, "afade=t=in:st=0:d="+strconv.FormatFloat(float64(fadeInMs)/1000, 'f', 3, 64))
+	}
+	if fadeOutMs > 0 {
+		start := duration - time.Duration(fadeOutMs)*time.Millisecond
+		filters = append(filters, "afade=t=out:st="+strconv.FormatFloat(start.Seconds(), 'f', 9, 64)+":d="+strconv.FormatFloat(float64(fadeOutMs)/1000, 'f', 3, 64))
+	}
+	if len(filters) == 0 {
+		return nil
+	}
+	return []string{"-af", strings.Join(filters, ",")}
 }
 
 // Write 交一帧 JPEG；ffmpeg 按固定帧率读 image2pipe。
