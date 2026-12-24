@@ -650,11 +650,16 @@ func TestNavigationRestoresArtistTabAfterReload(t *testing.T) {
 	a.open(route{page: pageArtist, id: "performer"})
 	tester := ui.NewTester(a.view, 1200, 800)
 	settled(tester)
-	tester.Scroll(ui.Point{X: 650, Y: 420}, 0, 1100)
+	// 分栏和侧栏宽度会改变专辑列数，按目标卡片的实际位置滚到视野中间。
+	target, ok := tester.Find(albums[25].Name)
+	if !ok || target.Y < 800 {
+		t.Fatalf("expected a later album off screen: %+v", target)
+	}
+	tester.Scroll(ui.Point{X: target.X + target.W/2, Y: 420}, 0, target.Y+target.H/2-420)
 	settled(tester)
 	before, ok := tester.Find(albums[25].Name)
-	if !ok || before.H == 0 {
-		t.Fatal("artist albums did not scroll")
+	if !ok || before.H == 0 || before.Y < 60 || before.Y+before.H > 800-playerBarHeight {
+		t.Fatalf("artist album is not in view after scrolling: %+v -> %+v", target, before)
 	}
 	if err := tester.Click(albums[25].Name); err != nil {
 		t.Fatal(err)

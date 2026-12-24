@@ -55,7 +55,23 @@ func (a *app) listWidth() float32 {
 // 只在跨过分栏边界时重建列表，搜索框和虚拟行仍由右栏管理。
 func (a *app) detailPage(panel func(), content func(bool)) {
 	ui.DynamicOn(a.splitDetail, func(split bool) {
-		ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch), style.Justify(style.Center)).Children(func() {
+		row := ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Align(style.Stretch), style.Justify(style.Center))
+		if split {
+			// 左栏简介先自行滚动，留白和简介边界上剩余的纵向滚动交给曲目列表。
+			scroll := a.pageScroll
+			row.OnScroll(func(ev ui.ScrollEvent) bool {
+				if ev.Mods != 0 || ev.DY == 0 || abs32(ev.DX) > abs32(ev.DY) {
+					return false
+				}
+				y := min(scroll.MaxY(), max(0, scroll.Y()+ev.DY))
+				if y == scroll.Y() {
+					return false
+				}
+				scroll.ScrollTo(0, y)
+				return true
+			})
+		}
+		row.Children(func() {
 			if split {
 				panel()
 			}
