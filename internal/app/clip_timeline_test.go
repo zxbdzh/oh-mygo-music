@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -25,6 +26,25 @@ func clipTestView(t *testing.T, c *clipTimeline) (*ui.Tester, ui.Rect) {
 		t.Fatalf("no usable timeline: %+v", r)
 	}
 	return tt, r
+}
+
+// 平移、缩放、改变宽度和重载录音后，波形不能沿用上一个视窗的峰值。
+func TestClipTimelineWaveColumns(t *testing.T) {
+	c := &clipTimeline{duration: 4 * time.Second, wave: []float32{.1, .6, 0, .2, .8, .5, .4, 0}}
+	check := func(at, span time.Duration, want ...float32) {
+		t.Helper()
+		if got := c.waveColumns(at, span, len(want)); !slices.Equal(got, want) {
+			t.Fatalf("wave at %v for %v: %v, want %v", at, span, got, want)
+		}
+	}
+	check(0, c.duration, .6, .8)
+	check(0, 2*time.Second, .6, .2)
+	check(time.Second, 2*time.Second, .2, .8)
+	check(0, c.duration, .6, .8)
+	check(0, c.duration, .6, .2, .8, .4)
+	c.wave = make([]float32, len(c.wave))
+	check(0, c.duration, 0, 0, 0, 0)
+	check(time.Second, 2*time.Second, 0, 0)
 }
 
 // 点按选区只定位，拖动越过阈值才平移，松手只入一次历史，滚轮缩放不改切点。
