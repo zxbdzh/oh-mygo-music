@@ -150,7 +150,7 @@ func (a *app) statsRecapPage() {
 			})
 			if len(d.Sum.TopSongs)+len(d.Sum.TopArtists) > 0 {
 				chapter("favorites", func() {
-					a.recapTop(t, T("Most Played"), a.recapSongs(d.Sum, 5))
+					a.recapTop(t, T("Most Played"), d.Sum.TopSongs)
 					// 时长榜首不一定是播放次数最多的歌，两种读数分别呈现。
 					best := playStatsTop{}
 					for _, track := range d.Sum.TopSongs {
@@ -164,7 +164,7 @@ func (a *app) statsRecapPage() {
 							ui.Text(Tf("%s · %s", best.Name, pluralPlays(best.Plays))).Style(s.FontSize(14), s.FontWeight(650), s.TextColor(t.ink))
 						})
 					}
-					a.recapTop(t, T("Top Artists"), a.recapArtists(d.Sum, 5))
+					a.recapTop(t, T("Top Artists"), d.Sum.TopArtists)
 				})
 			}
 			chapter("memories", func() {
@@ -275,13 +275,13 @@ func (a *app) recapTrend(t statsRecapTheme, d playStatsRecap) {
 }
 
 // 榜单：名次用琥珀小字，歌名和歌手占左侧，次数与时长靠右，行间一条细线。
-func (a *app) recapTop(t statsRecapTheme, title string, items []statsRowItem) {
+func (a *app) recapTop(t statsRecapTheme, title string, items []playStatsTop) {
 	if len(items) == 0 {
 		return
 	}
 	ui.Column().Style(s.Gap(10)).Children(func() {
 		a.recapHeading(t, title)
-		for i, item := range items {
+		for i, item := range items[:min(5, len(items))] {
 			if i > 0 {
 				ui.Box().Style(s.Height(1), s.Background(t.hairline))
 			}
@@ -581,28 +581,6 @@ func (a *app) recapNumber(ms int64, ink s.Color) {
 			}
 		}
 	})
-}
-
-func (a *app) recapSongs(sum playStatsSum, limit int) []statsRowItem {
-	items := make([]statsRowItem, 0, len(sum.TopSongs))
-	for _, item := range sum.TopSongs {
-		if len(items) == limit {
-			break
-		}
-		items = append(items, statsRowItem{Name: item.Name, Artist: item.Artist, Cover: item.Cover, Plays: item.Plays, Ms: item.Ms})
-	}
-	return items
-}
-
-func (a *app) recapArtists(sum playStatsSum, limit int) []statsRowItem {
-	items := make([]statsRowItem, 0, len(sum.TopArtists))
-	for _, item := range sum.TopArtists {
-		if len(items) == limit {
-			break
-		}
-		items = append(items, statsRowItem{Name: item.Name, Cover: item.Cover, Plays: item.Plays, Ms: item.Ms})
-	}
-	return items
 }
 
 // 24 小时时钟：每根放射线是一个小时，长度按时长，绕一圈读。

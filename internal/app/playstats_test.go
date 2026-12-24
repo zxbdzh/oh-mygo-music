@@ -71,6 +71,25 @@ func TestSummarizePlayStats(t *testing.T) {
 	}
 }
 
+// 同名的两个版本不能串成一行，时长前二十之外的短歌也能按播放次数登顶。
+func TestPlayStatsOrderBeforeLimit(t *testing.T) {
+	var events []playStatsEvent
+	for i := range 21 {
+		events = append(events, playStatsEvent{Source: "one", TrackID: string(rune('A' + i)), Title: "Live", Heard: 180_000})
+	}
+	for range 3 {
+		events = append(events, playStatsEvent{Source: "two", TrackID: "A", Title: "Live", Heard: 20_000})
+	}
+	timed := summarizePlayStats(events)
+	counted := summarizePlayStatsBy(events, true)
+	if len(timed.TopSongs) != 20 || timed.TopSongs[0].Ms != 180_000 || timed.Songs != 22 {
+		t.Fatalf("duration ranking merged versions: %+v", timed)
+	}
+	if top := counted.TopSongs[0]; top.Source != "two" || top.ID != "A" || top.Plays != 3 || top.Ms != 60_000 {
+		t.Fatalf("frequent short song missing: %+v", top)
+	}
+}
+
 // 导出把同一份记录写成带 summary 的 JSON，保存位置由测试指定。
 func TestExportPlayStats(t *testing.T) {
 	withPlayStatsFile(t)

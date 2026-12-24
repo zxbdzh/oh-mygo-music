@@ -321,6 +321,103 @@ func TestPlayStatsCompactReview(t *testing.T) {
 	}
 }
 
+// 拖选只在松手时切榜，旧记录只打开原音源完全匹配的对象，切榜后的旧答复失效。
+func TestPlayStatsRankLookup(t *testing.T) {
+	a := newTestApp()
+	a.route = route{page: pagePlayStats, src: "fake"}
+	a.statsPage = playStatsPageState{loaded: true, period: playStatsAll, events: []playStatsEvent{
+		{Source: "fake", TrackID: "42", Title: "Rain", Artists: []string{"North"}, Album: "Night", Heard: 62_000},
+	}}
+	posted := posts(a)
+	fake(a).search = func(q string, kind music.SearchKind, offset int) (*music.SearchResult, error) {
+		if kind == music.SearchArtists && q == "North" {
+			return &music.SearchResult{Artists: []music.Artist{{ID: "1", Name: "North"}}}, nil
+		}
+		if kind == music.SearchAlbums && q == "Night" {
+			return &music.SearchResult{Albums: []music.Album{{ID: "wrong", Name: "Nightfall"}, {ID: "6", Name: " NIGHT "}}}, nil
+		}
+		return nil, music.ErrUnsupported
+	}
+	tt := ui.NewTester(a.view, 1180, 850)
+	settled(tt)
+	from, to := tabPoint(t, tt, "Songs"), tabPoint(t, tt, "Artists")
+	tt.PressButton(from, 0, 1)
+	tt.MoveTo(to)
+	if a.statsPage.rank == music.SearchArtists {
+		t.Fatal("preview switched ranking before release")
+	}
+	tt.ReleaseButton(to, 0)
+	settled(tt)
+	if err := tt.Click(Tf("Open %s", "North")); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(T("Albums")); err != nil {
+		t.Fatal(err)
+	}
+	runPost(t, posted)
+	settled(tt)
+	if a.route.page != pagePlayStats || a.statsPage.rank != music.SearchAlbums {
+		t.Fatalf("late answer changed selection: %+v", a.route)
+	}
+	if err := tt.Click(Tf("Open %s", "Night")); err != nil {
+		t.Fatal(err)
+	}
+	until(t, posted, func() bool { return a.route.page == pageAlbum })
+	if a.route.id != "6" || a.route.src != "fake" {
+		t.Fatalf("opened %+v", a.route)
+	}
+}
+
+// 两个音源同名曲目在排序后仍应点到所选版本，不能改掉正在浏览的音源。
+func TestPlayStatsRankSong(t *testing.T) {
+	a := newTestApp()
+	addFake(a, newFakeSource("second"))
+	a.route = route{page: pagePlayStats, src: "fake"}
+	a.statsPage = playStatsPageState{loaded: true, period: playStatsAll, events: []playStatsEvent{
+		{Source: "fake", TrackID: "1", Title: "Rain", Heard: 180_000},
+		{Source: "second", TrackID: "2", Title: "Rain", Heard: 30_000},
+		{Source: "second", TrackID: "2", Title: "Rain", Heard: 30_000},
+	}}
+	tt := ui.NewTester(a.view, 1080, 780)
+	settled(tt)
+	if err := tt.Click(T("By plays")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if err := tt.Focus(Tf("Play %s", "Rain")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if tr := a.pl.Current(); tr == nil || tr.ID != "2" || tr.Source != "second" || a.route.src != "fake" {
+		t.Fatalf("selected track=%+v route=%+v", tr, a.route)
+	}
+}
+
+// 平台缺失时长的记录排在真正的零之后，切换指标后仍保留未提供的状态。
+func TestPlayStatsPlatformRanking(t *testing.T) {
+	items := []music.StatisticsItem{
+		{Name: "Count", Plays: int64p(8)},
+		{Name: "Time", Ms: int64p(0)},
+	}
+	byTime, byPlays := platformRanks(items, "source", false), platformRanks(items, "source", true)
+	if byTime[0].Name != "Time" || byTime[0].Plays >= 0 || byPlays[0].Name != "Count" || byPlays[0].Ms >= 0 {
+		t.Fatalf("time=%+v plays=%+v", byTime, byPlays)
+	}
+}
+
+// 全部时段的趋势不能静默丢掉较早的月份，回顾和统计都要与累计时长对应。
+func TestPlayStatsLongTrend(t *testing.T) {
+	var sum playStatsSum
+	first := time.Date(2023, 12, 1, 0, 0, 0, 0, time.UTC)
+	for i := range 25 {
+		sum.Daily = append(sum.Daily, playStatsDay{Date: first.AddDate(0, i, 0).Format(time.DateOnly), Ms: 90_000})
+	}
+	values, ticks, _ := statsChartData(sum, playStatsAll, first)
+	if len(values) != 3 || ticks[0] != "2023" || values[0] != 90_000 || values[1] != 12*90_000 || values[2] != 12*90_000 {
+		t.Fatalf("long trend %v, %v", ticks, values)
+	}
+}
+
 // 指针即使停在空柱上方也能读数，跨柱会更新标题，离开绘图区即恢复峰值。
 func TestPlayStatsBarInspection(t *testing.T) {
 	a := newTestApp()
@@ -359,6 +456,7 @@ func TestPlayStatsBarFocusReadout(t *testing.T) {
 	peak := Tf("Peak: %s", statsBarDuration(values[0]))
 	tt := ui.NewTester(func() {
 		a.statsCard("chart", func() { a.statsBars(title, peak, values, labels, 90, -1) })
+		ui.Button("next")
 	}, 470, 240)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	reading := Tf("%s · %s", labels[2], statsBarDuration(values[2]))
@@ -372,6 +470,15 @@ func TestPlayStatsBarFocusReadout(t *testing.T) {
 	// 柱子的辅助标签也包含读数；只有标题位置出现它才算预览成功。
 	if note, ok := tt.Find(reading); !ok || note.Y >= cell.Y || tt.HasText(peak) {
 		t.Fatalf("missing header preview for %q: %v", reading, tt.Texts())
+	}
+	tt.Key(0, ui.KeyLeft)
+	zero := Tf("%s · %s", labels[1], statsBarDuration(0))
+	if note, ok := tt.Find(zero); !ok || note.Y >= cell.Y {
+		t.Fatal("left arrow did not inspect the empty bar")
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.HasText(peak) {
+		t.Fatal("Tab should exit the plot in a single step")
 	}
 }
 
@@ -426,6 +533,7 @@ func TestPlayStatsPageFrame(t *testing.T) {
 		t.Skip("set MM_FRAMES for visual acceptance")
 	}
 	a := listeningStatsFrameApp(t)
+	addFake(a, newFakeSource(local.ID))
 	a.statsPage.period = playStatsAll
 	previousLanguage := i18n.Language()
 	i18n.SetLanguage(i18n.Chinese)
@@ -449,6 +557,30 @@ func TestPlayStatsPageFrame(t *testing.T) {
 	}
 	tt.MoveTo(ui.Point{X: bar.X + bar.W/2, Y: bar.Y + 4})
 	saveFrame(t, dir, "listening-stats-trend-hover-dark.png", tt.Image())
+	tt.MoveTo(ui.Point{})
+	if err := tt.Click(T("Artists")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	saveFrame(t, dir, "listening-stats-artists.png", tt.Image())
+	if err := tt.Click(T("Songs")); err != nil {
+		t.Fatal(err)
+	}
+	for _, width := range []float32{880, 760} {
+		compact := ui.NewTester(a.view, width, 580)
+		settled(compact)
+		name := "listening-stats-narrow.png"
+		if width == 880 {
+			name = "listening-stats-compact.png"
+			compact.SetDark(true)
+			settled(compact)
+		}
+		saveFrame(t, dir, name, compact.Image())
+	}
+	i18n.SetLanguage(i18n.English)
+	compact := ui.NewTester(a.view, 760, 580)
+	settled(compact)
+	saveFrame(t, dir, "listening-stats-english.png", compact.Image())
 }
 
 // 有插件等更新时统计页底部给出更新入口，点了进插件页；没有就不占位。

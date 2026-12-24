@@ -233,6 +233,11 @@ func filterPlayStats(events []playStatsEvent, from, to time.Time) []playStatsEve
 }
 
 func summarizePlayStats(events []playStatsEvent) playStatsSum {
+	return summarizePlayStatsBy(events, false)
+}
+
+// 先按所选指标排全量记录，再取前二十。导出和回顾始终按时长。
+func summarizePlayStatsBy(events []playStatsEvent, byPlays bool) playStatsSum {
 	sum := playStatsSum{
 		Plays:   len(events),
 		Hourly:  make([]int64, 24),
@@ -245,14 +250,14 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 	byArtist := map[string]*playStatsTop{}
 	byAlbum := map[string]*playStatsTop{}
 	bySource := map[string]*playStatsTop{}
-	add := func(m map[string]*playStatsTop, name string, ms int64, cover, artist, id, source string) {
+	add := func(m map[string]*playStatsTop, key, name string, ms int64, cover, artist, id, source string) {
 		if name == "" {
 			return
 		}
-		top := m[name]
+		top := m[key]
 		if top == nil {
 			top = &playStatsTop{Name: name}
-			m[name] = top
+			m[key] = top
 		}
 		top.Ms += ms
 		top.Plays++
@@ -274,10 +279,14 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 		sum.Hourly[at.Hour()] += ev.Heard
 		sum.Weekday[(int(at.Weekday())+6)%7] += ev.Heard // 周一起
 		key := ev.Source + "\x00" + ev.TrackID
+		// 同名歌曲用来源和曲目编号区分，旧记录缺编号时才按标题归并。
+		if ev.TrackID == "" {
+			key += "\x00" + ev.Title
+		}
 		songs[key] = true
 		artist := strings.Join(ev.Artists, " / ")
-		add(bySong, ev.Title, ev.Heard, statsCoverURL(ev.Cover), artist, ev.TrackID, ev.Source)
-		add(byAlbum, ev.Album, ev.Heard, statsCoverURL(ev.Cover), artist, ev.AlbumID, ev.Source)
+		add(bySong, key, ev.Title, ev.Heard, statsCoverURL(ev.Cover), artist, ev.TrackID, ev.Source)
+		add(byAlbum, ev.Album, ev.Album, ev.Heard, statsCoverURL(ev.Cover), artist, ev.AlbumID, ev.Source)
 		for i, name := range ev.Artists {
 			artists[name] = true
 			cover, id := "", ""
@@ -287,9 +296,9 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 			if i < len(ev.ArtistIDs) {
 				id = ev.ArtistIDs[i]
 			}
-			add(byArtist, name, ev.Heard, statsCoverURL(cover), "", id, ev.Source)
+			add(byArtist, name, name, ev.Heard, statsCoverURL(cover), "", id, ev.Source)
 		}
-		add(bySource, ev.Source, ev.Heard, "", "", "", "")
+		add(bySource, ev.Source, ev.Source, ev.Heard, "", "", "", "")
 	}
 	sum.Songs = len(songs)
 	sum.Artists = len(artists)
@@ -298,23 +307,32 @@ func summarizePlayStats(events []playStatsEvent) playStatsSum {
 		sum.Daily = append(sum.Daily, playStatsDay{Date: day, Ms: ms})
 	}
 	sort.Slice(sum.Daily, func(i, j int) bool { return sum.Daily[i].Date < sum.Daily[j].Date })
-	sum.TopSongs = topPlayStats(bySong, 20)
-	sum.TopArtists = topPlayStats(byArtist, 20)
-	sum.TopAlbums = topPlayStats(byAlbum, 20)
-	sum.Sources = topPlayStats(bySource, 20)
+	sum.TopSongs = topPlayStats(bySong, 20, byPlays)
+	sum.TopArtists = topPlayStats(byArtist, 20, byPlays)
+	sum.TopAlbums = topPlayStats(byAlbum, 20, byPlays)
+	sum.Sources = topPlayStats(bySource, 20, false)
 	return sum
 }
 
-func topPlayStats(byName map[string]*playStatsTop, limit int) []playStatsTop {
+func topPlayStats(byName map[string]*playStatsTop, limit int, byPlays bool) []playStatsTop {
 	out := make([]playStatsTop, 0, len(byName))
 	for _, top := range byName {
 		out = append(out, *top)
 	}
 	sort.Slice(out, func(i, j int) bool {
+		if byPlays && out[i].Plays != out[j].Plays {
+			return out[i].Plays > out[j].Plays
+		}
 		if out[i].Ms != out[j].Ms {
 			return out[i].Ms > out[j].Ms
 		}
-		return out[i].Name < out[j].Name
+		if out[i].Name != out[j].Name {
+			return out[i].Name < out[j].Name
+		}
+		if out[i].Source != out[j].Source {
+			return out[i].Source < out[j].Source
+		}
+		return out[i].ID < out[j].ID
 	})
 	if len(out) > limit {
 		out = out[:limit]
