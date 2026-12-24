@@ -165,6 +165,87 @@ func TestDownloadAndShareCleanupAreIndependent(t *testing.T) {
 	}
 }
 
+// 同批次里有隐藏曲目时，页面的暂停、恢复和取消只能作用于当前搜索结果。
+func TestDownloadTaskSearchTransfers(t *testing.T) {
+	a := newTestApp()
+	a.route = route{page: pageDownloads, src: a.id}
+	add := func(name string) *downloadTask {
+		d := &downloadTask{track: song(name, name), batchID: "batch", batchName: "Mix"}
+		d.track.Source = a.id
+		a.attachDownload(d)
+		return d
+	}
+	active, hidden, target := add("Active"), add("Evening"), add("Morning")
+	a.downloads.active = active
+	active.card.state = backgroundTaskRunning
+	active.card.cancel = func() { t.Fatal("canceled hidden active transfer") }
+	a.enqueueDownload(hidden)
+	a.enqueueDownload(target)
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	clickDownloadUI(t, tt, "Search download tasks")
+	tt.Type("Mo")
+	bump(a.tasksRev)
+	settled(tt)
+	tt.Type("rn")
+	settled(tt)
+	if got := a.visibleDownloads(); len(got) != 1 || got[0] != target || a.downloads.taskQuery != "morn" {
+		t.Fatal("progress interrupted the search or changed its results")
+	}
+	clickDownloadUI(t, tt, "Pause All")
+	if !target.paused || !hidden.card.waiting {
+		t.Fatal("pause crossed the filter")
+	}
+	clickDownloadUI(t, tt, "Resume All")
+	if !target.card.waiting || len(a.downloads.pending) != 2 {
+		t.Fatal("resume missed a waiting transfer")
+	}
+	clickDownloadUI(t, tt, "Cancel All")
+	if target.card.state != backgroundTaskCanceled || len(a.downloads.pending) != 1 || a.downloads.pending[0] != hidden {
+		t.Fatal("cancel changed a hidden transfer")
+	}
+}
+
+// 重试与清理同时受状态和关键词约束，清空关键词后仍能找到同状态的另一首。
+func TestDownloadTaskSearchHistory(t *testing.T) {
+	a := newTestApp()
+	a.route = route{page: pageDownloads, src: a.id}
+	retries := 0
+	one, two := &downloadTask{track: song("1", "Day"), artists: "Morning"}, &downloadTask{track: song("2", "Night"), artists: "Evening"}
+	for _, d := range []*downloadTask{one, two} {
+		a.attachDownload(d)
+		d.card.state = backgroundTaskFailed
+		d.card.retry = func() {
+			if d != one {
+				t.Fatal("retried hidden task")
+			}
+			retries++
+		}
+	}
+	tt := ui.NewTester(a.view, 760, 580)
+	settled(tt)
+	clickDownloadUI(t, tt, "Failed")
+	clickDownloadUI(t, tt, "Search download tasks")
+	tt.Type("Morning")
+	settled(tt)
+	clickDownloadUI(t, tt, "Retry Failed")
+	if retries != 1 {
+		t.Fatalf("retried %d tasks", retries)
+	}
+	one.card.state, two.card.state = backgroundTaskCanceled, backgroundTaskCanceled
+	bump(a.tasksRev)
+	clickDownloadUI(t, tt, "Canceled")
+	clickDownloadUI(t, tt, "Clear Finished")
+	if !one.card.removed || two.card.removed {
+		t.Fatal("cleared hidden history or missed visible task")
+	}
+	clickDownloadUI(t, tt, "Show All")
+	settled(tt)
+	if !tt.HasText("Night") || a.downloads.filter != 0 || a.downloads.taskQuery != "" {
+		t.Fatal("show all did not restore the hidden result")
+	}
+}
+
 // 检查离线歌曲行、歌单展开及长歌名在小窗内是否完整可操作。
 func TestDownloadedLibraryFrames(t *testing.T) {
 	dir := framesDir(t)

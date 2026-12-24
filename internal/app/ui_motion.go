@@ -166,6 +166,19 @@ func (a *app) browseContent() {
 	})
 }
 
+// 短筛选项按各自文字宽度占位，避免英文最长的一项挤掉旁边的查找和批量操作。
+func (a *app) textFilters(labels []string, current int, change func(int)) {
+	p := a.pal
+	a.filterTabs(ui.Row().Style(s.Gap(4)), len(labels), current, change, func(i int, _ func() bool) ui.Element {
+		b := ui.ButtonBase().Key(labels[i]).Label(labels[i]).Style(s.Height(30), s.PaddingX(6), s.Align(s.Center), s.Radius(6),
+			s.TextColor(p.muted), s.Checked(s.TextColor(p.accent)), s.Hover(s.Background(p.hover)))
+		if a.glassOn(ui.Current()) {
+			b.Style(s.Checked(s.Background(p.selectedTint())))
+		}
+		return b.Children(func() { ui.Text(labels[i]).Style(s.FontSize(12.5), s.SingleLine(true)) })
+	})
+}
+
 // 筛选条保留各自的外形；预览不改业务值，松开后由页面重建结果。
 func (a *app) filterTabs(row ui.Element, count, current int, change func(int), render func(int, func() bool) ui.Element) {
 	preview := newTabPreview()

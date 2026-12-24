@@ -1766,6 +1766,7 @@ var zhCN = map[string]string{
 	"Expand %s":               "展开%s",
 	"Collapse %s":             "收起%s",
 	"Saved %d / %d songs":     "已保存 %d / %d 首",
+	"Search download tasks":   "筛选下载任务",
 	"Search downloaded songs": "搜索已下载歌曲",
 	"Reuse saved file":        "复用已保存的文件",
 	"Selected %d · Download %d · Reuse %d · Unavailable %d": "已选 %d 首 · 下载 %d 首 · 复用 %d 首 · 不可用 %d 首",

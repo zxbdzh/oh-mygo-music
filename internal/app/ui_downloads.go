@@ -23,15 +23,13 @@ func (a *app) downloadSourceName(id string) string {
 }
 
 func (a *app) downloadPage() {
-	ui.Dynamic(func() { a.tasksRev.Get(); a.downloadPageContent() })
-}
-
-func (a *app) downloadPageContent() {
+	// 传输进度和筛选结果频繁变化，保留输入框本身，避免输入法和键盘焦点被重置。
+	query := ui.NewSignal(a.downloads.taskQuery)
 	p := a.pal
 	top, bottom := a.insets()
 	ui.ScrollView().Key(a.route).TrackScroll(a.pageScroll).Style(s.Grow(1), a.pagePadding(top+pageGap, pagePad, bottom+32)).ScrollbarInsets(s.Pad(top, 0, bottom, 0)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(22), s.MarginBottom(6)).Children(func() {
-			toolPageTitle(T("Downloads")).Style(s.FontSize(26))
+		ui.Row().Style(s.Align(s.Center), s.Gap(14), s.Wrap(true), s.MarginBottom(6)).Children(func() {
+			pageTitle(T("Downloads")).Style(s.FontSize(26), s.SingleLine(true))
 			a.browseTabs(&a.downloads.tab, func(i int) {
 				a.downloads.tab = i
 				bump(a.tasksRev)
@@ -39,75 +37,79 @@ func (a *app) downloadPageContent() {
 					a.refreshDownloadedFiles()
 				}
 			}, T("Download Tasks"), T("Downloaded")).Key("download-tabs")
-		})
-		if a.downloads.tab == 1 {
-			a.downloadedPage()
-			return
-		}
-		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true), s.Margin(12, 0, 10, 0)).Children(func() {
-			labels := []string{T("All"), T("In progress"), T("Failed"), T("Completed"), T("Canceled")}
-			a.filterTabs(ui.Row().Style(s.Gap(8)), len(labels), a.downloads.filter, func(i int) {
-				a.downloads.filter = i
-				bump(a.tasksRev)
-			}, func(i int, active func() bool) ui.Element {
-				b := ui.ButtonBase().Key(labels[i]).Label(labels[i]).Style(s.Padding(5, 3), s.Hover(s.Background(p.hover)), s.Radius(6))
-				if a.glassOn(ui.Current()) {
-					b.Style(s.PaddingX(8), s.Checked(s.Background(p.selectedTint())))
-				}
-				return b.Children(func() {
-					ui.Text(labels[i]).Style(s.FontSize(12.5), s.SingleLine(true), s.TextColor(func() s.Color {
-						if active() {
-							return p.accent
-						}
-						return p.muted
-					}))
+			ui.Show(func() bool { a.tasksRev.Get(); return a.downloads.tab == 0 }, func() {
+				ui.Spacer()
+				a.filterField(p, 32).Style(s.Width(182)).Children(func() {
+					filterInput(p, query, T("Search download tasks"), nil, nil).Key("download-search")
 				})
 			})
-			ui.Spacer()
-			running, paused := false, false
-			for _, d := range a.downloads.tasks {
-				running = running || d.card.state == backgroundTaskRunning
-				paused = paused || d.paused
-			}
-			// 批量操作与筛选项同高同字号，状态变化时这一行不会跳动。
-			batch := func(label string, run func()) {
-				actionButton(label).Style(s.FontSize(12), s.Padding(5, 8)).OnClick(run)
-			}
-			if running && a.downloads.filter < 2 {
-				batch(T("Pause All"), func() { a.pauseDownloads(a.downloads.tasks) })
-				batch(T("Cancel All"), a.cancelAllDownloads)
-			} else if paused && a.downloads.filter < 2 {
-				batch(T("Resume All"), func() { a.resumeDownloads(a.downloads.tasks) })
-			}
-			if a.downloads.filter == 2 {
-				batch(T("Retry Failed"), a.retryFailedDownloads)
-			}
-			if a.downloads.filter == 3 || a.downloads.filter == 4 {
-				batch(T("Clear Finished"), func() { a.clearDownloadFilter() })
-			}
 		})
-		groups := a.downloadGroups()
-		if len(groups) == 0 {
-			switch {
-			case len(a.downloads.tasks) == 0:
-				// 一条任务都没有：说清是还没有下载，并给出找歌的入口。
-				a.empty(T("No download tasks"), a.emptySearch("downloads-empty-search"))
-			case a.downloads.filter != 0:
-				// 筛过才给「显示全部」；一条任务都没有时这个入口没有意义。
-				a.empty(T("No matching download tasks"), emptyAction{icon: iconQueue, label: T("Show All"), key: "downloads-show-all", click: func() {
-					a.downloads.filter = 0
-					bump(a.tasksRev)
-				}})
-			default:
-				a.empty(T("No matching download tasks"))
+		ui.Dynamic(func() {
+			a.tasksRev.Get()
+			if a.downloads.tab == 1 {
+				a.downloadedPage()
+				return
 			}
-			return
+			a.downloads.taskQuery = strings.ToLower(strings.TrimSpace(query.Get()))
+			a.downloadTaskList(query)
+		})
+	})
+}
+
+func (a *app) downloadTaskList(query *ui.Signal[string]) {
+	p := a.pal
+	visible := a.visibleDownloads()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true), s.Margin(12, 0, 10, 0)).Children(func() {
+		labels := []string{T("All"), T("In progress"), T("Failed"), T("Completed"), T("Canceled")}
+		a.textFilters(labels, a.downloads.filter, func(i int) {
+			a.downloads.filter = i
+			bump(a.tasksRev)
+		})
+		ui.Spacer()
+		running, paused := false, false
+		for _, d := range visible {
+			running = running || d.card.state == backgroundTaskRunning
+			paused = paused || d.paused
 		}
-		ui.Column().Style(s.Gap(2)).Children(func() {
-			for _, group := range groups {
-				a.downloadGroupCard(group, p)
-			}
-		})
+		// 批量操作与筛选项同高同字号，状态变化时这一行不会跳动。
+		batch := func(label string, run func()) {
+			actionButton(label).Style(s.FontSize(12), s.Padding(5, 8)).Disabled(len(visible) == 0).OnClick(run)
+		}
+		if running && a.downloads.filter < 2 {
+			batch(T("Pause All"), func() { a.pauseDownloads(visible) })
+			batch(T("Cancel All"), a.cancelAllDownloads)
+		} else if paused && a.downloads.filter < 2 {
+			batch(T("Resume All"), func() { a.resumeDownloads(visible) })
+		}
+		if a.downloads.filter == 2 {
+			batch(T("Retry Failed"), a.retryFailedDownloads)
+		}
+		if a.downloads.filter == 3 || a.downloads.filter == 4 {
+			batch(T("Clear Finished"), a.clearDownloadFilter)
+		}
+	})
+	groups := downloadGroups(visible)
+	if len(groups) == 0 {
+		switch {
+		case len(a.downloads.tasks) == 0:
+			// 一条任务都没有：说清是还没有下载，并给出找歌的入口。
+			a.empty(T("No download tasks"), a.emptySearch("downloads-empty-search"))
+		case a.downloads.filter != 0 || a.downloads.taskQuery != "":
+			// 筛过才给「显示全部」；一条任务都没有时这个入口没有意义。
+			a.empty(T("No matching download tasks"), emptyAction{icon: iconQueue, label: T("Show All"), key: "downloads-show-all", click: func() {
+				a.downloads.filter = 0
+				query.Set("")
+				bump(a.tasksRev)
+			}})
+		default:
+			a.empty(T("No matching download tasks"))
+		}
+		return
+	}
+	ui.Column().Style(s.Gap(2)).Children(func() {
+		for _, group := range groups {
+			a.downloadGroupCard(group, p)
+		}
 	})
 }
 
@@ -119,26 +121,13 @@ func (a *app) downloadDetailCard(d *downloadTask, p palette) {
 		Style(s.Padding(8, 2), s.Gap(4), s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline)).Children(func() {
 		// 窄窗放不下状态列和操作列时整组换行，歌名不会被挤成一两个字符。
 		ui.Row().Style(s.Align(s.Center), s.Gap(12), s.Wrap(true)).Children(func() {
-			ui.Box().Style(s.Width(36), s.Height(36), s.Radius(10), s.Background(p.hover), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
-				switch {
-				case task.waiting:
-					ui.Icon(iconQueue).Style(s.Width(17), s.Height(17), s.TextColor(p.muted))
-				case task.state == backgroundTaskRunning:
-					ui.Spinner().Style(s.FontSize(16), s.TextColor(p.accent)).Label(task.status)
-				case task.state == backgroundTaskSucceeded:
-					ui.Icon(iconCheck).Style(s.Width(17), s.Height(17), s.TextColor(p.muted))
-				case task.state == backgroundTaskFailed:
-					ui.Icon(iconX).Style(s.Width(16), s.Height(16), s.TextColor(p.accent))
-				default:
-					ui.Icon(iconX).Style(s.Width(16), s.Height(16), s.TextColor(p.muted))
-				}
-			})
+			a.cover(d.track.Album.ImageURL, 96, 40, 6).Style(s.NoShrink(true))
 
-			ui.Column().Style(s.Grow(1), s.Basis(200), s.MinWidth(0), s.Gap(2)).Children(func() {
-				ui.Text(d.track.Name).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(p.text), s.SingleLine(true))
+			ui.Column().Style(s.Grow(1), s.Basis(132), s.MinWidth(0), s.Gap(2)).Children(func() {
+				ui.Text(d.track.Name).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(p.text), s.SingleLine(true)).TooltipTruncated()
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					if d.artists != "" {
-						ui.Text(d.artists).Style(s.FontSize(12), s.MinWidth(0), s.TextColor(p.muted), s.SingleLine(true))
+						ui.Text(d.artists).Style(s.FontSize(12), s.MinWidth(0), s.Shrink(1), s.TextColor(p.muted), s.SingleLine(true))
 					}
 					detail := a.downloadSourceName(d.track.Source)
 					if task.state == backgroundTaskSucceeded {
@@ -147,7 +136,7 @@ func (a *app) downloadDetailCard(d *downloadTask, p palette) {
 					ui.Text(detail).Style(s.FontSize(11), s.TextColor(p.muted), s.SingleLine(true))
 				})
 			})
-			ui.Column().Style(s.Width(146), s.Gap(4), s.NoShrink(true)).Children(func() {
+			ui.Column().Style(s.Width(134), s.Gap(4), s.NoShrink(true)).Children(func() {
 				color := p.muted
 				if task.state == backgroundTaskFailed {
 					color = p.accent
@@ -161,7 +150,7 @@ func (a *app) downloadDetailCard(d *downloadTask, p palette) {
 				}
 			})
 
-			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(180), s.Justify(s.End), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(104), s.Justify(s.End), s.NoShrink(true)).Children(func() {
 				if task.state == backgroundTaskRunning && task.cancel != nil {
 					iconButton(iconPause, 15, p.text, Tf("Pause download: %s", d.track.Name)).Key("pause").
 						Tooltip(T("Pause transfer")).OnClick(func() { a.pauseDownloads([]*downloadTask{d}) })

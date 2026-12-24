@@ -36,6 +36,7 @@ type downloadCenter struct {
 	tab          int
 	filter       int
 	query        string
+	taskQuery    string
 	origin       int
 	expanded     map[string]bool
 	localFiles   map[string]music.Track
@@ -819,24 +820,26 @@ func downloadLinkError(err error, path string) error {
 	return err
 }
 
-// cancelAllDownloads 先清空排队再中止活动任务，避免取消当前项时自动拉起下一首。
+// 先撤销当前结果中的等待项，再中止活动项，避免它释放队列时拉起下一首。
 func (a *app) cancelAllDownloads() {
+	defer a.groupDownloadChanges()()
 	for i := len(a.downloads.pending) - 1; i >= 0; i-- {
 		d := a.downloads.pending[i]
-		if d.card.cancel != nil {
+		if d.card.cancel != nil && a.matchesDownloadFilter(d) {
 			d.card.cancel()
 		}
 	}
-	if d := a.downloads.active; d != nil && d.card.cancel != nil {
+	if d := a.downloads.active; d != nil && d.card.cancel != nil && a.matchesDownloadFilter(d) {
 		d.card.cancel()
 	}
 }
 
 // retryFailedDownloads 仅重试当前处于失败/中断状态的下载记录。
 func (a *app) retryFailedDownloads() {
+	defer a.groupDownloadChanges()()
 	snapshot := append([]*downloadTask(nil), a.downloads.tasks...)
 	for _, d := range snapshot {
-		if d.card.state == backgroundTaskFailed && d.card.retry != nil {
+		if d.card.state == backgroundTaskFailed && d.card.retry != nil && a.matchesDownloadFilter(d) {
 			d.card.retry()
 		}
 	}
