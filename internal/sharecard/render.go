@@ -215,6 +215,10 @@ func (painter *cardPainter) fill(rect image.Rectangle, shade color.Color) {
 	draw.Draw(painter.image, rect, image.NewUniform(shade), image.Point{}, draw.Src)
 }
 
+func isCJK(r rune) bool {
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
+}
+
 func wrap(text string, face font.Face, width int) []string {
 	var result []string
 	for _, paragraph := range strings.Split(text, "\n") {
@@ -224,18 +228,28 @@ func wrap(text string, face font.Face, width int) []string {
 			continue
 		}
 		for len(runes) > 0 {
-			end, space := 0, 0
+			end, space, previous := 0, 0, 0
 			for end < len(runes) {
 				if font.MeasureString(face, string(runes[:end+1])).Ceil() > width && end > 0 {
 					break
 				}
 				end++
 				if unicode.IsSpace(runes[end-1]) {
-					space = end
+					previous, space = space, end
 				}
 			}
 			if end < len(runes) && space > 0 {
 				end = space
+				// 避免最后一个短词单独成行；挪动后两行都要放得下。
+				if previous > 0 && len(runes)-end < previous && len(runes)-end <= end/2 && font.MeasureString(face, string(runes[previous:])).Ceil() <= width {
+					end = previous
+				}
+			} else if end >= 6 && end < len(runes) && len(runes)-end <= 2 {
+				// 中文、日文没有词间空格。最后一行只剩一两个字时，按字均分。
+				cut := (len(runes) + 1) / 2
+				if isCJK(runes[cut-1]) && isCJK(runes[cut]) && font.MeasureString(face, string(runes[cut:])).Ceil() <= width {
+					end = cut
+				}
 			}
 			result = append(result, strings.TrimRightFunc(string(runes[:end]), unicode.IsSpace))
 			runes = runes[end:]
@@ -287,8 +301,12 @@ func (painter *cardPainter) cover(source image.Image, rect image.Rectangle) {
 
 type cardLayout struct {
 	top, bottom, left, width, size, translationSize int
-	center, bold, serif, shadow                     bool
-	ink, muted                                      color.NRGBA
+	// floor、floorTranslation 是缩字下限：放大字号后仍按旧下限，多句歌词不会从能导出变成容量不足。
+	floor, floorTranslation     int
+	center, bold, serif, shadow bool
+	// middle 让歌词块在留白里垂直居中；否则按 1/4 偏上。
+	middle     bool
+	ink, muted color.NRGBA
 }
 
 func (painter *cardPainter) textHeight(text string, size int, bold bool, width int) int {
@@ -350,16 +368,26 @@ func typography(template string, theme cardTheme) cardLayout {
 	case "ticket":
 		layout.left, layout.width, layout.size, layout.translationSize = 120, 960, 46, 26
 	case "poster":
-		layout.size, layout.translationSize = 84, 36
+		layout.size, layout.translationSize = 128, 44
+		if theme.palette == PaletteFollowCover {
+			layout.ink, layout.muted = colorNRGBA(252, 250, 244), colorNRGBA(211, 219, 220)
+		}
+		layout.floor, layout.floorTranslation = 50, 21
+		layout.middle = true
 	case "note":
-		layout.size, layout.translationSize = 64, 32
+		layout.size, layout.translationSize = 96, 36
+		layout.floor, layout.floorTranslation = 38, 19
 		layout.left, layout.width = 128, 944
 		layout.bold = false
+		layout.middle = true
 	case "cassette":
-		layout.size, layout.translationSize = 50, 27
+		layout.size, layout.translationSize = 72, 32
+		layout.floor, layout.floorTranslation = 30, 16
+		layout.middle = true
 	case "story":
-		layout.size, layout.translationSize = 38, 22
-		layout.left, layout.width = 160, 880
+		layout.size, layout.translationSize = 46, 27
+		layout.floor, layout.floorTranslation = 26, 14
+		layout.left, layout.width = 104, 992
 		if theme.palette == PaletteFollowCover {
 			layout.ink, layout.muted = color.NRGBA{250, 248, 236, 255}, color.NRGBA{222, 227, 224, 255}
 		}
@@ -444,8 +472,12 @@ func (painter *cardPainter) footer(card Card, layout cardLayout, top, qrSize int
 		}
 		painter.rounded(image.Rect(22, top-62, 78, top-6), 28, theme.paper)
 		painter.rounded(image.Rect(1122, top-62, 1178, top-6), 28, theme.paper)
-	} else if card.Template != "cinema" {
-		painter.overlay(image.Rect(left, top-30, 1200-left, top-29), alpha(layout.muted, 60))
+	} else if card.Template != "cinema" && card.Template != "note" && card.Template != "story" {
+		inset := left
+		if card.Template == "poster" {
+			inset = 88
+		}
+		painter.overlay(image.Rect(inset, top-30, CardWidth-inset, top-29), alpha(layout.muted, 60))
 	}
 	artistTop := y
 	if card.Template != "story" {
@@ -469,12 +501,7 @@ func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight i
 	footer := height - 64 - footerHeight
 	layout.bottom = footer - 68
 	lightSurface := theme.palette == PaletteLight || theme.palette == PaletteMonochrome
-	darkAmbient := (card.Template == "vinyl" || card.Template == "cassette") && !lightSurface
-	ambient := theme.paper
-	if darkAmbient {
-		ambient = theme.dark
-	}
-	painter.ambient(card.Cover, ambient, darkAmbient)
+	// 先确定文字可用高度，四种可变版式缩字试排时不必反复缩放原图、绘制阴影。
 	switch card.Template {
 	case "cinema":
 		background := color.NRGBA{11, 15, 17, 255}
@@ -487,6 +514,11 @@ func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight i
 		painter.cinematicShade(frame, theme.dark, 0)
 		layout.top, layout.bottom = 140, frame.Max.Y-54
 	case "vinyl":
+		ambient := theme.paper
+		if !lightSurface {
+			ambient = theme.dark
+		}
+		painter.ambient(card.Cover, ambient, !lightSurface)
 		side := 474
 		if card.Square {
 			side = 310
@@ -507,6 +539,7 @@ func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight i
 		painter.sleeveLight(sleeve)
 		layout.top = sleeve.Max.Y + 52
 	case "polaroid":
+		painter.ambient(card.Cover, theme.paper, false)
 		paper := image.Rect(48, 36, 1152, height-28)
 		painter.shadow(paper, 6, 20)
 		paperColor := color.NRGBA{253, 253, 249, 255}
@@ -543,64 +576,85 @@ func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight i
 		painter.cinematicShade(banner, theme.dark, 13)
 		layout.top = banner.Max.Y + 58
 	case "poster":
-		painter.fill(painter.image.Bounds(), theme.paper)
 		coverSide := 290
-		coverTop := 72
+		coverTop := 88
+		gap, minSide := 90, 170
 		if card.Square {
-			coverSide, coverTop = 244, 58
-		}
-		cover := image.Rect(1200-coverSide-82, coverTop, 1200-82, coverTop+coverSide)
-		painter.shadow(cover, 18, 20)
-		painter.artwork(card.Cover, cover, 12)
-		layout.top = cover.Max.Y + 90
-		if card.Square {
-			layout.top = cover.Max.Y + 58
+			coverSide, coverTop, gap, minSide = 244, 60, 44, 120
 		}
 		layout.bottom = footer - 76
-	case "note":
-		painter.fill(painter.image.Bounds(), theme.paper)
-		painter.textWithFont("“", 180, false, false, 70, 70, 160, alpha(theme.accent, 170), false)
-		painter.textWithFont("”", 180, false, false, 1090, height/2, 100, alpha(theme.accent, 170), false)
-		layout.top = 220
-		if card.Square {
-			layout.top = 170
+		// 歌词长时先缩小封面给歌词让位，缩到下限仍放不下才提示容量不足。
+		coverSide = min(coverSide, max(minSide, layout.bottom-coverTop-gap-lyricHeight))
+		cover := image.Rect(1200-coverSide-82, coverTop, 1200-82, coverTop+coverSide)
+		layout.top = cover.Max.Y + gap
+		if !layout.fits(lyricHeight) {
+			return layout
 		}
-		layout.bottom = footer - 74
+		painter.poster(card.Cover, cover, theme)
+	case "note":
+		sheet := image.Rect(64, 56, 1136, footer-36)
+		if card.Square {
+			sheet = image.Rect(64, 44, 1136, footer-32)
+		}
+		layout.top, layout.bottom = sheet.Min.Y+104, sheet.Max.Y-104
+		if !layout.fits(lyricHeight) {
+			return layout
+		}
+		painter.note(sheet, theme, lyricHeight)
 	case "cassette":
 		if theme.palette == PaletteFollowCover {
 			layout.ink, layout.muted = color.NRGBA{244, 245, 237, 255}, color.NRGBA{178, 193, 190, 255}
 		}
 		cassetteWidth := 1010
 		cassetteTop := 110
+		minHeight := 520
 		if card.Square {
-			cassetteWidth, cassetteTop = 650, 64
+			cassetteWidth, cassetteTop, minHeight = 760, 64, 380
 		}
-		cassette := image.Rect((1200-cassetteWidth)/2, cassetteTop, (1200+cassetteWidth)/2, cassetteTop+cassetteWidth*16/25)
-		painter.cassette(cassette, card.Cover, theme)
-		layout.top = cassette.Max.Y + 54
 		layout.bottom = footer - 70
-	case "story":
-		painter.artwork(card.Cover, painter.image.Bounds(), 0)
-		if lightSurface {
-			painter.overlay(painter.image.Bounds(), alpha(theme.paper, 205))
-		} else {
-			painter.cinematicShade(painter.image.Bounds(), theme.dark, 0)
+		// 歌词长时先缩小磁带给歌词让位，缩到下限仍放不下才提示容量不足。
+		cassetteHeight := min(cassetteWidth*16/25, max(minHeight, layout.bottom-cassetteTop-54-lyricHeight))
+		cassetteWidth = cassetteHeight * 25 / 16
+		cassette := image.Rect((1200-cassetteWidth)/2, cassetteTop, (1200+cassetteWidth)/2, cassetteTop+cassetteHeight)
+		layout.top = cassette.Max.Y + 54
+		if !layout.fits(lyricHeight) {
+			return layout
 		}
+		ambient := theme.dark
+		if lightSurface {
+			ambient = theme.paper
+		}
+		painter.ambient(card.Cover, ambient, !lightSurface)
+		painter.cassette(cassette, card.Cover, theme)
+	case "story":
 		titleSize, artistSize := 72, 30
 		if card.TextSize == TextSizeSmall {
 			titleSize, artistSize = 61, 26
 		} else if card.TextSize == TextSizeLarge {
 			titleSize, artistSize = 83, 34
 		}
-		headerLeft, headerWidth, headerTop := 120, 960, 100
+		headerLeft, headerWidth, headerTop := 104, 992, 96
 		if card.Square {
-			headerTop = 70
+			headerTop = 66
 		}
-		end := painter.textWithFont(card.Title, titleSize, true, card.Font == FontSerif, headerLeft, headerTop, headerWidth, layout.ink, true)
-		end = painter.text(card.Artist, artistSize, false, headerLeft, end+14, headerWidth, layout.muted, true)
-		layout.top = end + 20
+		artistTop := headerTop + painter.textHeightWithFont(card.Title, titleSize, true, layout.serif, headerWidth) + 8
+		layout.top = artistTop + painter.textHeight(card.Artist, artistSize, false, headerWidth) + 32
 		layout.bottom = footer - 54
+		if !layout.fits(lyricHeight) {
+			return layout
+		}
+		painter.fill(painter.image.Bounds(), theme.paper)
+		painter.artwork(card.Cover, painter.image.Bounds(), 0)
+		// 上下两块文字都要有衬底，选句越多，留给封面原色的区域就越小。
+		shade := theme.dark
+		if lightSurface {
+			shade = theme.paper
+		}
+		painter.storyShade(shade, layout.top, layout.bottom-lyricHeight)
+		painter.textWithFont(card.Title, titleSize, true, layout.serif, headerLeft, headerTop, headerWidth, layout.ink, false)
+		painter.text(card.Artist, artistSize, false, headerLeft, artistTop, headerWidth, layout.muted, false)
 	default:
+		painter.ambient(card.Cover, theme.paper, false)
 		side, artTop := 624, 88
 		if card.Square {
 			side, artTop = 400, 70
@@ -642,21 +696,33 @@ func shrinkTypography(layout, minimum cardLayout) (cardLayout, bool) {
 	if layout.size <= minimum.size && layout.translationSize <= minimum.translationSize {
 		return layout, false
 	}
-	layout.size = max(minimum.size, layout.size-2)
-	layout.translationSize = max(minimum.translationSize, layout.translationSize-1)
+	step := 2
+	if layout.floor > 0 {
+		// 大字歌词按比例缩小，译文不应在主句仍很大时就缩到最小。
+		step = max(step, layout.size/16)
+	}
+	translationStep := 1
+	if step > 2 {
+		translationStep = max(1, step*layout.translationSize/layout.size)
+	}
+	layout.translationSize = max(minimum.translationSize, layout.translationSize-translationStep)
+	layout.size = max(minimum.size, layout.size-step)
 	return layout, true
 }
 
-// layoutFits 用独立画布试算构图，避免每次缩字号都污染最终 PNG。
+func (layout cardLayout) fits(lyricHeight int) bool {
+	return layout.top >= 0 && lyricHeight <= layout.bottom-layout.top
+}
+
 func layoutFits(painter *cardPainter, card Card, height, qrSize int, lines []Line, layout cardLayout, theme cardTheme) (cardLayout, int, bool) {
 	lyricHeight := painter.lyricBlock(lines, layout, 0, false)
 	_, _, footerHeight, _ := painter.footerMetrics(card, qrSize)
 	if lyricHeight > height-420 || footerHeight > height-420 {
 		return layout, lyricHeight, false
 	}
-	probe := &cardPainter{image: image.NewRGBA(image.Rect(0, 0, CardWidth, height)), faces: painter.faces}
-	composed := probe.composition(card, height, qrSize, lyricHeight, layout, theme)
-	return composed, lyricHeight, composed.top >= 0 && lyricHeight <= composed.bottom-composed.top
+	// 每次构图都会先铺满底色，成功的那一轮直接用于导出，避免重绘整张卡。
+	composed := painter.composition(card, height, qrSize, lyricHeight, layout, theme)
+	return composed, lyricHeight, composed.fits(lyricHeight)
 }
 
 // Render 直接生成最终分辨率 PNG，预览也使用这些像素，不依赖测试器或桌面截图。
@@ -676,17 +742,28 @@ func Render(card Card) ([]byte, error) {
 	if card.Alignment == AlignLeft {
 		layout.center = false
 	}
+	if card.Template == "poster" && card.Square {
+		// 方形大字报把文字栏放宽到画布边缘，长句少折几行。
+		layout.left, layout.width = 64, 1072
+	}
 	lines := displayLines(card)
 	minimum := layout
 	minimum.size = max(26, layout.size*3/5)
 	minimum.translationSize = max(14, layout.translationSize*3/5)
+	if layout.floor > 0 {
+		minimum.size = min(minimum.size, layout.floor)
+		minimum.translationSize = min(minimum.translationSize, layout.floorTranslation)
+	}
 	// 先在当前字号档内缩小，保留用户完整选择的歌词。
 	for {
-		_, lyricHeight, fits := layoutFits(painter, card, height, qrSize, lines, layout, theme)
+		composed, lyricHeight, fits := layoutFits(painter, card, height, qrSize, lines, layout, theme)
 		if fits {
-			layout = painter.composition(card, height, qrSize, lyricHeight, layout, theme)
+			layout = composed
 			space := layout.bottom - layout.top - lyricHeight
 			top := layout.top + space/4
+			if layout.middle {
+				top = layout.top + space/2
+			}
 			if card.Template == "cinema" {
 				top = layout.bottom - lyricHeight
 				// 只有字幕区始终是暗底，页脚仍用所选配色的文字色。
@@ -697,7 +774,7 @@ func Render(card Card) ([]byte, error) {
 				}
 			} else if card.Template == "story" {
 				// 封面故事的歌词放在底部，避开封面标题与视觉中心。
-				top = max(layout.top, layout.bottom-lyricHeight-96)
+				top = layout.bottom - lyricHeight
 			}
 			painter.lyricBlock(lines, layout, top, true)
 			break

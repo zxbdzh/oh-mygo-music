@@ -218,6 +218,22 @@ func TestRenderThreeBilingualLinesFitEveryTemplate(t *testing.T) {
 	}
 }
 
+// 方形大字报和磁带原先给插图留了固定高度，三句带译文的长句即使缩字也导不出。
+func TestSquareCardsMakeRoomForLongLyrics(t *testing.T) {
+	for _, template := range []string{"poster", "cassette"} {
+		t.Run(template, func(t *testing.T) {
+			card := frameCard(template, true)
+			card.URL = "https://example.com/s/12345678"
+			card.Lines = []sharecard.Line{
+				{Text: "そう長くは続かないだろうと誰もが気づいているのに", Translation: "谁都知道这样的日子撑不了多久，可谁也没有先停下来"},
+				{Text: "雨上がりの交差点で探していたのは見覚えのある傘", Translation: "在雨过天晴的路口，寻找那把熟悉的伞"},
+				{Text: "夜明け前の駅で誰かを待っているふりをしていただけ", Translation: "在黎明前的车站，只是假装在等一个人"},
+			}
+			mustRender(t, card)
+		})
+	}
+}
+
 // 歌曲信息也参与容量计算，异常长的元数据不能在底部被悄悄裁掉。
 func TestRenderRejectsOverflowingMetadata(t *testing.T) {
 	for _, template := range []string{"", "cinema", "vinyl", "polaroid", "ticket", "poster", "note", "cassette", "story"} {
