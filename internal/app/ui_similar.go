@@ -107,15 +107,15 @@ func (a *app) similarPage() {
 
 func (a *app) similarHeader(d *similarData) {
 	p := a.pal
-	ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(0, 0, 24, 0)).Children(func() {
+	ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(0, 12, 14, 12)).Children(func() {
 		ui.Box().Style(style.Width(collectionArtSize), style.Height(collectionArtSize), style.NoShrink(true), style.Radius(12), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
 			a.coverFill(d.seed.Album.ImageURL, 400, 12)
 		})
-		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
-			ui.Text(T("Similar Songs")).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
-			ui.Text(Tf("Songs like %s", d.seed.Name)).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2))
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(collectionInfoGap)).Children(func() {
+			pageTitle(T("Similar Songs")).Style(style.MaxLines(2), style.LineHeight(1.2))
+			ui.Text(Tf("Songs like %s", d.seed.Name)).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2)).TooltipTruncated()
 			if len(d.tracks) > 0 {
-				ui.Row().Style(style.Wrap(true), style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(6), style.Margin(2, 0, 0, 0)).Children(func() {
 					a.playButtons(d.tracks)
 				})
 			}
@@ -124,11 +124,12 @@ func (a *app) similarHeader(d *similarData) {
 }
 
 func (a *app) similarHeaderSkeleton(s shimmer) {
-	ui.Row().Style(style.Gap(24), style.Align(style.End), style.Padding(0, 0, 24, 0)).Children(func() {
-		s.bone(12).Style(style.Width(128), style.Height(128))
-		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
+	ui.Row().Style(style.Gap(18), style.Align(style.Center), style.Padding(0, 12, 14, 12)).Children(func() {
+		s.bone(12).Style(style.Width(collectionArtSize), style.Height(collectionArtSize))
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(collectionInfoGap)).Children(func() {
 			s.text(30, 1.2).Style(style.Width(style.Percent(40)))
 			s.text(13, 1.3).Style(style.Width(style.Percent(60)))
+			s.bone(8).Style(style.Width(80), style.Height(36))
 		})
 	})
 }

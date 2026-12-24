@@ -312,11 +312,16 @@ func (a *app) welcome() {
 func (a *app) recentPage() {
 	recent := a.listeningHistory()
 	a.trackRows(recent, true, func() {
-		a.heading(T("Recently Played"), i18n.Songs(len(recent)))
+		// 列表本身负责批量操作栏，页头只留进入选择的入口。
+		ui.Row().Style(s.Padding(0, 12), s.Align(s.Center), s.Gap(12)).Children(func() {
+			a.heading(T("Recently Played"), i18n.Songs(len(recent)))
+			ui.Spacer()
+			if len(recent) > 0 && !a.trackSelectActive() {
+				a.trackSelectButton()
+			}
+		})
 		if len(recent) == 0 {
 			a.empty(T("Play a song to see it here."), a.emptySearch("home-empty-search"))
-		} else {
-			a.trackListSelection(recent)
 		}
 	})
 }

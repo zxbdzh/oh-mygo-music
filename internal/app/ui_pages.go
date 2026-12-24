@@ -508,10 +508,11 @@ func (a *app) trackListSelection(tracks []music.Track) {
 	if len(tracks) == 0 {
 		return
 	}
-	ui.Row().Style(style.Padding(0, 12, 0, 12), style.Margin(0, 0, 8, 0)).Children(func() { a.trackSelectButton() })
 	if a.trackSelectActive() {
 		a.trackSelectionBar(tracks)
+		return
 	}
+	ui.Row().Style(style.Padding(0, 12, 0, 12), style.Margin(0, 0, 8, 0)).Children(func() { a.trackSelectButton() })
 }
 
 func (a *app) trackSelectButton() {
@@ -563,9 +564,17 @@ func (a *app) trackSelectionBar(tracks []music.Track) {
 				Disabled(len(selected) == 0 || a.playlistBatchBusy || !a.can("removeFromPlaylist") || a.signedOut() || a.editable(a.route.id) == nil).
 				OnClick(func() { a.batchPlaylistTracks(a.library, a.route.id, selected, true) })
 		}
-		actionButton(T("Copy Track List")).Key("copy-selected").Style(style.FontSize(12), style.Padding(5, 10)).
-			Disabled(len(selected) == 0).OnClick(func() { a.copyTrackList(selected) })
-		actionButton(T("Cancel Selection")).Key("cancel-selection").Style(style.FontSize(12), style.Padding(5, 10)).OnClick(a.exitTrackSelect)
+		// 窄栏给主要操作留文字，复制与退出仍保留键盘焦点和读屏名称。
+		ui.DynamicOn(func() bool { return a.listWidth() < 840 }, func(compact bool) {
+			tool := func(icon *ui.SVG, label string) ui.Element {
+				if compact {
+					return iconButton(icon, 14, p.text, label).Tooltip(label)
+				}
+				return actionButton(label).Style(style.FontSize(12), style.Padding(5, 10))
+			}
+			tool(iconCopy, T("Copy Track List")).Key("copy-selected").Disabled(len(selected) == 0).OnClick(func() { a.copyTrackList(selected) })
+			tool(iconX, T("Cancel Selection")).Key("cancel-selection").OnClick(a.exitTrackSelect)
+		})
 	})
 }
 
@@ -943,8 +952,10 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 	// 歌曲行内有独立入口，以组合控件暴露子项，避免专辑和收藏被父按钮折叠。
 	row := ui.ButtonBase().Key(trackKey{tr.Source, tr.ID}).Role(ui.RoleGroup).Style(style.Height(a.trackHeight), style.Padding(0, 12, 0, 12), style.Gap(trackColumnGap), style.Radius(6), style.Align(style.Center)).FocusRing(false).Label(tr.Name).
 		ContextMenu(a.songItems(tr, pid))
-	// 把行拖到侧栏的歌单上就加入；多选时行上的按下留给勾选，不开始拖动。
-	if !selecting {
+	// 多选时整行是一个勾选框，子链接、收藏和拖放不能截走操作。
+	if selecting {
+		row.Role(ui.RoleCheckBox).Checked(selected).FocusRing(true)
+	} else {
 		row.Drag(tr)
 	}
 	var playHint string
@@ -967,7 +978,9 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 	if tr.Unavailable && !selecting {
 		row.Style(ui.LiveOpacity(0.42))
 	}
-	a.wantLike(tr)
+	if !selecting {
+		a.wantLike(tr)
+	}
 	row.Children(func() {
 		fadeLayer(p.accent.Alpha(0.12), selectedLayer, 6)
 		fadeLayer(p.accent.Alpha(0.055), playingLayer, 6)
@@ -1047,16 +1060,16 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 				ui.Text(tr.Description).Style(style.FontSize(12.5), style.SingleLine(true), style.Shrink(1), style.MinWidth(0), style.TextColor(p.muted))
 			} else {
 				ui.Show(func() bool { return !a.showTrackColumns() }, func() {
-					a.artistCredits(tr, p.muted, p.text, words, a.route.page == pageSearch).Style(style.FontSize(12.5), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+					a.artistCredits(tr, p.muted, p.text, words, !selecting, a.route.page == pageSearch).Style(style.FontSize(12.5), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 				})
 			}
 		})
 		ui.Show(a.showTrackColumns, func() {
-			a.artistCredits(tr, p.muted, p.text, words).Style(style.Width(a.trackArtistWidth), style.FontSize(13), style.SingleLine(true)).TooltipTruncated()
+			a.artistCredits(tr, p.muted, p.text, words, !selecting).Style(style.Width(a.trackArtistWidth), style.FontSize(13), style.SingleLine(true)).TooltipTruncated()
 		})
 		// 专辑列与歌手列同进退：窄窗只留标题和歌手，避免同一行出现两套层级。
 		ui.Show(a.showTrackColumns, func() {
-			if tr.Album.ID == "" || !a.trackLib(tr).can("album") {
+			if selecting || tr.Album.ID == "" || !a.trackLib(tr).can("album") {
 				a.markedText(tr.Album.Name, words).Style(style.Grow(2), style.Basis(0), style.MinWidth(0), style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true))
 			} else {
 				album := ui.ButtonBase().Key("album").Style(style.Grow(2), style.Basis(0), style.MinWidth(0), style.Height(32), style.Radius(4)).
@@ -1080,14 +1093,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 				ui.Text(source).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			})
 		}
-		// A liked song's heart shows; the others' as the pointer is on them.
-		// A liked song's heart shows; the others' once the pointer has rested on the row.
-		ui.Box().Style(style.Width(32), style.Height(32), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			ui.Show(func() bool { return a.isLiked(tr) || focused.Get() || rested.Get() }, func() {
-				a.likeButton(tr, 15, p.muted).Style(style.Enter(style.Opacity(0)),
-					ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.Linear}}))
-			})
-		})
+		a.rowHeart(row, tr, rested, selecting)
 		if tr.PlayCount > 0 {
 			ink := p.faint
 			if ranked {
@@ -1111,11 +1117,28 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 	})
 }
 
+func (a *app) rowHeart(row ui.Element, tr *music.Track, rested *ui.Signal[bool], selecting bool) {
+	ui.Box().Style(style.Width(32), style.Height(32), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		if selecting {
+			return
+		}
+		// Tab 从整行移到爱心时行本身会失焦，焦点仍在行内就要保留按钮。
+		ui.Show(func() bool { return a.isLiked(tr) || row.FocusWithin() || rested.Get() }, func() {
+			a.likeButton(tr, 15, a.pal.muted).Style(style.Enter(style.Opacity(0)),
+				ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.Linear}}))
+		})
+	})
+}
+
 func (a *app) trackSelectionMark(selected bool) {
 	p := a.pal
 	box := ui.Box().Style(style.Width(18), style.Height(18), style.Radius(5), style.NoShrink(true))
 	if selected {
-		box.Style(style.Background(p.accent)).Style(style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		box.Style(style.Background(p.accent), style.Align(style.Center), style.Justify(style.Center)).Draw(func(p *ui.Painter, r ui.Rect) {
+			if controlGlass(p) {
+				glassHighlight(p, r, 5, 0.42, ui.Point{X: 0.25, Y: 0.12})
+			}
+		}).Children(func() {
 			ui.Icon(iconCheck).Style(style.Width(12), style.Height(12), style.TextColor(p.onAccent))
 		})
 	} else {

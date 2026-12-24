@@ -258,6 +258,84 @@ func TestHomeFallsBackToRecentAndPlaylists(t *testing.T) {
 	}
 }
 
+// 最近播放曾同时画两套批量操作，选中行应只勾选一次，再按列表顺序插入待播。
+func TestRecentSelectionQueue(t *testing.T) {
+	a := newTestApp()
+	without(a, "isLiked")
+	tracks := framesTracks(a)
+	a.recent = tracks[1:]
+	a.route = route{page: pageRecent, src: a.id}
+	a.pl.Cue(tracks[:1])
+	tt := ui.NewTester(a.view, 880, 580)
+	tt.SetDark(true)
+	settled(tt)
+	saveHoverFrame(t, tt, "recent-list")
+	clickDownloadUI(t, tt, T("Select"))
+	settled(tt)
+	saveHoverFrame(t, tt, "recent-select")
+	actions := 0
+	for _, n := range tt.AccessAll() {
+		if n.Name == T("Play Next") && n.Role == ui.RoleButton {
+			actions++
+		}
+	}
+	if actions != 1 {
+		t.Fatalf("有 %d 个批量加入待播的入口", actions)
+	}
+	for _, i := range []int{2, 1} {
+		clickDownloadUI(t, tt, tracks[i].Name)
+		settled(tt)
+		if n, ok := tt.AccessByRole(ui.RoleCheckBox, tracks[i].Name); !ok || !n.Checked {
+			t.Fatalf("所选行未向读屏报告勾选状态 %v", n)
+		}
+	}
+	saveHoverFrame(t, tt, "recent-selected")
+	clickDownloadUI(t, tt, T("Play Next"))
+	if q := a.pl.Queue(); len(q) != 3 || q[0].ID != tracks[0].ID || q[1].ID != tracks[1].ID || q[2].ID != tracks[2].ID {
+		t.Fatalf("多选后入队的曲目或顺序有误 %v", q)
+	}
+}
+
+// 多选期间点歌手或专辑只切换这一行，退出多选后专辑链接恢复。
+func TestTrackSelectionOwnsCredits(t *testing.T) {
+	a := newTestApp()
+	without(a, "isLiked")
+	a.recent = framesTracks(a)[:1]
+	a.route = route{page: pageRecent, src: a.id}
+	tr := &a.recent[0]
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	clickDownloadUI(t, tt, T("Select"))
+	settled(tt)
+	r := find(t, tt, tr.ArtistNames())
+	tt.ClickAt(ui.Point{X: r.X + 4, Y: r.Y + r.H/2})
+	settled(tt)
+	if !a.isTrackSelected(tr) || a.route.page != pageRecent {
+		t.Fatal("多选时歌手链接截走了点击")
+	}
+	tt.Resize(1280, 800)
+	settled(tt)
+	clickDownloadUI(t, tt, tr.Album.Name)
+	settled(tt)
+	if a.isTrackSelected(tr) || a.route.page != pageRecent || a.pl.Current() != nil {
+		t.Fatal("点击专辑没有取消选中或意外播放")
+	}
+	if err := tt.Focus(tr.Name); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	settled(tt)
+	if !a.isTrackSelected(tr) {
+		t.Fatal("回车没有选中当前行")
+	}
+	clickDownloadUI(t, tt, T("Cancel Selection"))
+	settled(tt)
+	clickDownloadUI(t, tt, tr.Album.Name)
+	if a.route.page != pageAlbum || a.route.id != tr.Album.ID || a.trackSelectActive() {
+		t.Fatalf("取消多选后专辑链接没有恢复 %+v", a.route)
+	}
+}
+
 // 最近播放和全部歌单跟随整页音源切换；同号歌曲、同号歌单不能串台，切换本身不打断播放。
 func TestRecentPlaybackUsesOriginalSource(t *testing.T) {
 	a := newTestApp()

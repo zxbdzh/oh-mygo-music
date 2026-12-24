@@ -199,7 +199,7 @@ func (a *app) playlistPickRow(p palette, key string, glyph *ui.SVG, imageURL, la
 }
 
 func (a *app) coverChoice(p palette, glyph *ui.SVG, imageURL, label, note string) ui.Element {
-	b := ui.ButtonBase().Style(s.Height(56), s.Radius(10), s.Padding(0, 12), s.Gap(12), s.Align(s.Center), s.Justify(s.Start)).Label(label)
+	b := pressGlass(ui.ButtonBase(), 10).Style(s.Height(56), s.Radius(10), s.Padding(0, 12), s.Gap(12), s.Align(s.Center), s.Justify(s.Start)).Label(label)
 	b.Children(func() {
 		if imageURL != "" {
 			a.cover(imageURL, 96, 40, 8).Style(s.NoShrink(true))

@@ -330,6 +330,55 @@ func TestSuggestionSearches(t *testing.T) {
 	}
 }
 
+// 播客多选时原来的爱心位置也用于勾选，退出后仍可收藏这一集。
+func TestEpisodeSelectionOwnsHeart(t *testing.T) {
+	a := catalogApp()
+	a.account = &music.Account{ID: "1"}
+	episode := &a.shows["5"].episodes[0]
+	a.liked = map[string]bool{episode.ID: true}
+	a.open(route{page: pageShow, id: "5"})
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	heart := find(t, tt, T("Unlike"))
+	clickDownloadUI(t, tt, T("Select"))
+	settled(tt)
+	row := find(t, tt, episode.Name)
+	tt.ClickAt(ui.Point{X: heart.Center().X, Y: row.Center().Y})
+	settled(tt)
+	if node, ok := tt.AccessByRole(ui.RoleCheckBox, episode.Name); !ok || !node.Checked || !a.isTrackSelected(episode) || !a.liked[episode.ID] || a.pl.Current() != nil {
+		t.Fatal("多选时应只选中该集，保持收藏和播放状态")
+	}
+	saveHoverFrame(t, tt, "show-selected")
+	clickDownloadUI(t, tt, T("Cancel Selection"))
+	settled(tt)
+	if _, ok := tt.AccessByRole(ui.RoleButton, T("Unlike")); !ok || a.trackSelectActive() {
+		t.Fatal("退出多选后没有恢复单集收藏操作")
+	}
+	clickDownloadUI(t, tt, T("Unlike"))
+	if a.liked[episode.ID] || a.pl.Current() != nil {
+		t.Fatal("退出多选后点爱心应只取消该集收藏")
+	}
+	other := &a.shows["5"].episodes[1]
+	if err := tt.Focus(other.Name); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	tt.Key(0, ui.KeyTab)
+	settled(tt)
+	if !tt.Focused(T("Like")) {
+		for _, node := range tt.AccessAll() {
+			if node.Focused {
+				t.Fatalf("Tab 跳过了爱心，焦点停在 %q", node.Name)
+			}
+		}
+		t.Fatal("Tab 后爱心丢失焦点")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !a.liked[other.ID] || a.pl.Current() != nil {
+		t.Fatal("用键盘进入单集爱心应只收藏该集")
+	}
+}
+
 // A click on an episode plays the show's episodes from it, and Now Playing
 // shows what it is about in place of lyrics.
 func TestPlayEpisode(t *testing.T) {

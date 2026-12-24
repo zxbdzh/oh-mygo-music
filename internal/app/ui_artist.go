@@ -16,14 +16,14 @@ import (
 // artist credited by name alone is plain text. An episode's host and show, in
 // its artists' and album's place, link to the show's page.
 func (a *app) artistLinks(tr *music.Track, color, hover style.Color, album ...bool) ui.Element {
-	return a.artistCredits(tr, color, hover, nil, album...)
+	return a.artistCredits(tr, color, hover, nil, true, album...)
 }
 
 // artistCredits 是 artistLinks 的带标记版本：words 里的词在艺人和专辑名里标出来。
-func (a *app) artistCredits(tr *music.Track, color, hover style.Color, words []string, album ...bool) ui.Element {
+func (a *app) artistCredits(tr *music.Track, color, hover style.Color, words []string, interactive bool, album ...bool) ui.Element {
 	lib := a.trackLib(tr)
 	show := route{page: pageShow, src: lib.id, id: tr.ShowID}
-	links := tr.ShowID != "" && lib.can("show")
+	links := interactive && tr.ShowID != "" && lib.can("show")
 	return ui.RichText(func() {
 		for i, ar := range tr.Artists {
 			if i > 0 {
@@ -32,7 +32,7 @@ func (a *app) artistCredits(tr *music.Track, color, hover style.Color, words []s
 			switch {
 			case links:
 				a.link(ar.Name, color, hover, show, words)
-			case ar.ID != "" && lib.can("artist"):
+			case interactive && ar.ID != "" && lib.can("artist"):
 				a.link(ar.Name, color, hover, route{page: pageArtist, src: lib.id, id: ar.ID}, words)
 			default:
 				a.markedText(ar.Name, words)
@@ -45,7 +45,7 @@ func (a *app) artistCredits(tr *music.Track, color, hover style.Color, words []s
 			switch {
 			case links:
 				a.link(tr.Album.Name, color, hover, show, words)
-			case tr.Album.ID != "" && lib.can("album"):
+			case interactive && tr.Album.ID != "" && lib.can("album"):
 				a.link(tr.Album.Name, color, hover, route{page: pageAlbum, src: lib.id, id: tr.Album.ID}, words)
 			default:
 				a.markedText(tr.Album.Name, words)

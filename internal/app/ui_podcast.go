@@ -244,7 +244,7 @@ func (a *app) showPage() {
 			ui.Box().Style(style.Width(collectionArtSize), style.Height(collectionArtSize), style.NoShrink(true), style.Radius(14), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
 				a.coverFillWith(show.ImageURL, 600, 14, iconPodcast)
 			})
-			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(collectionInfoGap)).Children(func() {
 				ui.Text(T("Podcast")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(cp.accent))
 				pageTitle(show.Name).Style(style.MaxLines(2), style.LineHeight(1.2)).TooltipTruncated()
 				// Who publishes it opens their page, if the source has one.
@@ -266,7 +266,7 @@ func (a *app) showPage() {
 				if desc := strings.TrimSpace(show.Description); desc != "" {
 					ui.Text(strings.ReplaceAll(desc, "\n", " ")).Style(style.FontSize(12.5), style.TextColor(cp.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0)).TooltipTruncated()
 				}
-				ui.Row().Style(style.Wrap(true), style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center), style.Margin(2, 0, 0, 0)).Children(func() {
 					a.resourceCommentsButton("show", show.ID, show.Name)
 					// 有续播章时大按钮直接写章节名，点一下从上次的位置开始。
 					playLabel := T("Play")
@@ -288,9 +288,9 @@ func (a *app) showPage() {
 				})
 			})
 		})
-		ui.Row().Style(style.Align(style.Center), style.Margin(12, 0, 8, 0)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Margin(12, 12, 8, 12)).Children(func() {
 			a.section(T("Episodes")).Style(style.Margin(0), style.Grow(1))
-			if len(d.episodes) > 0 {
+			if len(d.episodes) > 0 && !a.trackSelectActive() {
 				a.trackSelectButton()
 			}
 		})
@@ -331,9 +331,12 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 	playing := sameTrack(cur, tr)
 	selecting := a.trackSelectActive()
 	selected := selecting && a.isTrackSelected(tr)
-	row := ui.ButtonBase().Style(style.Height(60), style.Padding(0, 12, 0, 12), style.Gap(14), style.Radius(8), style.Align(style.Center)).FocusRing(false).
+	// 与歌曲行一致，普通状态让读屏能访问行内的收藏按钮。
+	row := ui.ButtonBase().Role(ui.RoleGroup).Style(style.Height(60), style.Padding(0, 12, 0, 12), style.Gap(14), style.Radius(8), style.Align(style.Center)).
 		Label(tr.Name).Disabled(tr.Unavailable && !selecting).ContextMenu(a.songItems(tr, ""))
-	// 未喜欢的心形等指针在行上停稳约 100ms 再出现，与歌曲行一致。
+	if selecting {
+		row.Role(ui.RoleCheckBox).Checked(selected)
+	}
 	rested, rest := rowRest()
 	row.OnHover(rest)
 	switch {
@@ -344,7 +347,9 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 	default:
 		row.Style(style.Hover(style.Background(p.hover)))
 	}
-	a.wantLike(tr)
+	if !selecting {
+		a.wantLike(tr)
+	}
 	row.Children(func() {
 		cover := tr.Album.ImageURL
 		if cover == "" {
@@ -363,19 +368,13 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 				ui.Text(tr.Published).Style(style.FontSize(12), style.TextColor(p.muted))
 			}
 		})
-		if playing {
+		if playing && !selecting {
 			onLead := ui.NewSignal(false)
 			ui.Box().OnHover(onLead.Set).Children(func() {
 				ui.Dynamic(func() { a.nowPlayingMark(tr, onLead) })
 			})
 		}
-		// A liked episode's heart shows; the others' once the pointer has rested on the row.
-		ui.Box().Style(style.Width(32), style.Height(32), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			ui.Show(func() bool { return a.isLiked(tr) || rested.Get() }, func() {
-				a.likeButton(tr, 15, p.muted).Style(style.Enter(style.Opacity(0)),
-					ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.Linear}}))
-			})
-		})
+		a.rowHeart(row, tr, rested, selecting)
 		ui.Text(clock(time.Duration(tr.Duration)*time.Millisecond)).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(p.muted))
 	})
 	row.OnClick(func() {
