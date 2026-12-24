@@ -208,33 +208,131 @@ func (painter *cardPainter) record(source image.Image, centerX, centerY, radius 
 	painter.rounded(image.Rect(centerX-8, centerY-8, centerX+8, centerY+8), 8, color.NRGBA{12, 19, 20, 255})
 }
 
-// cassette draws the static shell used by the cassette card. The artwork stays on
-// the label so the lyric remains the visual focus below the player object.
+func (painter *cardPainter) poster(source image.Image, cover image.Rectangle, theme cardTheme) {
+	paper := theme.paper
+	if theme.palette == PaletteFollowCover {
+		paper = blend(theme.dark, theme.accent, 0.16)
+	}
+	painter.fill(painter.image.Bounds(), paper)
+	painter.artwork(source, cover, 0)
+	// 从封面直接采样色条，像唱片印刷的校色条；不用另配一套固定的装饰色。
+	const count = 10
+	samples := image.NewRGBA(image.Rect(0, 0, count, 1))
+	imageDraw.BiLinear.Scale(samples, samples.Bounds(), painter.image, cover, draw.Src, nil)
+	for i := range count {
+		left := 88 + i*(cover.Min.X-88)/count
+		right := 88 + (i+1)*(cover.Min.X-88)/count
+		painter.fill(image.Rect(left, cover.Max.Y-cover.Dy()/3, right, cover.Max.Y), samples.At(i, 0))
+	}
+}
+
+func (painter *cardPainter) note(sheet image.Rectangle, theme cardTheme, lyricHeight int) {
+	painter.fill(painter.image.Bounds(), theme.paper)
+	painter.shadow(sheet, 12, 16)
+	paper := blend(theme.paper, colorNRGBA(255, 255, 255), 0.64)
+	if theme.palette == PaletteDark {
+		paper = blend(theme.paper, theme.ink, 0.06)
+	}
+	painter.rounded(sheet, 12, paper)
+	// 横线从正文两侧向外排，引号留在上下页边，长句也不会压到装饰。
+	for offset := lyricHeight/2 + 40; offset < sheet.Dy()/2-110; offset += 72 {
+		for _, y := range []int{sheet.Min.Y + sheet.Dy()/2 - offset, sheet.Min.Y + sheet.Dy()/2 + offset} {
+			painter.overlay(image.Rect(sheet.Min.X+60, y, sheet.Max.X-60, y+2), alpha(theme.accent, 74))
+		}
+	}
+	painter.overlay(image.Rect(494, sheet.Min.Y-20, 706, sheet.Min.Y+22), alpha(theme.accent, 148))
+	ink := blend(theme.accent, theme.ink, 0.3)
+	painter.textWithFont("“", 108, false, true, sheet.Min.X+20, sheet.Min.Y+6, 130, ink, false)
+	painter.textWithFont("”", 108, false, true, sheet.Max.X-90, sheet.Max.Y-96, 130, ink, false)
+}
+
+func (painter *cardPainter) storyShade(shade color.NRGBA, headerBottom, lyricTop int) {
+	bounds := painter.image.Bounds()
+	for y := range bounds.Dy() {
+		// 两端平滑过渡，中间尽量保留原色；字铺满时也不叠两层遮罩。
+		distance := min(y-headerBottom, lyricTop-y)
+		fade := min(1.0, max(0.0, float64(distance)/float64(bounds.Dy()/5)))
+		opacity := 196 - 166*fade*fade*(3-2*fade)
+		painter.overlay(image.Rect(0, y, bounds.Dx(), y+1), alpha(shade, uint8(opacity)))
+	}
+}
+
 func (painter *cardPainter) cassette(rect image.Rectangle, source image.Image, theme cardTheme) {
 	if rect.Empty() {
 		return
 	}
-	shell := blend(theme.dark, theme.paper, 0.12)
-	painter.rounded(rect, rect.Dx()/28, shell)
-	label := image.Rect(rect.Min.X+rect.Dx()*6/100, rect.Min.Y+rect.Dy()*45/1000, rect.Max.X-rect.Dx()*6/100, rect.Min.Y+rect.Dy()*445/1000)
-	painter.rounded(label, max(8, rect.Dx()/55), blend(theme.paper, color.NRGBA{220, 210, 190, 255}, 0.35))
-	painter.overlay(image.Rect(label.Min.X, label.Min.Y+label.Dy()*82/100, label.Max.X, label.Min.Y+label.Dy()*88/100), alpha(theme.accent, 170))
-	painter.overlay(image.Rect(label.Min.X, label.Min.Y+label.Dy()*90/100, label.Max.X, label.Min.Y+label.Dy()*95/100), color.NRGBA{255, 255, 255, 90})
-	window := image.Rect(rect.Min.X+rect.Dx()/5, rect.Min.Y+rect.Dy()*24/100, rect.Min.X+rect.Dx()*4/5, rect.Min.Y+rect.Dy()*39/100)
-	painter.rounded(window, window.Dy()/2, color.NRGBA{12, 14, 16, 255})
-	reelRadius := rect.Dx() * 19 / 1000
-	for _, fraction := range []int{2875, 7125} {
-		centerX := rect.Min.X + rect.Dx()*fraction/10000
-		centerY := rect.Min.Y + rect.Dy()*315/1000
-		painter.rounded(image.Rect(centerX-reelRadius, centerY-reelRadius, centerX+reelRadius, centerY+reelRadius), reelRadius, color.NRGBA{47, 31, 23, 255})
-		painter.rounded(image.Rect(centerX-reelRadius*7/10, centerY-reelRadius*7/10, centerX+reelRadius*7/10, centerY+reelRadius*7/10), reelRadius*7/10, color.NRGBA{105, 72, 52, 180})
-		painter.rounded(image.Rect(centerX-reelRadius*3/10, centerY-reelRadius*3/10, centerX+reelRadius*3/10, centerY+reelRadius*3/10), reelRadius*3/10, theme.paper)
-		painter.rounded(image.Rect(centerX-4, centerY-4, centerX+4, centerY+4), 4, theme.dark)
+	width, height := rect.Dx(), rect.Dy()
+	at := func(fractionX, fractionY float64) image.Point {
+		return image.Pt(rect.Min.X+int(float64(width)*fractionX), rect.Min.Y+int(float64(height)*fractionY))
 	}
-	cover := image.Rect(label.Min.X+label.Dx()/28, label.Min.Y+label.Dy()/5, label.Min.X+label.Dx()/28+label.Dy()/2, label.Min.Y+label.Dy()/5+label.Dy()/2)
-	painter.artwork(source, cover, max(4, cover.Dx()/12))
-	for _, point := range []image.Point{{rect.Min.X + rect.Dx()*4/100, rect.Min.Y + rect.Dy()*4/100}, {rect.Max.X - rect.Dx()*4/100, rect.Min.Y + rect.Dy()*4/100}, {rect.Min.X + rect.Dx()*4/100, rect.Max.Y - rect.Dy()*4/100}, {rect.Max.X - rect.Dx()*4/100, rect.Max.Y - rect.Dy()*4/100}} {
-		painter.rounded(image.Rect(point.X-5, point.Y-5, point.X+5, point.Y+5), 5, alpha(theme.paper, 170))
+	painter.shadow(rect, width/28, 24)
+	ivory := colorNRGBA(242, 236, 219)
+	shell := blend(theme.dark, theme.accent, 0.12)
+	painter.rounded(rect, width/28, blend(shell, ivory, 0.25))
+	painter.rounded(rect.Inset(3), width/28, shell)
+
+	label := image.Rectangle{Min: at(0.06, 0.075), Max: at(0.94, 0.665)}
+	painter.rounded(label, width/60, blend(ivory, theme.accent, 0.16))
+	side := label.Dy() * 35 / 100
+	thumb := image.Rectangle{Min: image.Pt(label.Min.X+label.Dx()/28, label.Min.Y+label.Dy()/10)}
+	thumb.Max = thumb.Min.Add(image.Pt(side, side))
+	painter.artwork(source, thumb, max(4, side/10))
+	for _, y := range []float64{0.15, 0.23} {
+		top := at(0, y).Y
+		painter.overlay(image.Rect(thumb.Max.X+width/40, top, at(0.8, 0).X, top+2), alpha(theme.dark, 120))
+	}
+	painter.text("A", width/16, true, at(0.82, 0).X, at(0, 0.10).Y, width/10, theme.dark, true)
+	for i, shade := range []color.NRGBA{theme.accent, blend(theme.accent, theme.dark, 0.4), theme.dark} {
+		top := at(0, 0.43).Y + i*(height/18)
+		painter.overlay(image.Rect(label.Min.X, top, label.Max.X, top+height/18), shade)
+	}
+	window := image.Rectangle{Min: at(0.235, 0.29), Max: at(0.765, 0.565)}
+	painter.rounded(window.Inset(-width/100), window.Dy()/2+width/100, ivory)
+	painter.rounded(window, window.Dy()/2, colorNRGBA(14, 16, 17))
+	painter.rounded(image.Rectangle{Min: at(0.42, 0.36), Max: at(0.58, 0.49)}, 8, blend(shell, theme.accent, 0.45))
+	for i := range 9 {
+		tick := at(0.44+0.015*float64(i), 0.36)
+		length := height / 42
+		if i%4 == 0 {
+			length *= 2
+		}
+		painter.overlay(image.Rect(tick.X-1, tick.Y, tick.X+1, tick.Y+length), alpha(ivory, 190))
+	}
+	// 两盘磁带余量不同，轴心的六个齿和观察窗按相同的比例缩放。
+	for i, fraction := range []float64{0.33, 0.67} {
+		center := at(fraction, 0.4275)
+		disc := func(point image.Point, r int, shade color.NRGBA) {
+			painter.rounded(image.Rect(point.X-r, point.Y-r, point.X+r, point.Y+r), r, shade)
+		}
+		disc(center, width/(12+i*3), colorNRGBA(74, 46, 34))
+		r := width / 20
+		disc(center, r, ivory)
+		disc(center, r*3/4, theme.dark)
+		for tooth := range 6 {
+			angle := float64(tooth) * math.Pi / 3
+			x, y := math.Cos(angle)*float64(r)*0.73, math.Sin(angle)*float64(r)*0.73
+			disc(center.Add(image.Pt(int(x), int(y))), r/5, ivory)
+		}
+	}
+	// 磁头开口的斜边向底边展开，明暗交替的细纹模拟磨砂塑料。
+	foot := image.Rectangle{Min: at(0.13, 0.72), Max: at(0.87, 0.98)}
+	for y := range foot.Dy() {
+		inset := (foot.Dy() - y) / 3
+		top := foot.Min.Y + y
+		painter.overlay(image.Rect(foot.Min.X+inset, top, foot.Max.X-inset, top+1), alpha(ivory, 26+uint8(y%4)*4))
+	}
+	screw := max(4, width/110)
+	for _, fraction := range []float64{0.2, 0.8} {
+		center := at(fraction, 0.825)
+		painter.rounded(image.Rect(center.X-screw, center.Y-screw, center.X+screw, center.Y+screw), screw, alpha(ivory, 150))
+	}
+	hole := max(3, width/170)
+	for _, fraction := range []float64{0.42, 0.5, 0.58} {
+		center := at(fraction, 0.84)
+		painter.rounded(image.Rect(center.X-hole, center.Y-hole, center.X+hole, center.Y+hole), hole, blend(shell, color.NRGBA{0, 0, 0, 255}, 0.4))
+	}
+	for _, point := range []image.Point{at(0.04, 0.05), at(0.96, 0.05), at(0.04, 0.95), at(0.96, 0.95)} {
+		painter.rounded(image.Rect(point.X-5, point.Y-5, point.X+5, point.Y+5), 5, alpha(ivory, 170))
 	}
 }
 

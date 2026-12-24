@@ -24,3 +24,28 @@ func TestTranslationStaysSansWithSerifLyrics(t *testing.T) {
 		t.Fatal("translation was not drawn with the sans face")
 	}
 }
+
+// 大字歌词只多一个字时，两行要装下全部文字，不能把末字单独扔到下一行。
+func TestWrapBalancesShortCJKLastLine(t *testing.T) {
+	painter := &cardPainter{faces: make(map[faceKey]font.Face)}
+	defer painter.close()
+	face := painter.face(96, true, true)
+	const text = "在雨过天晴的路口"
+	width := font.MeasureString(face, "在雨过天晴的路").Ceil()
+	lines := wrap(text, face, width)
+	if len(lines) != 2 || lines[0]+lines[1] != text || len([]rune(lines[1])) < 2 {
+		t.Fatalf("unbalanced lyrics: %q", lines)
+	}
+}
+
+// 英文短尾词可以带上前一个词，但不能为了平衡行宽而拆词或漏字。
+func TestWrapKeepsShortLastWordWithItsNeighbor(t *testing.T) {
+	painter := &cardPainter{faces: make(map[faceKey]font.Face)}
+	defer painter.close()
+	face := painter.face(96, true, false)
+	width := font.MeasureString(face, "Through the rainy ").Ceil()
+	lines := wrap("Through the rainy day", face, width)
+	if len(lines) != 2 || lines[0] != "Through the" || lines[1] != "rainy day" {
+		t.Fatalf("unbalanced words: %q", lines)
+	}
+}
