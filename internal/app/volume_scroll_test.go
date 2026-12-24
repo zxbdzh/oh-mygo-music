@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"math"
 	"testing"
 
@@ -8,18 +9,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Scrolling either volume control changes the app's volume and clamps it;
+// Scrolling any volume control changes the app's volume and clamps it;
 // wheel distances from Windows used to turn it by a quarter or more.
 func TestVolumeControlsScroll(t *testing.T) {
-	for _, control := range []string{"button", "slider"} {
+	for _, control := range []string{"button", "slider", "bar"} {
 		t.Run(control, func(t *testing.T) {
 			a := newTestApp()
 			tt := ui.NewTester(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					if control == "button" {
+					switch control {
+					case "button":
 						a.volumeButton(white)
-					} else {
+					case "slider":
 						a.nativeVolumeSlider(popoverColors(false))
+					case "bar":
+						a.volumeSlider(white, white.Alpha(0.15), 110)
 					}
 				})
 			}, 300, 300)
@@ -56,5 +60,73 @@ func TestVolumeControlsScroll(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// 横向拖动离开细轨道仍实时调音，松手后放开舞台播控，键盘继续从实际音量调节。
+func TestBarVolumeDrag(t *testing.T) {
+	a := newTestApp()
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneStage)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.Center)).Children(func() {
+			a.volumeSlider(white, white.Alpha(0.15), 110)
+		})
+	}, 240, 120)
+	r, ok := tt.Find(T("Volume"))
+	if !ok {
+		t.Fatal("missing volume slider")
+	}
+	check := func(want float64, held bool) {
+		t.Helper()
+		if math.Abs(a.volume-want) > 0.001 || a.settings.Volume != a.volume || a.controlsPopup.Peek() != held {
+			t.Fatalf("volume %v, saved %v, controls held %v, want %v and %v", a.volume, a.settings.Volume, a.controlsPopup.Peek(), want, held)
+		}
+	}
+	tt.Press(r.Center(), 0)
+	check(0.5, true)
+	tt.MoveTo(ui.Point{X: r.X - 5, Y: 10})
+	check(0, true)
+	tt.MoveTo(ui.Point{X: r.X + r.W + 5, Y: 10})
+	check(1, true)
+	end := ui.Point{X: r.X + 0.65*r.W, Y: 10}
+	tt.MoveTo(end)
+	check(0.65, true)
+	tt.Release(end)
+	check(0.65, false)
+	tt.Key(0, ui.KeyLeft)
+	check(0.64, false)
+}
+
+// 对照底栏原尺寸下的悬停、按压、端点和松手，覆盖亮暗底与封面强调色。
+func TestBarVolumeFrames(t *testing.T) {
+	dir := framesDir(t)
+	for _, mode := range []string{"dark", "light", "lyrics"} {
+		a, tt, _ := playingApp()
+		tt.SetDark(mode != "light")
+		tt.SetScale(2)
+		a.nowPlaying.Set(mode == "lyrics")
+		a.setPlayerVolume(0.62)
+		settled(tt)
+		r, ok := tt.Find(T("Volume"))
+		if !ok {
+			t.Fatal("missing volume slider")
+		}
+		at := func(x float32) ui.Point { return ui.Point{X: r.X + r.W*x, Y: r.Center().Y} }
+		save := func(state string) {
+			settled(tt)
+			x, y := int(r.Center().X*2), int(r.Center().Y*2)
+			saveFrame(t, dir, "volume-"+mode+"-"+state+".png", tt.Image().SubImage(image.Rect(x-350, y-80, x+240, y+80)))
+		}
+		tt.MoveTo(at(0.62))
+		save("hover")
+		tt.Press(at(0.62), 0)
+		save("press")
+		tt.MoveTo(at(0))
+		save("min")
+		tt.MoveTo(at(1))
+		save("max")
+		tt.Release(at(1))
+		save("release")
 	}
 }

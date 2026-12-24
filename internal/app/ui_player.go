@@ -532,7 +532,18 @@ func (a *app) volumeSlider(color, track style.Color, width float32) {
 		s.OnHover(hover.Set).OnPress(press.Set).OnScroll(a.scrollVolume)
 		thick := ui.AnimateTo(func() float32 { return 4 + b2f(hover.Get() || press.Get()) }, ui.Snappy)
 		a.holdStageControls(press)
-		ui.Effect(func() { thick.Get(); v.Get(); s.Repaint() })
+		reveal := ui.Spring(func() float32 { return b2f(press.Get()) }, ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.16})
+		// 只用滞后的距离估算拖速。音量和填充终点始终取实时值，滚轮与快捷键不启动动画。
+		trail := ui.NewAnimated(float32(v.Peek()), ui.Animation{Duration: 120 * time.Millisecond})
+		ui.Watch(v.Get, func(value, _ float64) {
+			if press.Peek() {
+				trail.Set(float32(value))
+			} else {
+				trail.Jump(float32(value))
+			}
+		})
+		glassy := a.glassOn(ui.Current())
+		ui.Effect(func() { thick.Get(); v.Get(); reveal.Get(); trail.Get(); s.Repaint() })
 		s.Draw(func(p *ui.Painter, r ui.Rect) {
 			thick, v := thick.Peek(), float32(v.Peek())
 			y := r.Y + (r.H-thick)/2
@@ -540,8 +551,53 @@ func (a *app) volumeSlider(color, track style.Color, width float32) {
 			if v > 0 {
 				p.Fill(ui.Rect{X: r.X, Y: y, W: max(thick, r.W*v), H: thick}, color, thick/2)
 			}
+			if t := reveal.Peek(); t > 0.01 {
+				stretch := min(1, float32(math.Abs(float64(v-trail.Peek())))*12)
+				drawVolumeLens(p, r, v, t, stretch, color, glassy)
+			}
 		})
 	})
+}
+
+// 透镜只覆盖轨道，端点收在条内，以免压住旁边的静音和更多按钮。
+func drawVolumeLens(p *ui.Painter, r ui.Rect, value, t, stretch float32, color style.Color, glassy bool) {
+	head, cy := r.X+r.W*value, r.Y+r.H/2
+	if !glassy || p.Preferences().HighContrast {
+		rad := 6 * t
+		x := min(r.X+r.W-2*rad, max(r.X, head-rad))
+		p.Fill(ui.Rect{X: x, Y: cy - rad, W: 2 * rad, H: 2 * rad}, color, rad)
+		return
+	}
+	show := min(1, 2.4*t)
+	scale := (1 + t) * (0.68 + 0.32*show)
+	w, rad := min(r.W, 15*scale*(1+0.14*stretch)), 4*scale*(1-0.07*stretch)
+	x := min(r.X+r.W-w, max(r.X, head-w/2-2.4*t))
+	box := ui.Rect{X: x, Y: cy - rad, W: w, H: 2 * rad}
+	p.Shadow(box, rad, 0, 1.4, 2.4, 0, style.RGBA(0, 0, 0, 0.34*show))
+
+	// 只放大透镜内的已填充部分。轨道末端保持圆头，沿玻璃边缘向外弯。
+	if head > x {
+		h := rad * 0.42
+		tip := min(h, (head-x)/2)
+		bend := min(rad, head-tip-x)
+		var path ui.Path
+		path.MoveTo(x, cy-0.72*rad).QuadTo(x+0.48*bend, cy-h, x+bend, cy-h).LineTo(head-tip, cy-h)
+		path.CubeTo(head+tip/3, cy-h, head+tip/3, cy+h, head-tip, cy+h)
+		path.LineTo(x+bend, cy+h).QuadTo(x+0.48*bend, cy+h, x, cy+0.72*rad).Close()
+		p.Clip(box, rad, func() { p.FillPath(&path, color.Alpha(show)) })
+	}
+	p.FillGradient(box, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+		{At: 0, Color: white.Alpha(0.27 * show)}, {At: 0.5, Color: white.Alpha(0.045 * show)}, {At: 1, Color: white.Alpha(0.2 * show)},
+	}}, rad)
+	p.Border(box, white.Alpha(0.31*show), 0.8, rad)
+	for _, sign := range []float32{-1, 1} {
+		cx, d := x+w/2+sign*(w/2-rad), sign*(rad-0.55)
+		var glint ui.Path
+		glint.MoveTo(cx+d, cy).CubeTo(cx+d, cy+0.55*d, cx+0.55*d, cy+d, cx, cy+d).LineTo(cx-d, cy+d)
+		p.StrokePathGradient(&glint, 1, ui.LinearGradient{Angle: 90 - 20*sign, Stops: []ui.GradientStop{
+			{At: 0, Color: style.Transparent}, {At: 0.5, Color: white.Alpha(show)}, {At: 1, Color: style.Transparent},
+		}})
+	}
 }
 
 // barButton 让底栏的按钮悬停时轻轻放大、按下时缩小：120ms 缓出，不回弹。

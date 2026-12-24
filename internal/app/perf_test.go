@@ -114,6 +114,26 @@ func framesAt(a *app, tt *ui.Tester, pos time.Duration) int {
 	return asked
 }
 
+// 按住音量条不动、松手后停在原地，透镜都不应持续请求新帧。
+func TestBarVolumeIdleFrameBudget(t *testing.T) {
+	a, tt, _ := playingApp()
+	settled(tt)
+	r, ok := tt.Find(T("Volume"))
+	if !ok {
+		t.Fatal("missing volume slider")
+	}
+	tt.Press(r.Center(), 0)
+	to := ui.Point{X: r.X + r.W*0.8, Y: r.Center().Y}
+	tt.MoveTo(to)
+	if n := framesAt(a, tt, 0); n > 1 {
+		t.Errorf("holding the volume knob still requested %d frames per second", n)
+	}
+	tt.Release(to)
+	if n := framesAt(a, tt, 0); n > 1 {
+		t.Errorf("volume release requested %d frames per second", n)
+	}
+}
+
 // Now Playing asks for frames only as fast as what it shows changes. The
 // Tester runs timers as it settles a frame, so this counts only what does
 // not change for a while: a frame log of the app (MYGO_FRAME_STATS) measures
