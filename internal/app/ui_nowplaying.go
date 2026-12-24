@@ -1792,7 +1792,6 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 							return min(5, distance*st.size*0.05)
 						}, ui.Animation{Duration: 220 * time.Millisecond, NonMotion: true})
 					}
-					// 只给主句加模糊，译文不加。
 					soften := func(e ui.Element) ui.Element {
 						if soft != nil {
 							e.Style(mygostyle.Blur(func() float32 { return soft.Get() }))
@@ -1873,7 +1872,11 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 							soften(ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk())))
 						}
 						if l.Translation != "" {
-							ui.Text(l.Translation).Style(mygostyle.FontSize(17), mygostyle.FontWeight(600), mygostyle.TextColor(a.readingInk().Alpha(0.7)))
+							translation := ui.Text(l.Translation).Style(mygostyle.FontSize(17), mygostyle.FontWeight(600), mygostyle.TextColor(a.readingInk().Alpha(0.7)))
+							if soft != nil {
+								// 译文字号小，跟随主句虚化时限制半径，避免远处的笔画糊成一片。
+								translation.Style(mygostyle.Blur(func() float32 { return min(1, soft.Get()*0.4) }))
+							}
 						}
 					})
 				})

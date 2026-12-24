@@ -248,7 +248,7 @@ func TestNowPlayingFrame(t *testing.T) {
 		tt.Frame()
 		saveFrame(t, dir, theme.name, tt.Image())
 		if theme.dark {
-			// 对照同一句的模糊和悬停状态，译文应始终清晰。
+			// 对照同一句悬停前后的效果，主句和译文应一起恢复清晰。
 			tt.MoveTo(find(t, tt, "We stand out on the ice").Center())
 			settled(tt)
 			saveFrame(t, dir, "now-playing-lyric-hover.png", tt.Image())
