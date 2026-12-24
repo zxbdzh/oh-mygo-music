@@ -297,6 +297,7 @@ var zhCN = map[string]string{
 	"Longest Streak":                   "最长连续",
 	"New to You":                       "新听到",
 	"Most Played Song":                 "播放次数最多的歌",
+	"Play again":                       "再听一遍",
 	"%d plays · %d songs · %d artists": "%d 次播放 · %d 首歌 · %d 位歌手",
 	"Latest Night":                     "最晚的一次",
 	"Open Review":                      "打开回顾",

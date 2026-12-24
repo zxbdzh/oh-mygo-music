@@ -398,21 +398,22 @@ func (a *app) localStatisticsContent(sum playStatsSum, now time.Time, period pla
 	if sum.ActiveDays > 0 {
 		avg = sum.TotalMs / int64(sum.ActiveDays)
 	}
-	a.statsOverview(func() {
+	hero := func() {
 		a.statsHero(&sum.TotalMs, nil, Tf("%d plays · %d songs", sum.Plays, sum.Songs), []statsHeroMetric{
 			{T("Active Days"), pluralDays(sum.ActiveDays)},
 			{T("Daily Average"), statsBarDuration(avg)},
 			{T("Longest Day"), statsBarDuration(maxDay)},
 		})
-	}, func() {
+	}
+	trend := func() {
 		values, labels, at := statsChartData(sum, period, now)
 		a.statsBars(T("Listening Trend"), Tf("Peak: %s", statsBarDuration(maxInt64(values))), values, labels, 82, at)
-	})
+	}
 	hours := sum.Hourly
 	if period == playStatsToday {
 		hours = nil // 当天的趋势已经按小时展示。
 	}
-	a.statsBreakdown(sum.TopSongs, sum.TopArtists, sum.TopAlbums, hours, sum.Sources, sum.TotalMs)
+	a.statsBreakdown(hero, trend, sum.TopSongs, sum.TopArtists, sum.TopAlbums, hours, sum.Sources, sum.TotalMs)
 	if period == playStatsYear {
 		a.statsCalendarCard(sum.Daily, now.Year())
 	}
@@ -493,9 +494,8 @@ func (a *app) remoteStatisticsContent(lib *library, data *music.Statistics) {
 			a.statsBars(T("Listening Trend"), Tf("Peak: %s", statsBarDuration(maxInt64(values))), values, labels, 82, -1)
 		}
 	}
-	a.statsOverview(hero, trend)
 	byPlays := a.statsPage.sortByPlays
-	a.statsBreakdown(platformRanks(data.TopSongs, lib.id, byPlays), platformRanks(data.TopArtists, lib.id, byPlays), nil, data.Hourly, nil, 0)
+	a.statsBreakdown(hero, trend, platformRanks(data.TopSongs, lib.id, byPlays), platformRanks(data.TopArtists, lib.id, byPlays), nil, data.Hourly, nil, 0)
 	if !hasMetrics &&
 		len(data.Daily) == 0 && len(data.TopSongs) == 0 && len(data.TopArtists) == 0 && len(data.Hourly) == 0 {
 		a.statsEmptyPanel()
@@ -758,7 +758,7 @@ type statsRanking struct {
 }
 
 // 切到只有单一榜单的平台时先展示可用数据，返回时仍然选中先前的类别。
-func (a *app) statsBreakdown(songs, artists, albums []playStatsTop, hours []int64, sources []playStatsTop, total int64) {
+func (a *app) statsBreakdown(hero, trend func(), songs, artists, albums []playStatsTop, hours []int64, sources []playStatsTop, total int64) {
 	var ranks []statsRanking
 	var labels []string
 	current := 0
@@ -777,22 +777,41 @@ func (a *app) statsBreakdown(songs, artists, albums []playStatsTop, hours []int6
 		labels = append(labels, r.label)
 	}
 	hasSide := len(hours) == 24 || len(sources) > 0
-	if len(ranks) == 0 && !hasSide {
-		return
+	// 宽窗把榜单提到首屏，与总量和图表并排；少一组数据就让另一组占满。
+	wide := a.pageWidth() >= 820 && len(ranks) > 0 && (hero != nil || trend != nil || hasSide)
+	if !wide {
+		a.statsOverview(hero, trend)
+		if len(ranks) == 0 && !hasSide {
+			return
+		}
 	}
-	wide := a.pageWidth() >= 820 && len(ranks) > 0 && hasSide
+	distribution := func() {
+		a.statsHoursCard(hours)
+		a.statsSourcesCard(sources, total)
+	}
 	layout := ui.Column().Key("stats-breakdown").Style(style.Gap(22))
 	if wide {
 		layout.Style(style.Direction(style.Horizontal), style.Align(style.Start), style.Gap(32))
 	}
 	layout.Children(func() {
+		if wide {
+			ui.Column().Style(style.MinWidth(0), style.Grow(4), style.Basis(0), style.Gap(22)).Children(func() {
+				if hero != nil {
+					ui.Column().Style(style.Gap(6)).Children(hero)
+				}
+				if trend != nil {
+					ui.Column().Style(style.Gap(9)).Children(trend)
+				}
+				distribution()
+			})
+		}
 		if len(ranks) > 0 {
 			rank := ranks[current]
-			left := ui.Column().Style(style.MinWidth(0), style.Gap(12))
+			list := ui.Column().Style(style.MinWidth(0), style.Gap(12))
 			if wide {
-				left.Style(style.Grow(3), style.Basis(0))
+				list.Style(style.Grow(5), style.Basis(0))
 			}
-			left.Children(func() {
+			list.Children(func() {
 				ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 					ui.Text(T("Most Played")).Style(style.FontSize(18), style.FontWeight(650))
 					if len(ranks) > 1 {
@@ -813,15 +832,8 @@ func (a *app) statsBreakdown(songs, artists, albums []playStatsTop, hours []int6
 				})
 			})
 		}
-		if hasSide {
-			right := ui.Column().Style(style.MinWidth(0), style.Gap(22))
-			if wide {
-				right.Style(style.Grow(2), style.Basis(0))
-			}
-			right.Children(func() {
-				a.statsHoursCard(hours)
-				a.statsSourcesCard(sources, total)
-			})
+		if !wide && hasSide {
+			distribution()
 		}
 	})
 }
@@ -875,11 +887,16 @@ func platformRanks(items []music.StatisticsItem, src string, byPlays bool) []pla
 	return rows
 }
 
+// 回顾和榜单都只能播放有原始编号、且对应音源仍可用的歌曲。
+func canPlayStatsSong(lib *library, item playStatsTop) bool {
+	return lib != nil && item.ID != "" && (lib.id == local.ID || lib.can("stream") || lib.src.Info().Playback == music.PlaybackRemote)
+}
+
 func (a *app) statsRankRow(i int, kind music.SearchKind, item playStatsTop) {
 	p := a.pal
 	lib := a.libOf(item.Source)
 	song := kind == music.SearchTracks
-	canOpen := lib != nil && item.ID != "" && (lib.id == local.ID || lib.can("stream") || lib.src.Info().Playback == music.PlaybackRemote)
+	canOpen := canPlayStatsSong(lib, item)
 	if !song {
 		capability := "artist"
 		if kind == music.SearchAlbums {
@@ -962,7 +979,11 @@ func (a *app) openStatsItem(lib *library, kind music.SearchKind, item playStatsT
 		if item.Artist != "" {
 			tr.Artists = []music.Artist{{Name: item.Artist}}
 		}
-		a.playTrackFrom(T("Listening Stats"), []music.Track{tr}, 0)
+		title := T("Listening Stats")
+		if a.route.page == pageStatsRecap {
+			title = T("Listening review")
+		}
+		a.playTrackFrom(title, []music.Track{tr}, 0)
 		return
 	}
 	target := route{page: pageArtist, src: lib.id, id: item.ID}

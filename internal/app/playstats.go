@@ -365,20 +365,13 @@ Build a single-file HTML annual report:
 5. Output one complete index.html that opens by double-clicking.
 `
 
-type playStatsNight struct {
-	Title  string
-	Artist string
-	Cover  string
-	At     time.Time
-}
-
 // 回顾页需要的额外事实；首次听歌要对着周期之前的全部记录算。
 type playStatsRecap struct {
 	Sum           playStatsSum
 	LongestStreak int
 	FirstTime     int
-	FirstTrack    *playStatsNight
-	LatestNight   *playStatsNight
+	FirstTrack    *playStatsEvent
+	LatestNight   *playStatsEvent
 }
 
 func buildStatsRecap(all []playStatsEvent, from, to time.Time) playStatsRecap {
@@ -402,7 +395,8 @@ func buildStatsRecap(all []playStatsEvent, from, to time.Time) playStatsRecap {
 				heardBefore[key] = false
 			}
 			if recap.FirstTrack == nil || ev.At.Before(recap.FirstTrack.At) {
-				recap.FirstTrack = &playStatsNight{Title: ev.Title, Artist: strings.Join(ev.Artists, " / "), Cover: ev.Cover, At: ev.At}
+				first := ev
+				recap.FirstTrack = &first
 			}
 		}
 		hour := ev.At.Local().Hour()
@@ -410,7 +404,8 @@ func buildStatsRecap(all []playStatsEvent, from, to time.Time) playStatsRecap {
 			continue
 		}
 		if recap.LatestNight == nil || ev.At.After(recap.LatestNight.At) {
-			recap.LatestNight = &playStatsNight{Title: ev.Title, Artist: strings.Join(ev.Artists, " / "), Cover: ev.Cover, At: ev.At}
+			night := ev
+			recap.LatestNight = &night
 		}
 	}
 	return recap

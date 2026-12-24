@@ -277,7 +277,7 @@ func listeningStatsFrameApp(t *testing.T) *app {
 	}
 	a := newTestApp()
 	for _, path := range covers {
-		seedCover(t, a, path, 80, 96, 240)
+		seedCover(t, a, path, 80, 96, 480)
 	}
 	a.route = route{page: pagePlayStats}
 	return a
