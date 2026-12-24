@@ -11,29 +11,36 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 	"mygo-music/internal/sharecard"
 )
 
-// panelApp 打开一个带歌词和封面的分享面板，返回草稿和测试器。
+// panelApp 等普通短句的九张缩略图全部可用，再交给需要切换模板的测试。
 func panelApp(t *testing.T) (*app, *shareDraft, *ui.Tester, chan func()) {
+	t.Helper()
+	a, draft, tester, posted := openPanelApp(t, "First")
+	until(t, posted, func() bool { tester.Frame(); return len(draft.thumbs) == len(cardTemplates) })
+	return a, draft, tester, posted
+}
+
+func openPanelApp(t *testing.T, first string) (*app, *shareDraft, *ui.Tester, chan func()) {
 	t.Helper()
 	a := newTestApp()
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	posted := posts(a)
 	fake(a).lyrics = func(string) (*music.Lyrics, error) {
-		return &music.Lyrics{LRC: "[00:01]First\n[00:05]Second", Translation: "[00:01]One\n[00:05]Two"}, nil
+		return &music.Lyrics{LRC: "[00:01]" + first + "\n[00:05]Second", Translation: "[00:01]One\n[00:05]Two"}, nil
 	}
 	track := music.Track{ID: "panel", Source: "fake", Name: "Panel", Artists: []music.Artist{{Name: "Band"}}, URL: "https://example.com/song/panel"}
 	a.openShare(track)
+	// 最后一次点击可能刚启动缩略图填充，不让余下模板占用下个用例的渲染时间。
+	t.Cleanup(a.sharing.closeSheet)
 	tester := ui.NewTester(func() {
 		c := ui.Current()
 		a.pal = paletteFor(c.Theme())
 		a.shareDialog()
 	}, 1200, 800)
 	tester.Frame()
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.thumbs) == len(cardTemplates) })
 	return a, a.sharing, tester, posted
 }
 
@@ -138,13 +145,11 @@ func TestShareThumbsDiscardStaleAndClosedFills(t *testing.T) {
 
 // 放不下的模板保持占位并记下容量状态，仍可点选。
 func TestShareThumbsKeepCapacityState(t *testing.T) {
-	a, draft, tester, posted := panelApp(t)
-	draft.lines = append(draft.lines, lyricsLineTooLong())
-	draft.selected = map[int]bool{0: true, 2: true}
-	a.requestShareRender()
+	// 直接打开超长歌词，不先等一整轮随后会被丢弃的普通缩略图。
+	a, draft, tester, posted := openPanelApp(t, strings.Repeat("A long lyric ", 200))
 	until(t, posted, func() bool { tester.Frame(); return len(draft.thumbs)+len(draft.thumbCapacity) == len(cardTemplates) })
-	if len(draft.thumbCapacity) == 0 {
-		t.Fatal("overflowing lyrics fitted every template")
+	if !draft.thumbCapacity["vinyl"] || draft.thumbs["vinyl"] != nil {
+		t.Fatal("Vinyl did not keep its capacity placeholder")
 	}
 	if err := tester.Click("Vinyl"); err != nil {
 		t.Fatal(err)
@@ -305,9 +310,4 @@ func TestCopyTitleAndLinkFromPublishedTaskStaysUndoneOnFailure(t *testing.T) {
 
 func sharecardCardForTest(draft *shareDraft) sharecard.Card {
 	return sharecard.Card{Title: draft.track.Name, Template: draft.presentation.template}
-}
-
-// lyricsLineTooLong 是一句任何模板都放不下的歌词。
-func lyricsLineTooLong() lyrics.Line {
-	return lyrics.Line{Text: strings.Repeat("A long lyric ", 200)}
 }
