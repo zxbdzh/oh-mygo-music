@@ -111,6 +111,28 @@ func (s *Source) Folders() []string {
 	return slices.Clone(s.lib.Folders)
 }
 
+// SongFolder 只保存本次歌曲页的行号，不复制曲目或把文件路径放进跨音源的元数据。
+type SongFolder struct {
+	Path string
+	Rows []int
+}
+
+// SongFolders 按扫描的目录归类。父子目录可同时收录同一首，「全部」仍用原列表。
+func (s *Source) SongFolders(tracks []music.Track) []SongFolder {
+	cat := s.cat.Load()
+	var folders []SongFolder
+	for _, root := range s.Folders() {
+		folder := SongFolder{Path: root}
+		for i := range tracks {
+			if it := cat.byID[tracks[i].ID]; it != nil && within(it.Path, root) {
+				folder.Rows = append(folder.Rows, i)
+			}
+		}
+		folders = append(folders, folder)
+	}
+	return folders
+}
+
 // AddFolders keeps the folders and starts a scan.
 func (s *Source) AddFolders(paths ...string) {
 	s.changeFolders(func(folders []string) []string {

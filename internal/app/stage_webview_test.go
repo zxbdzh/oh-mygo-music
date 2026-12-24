@@ -233,7 +233,7 @@ func TestFoliaEmbeddedFrames(t *testing.T) {
 							result = err
 							return
 						}
-						if driver.WebViewAt(ui.Point{X: 1050, Y: 200}) != nil || driver.WebViewAt(ui.Point{X: 580, Y: 200}) == nil {
+						if driver.WebViewAt(ui.Point{X: 150, Y: 200}) != nil || driver.WebViewAt(ui.Point{X: 580, Y: 200}) != a.stageWeb.view || driver.WebViewAt(ui.Point{X: 1050, Y: 200}) != a.stageWeb.view {
 							result = fmt.Errorf("stage webpage input did not follow the side panel")
 							return
 						}

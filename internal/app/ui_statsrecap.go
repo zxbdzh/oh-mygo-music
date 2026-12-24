@@ -1,13 +1,9 @@
 package app
 
 import (
-	"bytes"
-	"image"
-	"image/png"
 	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -15,18 +11,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/music"
 	"mygo-music/internal/sharecard"
-	"mygo-music/resources"
 )
-
-// 分享图用安装包里的同一份图标，解码一次后重复使用。
-var shareStatsLogo = sync.OnceValue(func() image.Image {
-	logo, err := png.Decode(bytes.NewReader(resources.Icon))
-	if err != nil {
-		return nil
-	}
-	return logo
-})
 
 type statsRecapState struct {
 	period playStatsPeriod
@@ -46,61 +33,10 @@ func (a *app) openStatsRecap(period playStatsPeriod) {
 	a.open(route{page: pageStatsRecap, src: src})
 }
 
-// 回顾页沿用故事页的独立配色，但跟随系统明暗外观，避免浅色应用里出现一整块突兀的黑底。
-type statsRecapTheme struct {
-	bg, surface, ink, dim, faint, accent, accentInk, hairline                           s.Color
-	hover, coverFrom, coverTo, coverInk, coverDim, recordCenter, clockRing, clockGroove s.Color
-}
-
-func recapTheme(dark bool) statsRecapTheme {
-	if dark {
-		ink := s.Hex("#F6F1E8")
-		return statsRecapTheme{
-			bg:           s.Hex("#100C09"),
-			surface:      s.RGBA(255, 244, 230, 0.06),
-			ink:          ink,
-			dim:          ink.Alpha(0.62),
-			faint:        ink.Alpha(0.52),
-			accent:       s.Hex("#F2B457"),
-			accentInk:    s.Hex("#1B1206"),
-			hairline:     ink.Alpha(0.1),
-			hover:        s.Hex("#FFFFFF"),
-			coverFrom:    s.Hex("#2A1E13"),
-			coverTo:      s.Hex("#15100C"),
-			coverInk:     ink,
-			coverDim:     ink.Alpha(0.62),
-			recordCenter: s.Hex("#120D09"),
-			clockRing:    ink.Alpha(0.08),
-			clockGroove:  ink.Alpha(0.06),
-		}
-	}
-
-	// 纸面上的边框和文字都使用暖棕，既保留层次，也避免纯黑造成过硬的对比。
-	ink := s.Hex("#3A2A20")
-	return statsRecapTheme{
-		bg:           s.Hex("#FBF7F1"),
-		surface:      s.RGBA(255, 253, 249, 0.72),
-		ink:          ink,
-		dim:          ink.Alpha(0.68),
-		faint:        ink.Alpha(0.5),
-		accent:       s.Hex("#A85D12"),
-		accentInk:    s.Hex("#FFF9F0"),
-		hairline:     ink.Alpha(0.14),
-		hover:        ink,
-		coverFrom:    s.Hex("#F4D9B1"),
-		coverTo:      s.Hex("#E5B878"),
-		coverInk:     ink,
-		coverDim:     ink.Alpha(0.68),
-		recordCenter: s.Hex("#5A3518"),
-		clockRing:    ink.Alpha(0.16),
-		clockGroove:  ink.Alpha(0.1),
-	}
-}
-
-// 故事按唱片内页的节奏铺开：封面、指标、人格、榜单、记忆、时段，最后才是分享。
+// 首屏先给出这一期能直接回听的歌，再展开趋势、榜单和分享。
 func (a *app) statsRecapPage() {
 	c := ui.Current()
-	t := recapTheme(c.Theme().Dark)
+	t := a.pal
 	d := a.statsRecap.data
 	top, bottom := a.insets()
 	// 侧栏占掉一截，内容可能只剩四百多像素，窄时收紧外边距。
@@ -109,7 +45,7 @@ func (a *app) statsRecapPage() {
 		inset = 18
 	}
 	ui.ScrollView().Key(a.route).TrackScroll(a.pageScroll).Style(s.Grow(1), s.Background(t.bg), s.Padding(top+20, inset, bottom+36, inset)).Children(func() {
-		ui.Column().Key("recap").Style(s.Width(s.Percent(100)), s.MaxWidth(820), s.AlignSelf(s.Center), s.Gap(26)).Children(func() {
+		ui.Column().Key("recap").Style(s.Width(s.Percent(100)), s.MaxWidth(980), s.AlignSelf(s.Center), s.Gap(26)).Children(func() {
 			if d.Sum.Plays == 0 {
 				a.recapEmpty(t)
 				return
@@ -141,7 +77,8 @@ func (a *app) statsRecapPage() {
 				box.Children(body)
 			}
 			chapter("cover", func() {
-				a.recapCover(t, a.statsRecapTitleFor(a.statsRecap.period), d)
+				a.recapCover(t, a.statsRecapTitleFor(a.statsRecap.period), d.Sum)
+				a.recapHighlights(t, d)
 				a.recapMetrics(t, d)
 			})
 			chapter("rhythm", func() {
@@ -151,66 +88,52 @@ func (a *app) statsRecapPage() {
 			if len(d.Sum.TopSongs)+len(d.Sum.TopArtists) > 0 {
 				chapter("favorites", func() {
 					a.recapTop(t, T("Most Played"), d.Sum.TopSongs)
-					if best := d.Sum.mostPlayed; best.Plays > 0 {
-						ui.Row().Style(s.Wrap(true), s.Gap(8), s.Align(s.Baseline)).Children(func() {
-							ui.Text(T("Most Played Song")).Style(s.FontSize(12), s.TextColor(t.dim))
-							ui.Text(Tf("%s · %s", best.Name, pluralPlays(best.Plays))).Style(s.FontSize(14), s.FontWeight(650), s.TextColor(t.ink))
-						})
-					}
 					a.recapTop(t, T("Top Artists"), d.Sum.TopArtists)
 				})
 			}
-			chapter("memories", func() {
-				if first := d.FirstTrack; first != nil {
-					a.recapFirstTrack(t, first)
-				}
-				a.recapHours(t, d.Sum.Hourly)
-				if night := d.LatestNight; night != nil {
-					a.recapNight(t, night)
-				}
-			})
+			chapter("hours", func() { a.recapHours(t, d.Sum.Hourly) })
 			chapter("share", func() { a.recapActions(t, d) })
 		})
 	})
 }
 
-// 封面是一张唱片内页：暖色渐变上压一张黑胶，总时长直接印在封面上。
-func (a *app) recapCover(t statsRecapTheme, title string, d playStatsRecap) {
-	padding := float32(30)
-	if a.pageWidth() < 520 {
-		padding = 20
+// 封面、次数和播放目标都取次数榜首；不能用时长榜第一首的封面代替。
+func (a *app) recapCover(t palette, title string, sum playStatsSum) {
+	best := sum.mostPlayed
+	width := min(a.pageWidth(), 980)
+	padding, gap := float32(24), float32(26)
+	if width < 620 {
+		padding, gap = 16, 14
 	}
-	// 唱片中心贴榜首歌曲的封面；没有封面时退回琥珀唱标。
-	var cover *ui.Bitmap
-	if len(d.Sum.TopSongs) > 0 && d.Sum.TopSongs[0].Cover != "" {
-		cover = bitmap(a.art.get(sized(d.Sum.TopSongs[0].Cover, 240), false))
-	}
-	ui.Column().Style(s.Radius(22), s.Overflow(s.Clip), s.Padding(padding), s.Gap(6)).Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Clip(r, 22, func() {
-			p.FillGradient(r, ui.LinearGradient{Angle: 116, From: t.coverFrom, To: t.coverTo}, 0)
-
-			size := min(r.H*1.5, r.W*0.5)
-			if size <= 0 {
-				return
+	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+		pageTitle(title).Style(s.TextColor(t.text), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
+		ui.Spacer()
+		capsuleButton(iconCharts, T("Listening Stats"), t.subtle, t.text).Key("stats").OnClick(a.back)
+	})
+	ui.Row().Style(s.Radius(16), s.Background(t.accent.Alpha(0.07)), s.Padding(padding), s.Gap(gap), s.Align(s.Center)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(7)).Children(func() {
+			if best.Plays > 0 {
+				ui.Text(Tf("%s · %s", T("Most Played Song"), pluralPlays(best.Plays))).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(t.accent))
+				pageTitle(best.Name).Style(s.FontSize(min(34, width*0.045)), s.TextColor(t.text), s.SingleLine(true)).TooltipTruncated()
+				if best.Artist != "" {
+					ui.Text(best.Artist).Style(s.FontSize(14), s.TextColor(t.muted), s.SingleLine(true)).TooltipTruncated()
+				}
 			}
-			cx, cy := r.X+r.W-size*0.34, r.Y+r.H*0.5
-			drawRecord(p, circle(cx, cy, size/2), cover, 0)
-			if cover == nil {
-				label := size * 0.19
-				p.Fill(circle(cx, cy, label), t.accent.Alpha(0.95), label)
+			ui.Text(Tf("%s · %s", formatListenDuration(sum.TotalMs), Tf("%d plays · %d songs · %d artists", sum.Plays, sum.Songs, sum.Artists))).Style(s.FontSize(12), s.TextColor(t.muted))
+			if lib := a.libOf(best.Source); canPlayStatsSong(lib, best) {
+				capsuleButton(iconPlay, T("Play again"), t.text, t.bg).Key("recap-replay").Label(Tf("Play %s", best.Name)).
+					Style(s.MarginTop(8), s.AlignSelf(s.Start)).OnClick(func() { a.openStatsItem(lib, music.SearchTracks, best) })
 			}
-			p.Fill(circle(cx, cy, 3), t.recordCenter, 3)
 		})
-	}).Children(func() {
-		ui.Text(title).Style(s.FontSize(12), s.FontWeight(650), s.TextColor(t.accent), s.LetterSpacing(1.2))
-		a.recapNumber(d.Sum.TotalMs, t.coverInk)
-		ui.Text(Tf("%d plays · %d songs · %d artists", d.Sum.Plays, d.Sum.Songs, d.Sum.Artists)).
-			Style(s.FontSize(13), s.TextColor(t.coverDim))
+		if width >= 410 && best.Plays > 0 {
+			size := min(236, width*0.29)
+			a.cover(best.Cover, 480, size, 10).Style(s.NoShrink(true))
+		}
 	})
 }
 
 // 四枚紧挨着的小指标：值在前、标签在后，一行读完，不和封面抢版面。
-func (a *app) recapMetrics(t statsRecapTheme, d playStatsRecap) {
+func (a *app) recapMetrics(t palette, d playStatsRecap) {
 	metrics := []statsHeroMetric{
 		{T("Active Days"), pluralDays(d.Sum.ActiveDays)},
 		{T("Longest Streak"), pluralDays(d.LongestStreak)},
@@ -219,40 +142,37 @@ func (a *app) recapMetrics(t statsRecapTheme, d playStatsRecap) {
 	}
 	ui.Row().Style(s.Gap(8)).Children(func() {
 		for i, metric := range metrics {
-			ui.Column().Key(i).Style(s.Basis(0), s.Grow(1), s.MinWidth(0), s.Padding(12), s.Radius(12), s.Background(t.surface), s.Gap(2)).Children(func() {
-				ui.Text(metric.value).Style(s.FontSize(16), s.FontWeight(700), s.TextColor(t.ink), s.FontFeatures("tnum"), s.SingleLine(true))
-				ui.Text(metric.label).Style(s.FontSize(10.5), s.TextColor(t.dim), s.SingleLine(true))
+			ui.Column().Key(i).Style(s.Basis(0), s.Grow(1), s.MinWidth(0), s.Padding(12), s.Radius(12), s.Background(t.subtle), s.Gap(2)).Children(func() {
+				ui.Text(metric.value).Style(s.FontSize(16), s.FontWeight(700), s.TextColor(t.text), s.FontFeatures("tnum"), s.SingleLine(true))
+				ui.Text(metric.label).Style(s.FontSize(10.5), s.TextColor(t.muted), s.SingleLine(true))
 			})
 		}
 	})
 }
 
-// 人格卡用琥珀底把这一年的定性结论和数字分开，读完数字正好读它。
-func (a *app) recapPersona(t statsRecapTheme, d playStatsRecap) {
+func (a *app) recapPersona(t palette, d playStatsRecap) {
 	title, desc := a.statsPersona(d)
 	ui.Column().Style(s.Padding(20), s.Radius(16), s.Gap(6), s.Background(t.accent.Alpha(0.1)), s.BorderWidth(1), s.BorderColor(t.accent.Alpha(0.22))).Children(func() {
 		ui.Text(title).Style(s.FontSize(18), s.FontWeight(750), s.TextColor(t.accent))
-		ui.Text(desc).Style(s.FontSize(12.5), s.TextColor(t.ink.Alpha(0.78)), s.LineHeight(1.55))
+		ui.Text(desc).Style(s.FontSize(12.5), s.TextColor(t.text.Alpha(0.78)), s.LineHeight(1.55))
 	})
 }
 
-// 段落标题用一小截琥珀横线打头，每段开头一眼可辨。
-func (a *app) recapHeading(t statsRecapTheme, title string) {
+func (a *app) recapHeading(t palette, title string) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 		ui.Box().Style(s.Width(16), s.Height(2), s.Radius(1), s.Background(t.accent))
-		ui.Text(title).Style(s.FontSize(15), s.FontWeight(700), s.TextColor(t.ink), s.LetterSpacing(-0.1))
+		ui.Text(title).Style(s.FontSize(15), s.FontWeight(700), s.TextColor(t.text), s.LetterSpacing(-0.1))
 	})
 }
 
-// 趋势图沿用统计页的柱子，只换成这套深色和琥珀。
-func (a *app) recapTrend(t statsRecapTheme, d playStatsRecap) {
+func (a *app) recapTrend(t palette, d playStatsRecap) {
 	values, labels, at := statsChartData(d.Sum, a.statsRecap.period, time.Now())
 	if len(values) == 0 {
 		return
 	}
 	ui.Column().Style(s.Gap(12)).Children(func() {
 		header := ui.Row().Style(s.Wrap(true), s.Gap(8), s.Align(s.Center))
-		note := statsPlot(values, labels, 110, at, t.accent, t.accent.Alpha(0.55), t.hairline, t.dim)
+		note := statsPlot(values, labels, 110, at, t.accent, t.accent.Alpha(0.55), t.hairline, t.muted)
 		label := func() string {
 			if value := note(); value != "" {
 				return value
@@ -262,13 +182,12 @@ func (a *app) recapTrend(t statsRecapTheme, d playStatsRecap) {
 		header.Children(func() {
 			a.recapHeading(t, T("Listening Trend"))
 			ui.Spacer()
-			ui.Text(label).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(t.dim))
+			ui.Text(label).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(t.muted))
 		})
 	})
 }
 
-// 榜单：名次用琥珀小字，歌名和歌手占左侧，次数与时长靠右，行间一条细线。
-func (a *app) recapTop(t statsRecapTheme, title string, items []playStatsTop) {
+func (a *app) recapTop(t palette, title string, items []playStatsTop) {
 	if len(items) == 0 {
 		return
 	}
@@ -279,55 +198,85 @@ func (a *app) recapTop(t statsRecapTheme, title string, items []playStatsTop) {
 				ui.Box().Style(s.Height(1), s.Background(t.hairline))
 			}
 			row := ui.Row().Key(title+strconv.Itoa(i)).Style(s.Height(46), s.Gap(12), s.Align(s.Center))
-			statsRankHover(row, t.surface)
+			statsRankHover(row, t.subtle)
 			row.Children(func() {
 				ui.Text(strconv.Itoa(i+1)).Style(s.Width(16), s.FontSize(12), s.FontWeight(700), s.TextColor(t.accent.Alpha(0.8)), s.FontFeatures("tnum"))
 				if item.Cover != "" {
 					a.cover(item.Cover, 80, 42, 8)
 				} else {
-					ui.Box().Style(s.Width(42), s.Height(42), s.Radius(21), s.Align(s.Center), s.Justify(s.Center), s.Background(t.surface), s.BorderWidth(1), s.BorderColor(t.hairline)).Children(func() {
+					ui.Box().Style(s.Width(42), s.Height(42), s.Radius(21), s.Align(s.Center), s.Justify(s.Center), s.Background(t.subtle), s.BorderWidth(1), s.BorderColor(t.hairline)).Children(func() {
 						ui.Text(initialLetter(item.Name)).Style(s.FontSize(16), s.FontWeight(700), s.TextColor(t.accent.Alpha(0.85)))
 					})
 				}
 				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-					ui.Text(item.Name).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(t.ink), s.SingleLine(true))
+					ui.Text(item.Name).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(t.text), s.SingleLine(true))
 					if item.Artist != "" {
 						ui.Text(item.Artist).Style(s.FontSize(11), s.TextColor(t.faint), s.SingleLine(true))
 					}
 				})
 				if item.Plays > 0 {
-					ui.Text(pluralPlays(item.Plays)).Style(s.FontSize(11.5), s.TextColor(t.dim), s.SingleLine(true))
+					ui.Text(pluralPlays(item.Plays)).Style(s.FontSize(11.5), s.TextColor(t.muted), s.SingleLine(true))
 				}
 				if item.Ms > 0 {
-					ui.Text(formatListenDuration(item.Ms)).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(t.ink.Alpha(0.8)), s.FontFeatures("tnum"), s.SingleLine(true))
+					ui.Text(formatListenDuration(item.Ms)).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(t.text.Alpha(0.8)), s.FontFeatures("tnum"), s.SingleLine(true))
 				}
 			})
 		}
 	})
 }
 
-// 记忆卡：这一段时间里第一次听到的那首歌，字比榜单大一号。
-func (a *app) recapFirstTrack(t statsRecapTheme, track *playStatsNight) {
-	detail := track.At.Format("2006-01-02")
-	if track.Artist != "" {
-		detail = Tf("%s · %s", track.Artist, detail)
+// 旧记录可能只有标题。照常展示，但不按名称猜测播放版本或专辑。
+func (a *app) recapHighlights(t palette, d playStatsRecap) {
+	if d.FirstTrack == nil && d.LatestNight == nil && len(d.Sum.TopAlbums) == 0 {
+		return
 	}
-	ui.Column().Style(s.Padding(18), s.Radius(16), s.Gap(5), s.Background(t.surface), s.BorderWidth(1), s.BorderColor(t.hairline)).Children(func() {
-		ui.Text(T("First Time")).Style(s.FontSize(10.5), s.FontWeight(650), s.TextColor(t.accent), s.LetterSpacing(1))
-		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
-			if track.Cover != "" {
-				a.cover(track.Cover, 96, 54, 10)
+	wide := a.pageWidth() >= 690
+	list := ui.Column().Style(s.Gap(12))
+	if wide {
+		list.Style(s.Direction(s.Horizontal))
+	}
+	list.Children(func() {
+		highlight := func(label, detail string, kind music.SearchKind, item playStatsTop) {
+			row := ui.Row().Key(label).Style(s.Gap(10), s.Align(s.Center), s.MinWidth(0), s.Padding(4), s.Radius(8))
+			if wide {
+				row.Style(s.Grow(1), s.Basis(0))
 			}
-			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-				ui.Text(track.Title).Style(s.FontSize(19), s.FontWeight(700), s.TextColor(t.ink), s.SingleLine(true))
-				ui.Text(detail).Style(s.FontSize(11.5), s.TextColor(t.dim), s.SingleLine(true))
+			lib := a.libOf(item.Source)
+			if kind == music.SearchTracks && canPlayStatsSong(lib, item) || kind == music.SearchAlbums && item.ID != "" && lib.can("album") {
+				statsRankHover(row, t.subtle)
+				row.Focusable().Role(ui.RoleButton).Label(Tf("%s · %s", label, item.Name)).OnClick(func() { a.openStatsItem(lib, kind, item) })
+			}
+			row.Children(func() {
+				a.cover(item.Cover, 96, 46, 6).Style(s.NoShrink(true))
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Text(label).Style(s.FontSize(11), s.TextColor(t.accent), s.SingleLine(true))
+					ui.Text(item.Name).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(t.text), s.SingleLine(true)).TooltipTruncated()
+					ui.Text(detail).Style(s.FontSize(11.5), s.TextColor(t.muted), s.SingleLine(true)).TooltipTruncated()
+				})
 			})
-		})
+		}
+		song := func(label string, ev *playStatsEvent, layout string) {
+			if ev == nil {
+				return
+			}
+			item := playStatsTop{ID: ev.TrackID, Source: ev.Source, Name: ev.Title, Artist: strings.Join(ev.Artists, " / "), Cover: statsCoverURL(ev.Cover)}
+			detail := ev.At.Local().Format(layout)
+			if item.Artist != "" {
+				detail = Tf("%s · %s", detail, item.Artist)
+			}
+			highlight(label, detail, music.SearchTracks, item)
+		}
+		song(T("First Time"), d.FirstTrack, "2006-01-02")
+		song(T("Latest Night"), d.LatestNight, "2006-01-02 15:04")
+		if len(d.Sum.TopAlbums) > 0 {
+			album := d.Sum.TopAlbums[0]
+			highlight(T("Top Albums"), formatListenDuration(album.Ms), music.SearchAlbums, album)
+		}
 	})
 }
 
-// 时段图：一根线一个整点，绕一圈读完一天，最久的那根实色琥珀。
-func (a *app) recapHours(t statsRecapTheme, hours []int64) {
+// 时段图里每根线代表一个整点，高峰时段单独着色。
+func (a *app) recapHours(t palette, hours []int64) {
 	if len(hours) != 24 {
 		return
 	}
@@ -336,35 +285,15 @@ func (a *app) recapHours(t statsRecapTheme, hours []int64) {
 		ui.Row().Style(s.Align(s.Center)).Children(func() {
 			a.recapHeading(t, T("Time of Day"))
 			ui.Spacer()
-			ui.Text(Tf("Peak at %d:00", peak)).Style(s.FontSize(11), s.TextColor(t.dim))
+			ui.Text(Tf("Peak at %d:00", peak)).Style(s.FontSize(11), s.TextColor(t.muted))
 		})
 		a.recapClock(t, hours, peak)
-		ui.Text(T("Each spoke is an hour, longer means more listening")).Style(s.FontSize(11), s.TextColor(t.dim))
-	})
-}
-
-// 记忆卡：凌晨最晚的一次，时间单独放大，像夹在年鉴里的一枚时间戳。
-func (a *app) recapNight(t statsRecapTheme, track *playStatsNight) {
-	ui.Column().Style(s.Padding(18), s.Radius(16), s.Gap(8), s.Background(t.surface), s.BorderWidth(1), s.BorderColor(t.hairline)).Children(func() {
-		ui.Text(T("Latest Night")).Style(s.FontSize(10.5), s.FontWeight(650), s.TextColor(t.accent), s.LetterSpacing(1))
-		ui.Row().Style(s.Align(s.Center), s.Gap(14)).Children(func() {
-			ui.Text(track.At.Format("15:04")).Style(s.FontSize(30), s.FontWeight(750), s.TextColor(t.accent), s.FontFeatures("tnum"))
-			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-				ui.Text(track.Title).Style(s.FontSize(15), s.FontWeight(650), s.TextColor(t.ink), s.SingleLine(true))
-				if track.Artist != "" {
-					ui.Text(track.Artist).Style(s.FontSize(11.5), s.TextColor(t.dim), s.SingleLine(true))
-				}
-				ui.Text(track.At.Format("2006-01-02")).Style(s.FontSize(11), s.TextColor(t.faint))
-			})
-			if track.Cover != "" {
-				a.cover(track.Cover, 96, 48, 8)
-			}
-		})
+		ui.Text(T("Each spoke is an hour, longer means more listening")).Style(s.FontSize(11), s.TextColor(t.muted))
 	})
 }
 
 // 分享按钮放在故事结尾：读完这一年，再决定要不要带走。
-func (a *app) recapActions(t statsRecapTheme, d playStatsRecap) {
+func (a *app) recapActions(t palette, d playStatsRecap) {
 	ui.Column().Style(s.Gap(10), s.Margin(2, 0, 0, 0)).Children(func() {
 		ui.Row().Style(s.Wrap(true), s.Gap(10)).Children(func() {
 			a.recapDoneButton("recap-share", T("Save Share Card"), t, true).OnClick(func() {
@@ -390,13 +319,13 @@ func (a *app) recapActions(t statsRecapTheme, d playStatsRecap) {
 }
 
 // 主按钮用强调色承载动作，次按钮只留细边；悬停色也随明暗主题变化。
-func (a *app) recapButton(key, label string, t statsRecapTheme, primary bool) ui.Element {
+func (a *app) recapButton(key, label string, t palette, primary bool) ui.Element {
 	b := pressGlass(ui.ButtonBase(), 999).Key(key).Label(label).Style(s.Height(40), s.Padding(0, 20, 0, 20), s.Radius(999), s.Align(s.Center))
-	fill, fg := t.surface, t.ink
+	fill, fg := t.subtle, t.text
 	if primary {
-		fill, fg = t.accent, t.accentInk
+		fill, fg = t.accent, t.onAccent
 	}
-	b.Style(s.Background(fill), s.TextColor(fg), s.Hover(s.Background(fill.Mix(t.hover, 0.14))))
+	b.Style(s.Background(fill), s.TextColor(fg), s.Hover(s.Background(pillHoverColor(fill))))
 	if !primary {
 		b.Style(s.BorderWidth(1), s.BorderColor(t.hairline))
 	}
@@ -407,17 +336,17 @@ func (a *app) recapButton(key, label string, t statsRecapTheme, primary bool) ui
 }
 
 // 空状态也留一张唱片，页面不至于是一块空板。
-func (a *app) recapEmpty(t statsRecapTheme) {
-	ui.Column().Style(s.Radius(20), s.Padding(36), s.Gap(8), s.Align(s.Center), s.Background(t.surface), s.BorderWidth(1), s.BorderColor(t.hairline)).Children(func() {
+func (a *app) recapEmpty(t palette) {
+	ui.Column().Style(s.Radius(20), s.Padding(36), s.Gap(8), s.Align(s.Center), s.Background(t.subtle), s.BorderWidth(1), s.BorderColor(t.hairline)).Children(func() {
 		ui.Box().Style(s.Width(64), s.Height(64)).Draw(func(p *ui.Painter, r ui.Rect) {
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
 			drawRecord(p, circle(cx, cy, r.W/2), nil, 0)
 			label := r.W * 0.19
 			p.Fill(circle(cx, cy, label), t.accent.Alpha(0.9), label)
-			p.Fill(circle(cx, cy, 2), t.recordCenter, 2)
+			p.Fill(circle(cx, cy, 2), t.bg, 2)
 		})
-		ui.Text(T("No listening history yet")).Style(s.FontSize(16), s.FontWeight(700), s.TextColor(t.ink), s.Margin(6, 0, 0, 0))
-		ui.Text(T("Play a few songs and they will show up here")).Style(s.FontSize(12.5), s.TextColor(t.dim))
+		ui.Text(T("No listening history yet")).Style(s.FontSize(16), s.FontWeight(700), s.TextColor(t.text), s.Margin(6, 0, 0, 0))
+		ui.Text(T("Play a few songs and they will show up here")).Style(s.FontSize(12.5), s.TextColor(t.muted))
 	})
 }
 
@@ -439,13 +368,11 @@ func (a *app) statsShareCardPNG(period playStatsPeriod, d playStatsRecap) ([]byt
 	peak := recapPeakHour(d.Sum.Hourly)
 	nightLabel, nightTitle := "", ""
 	if d.LatestNight != nil {
-		nightLabel = Tf("Latest %s", d.LatestNight.At.Format("15:04"))
+		nightLabel = Tf("Latest %s", d.LatestNight.At.Local().Format("15:04"))
 		nightTitle = d.LatestNight.Title
 	}
 	card := sharecard.StatsCard{
 		Title:       a.statsRecapTitleFor(period),
-		Logo:        shareStatsLogo(),
-		BrandMark:   T("Note"),
 		TopLabel:    T("Most Played"),
 		ArtistLabel: T("Top Artists"),
 		Total:       formatListenDuration(d.Sum.TotalMs),
@@ -501,7 +428,7 @@ func (a *app) copyStatsShareCard(period playStatsPeriod, d playStatsRecap) bool 
 }
 
 // recapDoneButton 是成功后在原地短暂显示对勾的 recapButton。
-func (a *app) recapDoneButton(key, label string, t statsRecapTheme, primary bool) ui.Element {
+func (a *app) recapDoneButton(key, label string, t palette, primary bool) ui.Element {
 	return a.recapButton(key, "", t, primary).Label(label).Children(func() {
 		a.doneFace(key, label, s.FontSize(13.5), s.FontWeight(650))
 	})
@@ -560,24 +487,8 @@ func recapPeakHour(hours []int64) int {
 	return peak
 }
 
-func splitDurationTokens(ms int64) []string {
-	return strings.Fields(formatListenDuration(ms))
-}
-
-func (a *app) recapNumber(ms int64, ink s.Color) {
-	rich := ui.RichText(func() {}).Style(s.FontSize(54), s.FontWeight(780), s.TextColor(ink), s.FontFeatures("tnum"), s.LineHeight(1.15))
-	rich.Children(func() {
-		for _, token := range splitDurationTokens(ms) {
-			text := ui.Text(token + " ")
-			if _, err := strconv.Atoi(token); err != nil {
-				text.Style(s.FontSize(22), s.FontWeight(550), s.TextColor(ink.Alpha(0.7)))
-			}
-		}
-	})
-}
-
 // 24 小时时钟：每根放射线是一个小时，长度按时长，绕一圈读。
-func (a *app) recapClock(t statsRecapTheme, hours []int64, peak int) {
+func (a *app) recapClock(t palette, hours []int64, peak int) {
 	maxValue := maxInt64(hours)
 	box := ui.Box().Style(s.Width(s.Percent(100)), s.MaxWidth(254), s.AlignSelf(s.Center), s.Height(248))
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -585,7 +496,7 @@ func (a *app) recapClock(t statsRecapTheme, hours []int64, peak int) {
 		outer := min(r.W, r.H) * 0.44
 		inner := outer * 0.46
 		// 内圈把 24 根线收进同一个圆，中心留白给眼睛。
-		p.Border(circle(cx, cy, inner), t.clockRing, 1, inner)
+		p.Border(circle(cx, cy, inner), t.hairline, 1, inner)
 		for i, ms := range hours {
 			length := inner * 0.1
 			if maxValue > 0 && ms > 0 {
@@ -596,19 +507,19 @@ func (a *app) recapClock(t statsRecapTheme, hours []int64, peak int) {
 				spoke = t.accent
 			}
 			p.Transform(ui.Rotation(float32(i)*15).Around(cx, cy), func() {
-				p.Fill(ui.Rect{X: cx - 2.5, Y: cy - outer, W: 5, H: outer - inner}, t.clockGroove, 2.5)
+				p.Fill(ui.Rect{X: cx - 2.5, Y: cy - outer, W: 5, H: outer - inner}, t.hover, 2.5)
 				p.Fill(ui.Rect{X: cx - 2.5, Y: cy - inner - length, W: 5, H: length}, spoke, 2.5)
 			})
 		}
 	})
 	// 四个整点刻度标在圆外，先知道方向再看长短。
 	box.Children(func() {
-		ui.Text("0").Style(s.Position(s.Absolute), s.Top(0), s.Left(s.Percent(50)), s.FontSize(10), s.TextColor(t.dim)).Style(s.TranslatePercent(-50, 0))
+		ui.Text("0").Style(s.Position(s.Absolute), s.Top(0), s.Left(s.Percent(50)), s.FontSize(10), s.TextColor(t.muted)).Style(s.TranslatePercent(-50, 0))
 
-		ui.Text("12").Style(s.Position(s.Absolute), s.Bottom(0), s.Left(s.Percent(50)), s.FontSize(10), s.TextColor(t.dim)).Style(s.TranslatePercent(-50, 0))
+		ui.Text("12").Style(s.Position(s.Absolute), s.Bottom(0), s.Left(s.Percent(50)), s.FontSize(10), s.TextColor(t.muted)).Style(s.TranslatePercent(-50, 0))
 
-		ui.Text("18").Style(s.Position(s.Absolute), s.Left(0), s.Top(s.Percent(50)), s.FontSize(10), s.TextColor(t.dim)).Style(s.TranslatePercent(0, -50))
-		ui.Text("6").Style(s.Position(s.Absolute), s.Right(0), s.Top(s.Percent(50)), s.FontSize(10), s.TextColor(t.dim)).Style(s.TranslatePercent(0, -50))
+		ui.Text("18").Style(s.Position(s.Absolute), s.Left(0), s.Top(s.Percent(50)), s.FontSize(10), s.TextColor(t.muted)).Style(s.TranslatePercent(0, -50))
+		ui.Text("6").Style(s.Position(s.Absolute), s.Right(0), s.Top(s.Percent(50)), s.FontSize(10), s.TextColor(t.muted)).Style(s.TranslatePercent(0, -50))
 
 	})
 }

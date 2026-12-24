@@ -438,7 +438,7 @@ func (a *app) load(r route) {
 		return
 	}
 	switch r.page {
-	case pageHome:
+	case pageHome, pageDiscover:
 		a.freshenHome()
 	case pagePlaylist:
 		a.loadPlaylist(lib, r.id, false)
@@ -599,6 +599,12 @@ func (a *app) sidebar() {
 		})
 		list.Children(func() {
 			a.navItem(iconHome, a.builtinTitle("home"), route{page: pageHome})
+			items := a.sidebarItems()
+			for _, n := range items {
+				if n.route.page == pageDiscover {
+					a.navItem(n.icon, n.label, n.route)
+				}
+			}
 			a.navItem(iconHistory, T("Recently Played"), route{page: pageRecent})
 			if len(a.roamSources()) > 0 {
 				a.navItem(iconGlobe, T("Mixed Radio"), route{page: pageRoam})
@@ -620,8 +626,8 @@ func (a *app) sidebar() {
 					}}, 0)
 				})
 			})
-			for _, n := range a.sidebarItems() {
-				if n.route.page != pageHome {
+			for _, n := range items {
+				if n.route.page != pageHome && n.route.page != pageDiscover {
 					a.navItem(n.icon, n.label, n.route)
 				}
 			}
@@ -919,6 +925,15 @@ func (a *app) content() {
 	switch a.route.page {
 	case pageHome:
 		ui.Dynamic(a.homePage)
+	case pageDiscover:
+		ui.Dynamic(func() {
+			if a.home == nil || len(a.home.Sections) == 0 {
+				a.centered(T("No playable recommendations right now"), nil)
+				return
+			}
+			// 直接用原始分区，与首页共享缓存和详情下标，不把续播与个人收藏插到推荐之前。
+			a.browseRows(a.home, "", nil)
+		})
 	case pageRecent:
 		a.recentPage()
 	case pagePlaylists:
@@ -1049,16 +1064,20 @@ func (a *app) loadHome(lib *library) {
 				lib.home, lib.recent = home, recent
 			}
 			lib.homeAt = at
+			refreshed := route{page: pageHome, src: lib.id}
+			if a.route.page == pageDiscover && a.route.src == lib.id {
+				refreshed = a.route
+			}
 			switch {
 			case homeErr != nil:
 				lib.homeErr = a.problem(lib, homeErr, T("Couldn't load this page"), "Home")
 				if lib.home != nil || len(lib.recent) > 0 {
-					a.refreshFailed(route{page: pageHome, src: lib.id}, T("Couldn't refresh this page"), func() { a.loadHome(lib) })
+					a.refreshFailed(refreshed, T("Couldn't refresh this page"), func() { a.loadHome(lib) })
 				}
 			case recentErr != nil:
 				lib.homeErr = a.problem(lib, recentErr, T("Couldn't load this page"), "Home")
 				if lib.home != nil || len(lib.recent) > 0 {
-					a.refreshFailed(route{page: pageHome, src: lib.id}, T("Couldn't refresh this page"), func() { a.loadHome(lib) })
+					a.refreshFailed(refreshed, T("Couldn't refresh this page"), func() { a.loadHome(lib) })
 				}
 			default:
 				if lib.can("home") || lib.can("recent") {
@@ -1250,6 +1269,16 @@ func (a *app) sidebarItems() []sidebarItem {
 			item.icon = navIcon(n.Icon)
 		}
 		items = append(items, item)
+	}
+	// 发现只展示当前音源给出的推荐。保留插件自己定义的同名入口和本地曲库原有导航。
+	if a.home != nil && len(a.home.Sections) > 0 && a.id != local.ID && !isBooks(a.library) {
+		label := T("Discover")
+		for _, item := range items {
+			if item.label == label {
+				return items
+			}
+		}
+		items = append(items, sidebarItem{iconSparkles, label, route{page: pageDiscover}})
 	}
 	return items
 }

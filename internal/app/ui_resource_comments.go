@@ -1,6 +1,8 @@
 package app
 
 import (
+	"cmp"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -15,6 +17,7 @@ type resourceCommentsDialog struct {
 	title    string
 	route    route
 	epoch    uint64
+	order    int
 }
 
 func resourceCommenter(lib *library) music.ResourceCommenter {
@@ -51,6 +54,10 @@ func (a *app) resourceCommentsButton(kind, id, title string) {
 		return
 	}
 	a.collectionAction(iconComment, T("Comments")).Key("resource-comments").OnClick(func() {
+		if a.resourceCommentsOpen.Peek() {
+			a.resourceCommentsOpen.Set(false)
+			return
+		}
 		a.openResourceComments(kind, id, title)
 	})
 }
@@ -195,51 +202,90 @@ func (a *app) resourceCommentsView() {
 			a.resourceComments = nil
 		}
 	})
-	p := a.pal
-	a.dialog(open, func(backdrop, panel ui.Element) {
-		d := a.resourceComments
-		if d == nil || !a.resourceCommentsCurrent(&d.comments) {
-			return
-		}
-		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
-		panel.Style(s.Width(func() float32 { return min(640, c.Size().Get().Width-32) }), s.Height(func() float32 { return min(600, c.Size().Get().Height-32) }), s.Padding(20), s.Gap(12), s.Radius(14), s.Background(p.bg), s.TextColor(p.text), s.BorderWidth(1), s.BorderColor(p.hairline)).Label(T("Comments"))
-		panel.Children(func() {
-			cs := &d.comments
-			ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-					ui.Text(T("Comments")).Style(s.FontSize(19), s.FontWeight(700))
-					ui.Text(d.title).Style(s.FontSize(13), s.TextColor(p.muted), s.SingleLine(true))
-				})
-				iconButton(iconX, 18, p.muted, T("Close")).Key("close-resource-comments").OnClick(func() {
-					open.Set(false)
-				})
-			})
-			a.commentBox(cs)
-			ui.ScrollView().Key("resource-comment-list").Style(s.Grow(1), s.MinHeight(0)).TrackScroll(cs.scroll).Children(func() {
-				ui.DynamicOn(cs.rev.Get, func(int) {
-					now := c.Now()
-					for i := range cs.list {
-						a.commentRow(cs, &cs.list[i], now)
+	// 分栏时评论就在曲目列中；收窄后仅更换容器，不重发请求、不丢失草稿。
+	ui.Show(func() bool { return open.Get() && !a.splitDetail() }, func() {
+		p := a.pal
+		a.dialog(open, func(backdrop, panel ui.Element) {
+			backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
+			panel.Style(s.Width(func() float32 { return min(640, c.Size().Get().Width-32) }), s.Height(func() float32 { return min(600, c.Size().Get().Height-32) }), s.Padding(20), s.Radius(14), s.Background(p.bg), s.TextColor(p.text), s.BorderWidth(1), s.BorderColor(p.hairline)).Label(T("Comments"))
+			a.resourceCommentPanel(panel, false)
+		})
+	})
+}
+
+func (a *app) resourceCommentPanel(panel ui.Element, inline bool) {
+	d := a.resourceComments
+	if d == nil || !a.resourceCommentsCurrent(&d.comments) {
+		return
+	}
+	cs, p := &d.comments, a.pal
+	closePanel := func() { a.resourceCommentsOpen.Set(false) }
+	panel.Style(s.Gap(12)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+			if inline {
+				label := T("Songs")
+				if cs.kind == "show" {
+					label = T("Episodes")
+				}
+				pillButton(iconBack, label, s.Transparent, p.muted).OnClick(closePanel)
+			}
+			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+				ui.Text(func() string {
+					cs.rev.Get()
+					if cs.total > 0 {
+						return T("Comments") + " · " + count(cs.total)
 					}
-					ui.Row().Key("resource-comment-foot").Style(s.Padding(16), s.Gap(10), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						switch {
-						case cs.loading:
-							ui.Text(T("Loading…")).Style(s.FontSize(13), s.TextColor(p.muted))
-						case cs.err != "":
-							ui.Text(cs.err).Style(s.FontSize(13), s.TextColor(p.muted), s.Shrink(1), s.MinWidth(0))
-							actionButton(T("Retry")).Key("retry-resource-comments").OnClick(func() {
-								a.loadResourceComments(cs)
-							})
-						case cs.more:
-							actionButton(T("Load More")).Key("more-resource-comments").OnClick(func() {
-								a.loadResourceComments(cs)
-							})
-						case len(cs.list) == 0:
-							ui.Text(T("No comments yet")).Style(s.FontSize(14), s.TextColor(p.muted))
-						default:
-							ui.Text(T("That's all the comments")).Style(s.FontSize(12), s.TextColor(p.muted))
-						}
-					})
+					return T("Comments")
+				}).Style(s.FontSize(19), s.FontWeight(700), s.SingleLine(true)).TooltipTruncated()
+				if !inline {
+					ui.Text(d.title).Style(s.FontSize(13), s.TextColor(p.muted), s.SingleLine(true)).TooltipTruncated()
+				}
+			})
+			ui.Show(func() bool { cs.rev.Get(); return len(cs.list) > 1 }, func() {
+				segmented(&d.order, func(i int) {
+					d.order = i
+					cs.scroll.ScrollTo(0, 0)
+					bump(cs.rev)
+				}, T("Most liked"), T("Newest")).Tooltip(T("Sort loaded comments"))
+			})
+			iconButton(iconX, 18, p.muted, T("Close")).Key("close-resource-comments").OnClick(closePanel)
+		})
+		a.commentBox(cs)
+		ui.ScrollView().Key("resource-comment-list").Style(s.Grow(1), s.MinHeight(0)).TrackScroll(cs.scroll).Children(func() {
+			ui.DynamicOn(cs.rev.Get, func(int) {
+				now := ui.Current().Now()
+				// 只对已取到的评论排序，服务端分页顺序与点赞回写仍用原列表。
+				rows := make([]*music.Comment, len(cs.list))
+				for i := range cs.list {
+					rows[i] = &cs.list[i]
+				}
+				slices.SortStableFunc(rows, func(a, b *music.Comment) int {
+					if d.order == 1 {
+						return cmp.Compare(b.Time, a.Time)
+					}
+					return cmp.Compare(b.Likes, a.Likes)
+				})
+				for _, cm := range rows {
+					a.commentRow(cs, cm, now)
+				}
+				ui.Row().Key("resource-comment-foot").Style(s.Padding(16), s.Gap(10), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					switch {
+					case cs.loading:
+						ui.Text(T("Loading…")).Style(s.FontSize(13), s.TextColor(p.muted))
+					case cs.err != "":
+						ui.Text(cs.err).Style(s.FontSize(13), s.TextColor(p.muted), s.Shrink(1), s.MinWidth(0))
+						actionButton(T("Retry")).Key("retry-resource-comments").OnClick(func() {
+							a.loadResourceComments(cs)
+						})
+					case cs.more:
+						actionButton(T("Load More")).Key("more-resource-comments").OnClick(func() {
+							a.loadResourceComments(cs)
+						})
+					case len(cs.list) == 0:
+						ui.Text(T("No comments yet")).Style(s.FontSize(14), s.TextColor(p.muted))
+					default:
+						ui.Text(T("That's all the comments")).Style(s.FontSize(12), s.TextColor(p.muted))
+					}
 				})
 			})
 		})

@@ -145,6 +145,9 @@ func (a *app) pluginsPage() {
 					if adding {
 						actionButton(T("Installed")).OnClick(a.openPlugins)
 					} else if detail == nil {
+						a.filterField(p, 30).Style(style.Width(178), style.MinWidth(132), style.Shrink(1)).Children(func() {
+							filterInput(p, ensureSignal(&a.pluginQuery), T("Search Plugins"), nil, nil)
+						})
 						pillButton(iconPlus, T("Add Source"), p.text, p.bg).OnClick(func() { a.open(route{page: pagePlugins, id: addSourceTab}) })
 					}
 				})
@@ -282,8 +285,16 @@ func (a *app) installedPlugins(p palette) {
 }
 
 func (a *app) installedSourceRows(p palette) {
-	counts := [3]int{len(a.allLibs)}
+	query := strings.TrimSpace(ensureSignal(&a.pluginQuery).Get())
+	q := strings.ToLower(query)
+	var matches []*library
+	var counts [3]int
 	for _, lib := range a.allLibs {
+		if q != "" && !playlistMatch(q, lib.name()+" "+lib.id) {
+			continue
+		}
+		matches = append(matches, lib)
+		counts[0]++
 		if a.sourceNeedsAttention(lib) {
 			counts[1]++
 		}
@@ -297,10 +308,14 @@ func (a *app) installedSourceRows(p palette) {
 		ui.Box().Style(style.Grow(1))
 		a.installMenu(p)
 	})
+	if query != "" && counts[a.pluginFilter] == 0 {
+		a.empty(Tf("No plugins found for “%s”", query))
+		return
+	}
 	ui.Column().Key("installed").Children(func() {
 		for group, title := range []string{T("My Sources"), T("Other Plugins"), T("Disabled")} {
 			shown := false
-			for _, lib := range a.allLibs {
+			for _, lib := range matches {
 				if a.pluginFilter == 1 && !a.sourceNeedsAttention(lib) || a.pluginFilter == 2 && a.settings.PluginUpdates[lib.id] == "" {
 					continue
 				}

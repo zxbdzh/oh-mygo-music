@@ -16,8 +16,6 @@
   --accent: light-dark(oklch(0.6 0.21 24), oklch(0.66 0.2 22));
   --accent-soft: light-dark(oklch(0.6 0.21 24 / 0.1), oklch(0.66 0.2 22 / 0.16));
   --shadow: light-dark(rgb(80 50 20 / 0.14), rgb(0 0 0 / 0.5));
-  --icon-top: light-dark(#ff524d, #3d383d);
-  --icon-foot: light-dark(#d80b27, #171417);
 
   /* The app's own window, as it draws itself. */
   --app-bg: light-dark(#ffffff, #141416);
@@ -254,9 +252,9 @@ p {
   text-decoration: none;
   letter-spacing: 0.01em;
 }
-.brand svg {
-  border-radius: 7px;
-  box-shadow: 0 2px 6px -2px var(--shadow);
+.brand img {
+  border-radius: 22.2%;
+  box-shadow: 0 0 0 1px rgb(16 20 25 / 7%);
 }
 .nav-end {
   margin-left: auto;
@@ -278,7 +276,25 @@ p {
   color: var(--ink);
 }
 @media (max-width: 600px) {
+  .nav-inner {
+    gap: 12px;
+  }
+  .nav-end {
+    gap: 10px;
+  }
+  .brand {
+    gap: 7px;
+    font-size: 14px;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
   .nav-link span {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  /* 品牌链接仍有完整的 aria-label，窄屏不让文字挤出导航栏。 */
+  .brand span {
     display: none;
   }
 }

@@ -84,26 +84,23 @@ func videoResultLabel(r *uploadResult) string {
 }
 
 // 成片封面会覆盖同一路径；用成片时间区分缓存，复用曲库的异步缩略图加载。
-func (a *app) videoWorkThumbnail(w *videoWork) {
+func (a *app) videoWorkThumbnail(w *videoWork) *ui.Bitmap {
 	for i, v := range w.Versions {
 		if v.State != videoReady || !v.HasCover || a.videoWorkPath == "" {
 			continue
 		}
 		url := music.FileURL(a.videoCoverPath(w, i == 1)) + fmt.Sprintf("?v=%d", v.Modified)
-		art := a.art.watch(sized(url, 240), false)
-		if art == nil {
-			return
-		}
-		if art.bmp != nil {
-			ui.Image(art.bmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
-			return
+		if art := a.art.watch(sized(url, 480), false); art == nil || !art.failed {
+			return bitmap(art)
 		}
 	}
-	if w.Track.Album.ImageURL != "" {
-		a.coverFill(w.Track.Album.ImageURL, 240, 9)
-	} else if bmp := stagePreviews()[stageStyleChoice(w.Versions[0].Style).id]; bmp != nil {
-		ui.Image(bmp).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
+	// 与制作页复用专辑图；只有确定加载失败才换成样式预览，加载中不闪换。
+	if url := w.Track.Album.ImageURL; url != "" {
+		if art := a.art.watch(sized(url, 600), false); art == nil || !art.failed {
+			return bitmap(art)
+		}
 	}
+	return stagePreviews()[stageStyleChoice(w.Versions[0].Style).id]
 }
 
 // newStageVideo 用当前播放的歌开一个视频导出；没有可导出的歌时只提示。
@@ -136,100 +133,19 @@ func (a *app) videoWorksPage() {
 		})
 		ui.Dynamic(func() {
 			a.tasksRev.Get()
-			category, open := filter.Get(), expanded.Get()
+			category := filter.Get()
 			count := 0
-			for _, w := range a.videoWorks {
-				if category != 0 && w.category() != category {
-					continue
-				}
-				count++
-				ui.Column().Key(w.id()).Style(s.Gap(10), s.Padding(12, 0)).Children(func() {
-					ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
-						ui.Box().Style(s.Width(112), s.Height(64), s.Radius(9), s.Overflow(s.Clip), s.Background(p.sidebar)).Children(func() {
-							ui.Dynamic(func() { a.videoWorkThumbnail(w) })
+			ui.Box().Style(a.cardGrid(0, 260), s.GapX(20), s.GapY(24)).Children(func() {
+				for _, w := range a.videoWorks {
+					if category == 0 || w.category() == category {
+						// 只重建展开状态发生变化的卡片，其余封面不重新加载。
+						ui.DynamicOn(func() bool { return expanded.Get() == w.ID }, func(open bool) {
+							a.videoWorkCard(w, open, expanded)
 						})
-						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-							arrow := iconForward
-							if open == w.ID {
-								arrow = iconDown
-							}
-							pressGlass(ui.ButtonBase(), 5).Role(ui.RoleDisclosure).Expanded(open == w.ID).
-								Label(T("Show versions")+" · "+w.Track.Name).
-								Style(s.AlignSelf(s.Start), s.Gap(6), s.Align(s.Center), s.MaxWidth(s.Fill), s.Hover(s.Background(p.hover))).OnClick(func() {
-								if open == w.ID {
-									expanded.Set(0)
-								} else {
-									expanded.Set(w.ID)
-								}
-							}).Children(func() {
-								ui.Text(w.Track.Name).Style(s.FontSize(16), s.FontWeight(650), s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).TooltipTruncated()
-								ui.Icon(arrow).Style(s.Width(13), s.Height(13), s.NoShrink(true), s.TextColor(p.muted))
-							})
-							ui.Text(w.Track.ArtistNames()+" · "+T(stageStyleChoice(w.Versions[0].Style).label)).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true)).TooltipTruncated()
-							ui.Row().Style(s.Gap(12), s.Wrap(true)).Children(func() {
-								for i, v := range w.Versions {
-									state := T(v.State)
-									if v.State == videoRunning && v.task != nil {
-										state = v.task.status
-									}
-									// 状态用语义色：失败和中断要一眼看出来，草稿与已取消保持次要。
-									color := p.muted
-									switch v.State {
-									case videoFailed, videoInterrupted:
-										color = alertInk
-									case videoRunning, videoQueued:
-										color = p.accent
-									case videoReady:
-										color = p.text
-									}
-									ui.Text(videoShape(i == 1)+" · "+state).Style(s.FontSize(12), s.TextColor(color), s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).TooltipTruncated()
-								}
-							})
-							for _, platform := range uploadPlatforms {
-								if r := w.Results[platform.id]; r != nil {
-									// 待核对和失败用告警色，已提交回到正文色，不再一律用强调色。
-									color := p.accent
-									switch r.State {
-									case uploadUncertain, uploadFailed:
-										color = alertInk
-									case uploadConfirmed:
-										color = p.text
-									case uploadCanceled:
-										color = p.muted
-									}
-									ui.Text(T(platform.name)+" · "+videoResultLabel(r)).Style(s.FontSize(12), s.TextColor(color))
-								}
-							}
-						})
-						pillButton(nil, T("Continue Editing"), s.Transparent, p.muted).Style(s.Padding(0, 6)).Key("edit").OnClick(func() { a.editVideoWork(w, false) })
-						target, review := w.publishTarget()
-						label, bg, fg := T("Post Preview"), p.hover.Over(p.bg), p.text
-						if review {
-							// 结果待核对时突出动作文字，实心主按钮留给页头的制作入口。
-							label, fg = T("Check submission"), p.accent
-						}
-						pillButton(nil, label, bg, fg).Key("publish").OnClick(func() {
-							a.openVideoPost(w, target.id)
-							if review {
-								a.reviewVideoWorkUpload(w, target)
-							}
-						})
-					})
-					if open == w.ID {
-						for i, v := range w.Versions {
-							portrait := i == 1
-							ui.Row().Key(i).Style(s.Gap(10), s.Align(s.Center), s.Padding(8, 12), s.Background(p.sidebar), s.Radius(8)).Children(func() {
-								ui.Text(videoShape(portrait)+" · "+videoResolution(v, portrait)+"　"+videoTimeRange(w, v)).Style(s.FontSize(13), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
-								if v.State == videoReady {
-									actionButton(T("Play Video")).OnClick(func() { a.openVideoFile(v) })
-								}
-								actionButton(Tf("Edit %s", videoShape(portrait))).OnClick(func() { a.editVideoWork(w, portrait) })
-							})
-						}
+						count++
 					}
-					ui.Box().Style(s.Height(1), s.Background(p.hairline))
-				})
-			}
+				}
+			})
 			if count == 0 {
 				if category != 0 && len(a.videoWorks) > 0 {
 					a.empty(T("Nothing here yet"))
@@ -237,6 +153,104 @@ func (a *app) videoWorksPage() {
 				}
 				a.empty(T("No video projects yet"), emptyAction{icon: iconPlus, label: T("Create Video"), key: "video-empty-new", click: a.newStageVideo})
 			}
+		})
+	})
+}
+
+// 版本操作借用预览位，展开不会把同一排的其他作品和下一行按钮挤走。
+func (a *app) videoWorkCard(w *videoWork, open bool, expanded *ui.Signal[uint64]) {
+	p := a.pal
+	ui.Column().Key(w.id()).Style(s.MinWidth(0), s.Gap(8)).Children(func() {
+		art := ui.Column().Style(s.AspectRatio(16.0/9), s.MinHeight(136), s.Radius(9), s.Overflow(s.Clip), s.Background(p.sidebar))
+		if open {
+			art.Style(s.Padding(8, 10), s.Justify(s.SpaceBetween)).Children(func() {
+				for i, v := range w.Versions {
+					portrait := i == 1
+					ui.Column().Key(i).Style(s.Gap(4)).Children(func() {
+						ui.Text(videoShape(portrait)+" · "+videoResolution(v, portrait)).Style(s.FontSize(12), s.FontWeight(600))
+						ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+							ui.Text(videoTimeRange(w, v)).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
+							if v.State == videoReady {
+								iconButton(iconPlay, 14, p.text, T("Play Video")).Tooltip(T("Play Video")).OnClick(func() { a.openVideoFile(v) })
+							}
+							actionButton(Tf("Edit %s", videoShape(portrait))).Style(s.Padding(5, 8), s.FontSize(12)).OnClick(func() { a.editVideoWork(w, portrait) })
+						})
+					})
+				}
+			})
+		} else {
+			art.Children(func() {
+				bmp := ui.NewMemo(func() *ui.Bitmap { return a.videoWorkThumbnail(w) })
+				artImage(bmp.Get, 9, artIn(bmp.Get))
+			})
+		}
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
+			arrow := iconForward
+			if open {
+				arrow = iconDown
+			}
+			pressGlass(ui.ButtonBase(), 5).Role(ui.RoleDisclosure).Expanded(open).
+				Label(T("Show versions")+" · "+w.Track.Name).
+				Style(s.AlignSelf(s.Start), s.Gap(6), s.Align(s.Center), s.MaxWidth(s.Fill), s.Hover(s.Background(p.hover))).OnClick(func() {
+				if open {
+					expanded.Set(0)
+				} else {
+					expanded.Set(w.ID)
+				}
+			}).Children(func() {
+				ui.Text(w.Track.Name).Style(s.FontSize(16), s.FontWeight(650), s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).TooltipTruncated()
+				ui.Icon(arrow).Style(s.Width(13), s.Height(13), s.NoShrink(true), s.TextColor(p.muted))
+			})
+			ui.Text(w.Track.ArtistNames()+" · "+T(stageStyleChoice(w.Versions[0].Style).label)).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true)).TooltipTruncated()
+			ui.Row().Style(s.Gap(12), s.Wrap(true)).Children(func() {
+				for i, v := range w.Versions {
+					state := T(v.State)
+					if v.State == videoRunning && v.task != nil {
+						state = v.task.status
+					}
+					// 状态用语义色：失败和中断要一眼看出来，草稿与已取消保持次要。
+					color := p.muted
+					switch v.State {
+					case videoFailed, videoInterrupted:
+						color = alertInk
+					case videoRunning, videoQueued:
+						color = p.accent
+					case videoReady:
+						color = p.text
+					}
+					ui.Text(videoShape(i == 1)+" · "+state).Style(s.FontSize(12), s.TextColor(color), s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).TooltipTruncated()
+				}
+			})
+			for _, platform := range uploadPlatforms {
+				if r := w.Results[platform.id]; r != nil {
+					// 待核对和失败用告警色，已提交回到正文色，不再一律用强调色。
+					color := p.accent
+					switch r.State {
+					case uploadUncertain, uploadFailed:
+						color = alertInk
+					case uploadConfirmed:
+						color = p.text
+					case uploadCanceled:
+						color = p.muted
+					}
+					ui.Text(T(platform.name)+" · "+videoResultLabel(r)).Style(s.FontSize(12), s.TextColor(color))
+				}
+			}
+		})
+		ui.Row().Style(s.Justify(s.SpaceBetween), s.Align(s.Center), s.Wrap(true), s.Gap(4)).Children(func() {
+			pillButton(nil, T("Continue Editing"), s.Transparent, p.muted).Style(s.Padding(0, 6)).Key("edit").OnClick(func() { a.editVideoWork(w, false) })
+			target, review := w.publishTarget()
+			label, bg, fg := T("Post Preview"), p.hover.Over(p.bg), p.text
+			if review {
+				// 结果待核对时突出动作文字，实心主按钮留给页头的制作入口。
+				label, fg = T("Check submission"), p.accent
+			}
+			pillButton(nil, label, bg, fg).Style(s.PaddingX(10)).Key("publish").OnClick(func() {
+				a.openVideoPost(w, target.id)
+				if review {
+					a.reviewVideoWorkUpload(w, target)
+				}
+			})
 		})
 	})
 }
@@ -548,28 +562,6 @@ func (a *app) videoPublishPage() {
 		portrait := post.Portrait
 		version := videoVersionIndex(portrait)
 		panel := a.videoPanelWidth(width)
-		ui.DynamicOn(func() videoWorkVersion { a.tasksRev.Get(); return w.Versions[version] }, func(v videoWorkVersion) {
-			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(12)).Children(func() {
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					ui.Text(T(v.State)+" · "+videoShape(portrait)).Style(s.FontSize(14), s.FontWeight(650), s.Grow(1))
-					ui.Text(videoResolution(v, portrait)).Style(s.FontSize(12), s.TextColor(p.muted))
-				})
-				var cover *ui.Bitmap
-				if v.State == videoReady && v.HasCover {
-					cover, _ = ui.DecodeBitmap(a.videoWorkCover(w, portrait))
-				}
-				a.videoCanvas(w, portrait, width-panel-16, height-130, cover, false, nil)
-				ui.Text(w.Track.Name).Style(s.FontSize(16), s.FontWeight(650), s.SingleLine(true)).TooltipTruncated()
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					ui.Text(videoTimeRange(w, v)).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
-					if v.State == videoReady {
-						actionButton(T("Play Video")).Key("preview").OnClick(func() { a.openVideoFile(v) })
-					} else {
-						actionButton(T("View Draft")).Key("draft").OnClick(func() { a.editVideoWork(w, portrait) })
-					}
-				})
-			})
-		})
 		title := ui.NewSignal(post.Title)
 		description := ui.NewSignal(post.Description)
 		tags := ui.NewSignal(post.Tags)
@@ -701,6 +693,28 @@ func (a *app) videoPublishPage() {
 						return
 					}
 					a.confirmVideoWorkUpload(w, platform)
+				})
+			})
+		})
+		ui.DynamicOn(func() videoWorkVersion { a.tasksRev.Get(); return w.Versions[version] }, func(v videoWorkVersion) {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(12)).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(T(v.State)+" · "+videoShape(portrait)).Style(s.FontSize(14), s.FontWeight(650), s.Grow(1))
+					ui.Text(videoResolution(v, portrait)).Style(s.FontSize(12), s.TextColor(p.muted))
+				})
+				var cover *ui.Bitmap
+				if v.State == videoReady && v.HasCover {
+					cover, _ = ui.DecodeBitmap(a.videoWorkCover(w, portrait))
+				}
+				a.videoCanvas(w, portrait, width-panel-16, height-130, cover, false, nil)
+				ui.Text(w.Track.Name).Style(s.FontSize(16), s.FontWeight(650), s.SingleLine(true)).TooltipTruncated()
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(videoTimeRange(w, v)).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
+					if v.State == videoReady {
+						actionButton(T("Play Video")).Key("preview").OnClick(func() { a.openVideoFile(v) })
+					} else {
+						actionButton(T("View Draft")).Key("draft").OnClick(func() { a.editVideoWork(w, portrait) })
+					}
 				})
 			})
 		})

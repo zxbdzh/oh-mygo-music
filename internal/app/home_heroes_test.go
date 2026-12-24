@@ -123,6 +123,50 @@ func TestHomeHeroesFrames(t *testing.T) {
 	}
 }
 
+// 同一批封面用于核对发现页的点播预览、推荐详情以及独立歌单目录。
+func TestDiscoveryFrames(t *testing.T) {
+	dir := framesDir(t)
+	lang := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	t.Cleanup(func() { i18n.SetLanguage(lang) })
+	a := newTestApp()
+	a.account = &music.Account{ID: "1"}
+	tracks := framesTracks(a)
+	lists := []music.Playlist{}
+	for i, tr := range tracks {
+		lists = append(lists, music.Playlist{ID: fmt.Sprint(i), Name: tr.Name, ImageURL: tr.Album.ImageURL, TrackCount: 18 + i})
+	}
+	a.recentTracks = tracks[4:]
+	a.mine = lists[:3]
+	a.home = &music.Browse{Sections: []music.Section{{Title: "每日推荐", Tracks: tracks}, {Title: "精选歌单", Playlists: lists}}}
+	a.browses["picks"] = &browseData{page: &music.Browse{Title: "推荐歌单", Sections: []music.Section{{
+		Filters:   []music.Link{{Title: "全部", Page: "picks", Active: true}, {Title: "华语", Page: "cn"}, {Title: "流行", Page: "pop"}},
+		Playlists: lists,
+	}}}}
+	tt := ui.NewTester(a.view, 1243, 790)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	for _, item := range []struct {
+		name string
+		r    route
+	}{
+		{"discover", route{page: pageDiscover, src: a.id}},
+		{"daily", route{page: pageSection, src: a.id, query: "0"}},
+		{"section", route{page: pageBrowse, src: a.id, id: "picks"}},
+	} {
+		a.route = item.r
+		bump(a.pageRev)
+		tt.Resize(1243, 790)
+		for _, width := range []float32{1243, 880, 760} {
+			if width < 1000 {
+				tt.Resize(width, 580)
+			}
+			tt.SetDark(width == 880)
+			settled(tt)
+			saveFrame(t, dir, fmt.Sprintf("%s-%.0f.png", item.name, width), tt.Image())
+		}
+	}
+}
+
 // 网易云的推荐是第二组页面链接：每个入口都直接打开自己的页面，来回缩放不能改写原数据。
 func TestHomeWideRecommendationLinks(t *testing.T) {
 	a, ch, asked := browseApp()

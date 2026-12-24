@@ -120,7 +120,7 @@ func (a *app) queueNudgeK() float32 {
 
 // 播放页、MV、律动和封面墙按相同宽度给右栏让位。
 func queueDrawerWidth(w float32) float32 {
-	return min(w*0.46, max(350, min(492, w*0.255)))
+	return min(w*0.46, max(350, min(492, w*0.37)))
 }
 
 // queueEdited 认出用户往待播里插入或移除了条目，只让看得见的那一处去表现：
@@ -247,12 +247,35 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 	if !ui.Current().Preferences().ReduceMotion {
 		drawer.Style(s.Enter(s.X(12)), ui.Animate(&ui.Transition{Pose: true, Animation: queueCloseEase}))
 	}
-	drawer.Style(s.Width(func() float32 { return a.railWidth(w) }))
-	if mode := a.npPane.Peek(); mode == paneStage || mode == paneMV {
+	regular := regularPlayingPane(a.npPane.Peek())
+	inset := float32(0)
+	if regular {
+		// 普通播放页由封面列留位；左缘与拖动把手重合，右侧与播放器留出间距。
+		inset = 12
+		drawer.Style(s.Position(s.Absolute), s.Top(0), s.Bottom(8), s.Right(inset), s.Radius(14))
+	} else if mode := a.npPane.Peek(); mode == paneStage || mode == paneMV {
 		drawer.Style(s.Position(s.Absolute), s.Top(a.playingToolsHeight()), s.Bottom(playerBarHeight), s.Right(0))
 	}
+	width := func() float32 { return a.railWidth(w) - inset }
+	drawer.Style(s.Width(width))
 	drawer.Children(func() {
 		ink := a.readingInk()
+		if regular && tr != nil {
+			p := a.readingPal()
+			art := float32(56)
+			if ui.Current().Size().Peek().Height < 680 {
+				art = 42
+			}
+			ui.Row().Key("drawer-track").Style(s.Align(s.Center), s.NoShrink(true), s.Gap(10), s.Padding(2, 0, 2, 4)).Children(func() {
+				a.cover(tr.Album.ImageURL, 120, art, 7).Style(s.NoShrink(true))
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4)).Children(func() {
+					playbackTitleRow(tr.Name, 16, 1, ink, p)
+					a.artistLinks(tr, ink.Alpha(0.74), ink, true).Style(s.FontSize(12), s.SingleLine(true), s.MinWidth(0))
+				})
+				a.likeButton(tr, 18, ink.Alpha(0.8), p.accent).Style(s.NoShrink(true))
+			})
+			ui.Box().Style(s.Height(1), s.Background(ink.Alpha(0.10)))
+		}
 		label := func() string {
 			switch pane() {
 			case paneComments:
@@ -265,7 +288,7 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 		// 先为关闭键和间距留位，右栏拖窄时仍能点到最后一个页签。
 		const gap, closeSize = 8, 32
 		ui.Row().Style(s.Gap(gap), s.Align(s.Center), s.Padding(2, 0, 0, 0)).Children(func() {
-			a.playingTabs(ink, a.drawerTabs(tr), a.npDrawer, func() float32 { return a.railWidth(w) - 2*12 - gap - closeSize })
+			a.playingTabs(ink, a.drawerTabs(tr), a.npDrawer, func() float32 { return width() - 2*12 - gap - closeSize })
 			iconButton(iconX, closeSize-16, ink.Alpha(0.74), "").Label(label).Key("close-drawer").Style(s.NoShrink(true)).OnClick(func() {
 				a.closeNowPlayingDrawer()
 				a.queueButton.Focus()

@@ -85,7 +85,7 @@ From immersive lyrics to a retro player, give a familiar song a different atmosp
 <details>
 <summary><strong>Explore the playlist view</strong></summary>
 
-<img src=".github/assets/readme/playlist.png" width="100%" alt="Light playlist view with navigation, playlist artwork, a track list, and playback controls." />
+<img src=".github/assets/readme/playlist-en.png" width="100%" alt="Light playlist view with navigation, playlist artwork, a track list, and playback controls." />
 
 </details>
 

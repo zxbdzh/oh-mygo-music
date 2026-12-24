@@ -29,6 +29,9 @@ const (
 func (a *app) pageArea() (width, extra float32) {
 	w := ui.Current().Size().Get().Width
 	room := max(1, w-a.sidebarWidth(w)-2*pagePad)
+	if a.route.localSongs() {
+		return room, 0
+	}
 	limit := float32(detailListMax)
 	switch a.route.page {
 	case pageHome, pagePlaylist, pageAlbum, pageArtist, pageShow, pageSimilar, pageLiked, pageStatsRecap:
@@ -39,7 +42,7 @@ func (a *app) pageArea() (width, extra float32) {
 		limit = 900
 	case pagePlayStats:
 		limit = 1040
-	case pageSearch, pageSavedAlbums, pagePlaylists, pageBrowse, pageShows, pageStations:
+	case pageSearch, pageSavedAlbums, pagePlaylists, pageBrowse, pageDiscover, pageShows, pageStations, pageVideoWorks:
 		limit = 1440
 	}
 	width = min(room, limit)
@@ -328,6 +331,16 @@ func (a *app) collectionRows(all func() []music.Track, render func([]music.Track
 	results := ui.NewMemo(func() *[]music.Track {
 		s.results.Get()
 		tracks := filterTracks(s.query, all())
+		if s.recentDay != 0 {
+			now := ui.Current().Now()
+			var byDay []music.Track
+			for _, tr := range tracks {
+				if recentDay(a.recentAt[trackKey{tr.Source, tr.ID}], now) == s.recentDay {
+					byDay = append(byDay, tr)
+				}
+			}
+			tracks = byDay
+		}
 		return &tracks
 	})
 	a.detailPage(func() {
@@ -356,7 +369,7 @@ func (a *app) collectionRows(all func() []music.Track, render func([]music.Track
 		}
 		// 搜索时只留「没有匹配」，普通推荐区块不参与。
 		footers := func() []func() {
-			if strings.TrimSpace(s.query) != "" {
+			if s.recentDay != 0 || strings.TrimSpace(s.query) != "" {
 				if a.route.page == pageLiked {
 					// 喜欢列表的页脚还承载续查和失败重试，筛选时也要保留。
 					return append([]func(){noMatch}, sections...)
@@ -467,7 +480,7 @@ func (a *app) collectionAction(icon *ui.SVG, label string) ui.Element {
 func (a *app) playAction(label string) ui.Element {
 	p := a.pal
 	b := capsuleButton(iconPlay, label, p.text, p.bg)
-	if a.route.orderedCollection() || a.route.page == pageArtist || a.route.page == pageShow || a.route.page == pageSimilar {
+	if a.route.orderedCollection() || a.route.localSongs() || a.route.page == pageArtist || a.route.page == pageShow || a.route.page == pageSimilar {
 		b.Style(style.Hover(style.Background(p.text.Mix(p.bg, .10))))
 		if ui.Untrack(a.splitDetail) {
 			b.Style(style.Width(style.Fill), style.Justify(style.Center), style.Padding(0, 8))
@@ -487,7 +500,7 @@ func (a *app) playButtons(tracks []music.Track) {
 		return
 	}
 	label := T("Play")
-	selecting := a.trackSelectActive() && a.route.orderedCollection()
+	selecting := a.trackSelectActive() && a.localSearchKey() != ""
 	if selecting {
 		tracks = a.selectedTracks(tracks)
 	}
@@ -516,7 +529,8 @@ func (a *app) batchDownloadButtons(tracks []music.Track) {
 			a.downloadBatch(tracks)
 		})
 	}
-	if !a.route.orderedCollection() {
+	// 有页内查找时，固定工具栏已提供多选入口，不能在推荐页头再放一份。
+	if a.localSearchKey() == "" {
 		a.trackSelectButton()
 	}
 }
@@ -556,39 +570,48 @@ func (a *app) trackSelectButton() {
 func (a *app) trackSelectionBar(tracks []music.Track) {
 	p := a.pal
 	selected := a.selectedTracks(tracks)
-	allSelected := true
+	allSelected := len(tracks) > 0
 	for i := range tracks {
 		allSelected = allSelected && a.isTrackSelected(&tracks[i])
 	}
-	ui.Row().Key("track-selection-bar").Style(style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Padding(10, 12), style.Margin(0, 12, 10, 12), style.Radius(10), style.Background(p.hover)).Children(func() {
+	ui.Row().Key("track-selection-bar").Style(style.Wrap(true), style.Gap(5), style.Align(style.Center), style.Padding(5, 8), style.Margin(0, 12, 8, 12), style.Radius(8), style.Background(p.hover)).Children(func() {
+		// 勾选框与行首对齐，给窄栏中的入队和取消操作留出一整行。
+		label := T("Select All")
+		if allSelected {
+			label = T("Clear Selection")
+		}
+		ui.ButtonBase().Key("select-all").Role(ui.RoleCheckBox).Checked(allSelected).Label(label).Tooltip(label).
+			Disabled(len(tracks) == 0).Style(style.Padding(5), style.Radius(5), style.Hover(style.Background(p.hover))).
+			OnClick(func() { a.setTracksSelected(tracks, !allSelected) }).Children(func() { a.trackSelectionMark(allSelected) })
 		ui.Text(Tf("%d selected", len(selected))).Style(style.FontSize(12.5), style.FontWeight(600), style.TextColor(p.text))
 		ui.Spacer()
-		if !allSelected {
-			actionButton(T("Select All")).Key("select-all").Style(style.FontSize(12), style.Padding(5, 10)).OnClick(func() {
-				a.selectAllTracks(tracks)
-			})
-		} else if len(selected) > 0 {
-			actionButton(T("Clear Selection")).Key("clear-selection").Style(style.FontSize(12), style.Padding(5, 10)).OnClick(a.clearTrackSelection)
+		// 所有批量操作只看当前结果。给入队副本补齐音源，不改动曲库或复制清单。
+		queued := playable(selected)
+		for i := range queued {
+			if queued[i].Source == "" && a.library != nil {
+				queued[i].Source = a.id
+			}
 		}
-		actionButton(T("Play Next")).Key("play-next-selected").Style(style.FontSize(12), style.Padding(5, 10)).
-			Disabled(len(selected) == 0).OnClick(func() { a.pl.PlayNextAll(selected) })
-		primaryButton(T("Download Selected")).Key("download-selected").
-			Style(style.FontSize(12), style.Padding(5, 12)).Disabled(len(selected) == 0).OnClick(func() {
-			a.downloadBatch(selected)
+		primaryButton(T("Add to Queue")).Key("queue-selected").Style(style.FontSize(12), style.Padding(5, 10)).
+			Disabled(len(queued) == 0).OnClick(func() {
+			a.pl.EnqueueAll(queued)
+			a.queueNotice(Tf("Added %s to queue", i18n.Songs(len(queued))))
 		})
-		a.batchAddButton(selected)
-		if a.route.page == pagePlaylist {
-			actionButton(T("Remove from Playlist")).Key("remove-selected").Style(style.FontSize(12), style.Padding(5, 10)).
-				Disabled(len(selected) == 0 || a.playlistBatchBusy || !a.can("removeFromPlaylist") || a.signedOut() || a.editable(a.route.id) == nil).
-				OnClick(func() { a.batchPlaylistTracks(a.library, a.route.id, selected, true) })
-		}
-		// 窄栏给主要操作留文字，复制与退出仍保留键盘焦点和读屏名称。
-		ui.DynamicOn(func() bool { return a.listWidth() < 840 }, func(compact bool) {
+		// 分栏后的宽度可能只有半个窗口，次要操作收起文字但保留键盘焦点和读屏名称。
+		ui.DynamicOn(func() bool { return a.listWidth() < 970 }, func(compact bool) {
 			tool := func(icon *ui.SVG, label string) ui.Element {
 				if compact {
 					return iconButton(icon, 14, p.text, label).Tooltip(label)
 				}
-				return actionButton(label).Style(style.FontSize(12), style.Padding(5, 10))
+				return actionButton(label).Style(style.FontSize(12), style.Padding(5, 9))
+			}
+			tool(iconNext, T("Play Next")).Key("play-next-selected").Disabled(len(queued) == 0).OnClick(func() { a.pl.PlayNextAll(queued) })
+			tool(iconDownload, T("Download Selected")).Key("download-selected").Disabled(len(selected) == 0).OnClick(func() { a.downloadBatch(selected) })
+			a.batchAddButton(tool(iconPlus, T("Add to Playlist")), selected)
+			if a.route.page == pagePlaylist {
+				tool(iconTrash, T("Remove from Playlist")).Key("remove-selected").
+					Disabled(len(selected) == 0 || a.playlistBatchBusy || !a.can("removeFromPlaylist") || a.signedOut() || a.editable(a.route.id) == nil).
+					OnClick(func() { a.batchPlaylistTracks(a.library, a.route.id, selected, true) })
 			}
 			tool(iconCopy, T("Copy Track List")).Key("copy-selected").Disabled(len(selected) == 0).OnClick(func() { a.copyTrackList(selected) })
 			tool(iconX, T("Cancel Selection")).Key("cancel-selection").OnClick(a.exitTrackSelect)
@@ -816,6 +839,9 @@ func (a *app) trackRowsOf(pin func(), tracks func() []music.Track, footers func(
 					if a.route.page == pageSearch && a.settings.SearchAll {
 						ui.Text(T("Source")).Style(style.Width(102))
 					}
+					if a.route.page == pageRecent && a.localSearch.hasDates {
+						ui.Text(T("Last played")).Style(style.Width(104), style.SingleLine(true))
+					}
 					ui.Box().Style(style.Width(32))
 					if plays {
 						ui.Text(T("Plays")).Style(style.Width(76), style.TextAlign(style.End), style.SingleLine(true))
@@ -834,7 +860,7 @@ func (a *app) trackRowsOf(pin func(), tracks func() []music.Track, footers func(
 		case i == 0:
 			ui.Column().Style(style.Padding(leadGap, 0, 0, 0)).Children(func() {
 				// 使用页内筛选的页面只在跨过紧凑布局边界或结果变化时重建操作。
-				if a.route.orderedCollection() || a.route.page == pageRecent {
+				if pin != nil {
 					ui.DynamicOn(compactCollection, func(bool) { ui.DynamicOn(version.Get, func(int) { header() }) })
 				} else {
 					header()
@@ -1054,6 +1080,16 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 					a.sourceIcon(lib, p.muted)
 				}
 				ui.Text(source).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+			})
+		}
+		if a.route.page == pageRecent && a.localSearch.hasDates {
+			at := a.recentAt[trackKey{tr.Source, tr.ID}].Local()
+			ui.Show(a.showTrackColumns, func() {
+				label, detail := "—", ""
+				if !at.IsZero() {
+					label, detail = i18n.Ago(at, ui.Current().Now()), at.Format("2006-01-02 15:04")
+				}
+				ui.Text(label).Style(style.Width(104), style.SingleLine(true), style.FontSize(12.5), style.TextColor(p.muted)).Tooltip(detail)
 			})
 		}
 		a.rowHeart(row, tr, rested, selecting)

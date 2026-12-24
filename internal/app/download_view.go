@@ -109,6 +109,13 @@ func (a *app) clearDownloadFilter() {
 }
 
 func (a *app) matchesDownloadFilter(d *downloadTask) bool {
+	// 列表、分组和批量命令使用同一个条件，包括同一批次中被关键词隐藏的歌曲。
+	if d.card.removed {
+		return false
+	}
+	if q := a.downloads.taskQuery; q != "" && !playlistMatch(q, d.track.Name+" "+d.artists+" "+d.track.Album.Name+" "+d.batchName+" "+a.downloadSourceName(d.track.Source)) {
+		return false
+	}
 	switch a.downloads.filter {
 	case 1:
 		return d.card.state == backgroundTaskRunning || d.paused
@@ -123,17 +130,21 @@ func (a *app) matchesDownloadFilter(d *downloadTask) bool {
 	}
 }
 
-func (a *app) downloadGroups() []downloadGroup {
+func (a *app) visibleDownloads() []*downloadTask {
+	var tasks []*downloadTask
+	for _, d := range a.downloads.tasks {
+		if a.matchesDownloadFilter(d) {
+			tasks = append(tasks, d)
+		}
+	}
+	return tasks
+}
+
+func downloadGroups(tasks []*downloadTask) []downloadGroup {
 	var groups []downloadGroup
 	positions := map[string]int{}
-	for i := len(a.downloads.tasks) - 1; i >= 0; i-- {
-		d := a.downloads.tasks[i]
-		if d.card.removed {
-			continue
-		}
-		if !a.matchesDownloadFilter(d) {
-			continue
-		}
+	for i := len(tasks) - 1; i >= 0; i-- {
+		d := tasks[i]
 		id, name := d.batchID, d.batchName
 		if id == "" {
 			id, name = fmt.Sprintf("single-%d", d.card.id), d.track.Name
@@ -184,7 +195,11 @@ func (a *app) downloadGroupCard(g downloadGroup, p palette) {
 			if open {
 				label = Tf("Collapse %s", g.name)
 			}
-			iconButton(iconDown, 16, p.muted, label).Key("expand").OnClick(func() { a.downloads.expanded[g.id] = !open; bump(a.tasksRev) })
+			icon := iconForward
+			if open {
+				icon = iconDown
+			}
+			iconButton(icon, 16, p.muted, label).Key("expand").OnClick(func() { a.downloads.expanded[g.id] = !open; bump(a.tasksRev) })
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.Text(g.name).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(p.text), s.SingleLine(true))
 				ui.Text(Tf("Saved %d / %d songs", done, len(g.tasks))).Style(s.FontSize(12), s.TextColor(p.muted))
@@ -209,6 +224,7 @@ func (a *app) downloadGroupCard(g downloadGroup, p palette) {
 // 只在进入页面时选择页签，后台完成不能打断正在看的列表。
 func (a *app) enterDownloads() {
 	a.downloads.tab, a.downloads.filter = 0, 0
+	a.downloads.taskQuery = ""
 	saved := len(a.downloads.archived) > 0
 	for _, d := range a.downloads.tasks {
 		if d.card.state == backgroundTaskRunning || d.card.state == backgroundTaskFailed || d.paused {

@@ -4,12 +4,15 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
+	"mygo-music/internal/local"
+	"mygo-music/internal/music"
 )
 
 // 回顾页的额外事实都对全量记录算：连续天数、周期前听过的歌、凌晨最晚一次。
@@ -52,6 +55,32 @@ func TestStatsRecapLegacyFirstListen(t *testing.T) {
 	recap := buildStatsRecap(events, day, day.AddDate(0, 0, 1))
 	if recap.FirstTime != 2 || recap.FirstTrack == nil || recap.FirstTrack.Title != "New" || !recap.FirstTrack.At.Equal(events[2].At) {
 		t.Fatalf("未按歌名识别首次收听 %+v", recap)
+	}
+}
+
+// 回顾重播按次数榜首的原音源插播，不能错播同名的时长榜首或丢掉后续待播。
+func TestStatsRecapReplay(t *testing.T) {
+	a := newTestApp()
+	addFake(a, newFakeSource("second"))
+	a.pl.Cue([]music.Track{song("now", "Now"), song("next", "Next")})
+	day := time.Date(2026, 11, 1, 9, 0, 0, 0, time.Local)
+	first := playStatsEvent{At: day, Source: a.id, TrackID: "1", Title: "Rain", Heard: 300_000}
+	best := playStatsEvent{At: day.Add(time.Hour), Source: "second", TrackID: "1", Title: "Rain", Heard: 20_000}
+	a.statsRecap = statsRecapState{data: buildStatsRecap([]playStatsEvent{first, best, best}, time.Time{}, time.Time{}), chapterDelay: map[string]time.Duration{}}
+	a.route = route{page: pageStatsRecap, src: a.id}
+	tt := ui.NewTester(a.view, 1243, 790)
+	settled(tt)
+	if err := tt.Focus(Tf("Play %s", best.Title)); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if tr, q := a.pl.Current(), a.pl.Queue(); tr == nil || tr.Source != best.Source || tr.ID != best.TrackID || len(q) != 3 || q[2].ID != "next" {
+		t.Fatalf("wrong replay or queue: %+v, %+v", tr, q)
+	}
+	settled(tt)
+	clickShortcut(t, tt, Tf("%s · %s", T("First Time"), first.Title))
+	if tr := a.pl.Current(); tr == nil || tr.Source != first.Source || tr.ID != first.TrackID {
+		t.Fatalf("wrong first listen: %+v", tr)
 	}
 }
 
@@ -118,6 +147,7 @@ func TestStatsRecapChapterScroll(t *testing.T) {
 func recapFrameApp(t *testing.T) *app {
 	t.Helper()
 	a := listeningStatsFrameApp(t)
+	addFake(a, newFakeSource(local.ID))
 	previous := i18n.Language()
 	i18n.SetLanguage(i18n.Chinese)
 	t.Cleanup(func() { i18n.SetLanguage(previous) })
@@ -164,6 +194,11 @@ func TestStatsRecapLightFrame(t *testing.T) {
 	tt := ui.NewTesterWith(a.view, 1000, 1500, ui.TesterOptions{Dark: false})
 	settled(tt)
 	saveFrame(t, dir, "stats-recap-light.png", tt.Image())
+	for _, size := range [][2]float32{{1243, 790}, {880, 580}} {
+		tt.Resize(size[0], size[1])
+		settled(tt)
+		saveFrame(t, dir, "recap-"+strconv.Itoa(int(size[0]))+".png", tt.Image())
+	}
 }
 
 // With MM_FRAMES set, saves the light story's ending, including the clock and actions.

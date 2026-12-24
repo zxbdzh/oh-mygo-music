@@ -205,6 +205,34 @@ func TestInstallShowsThePlugin(t *testing.T) {
 	settled(tt)
 }
 
+// 在已安装插件里搜索不会发出社区请求；点管理必须打开筛选后的插件而不是原列表首项。
+func TestInstalledPluginSearch(t *testing.T) {
+	a := newTestApp()
+	other := newFakeSource("radio-garden")
+	other.info.Name = "Evening FM"
+	addFake(a, other)
+	tt := pluginsView(a, 650)
+	tt.Resize(880, 580)
+	settled(tt)
+	clickShortcut(t, tt, "Search Plugins")
+	tt.Type("RADIO-")
+	settled(tt)
+	if _, ok := tt.Find("Manage " + a.name()); ok {
+		t.Fatal("a different source is still actionable")
+	}
+	tt.Key(0, ui.KeyEscape)
+	settled(tt)
+	if _, ok := tt.Find("Manage " + a.name()); !ok {
+		t.Fatal("clearing the filter did not restore the source")
+	}
+	tt.Type("evening")
+	settled(tt)
+	clickShortcut(t, tt, "Manage Evening FM")
+	if a.route.id != sourcePrefix+other.info.ID {
+		t.Fatalf("opened %+v", a.route)
+	}
+}
+
 // 新装插件曾被底部播放栏挡住，安装后应清除筛选并滚到可见位置。
 func TestInstalledScrollsIntoView(t *testing.T) {
 	a := newTestApp()
@@ -220,6 +248,7 @@ func TestInstalledScrollsIntoView(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, h)
 	settled(tt)
 	a.pluginFilter = 2
+	ensureSignal(&a.pluginQuery).Set("not-installed")
 	a.showInstalled(last.id)
 	settled(tt)
 	head, ok1 := tt.Find(last.name())

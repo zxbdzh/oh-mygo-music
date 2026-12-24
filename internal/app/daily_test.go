@@ -19,6 +19,38 @@ func featureApp(more string) *app {
 	return a
 }
 
+// 发现页从当前音源直接展示推荐。进入单曲详情和返回都应保留音源、推荐分区和原播放队列。
+func TestDiscoveryNavigation(t *testing.T) {
+	a := featureApp("")
+	a.recentTracks = sourced(song("h", "Recent"))
+	a.mine = []music.Playlist{{ID: "mine", Name: "Library"}}
+	a.pl.Cue(a.recentTracks)
+	tt := ui.NewTester(a.view, 880, 580)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	settled(tt)
+	clickShortcut(t, tt, "Discover")
+	settled(tt)
+	if a.route != (route{page: pageDiscover, src: a.id}) || a.pl.Current().ID != "h" {
+		t.Fatal("opening recommendations changed the source or playback")
+	}
+	clickShortcut(t, tt, "For You")
+	settled(tt)
+	if a.route.page != pageSection || a.sectionOf(a.route) != &a.home.Sections[0] {
+		t.Fatalf("opened %+v", a.route)
+	}
+	tt.Key(0, ui.KeyBack)
+	settled(tt)
+	clickShortcut(t, tt, "二")
+	if a.route.page != pageDiscover || a.pl.Current().ID != "2" || len(a.pl.Queue()) != 3 {
+		t.Fatal("pick did not play the recommended list from the clicked song")
+	}
+	// 插件已有同名导航时，不能再造一个同名入口拦住它。
+	fake(a).info.Navigation = []music.NavItem{{Title: "Discover", Page: "special"}}
+	if items := a.sidebarItems(); len(items) != 1 || items[0].route.id != "special" {
+		t.Fatalf("source navigation was shadowed: %+v", items)
+	}
+}
+
 // The feature card opens all of its songs: their section's page, back from
 // which is Home, or the page its source says has the rest.
 func TestFeatureCardOpens(t *testing.T) {
@@ -122,5 +154,55 @@ func TestSectionPageHeading(t *testing.T) {
 	}
 	if _, ok := tt.Find("3 songs · New every day"); !ok {
 		t.Error("the subtitle doesn't follow the count")
+	}
+}
+
+// 每日推荐的详情播放按钮跟随当前筛选，清空后仍保留完整的音源数据。
+func TestSectionPageFilter(t *testing.T) {
+	a := featureApp("")
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	clickShortcut(t, tt, "For You")
+	settled(tt)
+	clickShortcut(t, tt, T("Search Songs"))
+	settled(tt)
+	tt.Type("乙")
+	settled(tt)
+	clickShortcut(t, tt, T("Shuffle"))
+	if q := a.pl.Queue(); len(q) != 1 || q[0].ID != "2" || len(a.home.Sections[0].Tracks) != 3 {
+		t.Fatalf("filtered queue %+v", q)
+	}
+	settled(tt)
+	clickShortcut(t, tt, T("Clear Search"))
+	settled(tt)
+	clickShortcut(t, tt, T("Select"))
+	settled(tt)
+	clickShortcut(t, tt, "一")
+	settled(tt)
+	clickShortcut(t, tt, T("Shuffle"))
+	if q := a.pl.Queue(); len(q) != 1 || q[0].ID != "1" {
+		t.Fatalf("selection played songs outside the checked rows: %+v", q)
+	}
+}
+
+// 发现页筛选只改变当前目录的展示，连续输入和进入详情时仍命中屏幕上的歌单。
+func TestBrowsePlaylistFilter(t *testing.T) {
+	a := newTestApp()
+	sec := music.Section{Playlists: []music.Playlist{{ID: "1", Name: "白天"}, {ID: "2", Name: "夜航"}}}
+	a.route = route{page: pageBrowse, src: a.id, id: "picks"}
+	a.browses["picks"] = &browseData{page: &music.Browse{Title: "Picks", Sections: []music.Section{sec}}}
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	clickShortcut(t, tt, T("Search Playlists"))
+	tt.Type("y")
+	settled(tt)
+	tt.Type("h")
+	settled(tt)
+	if tt.HasText("白天") || a.browses["picks"].playlistFilter.Peek() != "yh" {
+		t.Fatal("the catalog filter lost its focus or kept hidden items")
+	}
+	clickShortcut(t, tt, "夜航")
+	if a.route.page != pagePlaylist || a.route.id != "2" || len(a.browses["picks"].page.Sections[0].Playlists) != 2 {
+		t.Fatalf("opened %+v", a.route)
 	}
 }

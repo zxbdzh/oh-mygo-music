@@ -1288,7 +1288,7 @@ func TestDownloadsPageNavigationFiltersAndBatchControls(t *testing.T) {
 	if a.route.page != pageDownloads {
 		t.Fatalf("sidebar Downloads did not navigate to pageDownloads: %+v", a.route)
 	}
-	if len(a.downloadGroups()) != 0 {
+	if len(a.visibleDownloads()) != 0 {
 		t.Fatal("removed downloads returned after navigation")
 	}
 }
@@ -1463,6 +1463,7 @@ func TestDownloadsPageAndBatchFrames(t *testing.T) {
 		{"p2-downloads-page-light.png", 1160, 740, false},
 		{"p2-downloads-page-dark.png", 1180, 780, true},
 		{"p2-downloads-page-narrow.png", 880, 580, false},
+		{"p2-downloads-page-small.png", 760, 580, false},
 	} {
 		a := newTestApp()
 		a.settings.Quality = "lossless"
@@ -1492,6 +1493,10 @@ func TestDownloadsPageAndBatchFrames(t *testing.T) {
 		active.card.cancel = func() {}
 		a.downloads.active = active
 
+		tracks := framesTracks(a)
+		for i, d := range a.downloads.tasks {
+			d.track.Album.ImageURL = tracks[i].Album.ImageURL
+		}
 		a.route = route{page: pageDownloads, src: "fake"}
 		tt := ui.NewTester(a.view, float32(tc.w), float32(tc.h))
 		tt.SetDark(tc.dark)

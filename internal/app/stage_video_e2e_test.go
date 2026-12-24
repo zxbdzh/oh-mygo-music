@@ -53,8 +53,8 @@ func TestVideoPreviewHitTarget(t *testing.T) {
 		defer p.close(a)
 		p.view.Set(view)
 		settled(tt)
-		if tt.WebViewAt(ui.Point{X: 400, Y: 300}) != view {
-			t.Error("预览中央的点击没有到达舞台")
+		if tt.WebViewAt(ui.Point{X: 200, Y: 300}) != nil || tt.WebViewAt(ui.Point{X: 780, Y: 300}) != view {
+			t.Error("制作页的网页点击区应覆盖右侧预览，避开左侧表单")
 		}
 	})
 }

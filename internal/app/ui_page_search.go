@@ -22,6 +22,9 @@ type localSearchState struct {
 	results *ui.Signal[int] // 只重建搜索结果，输入法组合和光标留在原控件上
 	box     ui.Element
 
+	recentDay int // 最近播放按天筛选，和关键词一起随本页音源切换重置。
+	hasDates  bool
+
 	// 歌单只载入了第一页时，查找期间自动接着拉后面的页，搜到为止；noMore 由
 	// 音源的回答或空页确定，避免一直请求却不再前进。
 	loadingMore bool
@@ -40,6 +43,12 @@ func (a *app) localSearchKey() string {
 		return "liked:" + a.route.src
 	case pageRecent:
 		return "recent:" + a.route.src
+	case pageBrowse:
+		if a.route.localSongs() {
+			return "local:songs"
+		}
+	case pageSection:
+		return "section:" + a.route.src + ":" + a.route.id + ":" + a.route.query
 	}
 	return ""
 }
@@ -187,6 +196,9 @@ func (a *app) pageSearchRow(loading bool, placeholder string, more func()) {
 	// 一条窄查找控件，不横贯整页；框尾的 × 清空关键词，空时收起查找栏。
 	ui.Row().Style(style.Height(30), style.Align(style.Center)).Children(func() {
 		a.filterField(p, 30).Style(style.Width(func() float32 {
+			if s.hasDates {
+				return min(260, a.listWidth()*.32)
+			}
 			return min(300, a.listWidth()*.38)
 		}), style.MinWidth(160)).Children(func() {
 			// 输入框让出左侧图标和右侧清除按钮的位置；展开时直接接收键盘。
@@ -240,7 +252,20 @@ func (a *app) collectionTools(pl *music.Playlist, s *localSearchState, results *
 	ui.Row().Style(style.Align(style.Center), style.Gap(10), style.Margin(0, 12, 10, 12)).Children(func() {
 		// 长翻译和续查状态只在左侧换行，右侧查找、选择和输入焦点保持原位。
 		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(10)).Children(func() {
-			ui.Dynamic(func() { a.playlistSearchStatus(pl, s, len(all()), len(*results.Get())) })
+			if s.hasDates {
+				labels := []string{T("All"), T("Today"), T("Yesterday"), T("Earlier")}
+				ui.DynamicOn(func() int { s.results.Get(); return s.recentDay }, func(day int) {
+					a.textFilters(labels, day, func(next int) {
+						s.recentDay = next
+						if a.trackList != nil {
+							a.trackList.ScrollTo(0, style.Start)
+						}
+						bump(s.results)
+					})
+				})
+			} else {
+				ui.Dynamic(func() { a.playlistSearchStatus(pl, s, len(all()), len(*results.Get())) })
+			}
 		})
 		ui.DynamicOn(open.Get, func(bool) {
 			if open.Peek() {

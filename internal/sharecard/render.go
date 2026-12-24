@@ -56,9 +56,11 @@ const (
 	CardWidth = 1200
 	// QRMargin 是二维码块（含静区）与画幅边缘之间保留的最小距离。
 	QRMargin = 16
-	// brandWidth、brandGap 是页脚角标的占位宽度和它与二维码的间距。
-	brandWidth = 150
-	brandGap   = 12
+	// 图标、间距和完整名称一起避让二维码和曲目信息。
+	brandSize    = 40
+	brandTextGap = 10
+	brandWidth   = brandSize + brandTextGap + 142
+	brandGap     = 20
 	// footerTextGap 是页脚文字与二维码、角标之间保留的距离。
 	footerTextGap = 44
 )
@@ -201,13 +203,27 @@ var titleFont = sync.OnceValue(func() *opentype.Font {
 	return font
 })
 
+// 歌词和回顾卡只读同一份小字形，预览重绘时不重复解码。
+var cardLogo = sync.OnceValues(func() (image.Image, error) {
+	return png.Decode(bytes.NewReader(resources.SmallIcon))
+})
+
 type faceKey struct {
 	size        int
 	bold, serif bool
 }
 type cardPainter struct {
 	image *image.RGBA
+	logo  image.Image
 	faces map[faceKey]font.Face
+}
+
+func newCardPainter(width, height int) (*cardPainter, error) {
+	logo, err := cardLogo()
+	if err != nil {
+		return nil, err
+	}
+	return &cardPainter{image: image.NewRGBA(image.Rect(0, 0, width, height)), logo: logo, faces: make(map[faceKey]font.Face)}, nil
 }
 
 func (painter *cardPainter) face(size int, bold, serif bool) font.Face {
@@ -526,8 +542,7 @@ func typography(template string, theme cardTheme) cardLayout {
 	return templateTypography(template, layout, theme)
 }
 
-// footerBesideQR 在二维码被拖动后重排页脚：文字放到二维码较宽的一侧，角标贴在另一侧，
-// 两者不会再互相压住。
+// 拖入页脚时，先在二维码较宽的一侧放角标，再给标题留出余下空间。
 func footerBesideQR(box image.Rectangle, left, right int) (textLeft, textWidth, brandLeft int) {
 	if box.Min.X-footerTextGap-left >= right-box.Max.X-footerTextGap {
 		return left, box.Min.X - footerTextGap - brandWidth - brandGap - left, box.Min.X - brandWidth - brandGap
@@ -535,8 +550,7 @@ func footerBesideQR(box image.Rectangle, left, right int) (textLeft, textWidth, 
 	return box.Max.X + footerTextGap + brandWidth + brandGap, right - box.Max.X - footerTextGap - brandWidth - brandGap, box.Max.X + brandGap
 }
 
-// footerMetrics 返回页脚标题区的起点、宽度和高度，以及角标的横坐标（-1 表示由 footer 另行摆放）。
-// 二维码被拖进页脚文字带后，标题改到二维码较宽的一侧，角标贴到另一侧。
+// footerMetrics 计算标题区与角标位置，试排和最终绘制使用相同的留白。
 func (painter *cardPainter) footerMetrics(card Card, qrSize int) (left, width, height, brandLeft int) {
 	left, width = 88, 1024
 	switch card.Template {
@@ -545,20 +559,25 @@ func (painter *cardPainter) footerMetrics(card Card, qrSize int) (left, width, h
 	case "magazine":
 		left, width = 64, 1072
 	}
-	if qrSize > 0 {
+	if qrSize == 0 {
+		brandLeft = left + width - brandWidth
+		width -= brandWidth + footerTextGap
+	} else {
 		box := card.qrBox(qrSize)
 		// 角标默认紧贴二维码左侧，左侧放不下才换到右侧。
 		brandLeft = box.Min.X - brandWidth - brandGap
-		if brandLeft < 20 {
+		if brandLeft < QRMargin {
 			brandLeft = box.Max.X + brandGap
 		}
 		switch {
 		case hasMetadataHeader(card.Template):
 		case card.Template == "poster" && !card.QR.Set:
-			left, width, brandLeft = qrSize+132, 1200-qrSize-380, -1
+			// 大字报默认左下放码，右下署名，曲名放在中间。
+			brandLeft = left + width - brandWidth
+			left = box.Max.X + footerTextGap
+			width = brandLeft - footerTextGap - left
 		case !card.QR.Set:
-			// 未拖动时保持各模板原来的标题区，标题和歌手同时避开二维码和角标。
-			width -= qrSize + footerTextGap + brandWidth + brandGap
+			width = brandLeft - footerTextGap - left
 		default:
 			textLeft, textWidth, brand := footerBesideQR(box, left, left+width)
 			// 用让位后的高度估算文字带顶边：二维码底边还在它上方时，标题区不必让位。
@@ -611,17 +630,19 @@ func (painter *cardPainter) footer(card Card, layout cardLayout, top, qrSize int
 	}
 	layout.left, layout.width, layout.center, layout.shadow = left, width, false, false
 	painter.footerText(card, layout, y, true)
+	brandTop := top + (height-64-top-brandSize)/2
 	if qrSize > 0 {
-		brandTop := card.qrBox(qrSize).Min.Y + (qrSize-16)/2
+		brandTop = card.qrBox(qrSize).Min.Y + (qrSize-brandSize)/2
 		if brandLeft < 0 {
 			// 大字报的二维码默认在左下，角标留在页脚右侧与歌手同基线；拖动后跟着二维码走。
 			brandLeft = left + width + 30
 			titleSize, artistSize := footerSizes(card)
 			artistTop := y + painter.textHeightWithFont(card.Title, titleSize, true, card.Font == FontSerif, width) + 8
-			brandTop = artistTop + painter.face(artistSize, false, false).Metrics().Ascent.Ceil() - painter.face(16, false, false).Metrics().Ascent.Ceil()
+			brandTop = artistTop + painter.face(artistSize, false, false).Metrics().Ascent.Ceil() - painter.face(18, false, false).Metrics().Ascent.Ceil() - (brandSize-18)/2
 		}
-		painter.text("Oh MyGo Music", 16, false, brandLeft, brandTop, brandWidth, layout.muted, false)
 	}
+	painter.cover(painter.logo, image.Rect(brandLeft, brandTop, brandLeft+brandSize, brandTop+brandSize))
+	painter.text("Oh MyGo Music", 18, false, brandLeft+brandSize+brandTextGap, brandTop+8, brandWidth-brandSize-brandTextGap, layout.muted, false)
 }
 
 func (painter *cardPainter) composition(card Card, height, qrSize, lyricHeight int, layout cardLayout, theme cardTheme) cardLayout {
@@ -955,7 +976,10 @@ func RenderWithQR(card Card) ([]byte, image.Rectangle, error) {
 		card.Palette = PaletteDark
 	}
 	height := card.cardHeight()
-	painter := &cardPainter{image: image.NewRGBA(image.Rect(0, 0, CardWidth, height)), faces: make(map[faceKey]font.Face)}
+	painter, err := newCardPainter(CardWidth, height)
+	if err != nil {
+		return nil, image.Rectangle{}, err
+	}
 	defer painter.close()
 	code, qrSize, err := card.qrCode()
 	if err != nil {

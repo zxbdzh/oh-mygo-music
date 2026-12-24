@@ -13,14 +13,13 @@ import (
 	"mygo-music/internal/music"
 )
 
-// 续播区已有一张大封面，推荐区只保留选歌、播放和进入详情所需的内容。
+// 推荐卡负责进入详情，右侧的单曲独立响应点播和右键操作。
 func (a *app) featureCard(sec *music.Section, pageID string, at int) {
 	songs := sec.Tracks
 	if len(songs) == 0 {
 		return
 	}
 	p := a.pal
-	sz := ui.Current().Size()
 	ours := ui.NewMemo(func() bool {
 		a.ps.queueRev.Get()
 		a.ps.track.Get()
@@ -31,41 +30,38 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int) {
 		return ours.Get() && a.ps.playing.Get()
 	})
 
-	card := ui.ButtonBase().Key("daily").Label(sec.Title).Style(
-		style.Height(dailyHeight), style.Padding(0, 16), style.Gap(16), style.Radius(dailyRadius),
-		style.Align(style.Center), style.TextColor(p.text), style.Background(p.subtle), style.Hover(style.Background(p.hover)),
-	)
-	card.Children(func() {
-		cover := ui.Box().Style(style.Width(88), style.Height(88), style.NoShrink(true))
-		cover.Label(Tf("%s cover", songs[0].Name)).ContextMenu(a.songItems(&songs[0], ""))
-		cover.Children(func() { a.coverFill(songs[0].Album.ImageURL, 160, 6) })
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-			ui.Text(sec.Title).Style(style.FontSize(18), style.FontWeight(650), style.SingleLine(true))
-			ui.Text(dailyArtists(songs)).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(1))
-			ui.Row().Style(style.Gap(10), style.Margin(4, 0, 0, 0)).Children(func() {
-				a.dailyPlayButton(sec.Title, songs, ours, playing)
-				pillButton(iconWall, T("Browse as Wall"), p.press.Over(p.bg), p.text).Key("browse-wall").OnClick(func() { a.browseWall(sec.Title, songs) })
-				lib := a.library
-				ui.Show(func() bool {
-					a.settingsRev.Get()
-					return lib.signedOut()
-				}, func() {
-					pillButton(iconUser, T("Sign In"), p.press.Over(p.bg), p.text).Key("daily-signin").OnClick(func() {
-						a.promptSignIn(lib)
-					})
+	ui.Row().Style(style.Align(style.Center), style.Gap(24)).Children(func() {
+		card := ui.ButtonBase().Key("daily").Label(sec.Title).Style(
+			style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(dailyHeight), style.Padding(0, 20), style.Gap(16), style.Radius(dailyRadius),
+			style.Align(style.Center), style.TextColor(p.text), style.Background(p.subtle), style.Hover(style.Background(p.hover)),
+		)
+		card.Children(func() {
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(5)).Children(func() {
+				ui.Text(sec.Title).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
+				pageTitle(songs[0].Name).Style(style.FontSize(26), style.SingleLine(true)).TooltipTruncated()
+				ui.Text(dailyArtists(songs)).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
+				ui.Row().Style(style.Gap(10), style.Align(style.Center), style.MarginTop(10)).Children(func() {
+					a.dailyPlayButton(sec.Title, songs, ours, playing)
+					wall := T("Browse as Wall")
+					iconButton(iconWall, 19, p.text, wall).Key("browse-wall").Tooltip(wall).OnClick(func() { a.browseWall(sec.Title, songs) })
 				})
 			})
+			url := songs[0].Album.ImageURL
+			size := func() float32 { return min(144, a.pageWidth()*.18) }
+			cover := ui.Box().Style(style.Width(size), style.AspectRatio(1), style.Radius(10), style.NoShrink(true), a.coverShadow(url))
+			cover.Label(Tf("%s cover", songs[0].Name)).ContextMenu(a.songItems(&songs[0], ""))
+			cover.Children(func() { a.coverFill(url, 600, 10) })
 		})
-		ui.Show(func() bool { return sz.Get().Width-sidebarWidth-2*pagePad >= 900 }, func() {
+		card.OnClick(func() {
+			if sec.MorePage != "" {
+				a.open(route{page: pageBrowse, id: sec.MorePage})
+			} else {
+				a.open(route{page: pageSection, id: pageID, query: strconv.Itoa(at)})
+			}
+		})
+		ui.Show(func() bool { return a.pageWidth() >= 606 }, func() {
 			a.dailyPicks(sec.Title, songs, ours)
 		})
-	})
-	card.OnClick(func() {
-		if sec.MorePage != "" {
-			a.open(route{page: pageBrowse, id: sec.MorePage})
-		} else {
-			a.open(route{page: pageSection, id: pageID, query: strconv.Itoa(at)})
-		}
 	})
 }
 
@@ -120,8 +116,8 @@ func (a *app) dayCover(songs []music.Track, now time.Time) {
 }
 
 const (
-	dailyHeight = 124
-	dailyRadius = 9
+	dailyHeight = 184
+	dailyRadius = 14
 )
 
 // dailyPlaying reports whether songs are what plays, and whether they play now
@@ -186,7 +182,7 @@ func dailyArtists(songs []music.Track) string {
 // dailyPlayButton plays the songs; while they play it says so, its
 // bars dancing, and pauses them; paused, it goes on.
 func (a *app) dailyPlayButton(title string, songs []music.Track, ours, playing *ui.Memo[bool]) {
-	ink := style.Hex("#1d1d1f")
+	ink := a.pal.bg
 	// As wide hovered as not: narrower, it would leave the pointer, and flicker
 	// between the two.
 	b := pressGlass(ui.ButtonBase(), 19).Style(style.Height(38), style.MinWidth(112), style.Padding(0, 20, 0, 20), style.Gap(8), style.Radius(19), style.Align(style.Center), style.TextColor(ink), style.Shadow(style.BoxShadow{X: 0, Y: 6, Blur: 16, Spread: -6, Color: style.RGBA(0, 0, 0, 0.35)}))
@@ -194,9 +190,9 @@ func (a *app) dailyPlayButton(title string, songs []music.Track, ours, playing *
 	b.OnHover(hot.Set)
 	fill := ui.AnimateColorTo(func() style.Color {
 		if hot.Get() {
-			return style.Hex("#f2f2f4")
+			return a.pal.text.Alpha(.88)
 		}
-		return white
+		return a.pal.text
 	}, ui.Animation{Duration: 120 * time.Millisecond})
 	b.Style(style.Background(fill.Get), style.Pressed(style.Scale(0.95)),
 		ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
@@ -244,23 +240,23 @@ func (a *app) dailyPlayButton(title string, songs []music.Track, ours, playing *
 	})
 }
 
-// dailyPicks lists the first songs, numbered, the one playing with
-// its bars; each plays the songs from it.
+// 点预览从该首开始，保留推荐歌单中没有展示的后续曲目。
 func (a *app) dailyPicks(title string, songs []music.Track, ours *ui.Memo[bool]) {
-	ui.Column().Key("picks").Style(style.Width(236), style.NoShrink(true), style.Gap(2)).Children(func() {
+	ui.Column().Key("picks").Style(style.Width(func() float32 { return min(278, a.pageWidth()*.33) }), style.NoShrink(true), style.Gap(2)).Children(func() {
 		for i := range min(3, len(songs)) {
 			tr := &songs[i]
-			row := ui.ButtonBase().Key(tr.ID).Style(style.Direction(style.Horizontal), style.Gap(12), style.Padding(2, 12), style.Radius(12), style.Align(style.Center)).FocusRing(false).Label(tr.Name).
+			row := ui.ButtonBase().Key(tr.ID).Style(style.Direction(style.Horizontal), style.Gap(12), style.Padding(6, 8), style.Radius(12), style.Align(style.Center)).Label(tr.Name).
 				ContextMenu(a.songItems(tr, ""))
 			row.Style(style.Background(white.Alpha(0)), style.Hover(style.Background(a.pal.hover)),
 				ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
 			current := func() bool { return ours.Get() && sameTrack(a.ps.track.Get(), tr) }
 			row.Children(func() {
-				ui.Box().Style(style.Width(18), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Box().Style(style.Width(42), style.Height(42), style.NoShrink(true)).Children(func() {
+					a.coverFill(tr.Album.ImageURL, 120, 6)
 					ui.Show(current, func() {
-						ui.Icon(iconPlay).Style(style.Width(11), style.Height(11), style.TextColor(a.pal.accent))
-					}, func() {
-						ui.Textf("%02d", i+1).Style(style.FontSize(12), style.FontWeight(700), style.FontFeatures("tnum"), style.TextColor(a.pal.faint))
+						ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0), style.Right(0), style.Radius(6), style.Background(style.RGBA(0, 0, 0, .42)), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+							ui.Icon(iconPlay).Style(style.Width(12), style.Height(12), style.TextColor(white))
+						})
 					})
 				})
 				ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(1)).Children(func() {

@@ -6,15 +6,12 @@ import (
 	"image/color"
 	"image/png"
 
-	"golang.org/x/image/draw"
 	"golang.org/x/image/font"
 )
 
 // StatsCard 是一张听歌回顾的分享图：固定 720x1280，不依赖窗口或网络。
 type StatsCard struct {
 	Title         string
-	Logo          image.Image
-	BrandMark     string
 	TopLabel      string
 	ArtistLabel   string
 	Total         string
@@ -50,25 +47,17 @@ func recapDim(alpha uint8) color.NRGBA {
 
 // RenderStats 直接画出最终 PNG，字体与歌词卡共用同一套绘制器。
 func RenderStats(card StatsCard) ([]byte, error) {
-	painter := &cardPainter{image: image.NewRGBA(image.Rect(0, 0, StatsCardWidth, StatsCardHeight)), faces: make(map[faceKey]font.Face)}
+	painter, err := newCardPainter(StatsCardWidth, StatsCardHeight)
+	if err != nil {
+		return nil, err
+	}
 	defer painter.close()
 
 	painter.gradient(image.Rect(0, 0, StatsCardWidth, StatsCardHeight), recapTop, recapMid, recapBottom)
 
 	const left, width = 52, StatsCardWidth - 104
-	nameX := left + 30 + 10
-	if card.Logo != nil {
-		// 与安装包共用同一份图标，不另画近似标识。
-		draw.CatmullRom.Scale(painter.image, image.Rect(left, 56, left+32, 88), card.Logo, card.Logo.Bounds(), draw.Over, nil)
-		nameX = left + 32 + 10
-	} else {
-		painter.rounded(image.Rect(left, 56, left+30, 86), 15, recapAccent)
-		mark := card.BrandMark
-		if mark == "" {
-			mark = "M"
-		}
-		painter.text(mark, 15, true, left, 63, 30, recapTop, true)
-	}
+	painter.cover(painter.logo, image.Rect(left, 56, left+32, 88))
+	const nameX = left + 32 + 10
 	painter.text("Oh MyGo Music", 17, true, nameX, 58, width-(nameX-left), recapDim(184), false)
 
 	y := 126

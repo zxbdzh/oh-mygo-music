@@ -599,6 +599,11 @@ func TestFoldersComeAndGo(t *testing.T) {
 		t.Fatalf("folders: %q", got)
 	}
 	a, b := songNamed(t, s, "A"), songNamed(t, s, "B")
+	// 目录行号属于调用方手上的歌曲快照，不能按扫描顺序或文件名前缀推断。
+	groups := s.SongFolders([]music.Track{b, a})
+	if len(groups) != 2 || groups[0].Path != one || groups[1].Path != two || !slices.Equal(groups[0].Rows, []int{1}) || !slices.Equal(groups[1].Rows, []int{0}) {
+		t.Fatalf("song folders: %+v", groups)
+	}
 	list, err := s.CreatePlaylist("Mix")
 	if err != nil {
 		t.Fatal(err)

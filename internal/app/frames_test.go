@@ -217,6 +217,11 @@ func TestPlaylistFrame(t *testing.T) {
 	tt.SetDark(false)
 	settled(tt)
 	saveFrame(t, dir, "playlist-compact.png", tt.Image())
+	if err := tt.RightClick("Focus"); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	saveFrame(t, dir, "playlist-queue-menu.png", tt.Image())
 }
 
 // With MM_FRAMES set, saves Now Playing with lyrics following a song.
@@ -536,6 +541,9 @@ func TestPluginsFrame(t *testing.T) {
 	tt := pluginsView(a, 1100)
 	settled(tt)
 	saveFrame(t, dir, "plugins.png", tt.Image())
+	tt.Resize(880, 580)
+	settled(tt)
+	saveFrame(t, dir, "plugins-compact.png", tt.Image())
 }
 
 // With MM_FRAMES set, saves Now Playing with and without a radio: the

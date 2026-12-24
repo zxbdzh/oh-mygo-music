@@ -45,6 +45,31 @@ func TestRecordCreditsWithDrawer(t *testing.T) {
 	}
 }
 
+// 宽窗中右栏要接过大封面的专辑入口，切换页签或打开专辑都不改变播放位置。
+func TestPlayingDrawerAlbumLink(t *testing.T) {
+	a := newTestApp()
+	tr := song("1", "Northbound", "Sea")
+	tr.Album = music.Album{ID: "a1", Name: "Shore"}
+	a.albums[tr.Album.ID] = &albumData{album: &music.AlbumPage{Album: tr.Album, Tracks: []music.Track{tr}}}
+	a.pl.Cue([]music.Track{tr})
+	a.pl.SetLyrics(lyrics.Build("[00:00]First\n[00:10]Second", ""))
+	a.pl.Hold(12 * time.Second)
+	a.nowPlaying.Set(true)
+	tt := ui.NewTester(a.view, 1243, 790)
+	settled(tt)
+	clickPlaying(t, tt, "Up Next")
+	clickPlaying(t, tt, "Comments")
+	link := find(t, tt, tr.Album.Name)
+	rail := find(t, tt, T("Resize now playing panel"))
+	if link.X < rail.Center().X || link.Y >= find(t, tt, T("Close Comments")).Y {
+		t.Fatalf("album link is not in the panel header: %v", link)
+	}
+	tt.ClickAt(link.Center())
+	if a.route.page != pageAlbum || a.route.id != tr.Album.ID || a.nowPlaying.Peek() || a.pl.Position() != 12*time.Second {
+		t.Fatalf("drawer opened %+v at %v", a.route, a.pl.Position())
+	}
+}
+
 // 手动滚动歌词后保持阅读位置，播放中停止操作五秒才恢复跟随。
 func TestLyricsReadingResumesFollowing(t *testing.T) {
 	a := newTestApp()

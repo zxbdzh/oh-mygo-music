@@ -344,6 +344,7 @@ const (
 	pageVideoWorks
 	pageVideoEditor
 	pageVideoPublish
+	pageDiscover
 )
 
 type route struct {
@@ -492,6 +493,7 @@ type app struct {
 	localSearch localSearchState
 
 	pluginFilter          int
+	pluginQuery           *ui.Signal[string]
 	settingsPage          string // the settings' page that shows
 	settingsQuery         string // what's searched for in the settings
 	settingsSearchFocus   bool
@@ -597,6 +599,7 @@ type app struct {
 	// statsPage 缓存统计页的记录；进页面读一次，周期切换只重算。
 	statsPage        playStatsPageState
 	recentTracks     []music.Track // 本机已实际听过的记录，按来源和歌曲编号去重
+	recentAt         map[trackKey]time.Time
 	recentGeneration uint64
 	statsRecap       statsRecapState
 	// clearStatsConfirm 是设置页里“清空听歌统计”的二次确认状态。

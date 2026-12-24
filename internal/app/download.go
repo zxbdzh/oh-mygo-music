@@ -91,21 +91,20 @@ func (a *app) toggleTrackSelected(tr *music.Track) {
 	bump(a.pageRev)
 }
 
-func (a *app) selectAllTracks(tracks []music.Track) {
+// 全选和取消全选使用同一批可见行，不改动被筛掉的勾选项。
+func (a *app) setTracksSelected(tracks []music.Track, selected bool) {
 	if !a.trackSelectActive() {
-		a.enterTrackSelect()
+		return
 	}
 	for i := range tracks {
-		a.trackSelect.selected[a.trackSelectionKey(&tracks[i])] = true
+		key := a.trackSelectionKey(&tracks[i])
+		if selected {
+			a.trackSelect.selected[key] = true
+		} else {
+			delete(a.trackSelect.selected, key)
+		}
 	}
 	bump(a.pageRev)
-}
-
-func (a *app) clearTrackSelection() {
-	if a.trackSelectActive() {
-		a.trackSelect.selected = make(map[string]bool)
-		bump(a.pageRev)
-	}
 }
 
 // 按列表顺序收集并去重，复制清单和批量写入不能依赖 map 的遍历顺序。
