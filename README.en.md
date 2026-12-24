@@ -6,17 +6,18 @@
 
 **Press play. Feel more.**
 
-A native desktop music player, made for everyday listening and always evolving.<br />
-Start with the music you love. Make room for more.
+Add a local music folder, play a track and follow the lyrics.<br />
+For podcasts, radio or streaming playlists, install a plugin and switch sources.
 
 [简体中文](README.md) · **English**
 
-[Download](https://github.com/zxbdzh/oh-mygo-music/releases/latest) · [Features](#current-experience) · [Quick start](#quick-start) · [Release notes](https://github.com/zxbdzh/oh-mygo-music/releases) · [Report an issue](https://github.com/zxbdzh/oh-mygo-music/issues)
+[Download](https://github.com/zxbdzh/oh-mygo-music/releases/latest) · [Features](#current-experience) · [Quick start](#quick-start) · [Release notes](https://github.com/zxbdzh/oh-mygo-music/releases) · [FAQ](#faq)
 
 [![Release](https://img.shields.io/github/v/release/zxbdzh/oh-mygo-music?style=flat-square&color=ef4452&label=release)](https://github.com/zxbdzh/oh-mygo-music/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-242428?style=flat-square)](#download)
 [![Go](https://img.shields.io/badge/Go-native%20UI-242428?style=flat-square&logo=go&logoColor=white)](https://github.com/egoist/mygo)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-242428?style=flat-square)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/zxbdzh/oh-mygo-music?style=flat-square&color=ef4452)](https://github.com/zxbdzh/oh-mygo-music/stargazers)
 
 </div>
 
@@ -28,7 +29,7 @@ Start with the music you love. Make room for more.
 
 ## Current experience
 
-These are some of the experiences available today. See the [release notes](https://github.com/zxbdzh/oh-mygo-music/releases) and [changelog in Chinese](FORK_CHANGELOG.md) for more, and share your ideas in [Issues](https://github.com/zxbdzh/oh-mygo-music/issues).
+See the [release notes](https://github.com/zxbdzh/oh-mygo-music/releases) or [changelog in Chinese](FORK_CHANGELOG.md).
 
 - **Give your music the stage.** Synchronized lyrics, lyric stages, a cover wall, and cover, vinyl, and cassette player styles.
 - **Keep listening while you work.** Windows global shortcuts for playback, track changes, volume, mute, liking a song, and showing or hiding the window. Record your own bindings and see shortcut conflicts.
@@ -55,7 +56,7 @@ If you are switching from the original project, install Oh MyGo Music manually f
 ## Quick start
 
 1. **Install the player.** Pick the installer for your device above.
-2. **Add music.** Go to **Settings → Plugins → Local Files → Add Folder…**, choose your music folder, let it scan, and return to the main view to play a track. For another music source, install and enable its plugin in **Settings → Plugins**, complete any sign-in or configuration, then switch to that source in the main view.
+2. **Add music.** In the sidebar, open **Plugins → Local Files → Add Folder…**, choose your music folder, let it scan, and return to the main view to play a track. For another music source, install and enable its plugin in **Plugins**, complete any sign-in or configuration, then switch to that source in the main view.
 3. **Make playback easier.** Enable global shortcuts in **Settings → Shortcuts**, then customize the bindings to suit you.
 
 Global shortcuts are off by default. Once enabled, they work while the player is running, including when its window is hidden. They stop working when you quit the app.
@@ -89,9 +90,15 @@ From immersive lyrics to a retro player, give a familiar song a different atmosp
 
 </details>
 
+## Coding assistants
+
+Open **Settings → Coding Agents** and enable **Let Coding Agents Play Music** to connect a trusted [MCP](https://modelcontextprotocol.io) client. In a new session, ask “What’s playing?” The client can also change the queue, read lyrics, like tracks and create playlists. Turn off the setting to disable access.
+
+For manual setup, use **Other Agents → Copy JSON** and merge the entry into the client’s MCP configuration. It includes the path to your installed player.
+
 ## Plugins
 
-Open **Settings → Plugins** and click **+** to install a plugin from GitHub, a local folder, or a ZIP file. Plugins can provide accounts, search, playlists, lyrics, podcasts, stations, and more. Available features depend on each plugin.
+Open **Plugins** in the sidebar, select **Installed** and click **+** to install a plugin from GitHub, a local folder, or a ZIP file. Plugins can provide accounts, search, playlists, lyrics, podcasts, stations, and more. Available features depend on each plugin.
 
 The [original project's plugin directory](https://mygo-music.egoist.dev/plugins) is a place to start and is maintained by the original project. Check plugin requirements before installing; see this project's [latest release notes](https://github.com/zxbdzh/oh-mygo-music/releases/latest) for compatibility information.
 
@@ -121,9 +128,32 @@ See [development instructions](DEVELOPMENT.md) for more on builds and maintainin
 
 </details>
 
+## FAQ
+
+<details>
+<summary>Do I need an account to play my files?</summary>
+
+No. Open **Plugins → Local Files**, add a music folder, and wait for it to be scanned. A streaming plugin may require a separate sign-in.
+
+</details>
+
+<details>
+<summary>I installed a plugin. Why is its music missing?</summary>
+
+Check that it is enabled and configured, then switch to that source in the player. Search, lyrics and playlists depend on the selected plugin.
+
+</details>
+
+<details>
+<summary>Setup, archive or delta?</summary>
+
+For a first install, use the Windows `.exe` or Mac `.dmg` for your CPU. A `.delta` is an update from a specific previous version, not a standalone installer.
+
+</details>
+
 ## Make it better together
 
-[Report bugs or suggest features](https://github.com/zxbdzh/oh-mygo-music/issues), or contribute through a [Pull Request](https://github.com/zxbdzh/oh-mygo-music/pulls). When reporting a problem, include the app version, operating system and architecture, and steps to reproduce it.
+Issues are disabled here. For fixes, documentation or plugin examples, read [Contributing](CONTRIBUTING.md) and check the [open pull requests](https://github.com/zxbdzh/oh-mygo-music/pulls). Leave out credentials, private playlists and music files.
 
 If it makes your daily listening a little better, consider giving it a **Star** and sharing it with another music lover.
 

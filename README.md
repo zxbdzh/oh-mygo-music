@@ -6,17 +6,18 @@
 
 **让音乐，回到主角。**
 
-为日常听歌持续打磨的原生桌面音乐播放器。<br />
-从熟悉的音乐收藏出发，让每一次播放都有更多可能。
+把本地音乐文件夹加进来，选一首歌，打开同步歌词。<br />
+想听播客、电台或在线歌单？装上对应插件，再切换音源。
 
 **简体中文** · [English](README.en.md)
 
-[下载最新版本](https://github.com/zxbdzh/oh-mygo-music/releases/latest) · [当前体验](#当前体验) · [快速开始](#快速开始) · [更新记录](FORK_CHANGELOG.md) · [反馈问题](https://github.com/zxbdzh/oh-mygo-music/issues)
+[下载最新版本](https://github.com/zxbdzh/oh-mygo-music/releases/latest) · [当前体验](#当前体验) · [快速开始](#快速开始) · [更新记录](FORK_CHANGELOG.md) · [常见问题](#常见问题)
 
 [![Release](https://img.shields.io/github/v/release/zxbdzh/oh-mygo-music?style=flat-square&color=ef4452&label=release)](https://github.com/zxbdzh/oh-mygo-music/releases/latest)
 [![Windows](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-242428?style=flat-square)](#下载)
 [![Go](https://img.shields.io/badge/Go-native%20UI-242428?style=flat-square&logo=go&logoColor=white)](https://github.com/egoist/mygo)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-242428?style=flat-square)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/zxbdzh/oh-mygo-music?style=flat-square&color=ef4452)](https://github.com/zxbdzh/oh-mygo-music/stargazers)
 
 </div>
 
@@ -28,7 +29,7 @@
 
 ## 当前体验
 
-这里展示当前版本的一部分体验，更多变化见[更新记录](FORK_CHANGELOG.md)和[发行说明](https://github.com/zxbdzh/oh-mygo-music/releases)。欢迎在 [Issues](https://github.com/zxbdzh/oh-mygo-music/issues) 分享你的使用感受与新想法。
+近期变化见[更新记录](FORK_CHANGELOG.md)和[发行说明](https://github.com/zxbdzh/oh-mygo-music/releases)。
 
 - **把听歌变成一种享受。** 同步歌词、歌词舞台、封面墙，以及封面、黑胶与磁带三种播放器样式。
 - **做其他事，也能随手控歌。** Windows 全局快捷键支持播放／暂停、前后切歌、音量、静音、收藏和窗口显隐，可录制、自定义，并提示冲突。
@@ -91,14 +92,9 @@
 
 ## 编程助手
 
-跟 Claude Code、Codex、Cursor 或任何支持 [MCP](https://modelcontextprotocol.io) 的助手说一句「放首歌」「下一首播什么」「这首歌讲什么」，它就能看当前在放什么、控制播放、搜索和点歌、读歌词、收藏以及建歌单。在**设置 > 编程助手**里一键装到 Claude Code、Codex、Cursor 和 VS Code；关掉开关后助手什么也做不了。
+在「设置 → 编程智能体」里开启「允许编程智能体控制音乐」，选择要接入的 [MCP](https://modelcontextprotocol.io) 客户端。打开新会话，先问一句「现在放的是什么？」。助手还可以搜索、点歌、读歌词、收藏和建歌单，请只接入可信的客户端。关闭开关即可停用。
 
-服务端就是程序自己的可执行文件，用 `mcp` 参数启动；第一次调用会在后台打开程序，再通过程序数据目录里只有本机用户能访问的套接字通讯。手动添加的写法（Windows 与 Linux 换成程序或 AppImage 的路径）：
-
-```bash
-claude mcp add --scope user mygo-music -- "/Applications/MyGo Music.app/Contents/MacOS/MyGo Music" mcp
-codex mcp add mygo-music -- "/Applications/MyGo Music.app/Contents/MacOS/MyGo Music" mcp
-```
+**手动接入**：在「其他智能体」下点「复制 JSON」，合并到客户端的 MCP 配置，或直接使用该处显示的命令。它会用当前安装的播放器路径和 `mcp` 参数启动服务，不用猜安装目录。第一次调用会在后台打开程序，通过本机套接字通信。
 
 助手拿到的都是 `track:local:42`、`playlist:netease:123` 这样的引用，可以直接传给其它工具；内置的提示词在 Claude Code 里以 `/mcp__mygo-music__vibe` 这类命令出现。
 
@@ -138,9 +134,32 @@ go test ./internal/... # 运行测试
 
 </details>
 
+## 常见问题
+
+<details>
+<summary>只听硬盘里的歌，需要登录吗？</summary>
+
+不用。打开「插件 → 本地文件」，添加音乐文件夹，等扫描完成即可。在线音源是否需要登录由插件决定。
+
+</details>
+
+<details>
+<summary>装了插件，为什么还找不到歌？</summary>
+
+先核对插件是否已启用、是否需要登录或配置，再回到主界面切到对应音源。搜索、歌词和歌单能力以这个插件的支持情况为准。
+
+</details>
+
+<details>
+<summary>下载页有好几种文件，第一次安装选哪个？</summary>
+
+按设备架构选 Windows 的 `.exe` 或 Mac 的 `.dmg`。`.delta` 是从特定旧版本升级用的差分文件，不能当安装器。
+
+</details>
+
 ## 一起把它做得更好
 
-欢迎提交[问题反馈与功能建议](https://github.com/zxbdzh/oh-mygo-music/issues)，或通过 [Pull Request](https://github.com/zxbdzh/oh-mygo-music/pulls) 参与改进。反馈问题时请附上版本、系统与架构，以及复现步骤。
+本仓库未开放 Issues。想修复问题、改文档或完善插件示例，请先看[贡献指南](CONTRIBUTING.md)和[已有 PR](https://github.com/zxbdzh/oh-mygo-music/pulls)。请勿附带登录信息、私人歌单或音乐文件。
 
 如果它让你的日常听歌更舒服，欢迎点个 **Star**，也分享给同样喜欢音乐的朋友。
 
