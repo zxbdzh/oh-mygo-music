@@ -121,7 +121,8 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int], room f
 	face := s.Of(s.FontSize(13), s.FontWeight(600))
 	var compact func() bool
 	if drawer {
-		rowStyle = s.Of(s.Gap(gap), s.Align(s.Center), s.Grow(1), s.Basis(0), s.MinWidth(0))
+		// 平台字体的实测宽度可能略大于预估，页签不能覆盖右侧关闭键。
+		rowStyle = s.Of(s.Gap(gap), s.Align(s.Center), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Overflow(s.Clip))
 		labels := gap * float32(len(tabs)-1)
 		for _, tab := range tabs {
 			labels += 12 + ui.ShapeText(tab.label, face, 0).Width

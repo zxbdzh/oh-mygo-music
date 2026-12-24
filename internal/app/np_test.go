@@ -551,7 +551,8 @@ func TestDrawerCloseStaysInsideANarrowWindow(t *testing.T) {
 	a.pl.Cue(framesTracks(a))
 	a.pl.SetLyrics(lyrics.Build("[00:00]当前一句\n[00:10]下一句", ""))
 	a.nowPlaying.Set(true)
-	tt := ui.NewTester(a.view, 560, 580)
+	a.settings.RailWidth = railMinWidth
+	tt := ui.NewTester(a.view, 880, 580)
 	settled(tt)
 	if err := clickNPMore(tt, T("Comments")); err != nil {
 		t.Fatal(err)
@@ -559,6 +560,16 @@ func TestDrawerCloseStaysInsideANarrowWindow(t *testing.T) {
 	settled(tt)
 	a.comments.loaded, a.comments.total = true, 12345678
 	bump(a.comments.rev)
+	settled(tt)
+	saveHoverFrame(t, tt, "drawer-320-count")
+	if err := tt.Click(T("Similar Songs")); err != nil || a.npDrawer.Peek() != paneSimilar {
+		t.Fatalf("last tab unreachable at minimum panel width: %v", err)
+	}
+	settled(tt)
+	if err := tt.Click(T("Comments")); err != nil || a.npDrawer.Peek() != paneComments {
+		t.Fatalf("comments unreachable at minimum panel width: %v", err)
+	}
+	tt.Resize(560, 580)
 	settled(tt)
 	saveHoverFrame(t, tt, "drawer-narrow-count")
 	if err := tt.Click(T("Similar Songs")); err != nil || a.npDrawer.Peek() != paneSimilar {
