@@ -41,11 +41,40 @@ type stageVideoOptions struct {
 	targets []string
 	posts   map[string]uploadPostFields // 保存确认时的标题和署名，避免录制期间被设置页修改。
 	// portrait 为真时输出竖屏 9:16：舞台仍按横屏渲染，编码时上下补虚化背景。
-	portrait           bool
-	clipStart, clipEnd time.Duration
-	coverAt            time.Duration
-	cover              string
-	work               *videoWork
+	portrait            bool
+	clipStart, clipEnd  time.Duration
+	fadeInMs, fadeOutMs int
+	coverAt             time.Duration
+	cover               string
+	work                *videoWork
+}
+
+// outputDuration 同时保护编码入口和封面范围，区间为起点包含、终点不含。
+func (o stageVideoOptions) outputDuration(total time.Duration) (time.Duration, error) {
+	end := o.clipEnd
+	if end == 0 {
+		end = total
+	}
+	if o.clipStart < 0 || end <= o.clipStart || end > total {
+		return 0, errors.New("invalid stage video time range")
+	}
+	duration := end - o.clipStart
+	if err := stagevideo.ValidateFade(duration, o.fadeInMs, o.fadeOutMs); err != nil {
+		return 0, err
+	}
+	if o.clipEnd == 0 && (o.fadeInMs > 0 || o.fadeOutMs > 0) {
+		return 0, errors.New("stage video audio fades require a clip")
+	}
+	if o.cover == "frame" && (o.coverAt < o.clipStart || o.coverAt >= end) {
+		return 0, errors.New("stage video cover frame is outside the time range")
+	}
+	return duration, nil
+}
+
+// 封面时间使用原曲时间，取最近的可导出帧，尾部不足一帧时仍只取区间内的帧。
+func (o stageVideoOptions) coverFrameIndex(total int) int {
+	frame := int(((o.coverAt-o.clipStart)*stageVideoFPS + time.Second/2) / time.Second)
+	return min(total-1, frame)
 }
 
 // stageVideoLook 是导出启动时固定的舞台外观：之后舞台怎么改都不影响这次
@@ -655,16 +684,12 @@ func (a *app) startStageVideoRecording(job *stageVideoJob) {
 		a.finishStageVideoRecording(job, errors.New("the video encoder is unavailable"))
 		return
 	}
-	end := job.options.clipEnd
-	if end == 0 {
-		end = job.duration
-	}
-	if job.options.clipStart < 0 || end <= job.options.clipStart || end > job.duration {
-		a.finishStageVideoRecording(job, errors.New("invalid stage video time range"))
+	clipDuration, err := job.options.outputDuration(job.duration)
+	if err != nil {
+		a.finishStageVideoRecording(job, err)
 		return
 	}
-	clipDuration := end - job.options.clipStart
-	encoder, err := stagevideo.StartEncoderRange(job.ctx, job.ffmpegPath, job.audioPath, job.outputPath, job.outWidth, job.outHeight, stageVideoFPS, job.track.Name, job.track.ArtistNames(), job.options.clipStart, clipDuration)
+	encoder, err := stagevideo.StartEncoderRangeWithFade(job.ctx, job.ffmpegPath, job.audioPath, job.outputPath, job.outWidth, job.outHeight, stageVideoFPS, job.track.Name, job.track.ArtistNames(), job.options.clipStart, clipDuration, job.options.fadeInMs, job.options.fadeOutMs)
 	if err != nil {
 		a.finishStageVideoRecording(job, err)
 		return
@@ -722,8 +747,8 @@ func (a *app) startStageVideoRecording(job *stageVideoJob) {
 		if runErr == nil && job.options.work != nil && job.options.cover != "album" {
 			var coverErr error
 			if job.options.cover == "frame" {
-				at := job.options.coverAt - job.options.clipStart
-				cover, coverErr = stagevideo.CoverFrameAt(job.ctx, job.ffmpegPath, job.outputPath, at)
+				frame := job.options.coverFrameIndex(sampler.Total())
+				cover, coverErr = stagevideo.CoverFrameIndex(job.ctx, job.ffmpegPath, job.outputPath, frame)
 			} else {
 				cover, coverErr = stagevideo.CoverFrame(job.ctx, job.ffmpegPath, job.outputPath)
 			}
