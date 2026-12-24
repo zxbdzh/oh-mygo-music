@@ -233,7 +233,7 @@ func TestNowPlayingFrame(t *testing.T) {
 	a.pl.Cue(tracks)
 	a.pl.SetLyrics(lyrics.Build(
 		"[00:04.00]The sky goes green at the edges\n[00:09.00]And everyone stops to look\n[00:14.00]Nobody says a word\n[00:19.00]Nobody needs to\n[00:24.00]We stand out on the ice\n[00:29.00]Until the light goes home",
-		"",
+		"[00:24.00]我们站在冰面上",
 	))
 	a.pl.Hold(10 * time.Second)
 	a.nowPlaying.Set(true)
@@ -247,6 +247,12 @@ func TestNowPlayingFrame(t *testing.T) {
 		tt.Advance(2 * time.Second)
 		tt.Frame()
 		saveFrame(t, dir, theme.name, tt.Image())
+		if theme.dark {
+			// 对照同一句的模糊和悬停状态，译文应始终清晰。
+			tt.MoveTo(find(t, tt, "We stand out on the ice").Center())
+			settled(tt)
+			saveFrame(t, dir, "now-playing-lyric-hover.png", tt.Image())
+		}
 	}
 }
 
