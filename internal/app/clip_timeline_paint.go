@@ -5,6 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"mygo-music/internal/player"
 )
 
 func (t *clipTimeline) paintTrack(p *ui.Painter, r ui.Rect, pal palette) {
@@ -127,9 +129,13 @@ func (t *clipTimeline) hasWave() bool {
 	return t.duration > 0 && len(t.wave) > 0 && !t.loading && t.waveError == ""
 }
 
-// 先算比例再乘峰值数量，避免长录音的纳秒数相乘溢出。
+// 标签时长可与实际录音不同。超出录音的区间返回空切片，不重复最后一个峰值。
 func (t *clipTimeline) waveBin(pos time.Duration) int {
-	return int(float64(pos) / float64(t.duration) * float64(len(t.wave)))
+	return int(min(time.Duration(len(t.wave)), max(0, pos/player.ClipPeakInterval)))
+}
+
+func (t *clipTimeline) waveTime(bin int) time.Duration {
+	return time.Duration(bin) * player.ClipPeakInterval
 }
 
 type clipWaveColumns struct {
@@ -154,7 +160,7 @@ func (t *clipTimeline) waveColumns(at, span time.Duration, n int) []float32 {
 	c.peaks = c.peaks[:n]
 	for i := range n {
 		pos := at + span*time.Duration(i)/time.Duration(n)
-		lo := min(len(t.wave)-1, t.waveBin(pos))
+		lo := t.waveBin(pos)
 		hi := min(len(t.wave), max(lo+1, t.waveBin(at+span*time.Duration(i+1)/time.Duration(n))))
 		var peak float32
 		for _, v := range t.wave[lo:hi] {

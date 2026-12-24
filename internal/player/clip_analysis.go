@@ -8,14 +8,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/audio"
 )
 
 const (
 	clipBucketsPerSecond = 100
-	maxClipSeconds       = 2 * 60 * 60
-	maxClipBytes         = 1 << 30
+	// ClipPeakInterval 是相邻两个波形峰值在原曲时间轴上的间隔。
+	ClipPeakInterval = time.Second / clipBucketsPerSecond
+	maxClipSeconds   = 2 * 60 * 60
+	maxClipBytes     = 1 << 30
 )
 
 var (

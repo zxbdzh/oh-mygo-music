@@ -42,10 +42,6 @@ func (t *clipTimeline) fade(out bool) {
 	t.changed()
 }
 
-func (t *clipTimeline) waveTime(bin int) time.Duration {
-	return time.Duration(float64(t.duration) * float64(bin) / float64(len(t.wave)))
-}
-
 // 波形只有原曲等宽峰值，没有节拍时钟；仅标注明显的局部重音，不外推等间距节拍。
 func (t *clipTimeline) toggleBeats() {
 	if t.beats != nil {
@@ -64,6 +60,9 @@ func (t *clipTimeline) toggleBeats() {
 			continue
 		}
 		at := t.waveTime(i)
+		if at >= t.duration {
+			break
+		}
 		if len(t.beats) == 0 || at-t.beats[len(t.beats)-1] >= 220*time.Millisecond {
 			t.beats = append(t.beats, at)
 		}
@@ -125,13 +124,20 @@ func (t *clipTimeline) chorus() (start, end time.Duration) {
 
 // 从原切点附近一秒内找更安静的谷底；没有更好的位置就不移动这一端。
 func (t *clipTimeline) valley(at time.Duration) time.Duration {
-	best, level := at, t.wave[min(len(t.wave)-1, t.waveBin(at))]
+	bin := t.waveBin(at)
+	if bin == len(t.wave) {
+		return at
+	}
+	best, level := at, t.wave[bin]
 	for i := 1; i+1 < len(t.wave); i++ {
 		v := t.wave[i]
 		if v >= level || v > t.wave[i-1] || v > t.wave[i+1] {
 			continue
 		}
-		pos := t.waveTime(i).Round(time.Millisecond)
+		pos := t.waveTime(i)
+		if pos > t.duration {
+			break
+		}
 		if (pos - at).Abs() <= time.Second {
 			best, level = pos, v
 		}

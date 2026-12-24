@@ -30,7 +30,7 @@ func clipTestView(t *testing.T, c *clipTimeline) (*ui.Tester, ui.Rect) {
 
 // 平移、缩放、改变宽度和重载录音后，波形不能沿用上一个视窗的峰值。
 func TestClipTimelineWaveColumns(t *testing.T) {
-	c := &clipTimeline{duration: 4 * time.Second, wave: []float32{.1, .6, 0, .2, .8, .5, .4, 0}}
+	c := &clipTimeline{duration: 80 * time.Millisecond, wave: []float32{.1, .6, 0, .2, .8, .5, .4, 0}}
 	check := func(at, span time.Duration, want ...float32) {
 		t.Helper()
 		if got := c.waveColumns(at, span, len(want)); !slices.Equal(got, want) {
@@ -38,13 +38,30 @@ func TestClipTimelineWaveColumns(t *testing.T) {
 		}
 	}
 	check(0, c.duration, .6, .8)
-	check(0, 2*time.Second, .6, .2)
-	check(time.Second, 2*time.Second, .2, .8)
+	check(0, 40*time.Millisecond, .6, .2)
+	check(20*time.Millisecond, 40*time.Millisecond, .2, .8)
 	check(0, c.duration, .6, .8)
 	check(0, c.duration, .6, .2, .8, .4)
 	c.wave = make([]float32, len(c.wave))
 	check(0, c.duration, 0, 0, 0, 0)
-	check(time.Second, 2*time.Second, 0, 0)
+	check(20*time.Millisecond, 40*time.Millisecond, 0, 0)
+}
+
+// 标签时长比录音长时，重音仍在原曲第 25 秒，录音结束后的空白不能重复末尾峰值。
+func TestClipTimelineRecordingClock(t *testing.T) {
+	c := &clipTimeline{duration: time.Minute, wave: make([]float32, 5000), reliable: true,
+		lines: []lyrics.Line{{Text: "hook", IsChorus: true, AtSource: true, EndSource: true, At: 55 * time.Second, End: 59 * time.Second}}}
+	c.wave[2500], c.wave[4999] = 1, .4
+	c.toggleBeats()
+	if !slices.Equal(c.beats, []time.Duration{25 * time.Second}) {
+		t.Fatalf("misplaced beat: %v", c.beats)
+	}
+	if peaks := c.waveColumns(20*time.Second, 40*time.Second, 8); !slices.Equal(peaks, []float32{0, 1, 0, 0, 0, .4, 0, 0}) {
+		t.Fatalf("misplaced peaks: %v", peaks)
+	}
+	if _, end := c.chorus(); end != 0 {
+		t.Fatal("suggested an unrecorded chorus")
+	}
 }
 
 // 点按选区只定位，拖动越过阈值才平移，松手只入一次历史，滚轮缩放不改切点。
@@ -331,7 +348,11 @@ func TestClipTimelineSuggestionConsent(t *testing.T) {
 	if c.candidate != nil || c.edit() != before || len(c.past) != 0 {
 		t.Fatal("unavailable edit changed the draft")
 	}
-	c.wave = []float32{0, .5, 0, .4, .1, .9, .1, .8, .3, .6, 0, .1, 0, .2, .1, .8, .1, .1, 0, .1}
+	c.wave = make([]float32, 2000)
+	for i := range c.wave {
+		c.wave[i] = .2
+	}
+	c.wave[200], c.wave[500], c.wave[1000] = 0, .9, 0
 	c.toggleBeats()
 	c.suggest(true)
 	if c.candidate == nil || c.candidate.start != 5*time.Second || len(c.beats) == 0 || c.edit() != before {
