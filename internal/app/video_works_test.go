@@ -41,6 +41,9 @@ func TestVideoWorkFrames(t *testing.T) {
 	for _, size := range [][2]float32{{1180, 780}, {880, 580}} {
 		a := newTestApp()
 		tracks := framesTracks(a)
+		a.pl.Cue(tracks)
+		a.pl.SetLyrics(nil)
+		a.restoreVideoWorks(filepath.Join(t.TempDir(), "works.json"))
 		a.settings.StageStyle = "cadenza"
 		a.settings.UploadSignedIn = map[string]bool{"bilibili": true}
 		a.uploadPreset("bilibili").Description = "《{song}》\n{artist} · Polar Night"
@@ -69,12 +72,71 @@ func TestVideoWorkFrames(t *testing.T) {
 		}
 		frame("portrait")
 		videoTestFile(t, w, false)
+		// 选帧封面与成片一同保存，否则投稿校验会拦截确认框。
+		cover, err := stagePreviewFiles.ReadFile("stagepreviews/cadenza.jpg")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := atomicWrite(a.videoCoverPath(w, false), cover); err != nil {
+			t.Fatal(err)
+		}
+		w.Versions[0].HasCover = true
 		a.open(route{page: pageVideoWorks})
 		frame("works")
 		a.openVideoPublish(w)
 		frame("publish")
 		a.confirmVideoWorkUpload(w, uploadPlatforms[0])
+		if a.uploadAsk == nil || len(a.uploadQueue) != 0 {
+			t.Fatal("未停在投稿确认页")
+		}
 		frame("confirm")
+	}
+}
+
+// 窄窗里长标题不能把末尾筛选项、版本入口和编辑区的开关挤出可点击范围。
+func TestVideoProjectVersionNavigation(t *testing.T) {
+	a := newTestApp()
+	tr := stageVideoTestTrack()
+	tr.Name = strings.Repeat("Across the Northern Lights ", 4) + "Live"
+	a.pl.Cue([]music.Track{tr})
+	a.pl.SetLyrics(nil)
+	a.openStageVideoExport(tr)
+	w := a.stageVideoDraft.work
+	videoTestFile(t, w, false)
+	a.open(route{page: pageVideoWorks})
+	tt := ui.NewTester(a.view, 760, 580)
+	tt.SetDark(true)
+	settled(tt)
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
+	}
+	// 单点中心在窗口内时仍可能有半个按钮被裁掉。
+	if r, ok := tt.Find(T("Completed")); !ok || r.X+r.W > 760 {
+		t.Fatalf("末尾筛选按钮超出窗口 %v", r)
+	}
+	click(T("Draft"))
+	show := T("Show versions") + " · " + tr.Name
+	if _, ok := tt.Find(show); ok {
+		t.Fatal("切到草稿后仍显示已导出作品")
+	}
+	click(T("Completed"))
+	click(show)
+	tt.MoveTo(ui.Point{X: 10, Y: 10})
+	settled(tt)
+	saveHoverFrame(t, tt, "video-project-versions")
+	click(Tf("Edit %s", videoShape(true)))
+	if a.route.page != pageVideoEditor || a.stageVideoDraft.work != w || !a.stageVideoDraft.portrait {
+		t.Fatal("没有打开所选作品的竖屏版本")
+	}
+	saveHoverFrame(t, tt, "video-project-portrait")
+	linked := w.Linked
+	click(T("Link styles"))
+	if w.Linked == linked {
+		t.Fatal("未切换样式同步")
 	}
 }
 

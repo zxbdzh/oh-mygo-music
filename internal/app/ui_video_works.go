@@ -124,8 +124,16 @@ func (a *app) videoWorksPage() {
 			toolPageTitle(T("Video Projects")).Style(s.Grow(1))
 			pillButton(iconPlus, T("Create Video"), p.text, p.bg).Key("video-new").OnClick(a.newStageVideo)
 		})
-		selected := filter.Peek()
-		a.browseTabs(&selected, filter.Set, T("All"), T("Draft"), T("In Progress"), T("Needs Attention"), T("Completed")).Style(s.AlignSelf(s.Start), s.Margin(0, 0, 16, 0))
+		labels := []string{T("All"), T("Draft"), T("In Progress"), T("Needs Attention"), T("Completed")}
+		ideal := segmentWidth(labels)
+		// 英文筛选项在窄窗会超出右边界，和电台页一样让滑块与选项共用实际宽度。
+		ui.DynamicOn(func() float32 { return min(ideal, (a.pageWidth()-4)/float32(len(labels))) }, func(width float32) {
+			selected := filter.Peek()
+			sizedSegments(&selected, func(i int) {
+				a.browseMotion.switchTab(filter.Peek(), i)
+				filter.Set(i)
+			}, &a.pageSwipe, width, labels).Style(s.AlignSelf(s.Start), s.Margin(0, 0, 16, 0))
+		})
 		ui.Dynamic(func() {
 			a.tasksRev.Get()
 			category, open := filter.Get(), expanded.Get()
@@ -141,7 +149,13 @@ func (a *app) videoWorksPage() {
 							ui.Dynamic(func() { a.videoWorkThumbnail(w) })
 						})
 						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-							pressGlass(ui.ButtonBase(), 5).Label(T("Show versions")+" · "+w.Track.Name).Style(s.AlignSelf(s.Start), s.Gap(6), s.Align(s.Center), s.MaxWidth(s.Fill)).OnClick(func() {
+							arrow := iconForward
+							if open == w.ID {
+								arrow = iconDown
+							}
+							pressGlass(ui.ButtonBase(), 5).Role(ui.RoleDisclosure).Expanded(open == w.ID).
+								Label(T("Show versions")+" · "+w.Track.Name).
+								Style(s.AlignSelf(s.Start), s.Gap(6), s.Align(s.Center), s.MaxWidth(s.Fill), s.Hover(s.Background(p.hover))).OnClick(func() {
 								if open == w.ID {
 									expanded.Set(0)
 								} else {
@@ -149,9 +163,9 @@ func (a *app) videoWorksPage() {
 								}
 							}).Children(func() {
 								ui.Text(w.Track.Name).Style(s.FontSize(16), s.FontWeight(650), s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).TooltipTruncated()
-								ui.Icon(iconDown).Style(s.Width(13), s.Height(13), s.TextColor(p.muted))
+								ui.Icon(arrow).Style(s.Width(13), s.Height(13), s.NoShrink(true), s.TextColor(p.muted))
 							})
-							ui.Text(w.Track.ArtistNames()+" · "+T(stageStyleChoice(w.Versions[0].Style).label)).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true))
+							ui.Text(w.Track.ArtistNames()+" · "+T(stageStyleChoice(w.Versions[0].Style).label)).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true)).TooltipTruncated()
 							ui.Row().Style(s.Gap(12), s.Wrap(true)).Children(func() {
 								for i, v := range w.Versions {
 									state := T(v.State)
@@ -205,7 +219,7 @@ func (a *app) videoWorksPage() {
 						for i, v := range w.Versions {
 							portrait := i == 1
 							ui.Row().Key(i).Style(s.Gap(10), s.Align(s.Center), s.Padding(8, 12), s.Background(p.sidebar), s.Radius(8)).Children(func() {
-								ui.Text(videoShape(portrait)+" · "+videoResolution(v, portrait)+"　"+videoTimeRange(w, v)).Style(s.FontSize(13), s.Grow(1), s.SingleLine(true))
+								ui.Text(videoShape(portrait)+" · "+videoResolution(v, portrait)+"　"+videoTimeRange(w, v)).Style(s.FontSize(13), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
 								if v.State == videoReady {
 									actionButton(T("Play Video")).OnClick(func() { a.openVideoFile(v) })
 								}
@@ -217,6 +231,10 @@ func (a *app) videoWorksPage() {
 				})
 			}
 			if count == 0 {
+				if category != 0 && len(a.videoWorks) > 0 {
+					a.empty(T("Nothing here yet"))
+					return
+				}
 				a.empty(T("No video projects yet"), emptyAction{icon: iconPlus, label: T("Create Video"), key: "video-empty-new", click: a.newStageVideo})
 			}
 		})
@@ -233,7 +251,7 @@ func (a *app) openVideoFile(v videoWorkVersion) {
 	}
 }
 
-// 页头的任务开关与预览区右侧对齐，width 已扣除外边距和列间距。
+// width 已扣除外边距和列间距，给预览区留出展示画面的空间。
 func (a *app) videoPanelWidth(width float32) float32 {
 	if a.route.page == pageVideoPublish {
 		return min(width*.54, max(390, min(width*.26, 496)))
@@ -251,8 +269,8 @@ func (a *app) videoWorkspace(w *videoWork, title string, choices *ui.Signal[int]
 	c := ui.Current()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(top+pageGap, 18, bottom+16, 18), s.Gap(16)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(16)).Children(func() {
-			ui.Text(title).Style(s.Font(titleFont), s.FontSize(26), s.FontWeight(600))
-			ui.Text(w.Track.Name+" · "+w.Track.ArtistNames()).Style(s.FontSize(13), s.Grow(1), s.MinWidth(0), s.TextColor(a.pal.muted), s.SingleLine(true))
+			toolPageTitle(title).Style(s.FontSize(26), s.NoShrink(true))
+			ui.Text(w.Track.Name+" · "+w.Track.ArtistNames()).Style(s.FontSize(13), s.Grow(1), s.MinWidth(0), s.TextColor(a.pal.muted), s.SingleLine(true)).TooltipTruncated()
 			ui.Dynamic(func() {
 				a.tasksRev.Get()
 				counts, total := a.backgroundTaskCounts()
@@ -265,9 +283,7 @@ func (a *app) videoWorkspace(w *videoWork, title string, choices *ui.Signal[int]
 					pillButton(iconQueue, label, bg, fg).Key("video-tasks").Tooltip(backgroundTaskCountSummary(counts)).OnClick(a.toggleBackgroundTasks)
 				}
 			})
-			ui.Row().Style(s.Width(func() float32 { return a.videoPanelWidth(c.Size().Get().Width - 52) }), s.Justify(s.End)).Children(func() {
-				pillButton(iconVideo, T("View Projects"), s.Transparent, a.pal.muted).Key("works").OnClick(func() { a.open(route{page: pageVideoWorks}) })
-			})
+			pillButton(iconVideo, T("View Projects"), s.Transparent, a.pal.muted).Key("works").OnClick(func() { a.open(route{page: pageVideoWorks}) })
 		})
 		ui.Dynamic(func() {
 			choices.Get()
@@ -331,9 +347,10 @@ func (a *app) videoEditorPage() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(12)).Children(func() {
 				ui.Row().Style(s.Gap(8), s.Height(30), s.Align(s.Center)).Children(func() {
 					ui.Text(videoShape(d.portrait)).Style(s.FontSize(14), s.FontWeight(650))
-					ui.Text(videoResolution(v, d.portrait)).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1))
+					ui.Text(videoResolution(v, d.portrait)).Style(s.FontSize(12), s.TextColor(p.muted), s.NoShrink(true), s.SingleLine(true))
+					ui.Spacer()
 					if d.portrait {
-						ui.Text(T("Fit landscape video")).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true))
+						ui.Text(T("Fit landscape video")).Style(s.FontSize(12), s.TextColor(p.muted), s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
 						switchSetting(&guide, T("Show overlays"), func() { bump(choices) })
 					} else {
 						ui.Text("30 FPS").Style(s.FontSize(12), s.TextColor(p.muted))
@@ -385,7 +402,11 @@ func (a *app) videoEditorPage() {
 					}
 					return
 				}
-				ui.ScrollView().Key("video-controls").TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Gap(8), s.Padding(0, 12, 6, 0)).Children(func() {
+				gap := float32(8)
+				if height < 440 {
+					gap = 6 // 矮窗首屏完整露出开关，固定导出区不遮住轨道下沿。
+				}
+				ui.ScrollView().Key("video-controls").TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Gap(gap), s.Padding(0, 12, 6, 0)).Children(func() {
 					ui.Text(T("Video")).Style(s.FontSize(16), s.FontWeight(700))
 					videoField(T("Format"), func() {
 						segmented(&i, func(n int) { *d = w.draft(n == 1); bump(choices) }, T("Wide 16:9"), T("Tall 9:16"))
@@ -519,9 +540,9 @@ func (a *app) videoPublishPage() {
 					cover, _ = ui.DecodeBitmap(a.videoWorkCover(w, portrait))
 				}
 				a.videoCanvas(w, portrait, width-panel-16, height-130, cover, false, nil)
-				ui.Text(w.Track.Name).Style(s.FontSize(16), s.FontWeight(650), s.SingleLine(true))
+				ui.Text(w.Track.Name).Style(s.FontSize(16), s.FontWeight(650), s.SingleLine(true)).TooltipTruncated()
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					ui.Text(videoTimeRange(w, v)).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.SingleLine(true))
+					ui.Text(videoTimeRange(w, v)).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
 					if v.State == videoReady {
 						actionButton(T("Play Video")).Key("preview").OnClick(func() { a.openVideoFile(v) })
 					} else {
@@ -538,7 +559,11 @@ func (a *app) videoPublishPage() {
 			post.Title, post.Description, post.Tags = title.Peek(), description.Peek(), tags.Peek()
 			a.saveVideoWorks()
 		}
-		ui.Column().Style(s.Width(panel), s.Padding(15), s.Radius(12), s.Background(p.sidebar), s.Gap(12)).Children(func() {
+		panelGap := float32(12)
+		if height < 440 {
+			panelGap = 8
+		}
+		ui.Column().Style(s.Width(panel), s.Padding(14), s.Radius(12), s.Background(p.sidebar), s.Gap(panelGap)).Children(func() {
 			segmented(&index, func(i int) {
 				index = i
 				a.route.query = uploadPlatforms[i].id
