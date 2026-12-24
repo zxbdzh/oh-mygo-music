@@ -227,18 +227,15 @@ func artistNames(artists []music.Artist) string {
 	return strings.Join(names, ", ")
 }
 
-// albumCard is an album's cover, lifting under the pointer, over its name
-// and the year it came out.
+// 专辑与歌单共享封面交互，标题允许两行。
 func (a *app) albumCard(al *music.Album) {
 	p := a.pal
-	card := ui.ButtonBase().Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch)).FocusRing(false).Label(al.Name)
 	var art ui.Element
-	hovered := ui.NewSignal(false)
-	card.OnHover(hovered.Set)
+	card := a.coverTile(al.ImageURL, iconAlbum, 8, nil, func(got ui.Element) {
+		art = got
+		a.flyCard(got, route{page: pageAlbum, id: al.ID}, al.ImageURL)
+	}).Label(al.Name)
 	card.Children(func() {
-		art = a.coverArt(hovered)
-		a.flyCard(art, route{page: pageAlbum, id: al.ID}, al.ImageURL)
-		art.Children(func() { a.coverFillWith(al.ImageURL, 400, 8, iconAlbum) })
 		ui.Text(al.Name).Style(style.FontSize(14), style.FontWeight(600), style.MaxLines(2), style.LineHeight(1.35)).TooltipTruncated()
 		var meta []string
 		if a.route.page != pageArtist && len(al.Artists) > 0 {

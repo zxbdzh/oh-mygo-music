@@ -52,7 +52,7 @@ func rowRest() (*ui.Signal[bool], func(bool)) {
 	}
 }
 
-// 按钮保持挂载和固定命中区；卡片或按钮自身悬停时显示，并保留放大反馈。
+// 按钮保持挂载和固定命中区；键盘聚焦时也要显示，避免 Tab 选中透明按钮。
 func coverPlayLook(button ui.Element, shown func() bool) {
 	button.Style(s.Opacity(func() float32 {
 		if shown() {
@@ -69,7 +69,8 @@ func coverPlayLook(button ui.Element, shown func() bool) {
 			return 0
 		}
 		return 6
-	}), s.Hover(s.Opacity(1), s.Scale(1.05), s.Y(0)), ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: ui.Snappy}))
+	}), s.FocusVisible(s.Opacity(1), s.Scale(1), s.Y(0)), s.Hover(s.Opacity(1), s.Scale(1.05), s.Y(0)),
+		s.Pressed(s.Scale(0.93)), ui.Animate(&ui.Transition{Opacity: true, Pose: true, Animation: ui.Snappy}))
 }
 
 // 只缩进行内内容，不移动行的命中区，避免指针在边缘来回触发悬停。

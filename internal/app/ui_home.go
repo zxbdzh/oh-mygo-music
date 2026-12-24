@@ -207,7 +207,7 @@ func (a *app) homeRecent(recent []music.Track) {
 				followLayer(a.pal.hover, hot.Get, 8)
 				ui.Box().Style(s.Width(44), s.Height(44), s.NoShrink(true)).Children(func() {
 					a.coverFill(tr.Album.ImageURL, 120, 6)
-					ui.Show(hot, func() {
+					ui.Show(func() bool { return hot.Get() || b.FocusVisible() }, func() {
 						ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0), s.Right(0), s.Align(s.Center), s.Justify(s.Center), s.Radius(6), s.Background(s.RGBA(0, 0, 0, 0.48))).PassThrough(true).Children(func() {
 							ui.Icon(iconPlay).Style(s.Width(16), s.Height(16), s.TextColor(white))
 						})
@@ -232,14 +232,21 @@ func (a *app) homeRecent(recent []music.Track) {
 // homeHeading 是一排封面的标题；open 非空时，右边给出查看全部的入口。
 func (a *app) homeHeading(title string, open func()) {
 	ui.Row().Style(s.Align(s.Baseline), s.Margin(20, 0, 10, 0)).Children(func() {
-		ui.Text(title).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(19), s.FontWeight(600), s.SingleLine(true), s.LetterSpacing(-0.3))
+		ui.Text(title).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(19), s.FontWeight(600), s.SingleLine(true), s.LetterSpacing(-0.3)).TooltipTruncated()
 		if open == nil {
 			return
 		}
-		pressGlass(ui.ButtonBase(), 5).Label(title+" · "+T("More")).Style(s.Gap(4), s.Align(s.Center), s.TextColor(a.pal.muted), s.Hover(s.TextColor(a.pal.text))).OnClick(open).Children(func() {
-			ui.Text(T("More")).Style(s.FontSize(12))
-			ui.Icon(iconForward).Style(s.Width(12), s.Height(12))
-		})
+		a.sectionMore(T("More")).Label(title + " · " + T("More")).OnClick(open)
+	})
+}
+
+func (a *app) sectionMore(label string) ui.Element {
+	p := a.pal
+	return pressGlass(ui.ButtonBase(), 14).Label(label).Style(s.Gap(4), s.Align(s.Center), s.Padding(0, 8),
+		s.Height(28), s.Radius(14), s.NoShrink(true), s.TextColor(p.muted),
+		s.Hover(s.TextColor(p.text), s.Background(p.hover)), s.Pressed(s.Scale(0.96)), roundBtnTransition).Children(func() {
+		ui.Text(label).Style(s.FontSize(12))
+		ui.Icon(iconForward).Style(s.Width(12), s.Height(12))
 	})
 }
 

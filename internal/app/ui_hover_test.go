@@ -78,6 +78,36 @@ func TestCoverPlayLookFollowsCardHover(t *testing.T) {
 	}
 }
 
+// 键盘可单独选中封面的播放键，回车只播放，Shift+Tab 返回卡片后才进入详情。
+func TestCoverCardKeyboardPlay(t *testing.T) {
+	a := newTestApp()
+	tr := framesTracks(a)[0]
+	played, opened := 0, 0
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Width(228), s.Padding(16), s.Background(s.RGB(245, 245, 245))).Children(func() {
+			a.coverCard(tr.Name, tr.Album.ImageURL, tr.ArtistNames(), func() { played++ }).OnClick(func() { opened++ })
+		})
+	}, 228, 290)
+	tt.MoveTo(ui.Point{X: 224, Y: 285})
+	settled(tt)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	settled(tt)
+	if !tt.Focused(T("Play")) {
+		t.Fatal("Tab skipped the cover's play action")
+	}
+	saveHoverFrame(t, tt, "cover-keyboard")
+	tt.Key(0, ui.KeyEnter)
+	if played != 1 || opened != 0 {
+		t.Fatalf("play button fired play %d, open %d", played, opened)
+	}
+	tt.Key(ui.Shift, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	if played != 1 || opened != 1 {
+		t.Fatalf("cover fired play %d, open %d", played, opened)
+	}
+}
+
 // 排名行只缩进内容，不移动命中区，指针停在左边缘不能造成悬停闪烁。
 func TestStatsRankHoverKeepsHitRegion(t *testing.T) {
 	var row, content ui.Element

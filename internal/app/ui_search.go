@@ -300,19 +300,8 @@ func (a *app) searchHeader(d *searchData) {
 
 // artistCard is an artist's round photo over their name, opening their page.
 func (a *app) artistCard(ar *music.Artist) {
-	p := a.pal
-	card := ui.ButtonBase().Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch)).FocusRing(false).Label(ar.Name)
-	hovered := ui.NewSignal(false)
-	card.OnHover(hovered.Set)
+	card := a.coverTile(ar.ImageURL, iconUser, 999, nil).Label(ar.Name)
 	card.Children(func() {
-		art := ui.Box().Style(style.AspectRatio(1), style.Radius(999))
-		art.Style(style.Y(func() float32 { return -3 * b2f(hovered.Get()) }), style.Shadow(func() style.BoxShadow {
-			if hovered.Get() {
-				return style.BoxShadow{Y: 12, Blur: 28, Spread: -6, Color: p.cardShade}
-			}
-			return style.BoxShadow{Y: 2, Blur: 8, Spread: -2, Color: p.cardShade}
-		}), ui.Animate(&ui.Transition{Pose: true, Shadow: true, Animation: ui.Snappy}))
-		art.Children(func() { a.coverFillWith(ar.ImageURL, 400, 999, iconUser) })
 		ui.Text(ar.Name).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.AlignSelf(style.Center)).TooltipTruncated()
 	})
 	card.OnClick(func() {

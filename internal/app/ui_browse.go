@@ -517,7 +517,7 @@ func (a *app) inputRow(pageID string, section int, in *music.Input) {
 		}
 		if in.Submit != "" {
 			button := pressGlass(ui.ButtonBase(), 8).Key("browse-input-submit-"+strconv.Itoa(section)).
-				Style(style.Padding(7, 16), style.Radius(8), style.Background(a.pal.accent)).FocusRing(false)
+				Style(style.Padding(7, 16), style.Radius(8), style.Background(a.pal.accent))
 			button.Children(func() {
 				ui.Text(in.Submit).Style(style.FontSize(13), style.TextColor(a.pal.onAccent))
 			})
@@ -554,15 +554,10 @@ func (a *app) browseHeading(sec *music.Section, margin float32, controls func())
 		}
 	}
 	ui.Row().Style(style.Margin(margin, 12, bottom, 12), style.Align(style.Baseline)).Children(func() {
-		ui.Text(sec.Title).Style(style.FontSize(size), style.FontWeight(weight), style.LetterSpacing(-0.3), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+		ui.Text(sec.Title).Style(style.FontSize(size), style.FontWeight(weight), style.LetterSpacing(-0.3), style.Grow(1), style.Shrink(1), style.MinWidth(0), style.SingleLine(true)).TooltipTruncated()
 		controls()
 		if sec.MorePage != "" {
-			more := pressGlass(ui.ButtonBase(), 6).Key("more").Style(style.Padding(2, 8), style.Radius(6)).FocusRing(false).Label(moreText)
-			more.Style(style.Hover(style.Background(a.pal.hover)))
-			more.Children(func() {
-				ui.Text(moreText).Style(style.FontSize(13), style.TextColor(a.pal.muted))
-			})
-			more.OnClick(func() {
+			a.sectionMore(moreText).Key("more").OnClick(func() {
 				a.open(route{page: pageBrowse, id: sec.MorePage})
 			})
 		}
@@ -608,19 +603,8 @@ func (a *app) cardRow(sec *music.Section, r browseRow, cols int) {
 
 // circleLinkCard 只负责页面导航，不展示副标题或播放操作。
 func (a *app) circleLinkCard(l *music.Link) ui.Element {
-	p := a.pal
-	card := ui.ButtonBase().Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch), style.Justify(style.Start)).FocusRing(false).Label(l.Title)
-	hovered := ui.NewSignal(false)
-	card.OnHover(hovered.Set)
+	card := a.coverTile(l.ImageURL, iconNote, 999, nil).Label(l.Title)
 	card.Children(func() {
-		art := ui.Box().Style(style.AspectRatio(1), style.Radius(999))
-		art.Style(style.Y(func() float32 { return -3 * b2f(hovered.Get()) }), style.Shadow(func() style.BoxShadow {
-			if hovered.Get() {
-				return style.BoxShadow{Y: 12, Blur: 28, Spread: -6, Color: p.cardShade}
-			}
-			return style.BoxShadow{Y: 2, Blur: 8, Spread: -2, Color: p.cardShade}
-		}), ui.Animate(&ui.Transition{Pose: true, Shadow: true, Animation: ui.Snappy}))
-		art.Children(func() { a.coverFill(l.ImageURL, 400, 999) })
 		ui.Text(l.Title).Style(style.FontSize(13), style.FontWeight(500), style.MaxLines(2), style.LineHeight(1.35), style.TextAlign(style.Center)).TooltipTruncated()
 	})
 	return card

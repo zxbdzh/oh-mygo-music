@@ -165,8 +165,7 @@ func (a *app) addMusicFolder() {
 	})
 }
 
-// playlistCard is a square cover with the playlist's name below: it lifts
-// under the pointer, where a play button shows on it.
+// 歌单封面与详情页共享固定的起飞位置，悬停时只放大框内的图片。
 func (a *app) playlistCard(pl *music.Playlist) {
 	lib := a.library
 	id := pl.ID
@@ -204,7 +203,7 @@ func (a *app) coverCard(name, cover, sub string, play func(), onArt ...func(ui.E
 // source needn't have one. onArt, when given, gets the card's cover as it is
 // made, for what needs a handle of its own.
 func (a *app) coverCardWith(name, cover string, icon *ui.SVG, sub string, play func(), onArt ...func(ui.Element)) ui.Element {
-	card := a.coverTile(cover, icon, play, onArt...).Label(name)
+	card := a.coverTile(cover, icon, 8, play, onArt...).Label(name)
 	card.Children(func() {
 		ui.Text(name).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true), style.LineHeight(1.35)).TooltipTruncated()
 		if sub != "" {
@@ -214,19 +213,31 @@ func (a *app) coverCardWith(name, cover string, icon *ui.SVG, sub string, play f
 	return card
 }
 
-func (a *app) coverTile(cover string, icon *ui.SVG, play func(), onArt ...func(ui.Element)) ui.Element {
-	// From the top: a grid stretches the cards of a row as tall as the
-	// tallest, whose name or line under it takes two lines.
-	card := ui.ButtonBase().Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch), style.Justify(style.Start)).FocusRing(false)
+// 封面外框、文字和播放键各自保持原位，虚拟列表滚动和详情转场共用这块固定区域。
+func (a *app) coverTile(cover string, icon *ui.SVG, radius float32, play func(), onArt ...func(ui.Element)) ui.Element {
 	hovered := ui.NewSignal(false)
-	card.OnHover(hovered.Set)
+	card := ui.ButtonBase().Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch), style.Justify(style.Start), style.Radius(8)).OnHover(hovered.Set)
 	card.Children(func() {
-		art := a.coverArt(hovered)
+		art := ui.Box().Style(style.AspectRatio(1), style.Radius(radius), style.Overflow(style.Clip),
+			style.Shadow(func() style.BoxShadow {
+				if hovered.Get() {
+					return style.BoxShadow{Y: 6, Blur: 18, Spread: -5, Color: a.pal.cardShade}
+				}
+				return style.BoxShadow{}
+			}), ui.Animate(&ui.Transition{Shadow: true, Animation: contentEase}))
 		for _, fn := range onArt {
 			fn(art)
 		}
 		art.Children(func() {
-			a.coverFillWith(cover, 400, 8, icon)
+			c := ui.Current()
+			ui.Box().Style(style.Grow(1), style.Scale(func() float32 {
+				if hovered.Get() && !c.Preferences().ReduceMotion {
+					return 1.045
+				}
+				return 1
+			}), ui.Animate(&ui.Transition{Pose: true, Animation: contentEase})).Children(func() {
+				a.coverFillWith(cover, 400, 0, icon)
+			})
 			if play != nil {
 				a.coverPlayButton(hovered, play)
 			}
@@ -235,27 +246,7 @@ func (a *app) coverTile(cover string, icon *ui.SVG, play func(), onArt ...func(u
 	return card
 }
 
-// coverArt 是卡片的封面：静止时不带底色、边框和阴影，指针下抬起 2px、放大 2% 并带一层软阴影。
-// 圆角跟着图片走，不裁切邻居。
-func (a *app) coverArt(hovered *ui.Signal[bool]) ui.Element {
-	art := ui.Box().Style(style.AspectRatio(1), style.Radius(8))
-	art.Style(
-		style.Y(func() float32 { return -2 * b2f(hovered.Get()) }),
-		style.Scale(func() float32 { return 1 + 0.02*b2f(hovered.Get()) }),
-		style.Shadow(func() style.BoxShadow {
-			if hovered.Get() {
-				return style.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: a.pal.cardShade}
-			}
-			return style.BoxShadow{}
-		}),
-		ui.Animate(&ui.Transition{Pose: true, Shadow: true, Animation: ui.Snappy}),
-	)
-	return art
-}
-
 // coverFill fills its parent with a cover, its corners rounded by radius.
-// The cover rounds itself rather than its parent clipping it: a clip moved
-// by a transform, as a card lifting under the pointer, is drawn on the CPU.
 func (a *app) coverFill(url string, px int, radius float32) {
 	a.coverFillWith(url, px, radius, iconNote)
 }
@@ -283,7 +274,7 @@ func (a *app) coverFillWith(url string, px int, radius float32, icon *ui.SVG) {
 // coverPlayButton plays a playlist or a show from its card, without
 // opening it.
 func (a *app) coverPlayButton(shown *ui.Signal[bool], play func()) {
-	b := ui.ButtonBase().Key("play").Style(style.Position(style.Absolute), style.Bottom(8), style.Right(8), style.Width(48), style.Height(48), style.Radius(999), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(white), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.RGBA(0, 0, 0, 0.3)})).Label(T("Play")).FocusRing(false)
+	b := ui.ButtonBase().Key("play").Style(style.Position(style.Absolute), style.Bottom(8), style.Right(8), style.Width(48), style.Height(48), style.Radius(999), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.5)), style.TextColor(white), style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.RGBA(0, 0, 0, 0.3)})).Label(T("Play"))
 
 	coverPlayLook(b, shown.Get)
 	pressGlass(b, 999)
