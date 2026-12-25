@@ -207,7 +207,11 @@ func (a *app) resourceCommentsView() {
 		p := a.pal
 		a.dialog(open, func(backdrop, panel ui.Element) {
 			backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
-			panel.Style(s.Width(func() float32 { return min(640, c.Size().Get().Width-32) }), s.Height(func() float32 { return min(600, c.Size().Get().Height-32) }), s.Padding(20), s.Radius(14), s.Background(p.bg), s.TextColor(p.text), s.BorderWidth(1), s.BorderColor(p.hairline)).Label(T("Comments"))
+			fitWindowDialog(backdrop, panel, func() ui.Size {
+				sz := c.Size().Get()
+				return ui.Size{Width: min(640, sz.Width-32), Height: min(600, sz.Height-32)}
+			})
+			panel.Style(s.Padding(20), s.Radius(14), s.Background(p.bg), s.TextColor(p.text), s.BorderWidth(1), s.BorderColor(p.hairline)).Label(T("Comments"))
 			a.resourceCommentPanel(panel, false)
 		})
 	})

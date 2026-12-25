@@ -841,6 +841,7 @@ func TestShareClipTimelineRealFrame(t *testing.T) {
 		a.pal = paletteFor(c.Theme())
 		a.shareDialog()
 	}, 880, 580, ui.TesterOptions{Dark: true})
+	tester.SetTitleBar(ui.TitleBar{Height: buttonsHeight, Right: 138})
 	a.requestShareRender()
 	until(t, posted, func() bool {
 		tester.Frame()

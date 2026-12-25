@@ -842,6 +842,33 @@ func (a *app) dialog(open *ui.Signal[bool], fn func(backdrop, panel ui.Element))
 	a.dialogWith(open, a.pal, fn)
 }
 
+// 大弹窗只有横向碰到系统按钮时才让出顶部，避免把普通小弹窗也往下推。
+func fitWindowDialog(backdrop, panel ui.Element, preferred func() ui.Size) *ui.Memo[ui.Size] {
+	c := ui.Current()
+	bar, target := c.TitleBar(), ui.NewMemo(preferred)
+	extra := ui.NewMemo(func() float32 {
+		window, size, buttons := c.Size().Get(), target.Get(), bar.Get()
+		if (window.Width-size.Width)/2 >= max(buttons.Left, buttons.Right) {
+			return 0
+		}
+		bottom := buttons.Bottom
+		if bottom == 0 {
+			bottom = buttons.Height
+		}
+		margin := (window.Height - size.Height) / 2
+		return max(0, bottom+min(8, margin)-margin)
+	})
+	// DialogBase 在遮罩内居中：顶部留多少就从面板扣多少，底部操作和剪辑轨道不会被挤出窗口。
+	backdrop.Style(s.PaddingTop(extra.Get))
+	size := ui.NewMemo(func() ui.Size {
+		sz := target.Get()
+		sz.Height -= extra.Get()
+		return sz
+	})
+	panel.Style(s.Width(func() float32 { return size.Get().Width }), s.Height(func() float32 { return size.Get().Height }))
+	return size
+}
+
 func toolbarGroup(glassy bool, children func()) {
 	if !glassy {
 		children()

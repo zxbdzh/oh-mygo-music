@@ -100,6 +100,40 @@ func TestShareEditorBreakBoundaries(t *testing.T) {
 	}
 }
 
+// 分享弹窗曾伸进系统窗口按钮的点击区，放大、缩窗和退出全屏后也要能安全返回和关闭。
+func TestShareEditorTitleBar(t *testing.T) {
+	draft := &shareDraft{track: music.Track{ID: "title-bar", Name: "Window controls"}}
+	_, tt, _ := shareEditorTester(t, draft, 1244, 790, false)
+	bar := ui.TitleBar{Height: buttonsHeight, Right: 138}
+	tt.SetTitleBar(bar)
+	check := func(width float32, action string) {
+		t.Helper()
+		settled(tt)
+		for _, name := range []string{action, "Close Share Card"} {
+			r, ok := tt.Find(name)
+			if !ok || r.Y < bar.Height && r.X+r.W > width-bar.Right {
+				t.Fatalf("%q not clear of native window buttons: %v", name, r)
+			}
+		}
+		clickShare(t, tt, action)
+	}
+	check(1244, "Expand Editor")
+	tt.Resize(880, 580)
+	check(880, "Restore Editor")
+	check(880, "Enlarge Preview")
+	tt.SetTitleBar(ui.TitleBar{})
+	settled(tt)
+	if r, ok := tt.Find("Close Share Card"); !ok || r.Y >= bar.Height {
+		t.Fatalf("fullscreen kept the hidden window button strip: %v", r)
+	}
+	tt.SetTitleBar(bar)
+	check(880, "Back to Editor")
+	check(880, "Close Share Card")
+	if draft.open.Peek() {
+		t.Fatal("close missed the share dialog")
+	}
+}
+
 // 无歌词仍可写寄语；两种放大都能返回继续输入，试排禁止导出，不将私人输入记成公开修订。
 func TestShareEditorMessageZoom(t *testing.T) {
 	draft := &shareDraft{track: music.Track{ID: "blank", Name: "No lyrics"}}
@@ -217,6 +251,7 @@ func TestShareEditorFrames(t *testing.T) {
 			edits: shareEdits{highlight: 2, message: "下车时记得带伞。", signature: "小北", date: "2026.12.24"},
 		}
 		a, tt, posted := shareEditorTester(t, draft, 1280, 840, dark)
+		tt.SetTitleBar(ui.TitleBar{Height: buttonsHeight, Right: 138})
 		a.requestShareRender()
 		until(t, posted, func() bool {
 			tt.Frame()
@@ -233,6 +268,12 @@ func TestShareEditorFrames(t *testing.T) {
 		}
 		if dark {
 			capture("library-1280")
+			clickShare(t, tt, T("Expand Editor"))
+			capture("expanded-1280")
+			clickShare(t, tt, T("Restore Editor"))
+			clickShare(t, tt, T("Enlarge Preview"))
+			capture("zoom-1280")
+			clickShare(t, tt, T("Back to Editor"))
 			clickShare(t, tt, Tf("Edit line breaks for lyric %d", 2))
 			tt.Resize(880, 580)
 			capture("breaks-880")

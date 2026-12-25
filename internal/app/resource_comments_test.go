@@ -524,6 +524,7 @@ func TestResourceCommentsFrame(t *testing.T) {
 	tester.SetDark(true)
 	settled(tester)
 	saveFrame(t, dir, "resource-comments-dark.png", tester.Image())
+	tester.SetTitleBar(ui.TitleBar{Height: buttonsHeight, Right: 138})
 	for _, width := range []float32{880, 760} {
 		tester.Resize(width, 580)
 		settled(tester)

@@ -60,7 +60,7 @@ func (a *app) shareDialog() {
 				expanded: ui.NewSignal(false), zoom: ui.NewSignal(false), links: ui.NewSignal(false), edit: ui.NewSignal[*shareInlineEdit](nil),
 				lines: ui.NewScrollState(), grid: ui.NewScrollState(), ai: ui.NewScrollState(),
 			}
-			size := ui.NewMemo(func() ui.Size {
+			size := fitWindowDialog(backdrop, panel, func() ui.Size {
 				sz := c.Size().Get()
 				margin := float32(18)
 				if sz.Width < 1100 || sz.Height < 700 {
@@ -73,8 +73,7 @@ func (a *app) shareDialog() {
 			})
 			wide := func() bool { return size.Get().Width >= 1120 }
 			backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.5)))
-			panel.Label(T("Share Card")).Style(style.Width(func() float32 { return size.Get().Width }),
-				style.Height(func() float32 { return size.Get().Height }), style.Background(p.bg), style.Overflow(style.Clip),
+			panel.Label(T("Share Card")).Style(style.Background(p.bg), style.Overflow(style.Clip),
 				style.BorderWidth(1), style.BorderColor(p.hairline), style.Radius(16))
 			// 只在进出剪辑时换工作区，尺寸变化不能重建输入框、丢掉光标或触发 AI 请求。
 			ui.DynamicOn(func() bool { a.shareRev.Get(); return draft.clipEditor != nil }, func(clip bool) {
