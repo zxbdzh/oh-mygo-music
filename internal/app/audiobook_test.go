@@ -126,10 +126,12 @@ func TestAudiobookPick(t *testing.T) {
 		t.Fatal("missing chapter replaced music")
 	}
 	a.books.prompt.Set(false)
+	a.route.page = pageShow
+	src.chapters[2].Resume, src.chapters[2].StartAt = true, src.chapters[2].Duration
 	a.playTrackFrom("", src.chapters, 2)
 	until(t, ch, func() bool { return a.books.cancel == nil })
-	if !a.inAudiobook() || a.pl.Current().ID != "9001-8003" || a.pl.Speed() != 1.75 {
-		t.Fatal("manual chapter ignored book speed")
+	if !a.inAudiobook() || a.pl.Current().ID != "9001-8003" || a.pl.Speed() != 1.75 || a.pl.Position() != 0 {
+		t.Fatal("manual chapter did not restart at book speed")
 	}
 	a.route.page = pageSearch
 	a.playTrackFrom("", []music.Track{{Source: "fake", ID: "pick"}}, 0)

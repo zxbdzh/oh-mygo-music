@@ -23,6 +23,10 @@ type bookProblem struct {
 
 func (a *app) beforePick(tr music.Track) bool {
 	if isChapter(&tr) && canResumeBooks(a.libOf(tr.Source)) {
+		// 详情页的续听按钮另走 resumeBook；显式点章要能从头重听已听完的末章。
+		if a.route.page == pageShow {
+			tr.StartAt = 0
+		}
 		a.startBook(bookPick{Point: listening.Point{Track: tr}, resume: tr.Resume && a.route.page != pageShow})
 		return true
 	}
@@ -198,7 +202,7 @@ func (a *app) startBook(q bookPick) {
 			}
 			if point.ID == "" {
 				a.cancelBook()
-				a.open(route{src: lib.id, page: pageHome})
+				a.bookHome(false)
 				return
 			}
 			if cat.Err != nil || cat.User != user || !validChapters(cat, point) {
@@ -280,6 +284,21 @@ func (a *app) bookEnd(complete bool) {
 	}
 }
 
+// 一键进入只查番茄，保留音乐音源自己的搜索范围。
+func (a *app) bookHome(keepPlayingPage bool) {
+	lib := a.libOf(listening.Source)
+	lib.lastSearchAll = false
+	if a.library == lib {
+		a.settings.SearchAll = false
+	}
+	r := route{src: lib.id, page: pageHome}
+	if keepPlayingPage {
+		a.show(r)
+	} else {
+		a.open(r)
+	}
+}
+
 func (a *app) enterBook(home, complete bool) {
 	if a.bookMode == nil {
 		s, _ := a.pl.Session()
@@ -307,7 +326,7 @@ func (a *app) enterBook(home, complete bool) {
 	}
 	a.bookMode.Complete = complete
 	if home {
-		a.show(route{src: listening.Source, page: pageHome})
+		a.bookHome(true)
 	}
 }
 
