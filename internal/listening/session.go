@@ -11,6 +11,12 @@ import (
 	"mygo-music/internal/music"
 )
 
+// Point 只来自当前身份的实际收听，不从混有阅读历史的浏览列表推断。
+type Point struct {
+	music.Track
+	Tone     string `json:"tone"`
+	Finished bool   `json:"finished"`
+}
 type Result struct {
 	User     string          `json:"user"`
 	Device   string          `json:"device"`
@@ -20,11 +26,16 @@ type Result struct {
 	Marks    map[string]Mark `json:"marks"`
 	Follow   *Follow         `json:"follow"`
 	File     File            `json:"file"`
+	Latest   *Point          `json:"latest"`
+	Index    int             `json:"index"`
+	End      bool            `json:"end"`
+	Complete bool            `json:"complete"`
 	Queue    []music.Track   `json:"queue"`
 	Tone     string          `json:"tone"`
 	Position int64           `json:"position"`
 	Fallback bool            `json:"fallback"`
 	Missing  bool            `json:"missing"`
+	Speed    Speed           `json:"-"`
 	Err      error           `json:"-"`
 }
 
@@ -90,6 +101,10 @@ func (s *Session) Local(req Request) <-chan Result {
 }
 
 func (s *Session) Sync() Result {
+	return s.SyncWithSpeed(Speed{})
+}
+
+func (s *Session) SyncWithSpeed(local Speed) Result {
 	s.network.Lock()
 	defer s.network.Unlock()
 	if s.ctx.Err() != nil {
@@ -101,7 +116,11 @@ func (s *Session) Sync() Result {
 	if err != nil {
 		return Result{Err: err}
 	}
-	return s.exchange(ctx, folder)
+	r := s.exchange(ctx, folder)
+	if r.Err == nil && device.MatchString(s.Device) {
+		r.Speed = folder.exchangeSpeed(ctx, s.Device, local)
+	}
+	return r
 }
 
 func (s *Session) exchange(ctx context.Context, folder *Folder) Result {

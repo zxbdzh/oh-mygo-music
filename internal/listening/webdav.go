@@ -126,6 +126,7 @@ func (c Config) Store(password string) error {
 }
 
 type Folder struct {
+	speedIDs                           []string
 	client                             http.Client
 	base, relative, username, password string
 }
@@ -222,6 +223,7 @@ func (f *Folder) Read(ctx context.Context) ([]File, error) {
 	if xml.Unmarshal(body, &index) != nil {
 		return nil, invalid
 	}
+	f.speedIDs = nil
 	seen := map[string]bool{}
 	files := []File{}
 	for _, href := range index.Hrefs {
@@ -231,6 +233,11 @@ func (f *Folder) Read(ctx context.Context) ([]File, error) {
 			continue
 		}
 		id := strings.TrimSuffix(path.Base(u.Path), ".json")
+		// 旧版只认 <设备号>.json；倍速文件不参与章节校验，也不能阻塞进度合并。
+		if key, ok := strings.CutSuffix(id, ".speed"); ok && device.MatchString(key) && len(f.speedIDs) < 128 {
+			f.speedIDs = append(f.speedIDs, key)
+			continue
+		}
 		if !device.MatchString(id) || seen[id] {
 			continue
 		}

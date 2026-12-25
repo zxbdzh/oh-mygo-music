@@ -101,10 +101,20 @@ func TestListeningDAV(t *testing.T) {
 	}
 	s := listening.New(p, c, state)
 	defer s.Close()
-	if res := s.Sync(); res.Err != nil {
-		t.Fatal(res.Err)
+	manual := listening.Speed{Value: 1.5, Updated: 120}
+	if res := s.SyncWithSpeed(manual); res.Err != nil || files[state.Device+".speed"] == "" {
+		t.Fatalf("missing separate speed: %+v", res)
 	}
+	files[phone+".speed"] = fmt.Sprintf(`{"value":1.75,"updated":150,"device":%q}`, phone)
+	if res := s.SyncWithSpeed(manual); res.Err != nil || res.Speed.Value != 1.75 {
+		t.Fatalf("remote speed: %+v", res)
+	}
+	// 损坏的倍速文件不能使严格解析的旧进度读取失败。
+	files[phone+".speed"] = "bad json"
 	at := s.Resume(id)
+	if p.Can("audiobook") && (at.Latest == nil || at.Latest.ID != id || at.Latest.StartAt != 63817) {
+		t.Fatal("未从同步进度选出听书目标")
+	}
 	if at.Err != nil || len(at.Queue) != 1 || at.Queue[0].StartAt != 63817 || at.Tone != "4" {
 		t.Fatalf("resume: %+v", at)
 	}
