@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -27,28 +28,38 @@ const (
 	backgroundTaskAI
 )
 
+type backgroundTaskStep struct {
+	label     string
+	detail    string
+	state     backgroundTaskState
+	startedAt time.Time
+	elapsed   time.Duration
+}
+
 type backgroundTask struct {
-	rev           *ui.Signal[int]
-	id            uint64
-	key           string
-	title         string
-	summary       string
-	status        string
-	state         backgroundTaskState
-	kind          backgroundTaskKind
-	hidden        bool
-	progress      *float64
-	waiting       bool // 排队仍可取消，但尚未占用传输资源。
-	cancelLabel   string
-	generation    uint64
-	removed       bool
-	open          func()
-	cancel        func()
-	retry         func()
-	retryLabel    string // 为同屏多个重试按钮提供稳定的无头测试和辅助技术名称。
-	upload        *videoUpload
-	failureAction *backgroundTaskAction
-	actions       []backgroundTaskAction
+	rev              *ui.Signal[int]
+	id               uint64
+	key              string
+	title            string
+	summary          string
+	status           string
+	state            backgroundTaskState
+	kind             backgroundTaskKind
+	shareSteps       []backgroundTaskStep
+	shareDetailsOpen bool
+	hidden           bool
+	progress         *float64
+	waiting          bool // 排队仍可取消，但尚未占用传输资源。
+	cancelLabel      string
+	generation       uint64
+	removed          bool
+	open             func()
+	cancel           func()
+	retry            func()
+	retryLabel       string // 为同屏多个重试按钮提供稳定的无头测试和辅助技术名称。
+	upload           *videoUpload
+	failureAction    *backgroundTaskAction
+	actions          []backgroundTaskAction
 }
 
 type backgroundTaskAction struct {
@@ -98,9 +109,56 @@ func (task *backgroundTask) update(generation uint64, state backgroundTaskState,
 	if state != backgroundTaskRunning {
 		task.cancel = nil
 		task.progress = nil
+		if task.kind == backgroundTaskShare && len(task.shareSteps) > 0 {
+			step := &task.shareSteps[len(task.shareSteps)-1]
+			step.elapsed = max(step.elapsed, time.Since(step.startedAt).Truncate(time.Second))
+			step.state = state
+		}
 	}
 	if state == backgroundTaskSucceeded || state == backgroundTaskCanceled {
 		task.failureAction = nil
+	}
+	return true
+}
+
+func (task *backgroundTask) updateShareStep(generation uint64, label, detail string) bool {
+	if task.removed || task.generation != generation || task.state != backgroundTaskRunning || task.kind != backgroundTaskShare {
+		return false
+	}
+	now := time.Now()
+	if len(task.shareSteps) > 0 {
+		current := &task.shareSteps[len(task.shareSteps)-1]
+		current.elapsed = max(current.elapsed, now.Sub(current.startedAt).Truncate(time.Second))
+		// 同一阶段的字节进度只更新一行，不重置计时。
+		if current.label == label {
+			current.detail = detail
+			bump(task.rev)
+			return true
+		}
+		current.state = backgroundTaskSucceeded
+	}
+	// 首次上传和回退上传之后都不能把客户端的 100% 带到服务端处理阶段。
+	task.progress = shareIndeterminateProgress()
+	task.status = label
+	task.shareSteps = append(task.shareSteps, backgroundTaskStep{
+		label: label, detail: detail, state: backgroundTaskRunning, startedAt: now,
+	})
+	bump(task.rev)
+	return true
+}
+
+func (task *backgroundTask) updateShareStepElapsed(generation uint64, now time.Time) bool {
+	if task.removed || task.generation != generation || task.state != backgroundTaskRunning || len(task.shareSteps) == 0 {
+		return false
+	}
+	step := &task.shareSteps[len(task.shareSteps)-1]
+	elapsed := now.Sub(step.startedAt).Truncate(time.Second)
+	if elapsed <= step.elapsed {
+		return false
+	}
+	step.elapsed = elapsed
+	if task.shareDetailsOpen && !task.hidden {
+		bump(task.rev)
 	}
 	return true
 }
@@ -327,9 +385,15 @@ func (a *app) backgroundTasksView(inPreview bool) {
 			if task.upload != nil {
 				contentHeight += float32(8 + len(task.upload.results)*28)
 			}
-			// 运行中的分享多一条进度条，估算高度要把它算进去，否则会被滚动区裁掉。
-			if task.progress != nil && task.state == backgroundTaskRunning {
+			// 未知进度只显示任务图标的转圈，不给空进度条预留高度。
+			if task.progress != nil && task.state == backgroundTaskRunning && *task.progress >= 0 {
 				contentHeight += 10
+			}
+			if task.kind == backgroundTaskShare && len(task.shareSteps) > 0 {
+				contentHeight += 24
+				if task.shareDetailsOpen {
+					contentHeight += float32(23 * len(task.shareSteps))
+				}
 			}
 		}
 	}
@@ -507,13 +571,54 @@ func (a *app) backgroundTaskCard(task *backgroundTask) {
 			ui.Text(task.status).Style(s.FontSize(11.5), s.TextColor(color), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 			a.backgroundTaskCardActions(task)
 		})
-		if task.progress != nil && task.state == backgroundTaskRunning {
-			value := *task.progress
-			// 负值交给 Progress 显示长度未知的活动动画；确定值夹在 0..1。
-			if value >= 0 {
-				value = max(0, min(1, value))
-			}
-			ui.ProgressBar(value).Label(task.status)
+		if task.progress != nil && task.state == backgroundTaskRunning && *task.progress >= 0 {
+			ui.ProgressBar(min(1, *task.progress)).Label(task.status)
+		}
+		if task.kind == backgroundTaskShare && len(task.shareSteps) > 0 {
+			a.backgroundTaskShareDetails(task)
+		}
+	})
+}
+
+func (a *app) backgroundTaskShareDetails(task *backgroundTask) {
+	label := T("Show details")
+	accessibleLabel := Tf("Show share details: %s", task.title)
+	if task.shareDetailsOpen {
+		label = T("Hide details")
+		accessibleLabel = Tf("Hide share details: %s", task.title)
+	}
+	pressGlass(ui.ButtonBase(), 4).Key("share-details").Style(s.Height(22), s.PaddingStart(38), s.Align(s.Center), s.Justify(s.Start), s.Gap(5)).
+		Label(accessibleLabel).OnClick(func() {
+		task.shareDetailsOpen = !task.shareDetailsOpen
+		bump(task.rev)
+	}).Children(func() {
+		ui.Text(label).Style(s.FontSize(11), s.TextColor(a.pal.muted))
+		arrow := ui.Icon(iconDown).Style(s.Width(11), s.Height(11), s.TextColor(a.pal.muted))
+		if task.shareDetailsOpen {
+			arrow.Style(s.Rotate(180))
+		}
+	})
+	if !task.shareDetailsOpen {
+		return
+	}
+	ui.Column().Style(s.PaddingStart(38), s.Gap(3), s.Align(s.Stretch)).Children(func() {
+		for _, step := range task.shareSteps {
+			ui.Row().Style(s.Align(s.Center), s.MinHeight(20), s.Gap(7)).Children(func() {
+				color := a.pal.muted
+				elapsed := clock(step.elapsed)
+				switch step.state {
+				case backgroundTaskRunning:
+					color = a.pal.accent
+					elapsed = Tf("Elapsed %s", elapsed)
+					ui.Box().Style(s.Width(7), s.Height(7), s.Margin(0, 2), s.Radius(4), s.Background(color))
+				case backgroundTaskSucceeded:
+					ui.Icon(iconCheck).Style(s.Width(11), s.Height(11), s.TextColor(color))
+				default:
+					ui.Icon(iconX).Style(s.Width(11), s.Height(11), s.TextColor(color))
+				}
+				ui.Text(step.detail).Style(s.FontSize(11), s.TextColor(color), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.MaxLines(2))
+				ui.Text(elapsed).Style(s.FontSize(11), s.TextColor(color), s.NoShrink(true))
+			})
 		}
 	})
 }

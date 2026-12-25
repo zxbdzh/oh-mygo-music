@@ -47,6 +47,98 @@ func TestBackgroundTaskCenterCollapseAndReopen(t *testing.T) {
 	}
 }
 
+// 分享任务详情展开后显示真实阶段、阶段说明与耗时。
+func TestBackgroundShareDetailsCanBeExpandedAndTrackStages(t *testing.T) {
+	a := newTestApp()
+	task := a.newBackgroundTask("Song", T("Online Sharing"))
+	task.kind = backgroundTaskShare
+	task.open = func() {}
+	if !task.updateShareStep(task.generation, T("Checking existing shares…"), T("Checking whether a reusable listening link already exists.")) {
+		t.Fatal("could not start share check step")
+	}
+	if !task.updateShareStep(task.generation, T("Processing online share…"), T("The service is processing audio and creating a listening link.")) {
+		t.Fatal("could not advance to service processing")
+	}
+	if !task.updateShareStepElapsed(task.generation, task.shareSteps[1].startedAt.Add(17*time.Second)) {
+		t.Fatal("could not update the current step duration")
+	}
+	if task.shareSteps[0].state != backgroundTaskSucceeded || task.shareSteps[1].state != backgroundTaskRunning {
+		t.Fatalf("unexpected share step states: %+v", task.shareSteps)
+	}
+	tester := ui.NewTester(func() {
+		context := ui.Current()
+		a.pal = paletteFor(context.Theme())
+		a.backgroundTasksLayer()
+	}, 800, 600)
+	tester.Frame()
+	if err := tester.Click(Tf("Show share details: %s", task.title)); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if !task.shareDetailsOpen {
+		t.Fatal("click did not expand the share details")
+	}
+	if _, exists := tester.Find(Tf("Elapsed %s", "0:17")); !exists {
+		t.Fatal("expanded share details omitted the current elapsed time")
+	}
+	if err := tester.Click(Tf("Hide share details: %s", task.title)); err != nil {
+		t.Fatal(err)
+	}
+	if task.shareDetailsOpen {
+		t.Fatal("share details stayed open after the hide action")
+	}
+}
+
+// 迟到的进度不能改写重试任务，失败时要停在出错的步骤并保留已用时间。
+func TestBackgroundShareDetailsRejectStaleUpdatesAndPreserveFailure(t *testing.T) {
+	task := newTestApp().newBackgroundTask("Song", T("Online Sharing"))
+	task.kind = backgroundTaskShare
+	generation := task.generation
+	if !task.updateShareStep(generation, T("Processing online share…"), T("The service is processing audio and creating a listening link.")) {
+		t.Fatal("could not start processing step")
+	}
+	if task.updateShareStep(generation+1, T("Online link ready"), T("The listening link is ready to open or copy.")) {
+		t.Fatal("accepted an update from a stale generation")
+	}
+	start := task.shareSteps[0].startedAt
+	if !task.updateShareStepElapsed(generation, start.Add(30*time.Second)) {
+		t.Fatal("could not advance elapsed time")
+	}
+	if task.updateShareStepElapsed(generation, start.Add(15*time.Second)) {
+		t.Fatal("elapsed time moved backwards")
+	}
+	if !task.update(generation, backgroundTaskFailed, T("Could not publish online share")) {
+		t.Fatal("could not finish task as failed")
+	}
+	if task.shareSteps[0].state != backgroundTaskFailed || task.shareSteps[0].elapsed < 30*time.Second {
+		t.Fatalf("failed task lost its last step or duration: %+v", task.shareSteps[0])
+	}
+	if task.updateShareStep(generation, T("Online link ready"), T("The listening link is ready to open or copy.")) {
+		t.Fatal("accepted a stage update after task completion")
+	}
+}
+
+// 回退上传完成后，服务端还在处理，不能把上传的 100% 当作分享完成。
+func TestBackgroundShareDetailsAfterUpload(t *testing.T) {
+	a := newTestApp()
+	posted := posts(a)
+	task := a.newBackgroundTask("Song", T("Online Sharing"))
+	task.kind = backgroundTaskShare
+	draft := &shareDraft{backgroundTask: task}
+	report := a.shareUploadProgress(task, task.generation)
+	for _, written := range []int64{25, 100} {
+		report(written, 100)
+		runPost(t, posted)
+		if task.progress == nil || *task.progress != float64(written)/100 || len(task.shareSteps) != 1 {
+			t.Fatalf("upload progress lost or duplicated at %d%%", written)
+		}
+	}
+	a.updateBackgroundShareStep(draft, task.generation, T("Processing online share…"), onlineShareProcessingDetail("processing"))
+	if task.progress != nil && *task.progress >= 0 {
+		t.Fatalf("processing retained upload progress: %v", *task.progress)
+	}
+}
+
 // 折叠入口随任务完成、失败和重试更新状态，并能展开任务中心。
 func TestBackgroundTaskCollapsedStatus(t *testing.T) {
 	a := newTestApp()
@@ -416,6 +508,26 @@ func TestBackgroundTaskFrame(t *testing.T) {
 		tester.SetDark(size.dark)
 		settled(tester)
 		saveFrame(t, dir, size.name, tester.Image())
+	}
+	// 以独立任务展示处理中的详情，不改变下面的完成态与折叠态样本。
+	progress := newTestApp()
+	progress.account = a.account
+	progressTracks := framesTracks(progress)
+	progress.home = &music.Browse{Sections: []music.Section{{Title: "精选歌曲", Tracks: progressTracks}}}
+	progress.pl.Cue(progressTracks)
+	sharing := progress.newBackgroundTask("北方的夜", T("Online Sharing")+" · Slow Tide")
+	sharing.kind, sharing.shareDetailsOpen = backgroundTaskShare, true
+	sharing.open, sharing.cancel = func() {}, func() {}
+	sharing.updateShareStep(sharing.generation, T("Checking existing shares…"), T("Checking whether a reusable listening link already exists."))
+	sharing.updateShareStep(sharing.generation, T("Preparing online share…"), T("Preparing local audio for upload."))
+	sharing.updateShareStep(sharing.generation, T("Uploading online share…"), Tf("Uploaded audio: %d%%.", 100))
+	sharing.updateShareStep(sharing.generation, T("Processing online share…"), onlineShareProcessingDetail("processing"))
+	sharing.updateShareStepElapsed(sharing.generation, sharing.shareSteps[3].startedAt.Add(17*time.Second))
+	for _, dark := range []bool{false, true} {
+		preview := ui.NewTester(progress.view, 880, 580)
+		preview.SetDark(dark)
+		settled(preview)
+		saveFrame(t, dir, fmt.Sprintf("background-share-progress-dark-%t.png", dark), preview.Image())
 	}
 	running := a.newBackgroundTask(T("Online Sharing"), "Slow Tide · The Polar Lights")
 	running.status = T("Uploading online share…")

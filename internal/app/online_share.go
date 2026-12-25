@@ -108,9 +108,10 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 	task.open = func() { a.openBackgroundShare(draft) }
 	task.key = taskKey
 	task.state, task.status, task.hidden = backgroundTaskRunning, draft.status, false
-	// 检查、准备和服务端处理都没有真实比例，先给长度未知的活动条；上传时才换成字节进度。
-	task.progress = shareIndeterminateProgress()
 	task.generation++
+	task.shareSteps = nil
+	task.shareDetailsOpen = true
+	task.updateShareStep(task.generation, T("Checking existing shares…"), T("Checking whether a reusable listening link already exists."))
 	// 只绑定一次原图，编辑器复用链接时校验失败也不能改写它。
 	task.retry = func() { a.retryBackgroundShare(draft) }
 	draft.shareClient = client
@@ -120,6 +121,7 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		card := a.shareImageCard(draft)
 		draft.cardSnapshot = &card
 	}
+
 	generation := task.generation
 	task.cancel = func() {
 		cancel()
@@ -143,6 +145,7 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		}},
 	}
 	draft.closeSheet()
+	go a.trackBackgroundShareElapsed(ctx, task, generation)
 	go func() {
 		defer cancel()
 		// 查询放在下载之前，重新打开面板或重启应用也能直接复用服务端的有效快照。
@@ -161,15 +164,10 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 			return
 		}
 		a.post(func() {
-			if !a.quitting && task.update(generation, backgroundTaskRunning, T("Preparing online share…")) {
+			if !a.quitting && a.updateBackgroundShareStep(draft, generation, T("Preparing online share…"), T("Preparing the audio source and share request.")) {
 				// 只有同一份已发布快照被服务端判为不可复用，才让旧二维码失效。
 				if draft.onlinePublishedSnapshot == requestSnapshot {
 					draft.onlineURL, draft.onlinePublishedSnapshot = "", ""
-				}
-				draft.status = T("Preparing online share…")
-				task.status = draft.status
-				if a.sharing == draft {
-					bump(a.shareRev)
 				}
 			}
 		})
@@ -191,11 +189,19 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 			}
 			remote = shareRemoteAudioFromStream(track, stream)
 		}
-		// 只有服务端代下失败（直链过期、CDN 拒绝）才准备音频；闭包写到上面创建的临时目录。
+		report := func(label, detail string) {
+			a.post(func() {
+				if !a.quitting {
+					a.updateBackgroundShareStep(draft, generation, label, detail)
+				}
+			})
+		}
+		// 本地音源和服务端代下失败后的补传共用准备流程，仅在真正需要上传时执行。
 		prepareAudio := func(prepareCtx context.Context) (string, error) {
 			if err := prepareCtx.Err(); err != nil {
 				return "", err
 			}
+			report(T("Preparing online share…"), T("Preparing local audio for upload."))
 			song, err := player.FindSongWithStream(source, track, quality, resolved)
 			if err != nil {
 				return "", err
@@ -205,23 +211,12 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 			if err := song.SaveToContext(prepareCtx, audioPath); err != nil {
 				return "", err
 			}
+			report(T("Uploading online share…"), T("Uploading audio…"))
 			return audioPath, nil
 		}
-		a.post(func() {
-			if a.quitting {
-				return
-			}
-			status := T("Uploading online share…")
-			if remote != nil {
-				status = T("Preparing online share…")
-			}
-			if task.update(generation, backgroundTaskRunning, status) {
-				draft.status = task.status
-				if a.sharing == draft {
-					bump(a.shareRev)
-				}
-			}
-		})
+		if remote != nil {
+			report(T("Preparing online share…"), T("The service will try to fetch the audio directly from its source."))
+		}
 
 		uploadProgress := a.shareUploadProgress(task, generation)
 		result, err := client.create(ctx, idempotencyKey, metadata, cover, "image/png", remote, prepareAudio, uploadProgress)
@@ -230,23 +225,22 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 			a.post(func() {
 				if !a.quitting && !task.removed && task.generation == generation && task.state == backgroundTaskRunning {
 					draft.onlineID = shareID
-					// 服务端接管后不再有客户端字节进度，换回长度未知的活动条。
-					task.progress = shareIndeterminateProgress()
 				}
 			})
 		}
 		if err == nil && result.URL == "" && result.Status != "failed" && !result.gone() {
-			a.post(func() {
-				if !a.quitting && task.update(generation, backgroundTaskRunning, T("Processing online share…")) {
-					draft.status = T("Processing online share…")
-					task.status = draft.status
-					if a.sharing == draft {
-						bump(a.shareRev)
-					}
-				}
-			})
 			fallbackUploaded := false
+			lastServiceStatus := ""
 			for result.URL == "" && result.Status != "failed" && !result.gone() {
+				// 首次提交与回退上传共用这个入口，终态不再误报一次“处理中”。
+				if result.Status != lastServiceStatus {
+					lastServiceStatus = result.Status
+					label := T("Processing online share…")
+					if result.Status == "fetching" {
+						label = T("Share service is downloading audio…")
+					}
+					report(label, onlineShareProcessingDetail(result.Status))
+				}
 				select {
 				case <-ctx.Done():
 					err = ctx.Err()
@@ -264,15 +258,8 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 				// 服务端代下失败会退回 awaiting_upload；这里补一次上传，不把直链问题暴露给用户。
 				if result.Status == "awaiting_upload" && remote != nil && !fallbackUploaded {
 					fallbackUploaded = true
-					a.post(func() {
-						if !a.quitting && task.update(generation, backgroundTaskRunning, T("Uploading online share…")) {
-							draft.status = task.status
-							if a.sharing == draft {
-								bump(a.shareRev)
-							}
-						}
-					})
-					uploaded, uploadErr := client.uploadAudioFor(ctx, result.ID, prepareAudio, uploadProgress)
+					lastServiceStatus = ""
+					uploaded, uploadErr := client.uploadAudioFor(ctx, result.ID, prepareAudio, a.shareUploadProgress(task, generation))
 					if uploadErr != nil {
 						err = uploadErr
 						break
@@ -326,7 +313,48 @@ func savePreviewAudio(ctx context.Context, song *player.Song) (string, error) {
 	return path, nil
 }
 
-// shareIndeterminateProgress 表示长度未知：ui.Progress 用负值画活动动画。
+func (a *app) trackBackgroundShareElapsed(ctx context.Context, task *backgroundTask, generation uint64) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			a.post(func() {
+				if !a.quitting {
+					task.updateShareStepElapsed(generation, now)
+				}
+			})
+		}
+	}
+}
+
+func (a *app) updateBackgroundShareStep(draft *shareDraft, generation uint64, label, detail string) bool {
+	if draft == nil || draft.backgroundTask == nil || !draft.backgroundTask.updateShareStep(generation, label, detail) {
+		return false
+	}
+	draft.status = draft.backgroundTask.status
+	if a.sharing == draft {
+		bump(a.shareRev)
+	}
+	return true
+}
+
+func onlineShareProcessingDetail(status string) string {
+	switch status {
+	case "fetching":
+		return T("The service is fetching audio from the source.")
+	case "awaiting_upload":
+		return T("The service needs an audio upload from this device.")
+	case "processing":
+		return T("The service is processing audio and creating a listening link.")
+	default:
+		return T("The service is preparing the listening link.")
+	}
+}
+
+// 非上传阶段没有字节比例，负值表示只显示任务的进行中图标。
 func shareIndeterminateProgress() *float64 {
 	value := -1.0
 	return &value
@@ -346,10 +374,10 @@ func (a *app) shareUploadProgress(task *backgroundTask, generation uint64) func(
 		lastPercent = percent
 		value := float64(written) / float64(total)
 		a.post(func() {
-			if !a.quitting && task.generation == generation && task.state == backgroundTaskRunning {
-				task.progress = &value
-				bump(a.tasksRev)
+			if a.quitting || !task.updateShareStep(generation, T("Uploading online share…"), Tf("Uploaded audio: %d%%.", percent)) {
+				return
 			}
+			task.progress = &value
 		})
 	}
 }
@@ -413,6 +441,7 @@ func (a *app) finishOnlineShare(draft *shareDraft, result *shareResult, err erro
 		draft.onlineRequestKey = ""
 		draft.status = T("Online link ready")
 		if task != nil {
+			task.updateShareStep(generation, T("Online link ready"), T("The listening link is ready to open or copy."))
 			task.update(generation, backgroundTaskSucceeded, draft.status)
 		}
 		a.requestShareRenderFor(draft)
