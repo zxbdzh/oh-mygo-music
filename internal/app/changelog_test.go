@@ -169,12 +169,38 @@ func TestReleaseNotesPageExpands(t *testing.T) {
 	}
 }
 
+// A long changelog must not push either action below the compact window.
+func TestWhatsNewActions(t *testing.T) {
+	for _, all := range []bool{false, true} {
+		a := newTestApp()
+		a.releaseNotes = parseReleaseNotes(testReleaseNotes)
+		a.releaseNotesOpen = map[string]bool{}
+		a.whatsNew.entries = a.releaseNotes
+		a.whatsNew.entries[0].Lines = strings.Split(strings.Repeat("An update to the player.\n", 45), "\n")
+		ensureSignal(&a.whatsNew.open).Set(true)
+		a.settingsQuery = "old filter"
+		tt := ui.NewTester(a.view, 880, 580)
+		settled(tt)
+		action := T("Done")
+		if all {
+			action = T("All Release Notes")
+		}
+		if err := tt.Click(action); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
+		if a.whatsNew.open.Peek() || a.inSettings() != all || all && (a.settingsPage != "changelog" || a.settingsQuery != "") {
+			t.Fatalf("%q: open=%v page=%s query=%s", action, a.whatsNew.open.Peek(), a.settingsPage, a.settingsQuery)
+		}
+	}
+}
+
 // With MM_FRAMES set, saves the update dialog and the Release Notes page.
 func TestReleaseNotesFrames(t *testing.T) {
 	dir := framesDir(t)
-	fakeVersion(t, "1.0.2")
 	a := newTestApp()
 	a.releaseNotes = parseReleaseNotes(readReleaseNotesForFrame(t))
+	fakeVersion(t, a.releaseNotes[0].Version)
 	a.releaseNotesOpen = map[string]bool{a.releaseNotes[0].Version: true}
 	// 截图用在中文界面下，和更新日志正文一致。
 	language := i18n.Language()
@@ -189,18 +215,32 @@ func TestReleaseNotesFrames(t *testing.T) {
 	whatsNew := ui.NewTester(a.view, 900, 700)
 	settled(whatsNew)
 	saveFrame(t, dir, "whats-new.png", whatsNew.Image())
+	whatsNew.SetDark(true)
+	whatsNew.Resize(880, 580)
+	settled(whatsNew)
+	saveFrame(t, dir, "whats-new-dark.png", whatsNew.Image())
 	a.whatsNew.open.Set(false)
-	a.settingsPage = "changelog"
-	tt := ui.NewTester(a.settingsView, 900, 700)
+	a.whatsNew.entries = entries[:1]
+	a.whatsNew.open.Set(true)
+	single := ui.NewTester(a.view, 880, 580)
+	settled(single)
+	saveFrame(t, dir, "single.png", single.Image())
+	a.whatsNew.open.Set(false)
+	a.open(route{page: pageSettings, id: "changelog"})
+	tt := ui.NewTester(a.view, 900, 700)
 	settled(tt)
 	saveFrame(t, dir, "release-notes.png", tt.Image())
 	checks, downloads, checked := true, false, 0
 	defer fakeUpdater(&checks, &downloads, &checked)()
-	a.settingsPage = "updates"
+	a.open(route{page: pageSettings, id: "updates"})
 	a.updates = true
-	updates := ui.NewTester(a.settingsView, 900, 760)
+	updates := ui.NewTester(a.view, 900, 760)
 	settled(updates)
 	saveFrame(t, dir, "updates.png", updates.Image())
+	updates.SetDark(true)
+	updates.Resize(880, 580)
+	settled(updates)
+	saveFrame(t, dir, "updates-dark.png", updates.Image())
 }
 
 // readReleaseNotesForFrame 读仓库里的更新日志，截图里才有真实的条目。

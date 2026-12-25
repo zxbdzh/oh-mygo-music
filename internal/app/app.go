@@ -915,7 +915,8 @@ func Run() error {
 		cacheUsed:   -1,
 		logPath:     logPath,
 	}
-	a.useUpdater(i18n.Resolve(loadSettings().Language, systemLanguages()))
+	i18n.SetLanguage(i18n.Resolve(loadSettings().Language, systemLanguages()))
+	a.useUpdater()
 	mygo.App.WhenReady(func() {
 		a.settings = loadSettings()
 		a.settings.applyGlass()

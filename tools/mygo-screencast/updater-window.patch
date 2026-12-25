@@ -1,0 +1,275 @@
+--- a/plugins/updater/nativewindow.go
++++ b/plugins/updater/nativewindow.go
+@@ -4,4 +4,5 @@
+ 	"math"
+ 	"slices"
++	"strconv"
+ 
+ 	"github.com/egoist/mygo/plugins/updater/internal/frontend"
+@@ -106,7 +107,7 @@
+ // in the page of package updater.
+ const (
+-	padTop, padSide, padBottom = 18, 20, 20
+-	iconSize, iconGap          = 64, 18
+-	footGap                    = 12
++	padTop, padSide, padBottom = 22, 24, 20
++	iconSize, iconGap          = 56, 16
++	footGap                    = 18
+ 	asideGap                   = 40
+ )
+@@ -131,14 +132,9 @@
+ // parts makes the parts of the view v.
+ func (w *window) parts(c *ui.Context, v frontend.View) {
+-	top := style.Of(style.Grow(1), style.Gap(iconGap), style.Align(style.Start))
++	body := style.Of(style.Gap(14), style.NoShrink(true))
+ 	if v.Release {
+-		top = style.Of(top, style.Align(style.Stretch))
++		body = style.Of(body, style.Grow(1), style.Shrink(1), style.MinHeight(0))
+ 	}
+-	w.row(top).Children(func() {
+-		if w.icon != nil {
+-			ui.Image(w.icon).Style(style.Width(iconSize), style.Height(iconSize), style.NoShrink(true), style.AlignSelf(style.Start))
+-		}
+-		w.body = ui.Column().Style(style.Grow(1)).Children(func() { w.content(c, v) })
+-	})
++	w.body = ui.Column().Style(body).Children(func() { w.content(c, v) })
+ 	w.shown = w.shown[:0]
+ 	foot := style.Of(style.Gap(10), style.NoShrink(true))
+@@ -163,35 +159,60 @@
+ }
+ 
+-// content makes the texts, progress bar, release notes and checkbox of
+-// the view.
+-func (w *window) content(c *ui.Context, v frontend.View) {
+-	small := rem(c, 11)
+-	ui.Text(v.Title).Style(style.FontWeight(style.Bold), style.Padding(0, 0, 4, 0))
+-	if v.Message != "" {
+-		ui.Text(v.Message).Style(style.Padding(0, 0, 6, 0))
++// ReleaseCover draws the same sleeve in the updater and the app's release history.
++func ReleaseCover(icon *ui.Bitmap, size float32) {
++	if icon == nil {
++		return
+ 	}
+-	if v.Bar {
+-		ui.Box().Style(style.Padding(6, 0, 4, 0)).Children(func() {
+-			ui.ProgressBar(w.progress.Get).Label(v.Title)
++	ui.Box().Style(style.Width(size*1.54), style.Height(size), style.NoShrink(true)).Children(func() {
++		ui.Box().Style(style.Position(style.Absolute), style.Right(0), style.Top(size*0.03), style.Width(size*0.94), style.Height(size*0.94)).Draw(func(p *ui.Painter, r ui.Rect) {
++			// The label and grooves peek out from behind the sleeve.
++			ring := func(scale float32, ink style.Color) {
++				d := r.W * scale
++				p.Fill(ui.Rect{X: r.X + (r.W-d)/2, Y: r.Y + (r.H-d)/2, W: d, H: d}, ink, d/2)
++			}
++			ring(1, style.Hex("#596479"))
++			for _, scale := range []float32{0.96, 0.85, 0.74, 0.63, 0.52} {
++				ring(scale, style.Hex("#192334"))
++				ring(scale-0.075, style.Hex("#344157"))
++			}
++			ring(0.42, style.Hex("#192334"))
++			ring(0.36, style.Hex("#62c5ff"))
++			ring(0.08, style.Hex("#192334"))
++		})
++		ui.Image(icon).Style(style.Width(size), style.Height(size), style.Radius(size*0.22),
++			style.Background(style.Hex("#ffffff")), style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(12, 24, 46, 0.16)}))
++	})
++}
++
++// Keep the notes full-width, with only their contents scrolling.
++func (w *window) content(c *ui.Context, v frontend.View) {
++	ui.Row().Style(style.Align(style.Center), style.Gap(iconGap), style.NoShrink(true)).Children(func() {
++		ReleaseCover(w.icon, iconSize)
++		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
++			ui.Text(v.Title).Style(style.FontSize(rem(c, 20)), style.FontWeight(700))
++			if v.Message != "" {
++				ui.Text(v.Message).Style(style.FontSize(rem(c, 13)), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.35))
++			}
+ 		})
++	})
++	if v.Bar {
++		ui.ProgressBar(w.progress.Get).Label(v.Title).Style(style.Height(7), style.Radius(4))
+ 	}
+ 	if v.Detail != "" {
+-		// All of it, however long: the window grows to fit it, and a
+-		// tooltip would cover the title.
+-		ui.Text(v.Detail).Style(style.FontSize(small), style.TextColor(style.Palette.TextMuted)).Selectable()
++		ui.Text(v.Detail).Style(style.FontSize(rem(c, 12)), style.TextColor(style.Palette.TextMuted)).Selectable()
+ 	}
+ 	if len(v.Notes) > 0 {
+-		ui.Column().Style(style.Grow(1), style.Padding(6, 0, 0, 0)).Children(func() {
+-			ui.Text(w.texts.ReleaseNotes).Style(style.FontSize(small), style.FontWeight(style.Bold), style.Padding(0, 0, 4, 0))
+-			ui.ScrollView().Style(style.Grow(1), style.Background(panel), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+-				style.Padding(8, 12)).Children(func() {
+-				notes(c, v.Notes)
+-			})
++		ui.Row().Style(style.Align(style.Center), style.Gap(8), style.NoShrink(true)).Children(func() {
++			ui.Text(w.texts.ReleaseNotes).Style(style.FontSize(rem(c, 14)), style.FontWeight(650))
++			if len(v.Notes) == 1 && v.Notes[0].Kind == markdown.List {
++				ui.Text(strconv.Itoa(len(v.Notes[0].Items))).Style(style.FontSize(rem(c, 12)), style.FontWeight(600),
++					style.Padding(1, 7), style.Radius(10), style.Background(style.LightDark(style.Hex("#e3edfc"), style.Hex("#233652"))), style.TextColor(style.Palette.Accent))
++			}
+ 		})
++		ui.ScrollView().Style(style.Grow(1), style.MinHeight(0), style.Background(panel), style.Radius(10),
++			style.Padding(14, 16, 14, 10), style.FontSize(rem(c, 14))).Children(func() { notes(c, v.Notes) })
+ 	}
+ 	if v.Checkbox {
+-		w.row(style.Padding(10, 0, 0, 0)).Children(func() {
+-			ui.Checkbox(w.checked, w.texts.AutomaticDownloads)
+-		})
++		ui.Checkbox(w.checked, w.texts.AutomaticDownloads).Style(style.TextColor(style.Palette.TextMuted))
+ 	}
+ }
+@@ -199,6 +220,6 @@
+ // makeButtons makes the buttons of the view set aside, or the others.
+ func (w *window) makeButtons(c *ui.Context, v frontend.View, aside bool) {
+-	height := float32(math.Round(float64(rem(c, 24))))
+-	look := style.Of(style.Padding(0, 14), style.Height(height), style.MinWidth(84), style.NoWrap(true))
++	height := float32(math.Round(float64(rem(c, 36))))
++	look := style.Of(style.Padding(0, 16), style.Height(height), style.MinWidth(90), style.Radius(9), style.FontWeight(550), style.NoWrap(true))
+ 	for _, b := range v.Buttons {
+ 		if b.Aside != aside {
+@@ -208,6 +229,8 @@
+ 		if b.Default {
+ 			e = ui.PrimaryButton(b.Label).Style(look)
++		} else if b.Aside {
++			e = ui.Button(b.Label).Style(look, style.Padding(0, 6), style.MinWidth(0), style.BorderWidth(0), style.Background(style.Palette.Background), style.TextColor(style.Palette.TextMuted))
+ 		} else {
+-			e = ui.Button(b.Label).Style(look, style.Shadow(style.BoxShadow{Y: 1, Blur: 1, Color: style.RGBA(0, 0, 0, 0.08)}))
++			e = ui.Button(b.Label).Style(look)
+ 		}
+ 		prompt := v.Prompt
+@@ -263,7 +286,4 @@
+ 	}
+ 	height := padTop + b.H + footGap + max(a.H, f.H) + padBottom
+-	if w.icon != nil {
+-		height = max(height, padTop+iconSize+footGap+max(a.H, f.H)+padBottom)
+-	}
+ 	size := [2]int{int(math.Ceil(float64(width))), int(math.Ceil(float64(height)))}
+ 	if size != w.fitted {
+@@ -273,6 +293,5 @@
+ }
+ 
+-// theme returns the look of the update window, that of the page of
+-// package updater, over base.
++// theme keeps the system appearance while matching the player.
+ func theme(base *ui.Theme) *ui.Theme {
+ 	t := *base
+@@ -280,14 +299,14 @@
+ 	if t.Dark {
+ 		t.Background = style.Hex(dark)
+-		t.Surface = style.Hex("#5b5b5f")
+-		t.Border = style.RGBA(255, 255, 255, 0.15)
+-		t.Text, t.TextMuted = style.Hex("#f5f5f7"), style.Hex("#98989d")
+-		t.Accent = style.Hex("#0a84ff")
++		t.Surface = style.Hex("#2d3036")
++		t.Border = style.RGBA(255, 255, 255, 0.14)
++		t.Text, t.TextMuted = style.Hex("#f6f6f6"), style.Hex("#b2b5bd")
++		t.Accent, t.AccentText = style.Hex("#94bbff"), style.Hex("#17181a")
+ 	} else {
+ 		t.Background = style.Hex(light)
+ 		t.Surface = style.Hex("#ffffff")
+-		t.Border = style.RGBA(0, 0, 0, 0.15)
+-		t.Text, t.TextMuted = style.Hex("#1d1d1f"), style.Hex("#6e6e73")
+-		t.Accent = style.Hex("#007aff")
++		t.Border = style.RGBA(17, 24, 40, 0.12)
++		t.Text, t.TextMuted = style.Hex("#191b20"), style.Hex("#505560")
++		t.Accent = style.Hex("#1b59ac")
+ 	}
+ 	black := style.RGB(0, 0, 0)
+@@ -300,5 +319,5 @@
+ // panel is the background of the release notes, and track that of code.
+ var (
+-	panel = style.LightDark(style.Hex("#ffffff"), style.Hex("#141414"))
++	panel = style.LightDark(style.Hex("#eef1f6"), style.Hex("#202329"))
+ 	track = style.LightDark(style.RGBA(0, 0, 0, 0.1), style.RGBA(255, 255, 255, 0.12))
+ )
+--- a/plugins/updater/nativewindow_test.go
++++ b/plugins/updater/nativewindow_test.go
+@@ -317,8 +317,8 @@
+ 		t.Errorf("texts at %v, Skip at %v, Later at %v, Install at %v", body, skip, later, install)
+ 	}
+-	// The checkbox starts where the texts' column does, within it.
++	// The checkbox lines up with the full-width notes, not the indented title.
+ 	box := find(s.texts.AutomaticDownloads)
+-	if box.X != body.X || box.X+box.W > body.X+body.W {
+-		t.Errorf("the checkbox at %v in %v", box, body)
++	if box.X != padSide || box.X+box.W > body.X+body.W {
++		t.Errorf("the checkbox at %v extends beyond the notes", box)
+ 	}
+ 	if bullet, item := find("•"), find("An English item"); bullet.X > item.X {
+@@ -347,4 +347,20 @@
+ 	}
+ }
++
++// Long notes leave the checkbox and the install action reachable without scrolling.
++func TestLongReleaseActions(t *testing.T) {
++	v := available(1, strings.Repeat("- One item in a long release.\n", 80))
++	s := newFakeSession(v)
++	_, tt := show(s, frontend.ReleaseWidth, frontend.ReleaseHeight)
++	if err := tt.Click(s.texts.AutomaticDownloads); err != nil {
++		t.Fatal(err)
++	}
++	if err := tt.Click(v.Buttons[2].Label); err != nil {
++		t.Fatal(err)
++	}
++	if got := s.answers(); !slices.Equal(got, []fakeResponse{{1, frontend.Install, true}}) {
++		t.Fatalf("responses %v", got)
++	}
++}
+ 
+ // A download's progress moving makes nothing again: the bar paints.
+--- a/plugins/updater/notes.go
++++ b/plugins/updater/notes.go
+@@ -92,5 +92,5 @@
+ 		n.paragraph(b.Inlines, style.Of(style.FontSize(rem(c, size)), style.FontWeight(style.Bold)))
+ 	case markdown.List:
+-		ui.Column().Children(func() {
++		ui.Column().Style(style.Gap(10)).Children(func() {
+ 			for i, item := range b.Items {
+ 				ui.Row().Style(style.Align(style.Start)).Children(func() {
+@@ -100,5 +100,5 @@
+ 					}
+ 					// The marker ends next to the item.
+-					ui.Text(marker).Style(style.Width(20), style.NoShrink(true), style.TextAlign(style.End), style.Padding(0, 6, 0, 0))
++					ui.Text(marker).Style(style.Width(22), style.NoShrink(true), style.TextAlign(style.End), style.Padding(0, 9, 0, 0), style.LineHeight(1.5), style.TextColor(style.Palette.Accent))
+ 					ui.Column().Style(style.Grow(1)).Children(func() { n.blocks(c, item, true, depth+1) })
+ 				})
+@@ -128,5 +128,5 @@
+ 		align = style.End
+ 	}
+-	ui.RichText(func() { n.runs(inlines, style.Attr{}, "") }).Style(st, style.TextAlign(align)).Selectable()
++	ui.RichText(func() { n.runs(inlines, style.Attr{}, "") }).Style(style.LineHeight(1.5), st, style.TextAlign(align)).Selectable()
+ }
+ 
+--- a/plugins/updater/session.go
++++ b/plugins/updater/session.go
+@@ -371,4 +371,5 @@
+ 		v.Progress = float64(downloaded) / float64(total)
+ 		v.Message = fmt.Sprintf(t.Progress, t.megabytes(downloaded), t.megabytes(total))
++		v.Message = fmt.Sprintf("%.0f%%    %s", 100*min(1, v.Progress), v.Message)
+ 	}
+ 	return v
+--- a/plugins/updater/updater_test.go
++++ b/plugins/updater/updater_test.go
+@@ -190,5 +190,5 @@
+ 		return v.Progress == 0.25
+ 	})
+-	if v.Message != "5.0 MB of 20.0 MB" || !v.Bar || v.Release {
++	if !strings.HasPrefix(v.Message, "25%") || !strings.Contains(v.Message, "5.0 MB of 20.0 MB") || !v.Bar || v.Release {
+ 		t.Errorf("downloading view: %+v", v)
+ 	}
+--- a/plugins/updater/internal/frontend/frontend.go
++++ b/plugins/updater/internal/frontend/frontend.go
+@@ -201,11 +201,9 @@
+ }
+ 
+-// Background returns the light and dark colors of the update window: the
+-// gray of dialogs on macOS, and white elsewhere, where the title bar above
+-// it is light.
++// Background returns the light and dark colors of the update window.
+ func Background() (light, dark string) {
+ 	if runtime.GOOS == "darwin" {
+ 		return "#ececec", "#1e1e1e"
+ 	}
+-	return "#fff", "#1e1e1e"
++	return "#fafafa", "#141517"
+ }

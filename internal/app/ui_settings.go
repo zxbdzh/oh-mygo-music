@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo"
 	mygostyle "github.com/egoist/mygo/style"
@@ -1105,12 +1104,13 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		}
 	})
 	add("updates", T("Updates and About"), iconRefresh, 2, func(row settingsRow, block settingsBlock) {
+		check := T("Check for Updates")
+		version := strings.TrimSpace(whatsNewVersion())
+		block(strings.Join([]string{productName, Tf("Current Version %s", version), check, T("Website")}, " "), func() {
+			a.updateHeader(version, check)
+		})
 		if a.updates {
-			desc := T("Check at startup and daily. Show a window when an update is available")
-			if t := lastUpdateCheck(); !t.IsZero() {
-				desc = Tf("Check at startup and daily. Show a window when an update is available. Last checked: %s", i18n.Ago(t, time.Now()))
-			}
-			row(T("Check for Updates Automatically"), desc, func() {
+			row(T("Check for Updates Automatically"), T("Check at startup and daily. Show a window when an update is available"), func() {
 				on := ui.NewSignal(updateChecks())
 				glassSwitch(on, "").Label(T("Check for Updates Automatically")).Key("update-checks").OnChange(func() {
 					setUpdateChecks(on.Peek())
@@ -1137,11 +1137,6 @@ func (a *app) settingsSections(p palette) []settingsSection {
 					a.changed()
 				})
 			})
-			row(Tf("Current Version %s", mygo.App.Version()), "", func() {
-				actionButton(T("Check for Updates")).Key("check-updates").OnClick(func() {
-					checkForUpdates()
-				})
-			})
 		}
 		row(T("Release Notes"), T("What changed in every version, newest first"), func() {
 			actionButton(T("Open")).Key("open-release-notes").OnClick(func() {
@@ -1149,7 +1144,6 @@ func (a *app) settingsSections(p palette) []settingsSection {
 				bump(a.settingsRev)
 			})
 		})
-		row(productName, mygo.App.Version(), func() { ui.Link(T("Website"), "https://github.com/zxbdzh/oh-mygo-music") })
 	})
 	add("changelog", T("Release Notes"), iconRefresh, 2, func(_ settingsRow, block settingsBlock) { a.releaseNotesPage(block) })
 	return sections

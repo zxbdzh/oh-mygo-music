@@ -13,15 +13,18 @@ import (
 func fakeUpdater(checks, downloads *bool, checked *int) func() {
 	check, getChecks, setChecks := checkForUpdates, updateChecks, setUpdateChecks
 	getDownloads, setDownloads, last := updateDownloads, setUpdateDownloads, lastUpdateCheck
+	available := availableUpdate
 	checkForUpdates = func() { *checked++ }
 	updateChecks = func() bool { return *checks }
 	setUpdateChecks = func(on bool) { *checks = on }
 	updateDownloads = func() bool { return *downloads }
 	setUpdateDownloads = func(on bool) { *downloads = on }
 	lastUpdateCheck = func() time.Time { return time.Time{} }
+	availableUpdate = func() string { return "" }
 	return func() {
 		checkForUpdates, updateChecks, setUpdateChecks = check, getChecks, setChecks
 		updateDownloads, setUpdateDownloads, lastUpdateCheck = getDownloads, setDownloads, last
+		availableUpdate = available
 	}
 }
 

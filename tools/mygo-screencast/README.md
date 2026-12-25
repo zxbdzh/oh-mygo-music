@@ -16,13 +16,15 @@ bash tools/mygo-screencast/patch.sh
 脚本会：
 
 1. 按 `go.mod` 里的版本复制一份 mygo 模块到 `.cache/mygo-<version>`；
-2. 应用本目录下的全部补丁（`screencast`、`ui-row-height`、`glass-force`、`menu-material`、`reduce-motion`、`updater-launch`）；
+2. 应用本目录下的全部补丁（`screencast`、`ui-row-height`、`glass-force`、`menu-material`、`reduce-motion`、`updater-launch`、`updater-window`）；
 3. 生成 `go.work` 指向这份副本。
 
 `ui-row-height.patch` 修的是虚拟列表的行高：`full` 原先按行自己的
 max-content 宽度量高，`Fr(1)` 分列的网格行因此量得过矮（1240 宽下实测少 60 余像素），
 下一段标题和上一行的卡片说明叠在一起。行本来总是按视图宽度排布，所以改成按
 `rowWidth()` 量高。
+
+`updater-window.patch` 让原生更新窗口与播放器共用唱片封套，更新说明独立滚动，下载时显示百分比。
 
 `updater-launch.patch` 为自动更新增加启动提示选项：应用就绪后立即检查，有新版才显示窗口。
 已开启自动下载安装时显示进度，跳过版本和关闭自动检查的选择仍然有效。后续检查仍在后台进行。

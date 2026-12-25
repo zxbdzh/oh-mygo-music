@@ -5,8 +5,12 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"mygo-music/internal/buildinfo"
+	"mygo-music/internal/i18n"
 )
 
 // whatsNewVersion 是这次运行的版本，测试替换它：未打包时框架报不出版本。
@@ -59,42 +63,115 @@ func (a *app) openWhatsNew() {
 	time.AfterFunc(whatsNewDelay, func() { mygo.RunOnMain(open) })
 }
 
-// whatsNewDialogView 是升级后的「更新内容」：从上次运行到现在，跨过的
-// 每个版本各一段，关掉后本次运行不再出现。
-func (a *app) whatsNewDialogView() {
-	p := a.pal
-	d := &a.whatsNew
-	a.dialog(ensureSignal(&d.open), func(backdrop, panel ui.Element) {
-		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
-		panel.Style(style.Width(460), style.MaxHeight(560), style.Padding(24), style.Radius(18), style.Gap(10),
-			style.Background(p.bg), style.BorderWidth(1), style.BorderColor(p.hairline), style.Shadow(style.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: style.RGBA(0, 0, 0, 0.4)})).Style(style.Enter(style.Scale(0.94)), style.Exit(style.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))
-		ui.Text(T("What's New")).Style(style.FontSize(17), style.FontWeight(700))
-		if len(d.entries) == 1 {
-			ui.Text(Tf("Updated to %s", versionLabel(d.entries[0]))).Style(style.FontSize(12.5), style.TextColor(p.muted))
-		} else if len(d.entries) > 1 {
-			ui.Text(Tf("Updated to %s · changes in %d versions", versionLabel(d.entries[0]), len(d.entries))).Style(style.FontSize(12.5), style.TextColor(p.muted))
-		}
-		ui.ScrollView().Style(style.Grow(1), style.MaxHeight(360)).Children(func() {
-			for _, v := range d.entries {
-				ui.Column().Style(style.Gap(5), style.Margin(0, 0, 14, 0)).Children(func() {
-					ui.Text("v"+v.Version).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(p.text))
-					for _, line := range v.Lines {
-						ui.Text("• "+line).Style(style.FontSize(12.5), style.TextColor(p.muted), style.LineHeight(1.5))
-					}
+// updateHeader keeps the version and manual check together, ahead of preferences.
+func (a *app) updateHeader(version, check string) {
+	p := appPalette
+	if version == "" {
+		version = buildinfo.Version()
+	}
+	size := ui.Current().Size()
+	narrow := func() bool { return size.Get().Width-settingsNavWidth() < 530 }
+	ui.Row().Style(style.Align(style.Center), style.Gap(16), style.Padding(16), style.Margin(4, 0, 12, 0),
+		style.Radius(12), style.Background(p.subtle), style.When(narrow, style.Direction(style.Vertical), style.Align(style.Start))).Children(func() {
+		ui.Row().Style(style.Grow(1), style.Gap(16), style.Align(style.Center)).Children(func() {
+			updater.ReleaseCover(brandMark, 52)
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(5)).Children(func() {
+				ui.Text(productName).Style(style.FontSize(19), style.FontWeight(700), style.TextColor(p.text))
+				ui.Row().Style(style.Align(style.Center), style.Gap(12), style.Wrap(true)).Children(func() {
+					ui.Text(Tf("Current Version %s", version)).Style(style.FontSize(13), style.TextColor(p.muted))
+					ui.Link(T("Website"), "https://github.com/zxbdzh/oh-mygo-music").Style(style.FontSize(13))
 				})
+			})
+		})
+		if !a.updates {
+			return
+		}
+		ui.Column().Style(style.Gap(5), style.Align(style.End), style.When(narrow, style.Align(style.Start))).Children(func() {
+			pillButton(iconRefresh, check, p.accent, p.onAccent).Key("check-updates").OnClick(func() { checkForUpdates() })
+			if next := availableUpdate(); next != "" {
+				ui.Text(Tf("New version %s", next)).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
+			} else if t := lastUpdateCheck(); !t.IsZero() {
+				ui.Text(Tf("Last checked: %s", i18n.Ago(t, time.Now()))).Style(style.FontSize(12), style.TextColor(p.muted))
 			}
 		})
-		ui.Row().Style(style.Gap(10), style.Justify(style.End)).Children(func() {
-			pillButton(nil, T("All Release Notes"), p.hover.Over(p.bg), p.text).Key("whatsnew-all").OnClick(func() {
-				ensureSignal(&d.open).Set(false)
-				a.settingsPage = "changelog"
-				a.openSettings()
-				bump(a.settingsRev)
-			})
-			pillButton(nil, T("Done"), p.accent, p.onAccent).Key("whatsnew-close").OnClick(func() {
-				ensureSignal(&d.open).Set(false)
+	})
+}
+
+// Only the changes scroll, even when several releases were installed at once.
+func (a *app) whatsNewDialogView() {
+	p, d := a.pal, &a.whatsNew
+	a.dialog(ensureSignal(&d.open), func(backdrop, panel ui.Element) {
+		window := ui.Current().Size()
+		backdrop.Style(style.Background(style.RGBA(10, 16, 30, 0.38)))
+		panel.Style(style.Width(func() float32 { return min(588, window.Get().Width-40) }),
+			style.MaxHeight(func() float32 { return min(540, window.Get().Height-72) }),
+			style.Padding(24), style.Radius(18), style.Gap(18), style.Background(p.bg),
+			style.BorderWidth(1), style.BorderColor(p.hairline),
+			style.Shadow(style.BoxShadow{Y: 18, Blur: 52, Spread: -10, Color: style.RGBA(0, 0, 0, 0.32)}))
+		ui.Row().Style(style.Gap(16), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+			updater.ReleaseCover(brandMark, 56)
+			ui.Column().Style(style.Gap(4), style.Grow(1)).Children(func() {
+				title, subtitle := T("What's New"), ""
+				if len(d.entries) > 0 {
+					title = Tf("Updated to %s", "v"+d.entries[0].Version)
+					subtitle = d.entries[0].Date
+				}
+				if len(d.entries) > 1 {
+					subtitle = Tf("Changes in %d versions", len(d.entries))
+				}
+				ui.Text(title).Style(style.FontSize(20), style.FontWeight(700), style.TextColor(p.text))
+				if subtitle != "" {
+					ui.Text(subtitle).Style(style.FontSize(13), style.TextColor(p.muted))
+				}
 			})
 		})
+		ui.ScrollView().Style(style.Grow(1), style.MinHeight(0), style.Radius(10), style.Padding(16, 18),
+			style.Background(style.LightDark(style.Hex("#eef1f6"), style.Hex("#202329")))).Children(func() {
+			ui.Column().Style(style.Gap(20)).Children(func() {
+				for _, v := range d.entries {
+					ui.Column().Style(style.Gap(10)).Children(func() {
+						ui.Row().Style(style.Align(style.Center), style.Gap(10)).Children(func() {
+							if len(d.entries) == 1 {
+								ui.Text(T("What's New")).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(p.text))
+							} else {
+								releaseTitle(v, p)
+							}
+							ui.Spacer()
+							ui.Text(changeCount(len(v.Lines))).Style(style.FontSize(12), style.TextColor(p.muted))
+						})
+						releaseLines(v, p)
+					})
+				}
+			})
+		})
+		ui.Row().Style(style.Gap(10), style.NoShrink(true), style.Align(style.Center)).Children(func() {
+			pillButton(iconHistory, T("All Release Notes"), p.subtle, p.text).Key("whatsnew-all").OnClick(func() {
+				d.open.Set(false)
+				a.settingsPage, a.settingsQuery = "changelog", ""
+				a.openSettings()
+			})
+			ui.Spacer()
+			pillButton(nil, T("Done"), p.accent, p.onAccent).Key("whatsnew-close").OnClick(func() { d.open.Set(false) })
+		})
+	})
+}
+
+func releaseTitle(v changelogVersion, p palette) {
+	ui.Text("v"+v.Version).Style(style.FontSize(15), style.FontWeight(650), style.TextColor(p.text))
+	if v.Date != "" {
+		ui.Text(v.Date).Style(style.FontSize(12), style.TextColor(p.muted))
+	}
+}
+
+// Keep wrapped text aligned with the first line instead of with the bullet.
+func releaseLines(v changelogVersion, p palette) {
+	ui.Column().Style(style.Gap(10)).Children(func() {
+		for _, line := range v.Lines {
+			ui.Row().Style(style.Align(style.Start), style.Gap(10)).Children(func() {
+				ui.Box().Style(style.Width(5), style.Height(5), style.Radius(3), style.MarginTop(8), style.Background(p.accent), style.NoShrink(true))
+				ui.Text(line).Style(style.Grow(1), style.MinWidth(0), style.FontSize(14), style.TextColor(p.text), style.LineHeight(1.5)).Selectable()
+			})
+		}
 	})
 }
 
@@ -116,17 +193,18 @@ func (a *app) releaseNotesPage(block settingsBlock) {
 func (a *app) releaseNotesRow(v changelogVersion) {
 	p := appPalette
 	open := a.releaseNotesOpen[v.Version]
-	ui.Column().Style(style.Padding(16, 10, 16, 12), style.Gap(6)).Children(func() {
-		head := pressGlass(ui.ButtonBase(), 6).Style(style.Gap(8), style.Align(style.Center), style.Padding(0), style.Radius(6), style.Hover(style.Background(p.hover.Over(p.bg))))
+	ui.Column().Style(style.Gap(6), style.Margin(0, 0, 6, 0)).Children(func() {
+		head := pressGlass(ui.ButtonBase(), 8).Style(style.Gap(10), style.Align(style.Center), style.Padding(12), style.Radius(8),
+			style.Hover(style.Background(p.hover.Over(p.bg))))
+		if open {
+			head.Style(style.Background(p.subtle))
+		}
 		head.OnClick(func() {
 			a.releaseNotesOpen[v.Version] = !open
 			bump(a.settingsRev)
 		})
 		head.Children(func() {
-			ui.Text("v"+v.Version).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text))
-			if v.Date != "" {
-				ui.Text(v.Date).Style(style.FontSize(12), style.TextColor(p.faint))
-			}
+			releaseTitle(v, p)
 			ui.Box().Style(style.Grow(1))
 			ui.Text(changeCount(len(v.Lines))).Style(style.FontSize(11.5), style.TextColor(p.faint))
 			turn := 0.0
@@ -138,9 +216,7 @@ func (a *app) releaseNotesRow(v changelogVersion) {
 		if !open {
 			return
 		}
-		for _, line := range v.Lines {
-			ui.Text("• "+line).Style(style.FontSize(12.5), style.TextColor(p.muted), style.LineHeight(1.5))
-		}
+		ui.Column().Style(style.Padding(6, 12, 12, 12)).Children(func() { releaseLines(v, p) })
 	})
 }
 
@@ -150,12 +226,4 @@ func changeCount(n int) string {
 		return T("1 change")
 	}
 	return Tf("%d changes", n)
-}
-
-// versionLabel is a version with its date, as the dialogs name it.
-func versionLabel(v changelogVersion) string {
-	if v.Date == "" {
-		return "v" + v.Version
-	}
-	return "v" + v.Version + " · " + v.Date
 }
