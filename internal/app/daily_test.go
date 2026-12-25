@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/i18n"
 	"mygo-music/internal/music"
 )
 
@@ -48,6 +49,14 @@ func TestDiscoveryNavigation(t *testing.T) {
 	fake(a).info.Navigation = []music.NavItem{{Title: "Discover", Page: "special"}}
 	if items := a.sidebarItems(); len(items) != 1 || items[0].route.id != "special" {
 		t.Fatalf("source navigation was shadowed: %+v", items)
+	}
+	// 音源首页叫「发现音乐」时，也不能再给一个「发现」的第二个入口。
+	language := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	defer i18n.SetLanguage(language)
+	fake(a).info.Navigation = []music.NavItem{{Builtin: "home", Title: "发现音乐"}}
+	if items := a.sidebarItems(); len(items) != 1 || items[0].route.page != pageHome {
+		t.Fatalf("discover was added beside a source's own: %+v", items)
 	}
 }
 

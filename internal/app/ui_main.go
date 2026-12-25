@@ -3,6 +3,7 @@ package app
 import (
 	"reflect"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
@@ -867,9 +868,22 @@ func (a *app) pageTop() {
 		if glassy {
 			// 硬边缘：内容滚到顶栏下面时被霜化到看不清，胶囊浮在它上面。
 			// 软边缘在栏底几乎不遮，吸顶行上方和按钮被搜索框压住一半都能看见。
-			ui.Box().Key("top-edge-fade").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0)).PassThrough(true).
+			ui.Box().Key("top-edge-frost").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0)).PassThrough(true).
 				Material(glass.ScrollEdge{Hard: true, Background: s.Palette.Background})
 		}
+		// 栏底以下是实底/霜化的硬边，滚上来的胶囊会被切成半截；补一段渐隐让它淡出去。
+		ui.Box().Key("top-edge-fade").Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(func() float32 { return top() - 1 }), s.Height(24),
+			s.Opacity(func() float32 {
+				// 读滚动位置本身，正中帧才跟着变；underTop 是普通字段，不会触发重画。
+				if a.pageScroll.Y() > 0.5 {
+					return 1
+				}
+				return 0
+			})).PassThrough(true).Draw(func(cp *ui.Painter, r ui.Rect) {
+			cp.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+				{Color: s.Palette.Background, At: 0}, {Color: s.Palette.Background.Alpha(0), At: 1},
+			}}, 0)
+		})
 		toolbarGroup(glassy, func() {
 			ui.DynamicOn(a.pageRev.Get, func(int) {
 				for _, action := range []struct {
@@ -1270,11 +1284,12 @@ func (a *app) sidebarItems() []sidebarItem {
 		}
 		items = append(items, item)
 	}
-	// 发现只展示当前音源给出的推荐。保留插件自己定义的同名入口和本地曲库原有导航。
+	// 发现只展示当前音源给出的推荐。音源自己已有同名入口（如首页叫「发现音乐」）时不再加一个。
 	if a.home != nil && len(a.home.Sections) > 0 && a.id != local.ID && !isBooks(a.library) {
 		label := T("Discover")
 		for _, item := range items {
-			if item.label == label {
+			// 音源把首页叫「发现音乐」时，再造一个「发现」就是同一处内容的两个入口。
+			if strings.Contains(item.label, label) {
 				return items
 			}
 		}
