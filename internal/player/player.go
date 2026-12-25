@@ -69,6 +69,11 @@ type Player struct {
 	// 独立于平台上报，接收用户明确授权的跨设备续听事件。
 	Checkpoint   func(track music.Track, position, duration time.Duration, reason string)
 	BeforeResume func(track music.Track, local func()) bool
+	// 交接前由宿主分流点播；暂停、定位和切歌必须撤销尚未接管的候选。
+	BeforePick    func(music.Track) bool
+	CancelPending func()
+	ChapterFailed func(music.Track, error)
+	chapters      bool
 
 	// progressAt 是距上次向音源回传位置累计的播放时长。
 	progressAt  time.Duration
@@ -288,19 +293,26 @@ func (p *Player) ended() {
 // PlayQueue replaces the queue with tracks and plays the one at start, or the
 // first after it that can play.
 func (p *Player) PlayQueue(tracks []music.Track, start int) {
-	p.playQueue(tracks, start, forward)
+	if !p.intercept(tracks, start) {
+		p.playQueue(tracks, start, forward)
+	}
 }
 
 // PlayTrack replaces the queue with tracks and plays the one at i, the
 // listener's pick: one that can't play stays, saying why, rather than another
 // playing in its place.
 func (p *Player) PlayTrack(tracks []music.Track, i int) {
-	p.playQueue(tracks, i, stay)
+	if !p.intercept(tracks, i) {
+		p.playQueue(tracks, i, stay)
+	}
 }
 
 // PlayShuffled replaces the queue with tracks in a random order, any of them
 // first, and plays it with shuffle on.
 func (p *Player) PlayShuffled(tracks []music.Track) {
+	if p.intercept(tracks, 0) {
+		return
+	}
 	p.shuffle = true
 	p.playQueue(tracks, -1, forward)
 }
@@ -313,12 +325,7 @@ func (p *Player) playQueue(tracks []music.Track, start, dir int) {
 	}
 	p.endRadio()
 	start = min(start, len(tracks)-1)
-	p.queue = append([]music.Track(nil), tracks...)
-	p.resetQueueIDs()
-	p.order = make([]int, len(p.queue))
-	for i := range p.order {
-		p.order[i] = i
-	}
+	p.setQueue(tracks)
 	if p.shuffle {
 		p.shuffleOrder(start)
 		start = 0
@@ -326,16 +333,25 @@ func (p *Player) playQueue(tracks []music.Track, start, dir int) {
 	p.loadSkipping(max(start, 0), 0, dir, true, 0)
 }
 
+func (p *Player) setQueue(tracks []music.Track) {
+	p.queue = append([]music.Track(nil), tracks...)
+	p.resetQueueIDs()
+	p.order = make([]int, len(p.queue))
+	for i := range p.order {
+		p.order[i] = i
+	}
+}
+
 // PlayRadio plays tracks in their order, then goes on with those feed
 // gives as the queue nears its end, until something else is played. The
 // radio's name says which it is. feed calls got on the main thread.
 func (p *Player) PlayRadio(name string, tracks []music.Track, feed func(got func([]music.Track))) {
-	if len(tracks) == 0 {
+	if len(tracks) == 0 || p.intercept(tracks, 0) {
 		return
 	}
 	shuffle := p.shuffle
 	p.shuffle = false
-	p.PlayQueue(tracks, 0)
+	p.playQueue(tracks, 0, forward)
 	p.shuffle = shuffle
 	p.AttachRadio(name, feed)
 }
@@ -495,6 +511,9 @@ func (p *Player) shuffleOrder(first int) {
 }
 
 func (p *Player) ToggleShuffle() {
+	if p.chapters {
+		return
+	}
 	p.commitTransitions()
 	p.cancelTransitionPreparation()
 	p.shuffle = !p.shuffle
@@ -579,6 +598,9 @@ func (p *Player) pickAheadNext() {
 }
 
 func (p *Player) CycleRepeat() {
+	if p.chapters {
+		return
+	}
 	p.commitTransitions()
 	p.cancelTransitionPreparation()
 	p.repeat = (p.repeat + 1) % 3
@@ -628,6 +650,7 @@ func (p *Player) SetStopAfterTrack(stop bool) {
 // PauseForSleep pauses playback for the sleep timer, keeping local pause fade
 // settings and calling onRemoteFail if a remote pause command fails.
 func (p *Player) PauseForSleep(onRemoteFail func(error)) {
+	p.cancelPending()
 	if !p.playing {
 		return
 	}
@@ -720,6 +743,9 @@ func (p *Player) Downloaded() (float64, bool) {
 func (p *Player) PlayOrder() ([]int, int) { return p.order, p.at }
 
 func (p *Player) Next() {
+	if p.chapters && p.at+1 >= len(p.order) {
+		return
+	}
 	p.commitTransitions()
 	// 手动切歌才随机挑下一首；自然播完仍按墙上显示的次序走。
 	if p.reshufflesOnNext() && p.at >= 0 && p.at+1 < len(p.order) {
@@ -763,6 +789,9 @@ func (p *Player) next() {
 // once a few seconds in, going back to its start only kept the listener
 // pressing twice.
 func (p *Player) Prev() {
+	if p.chapters && p.at <= 0 {
+		return
+	}
 	p.commitTransitions()
 	if len(p.order) == 0 {
 		return
@@ -821,6 +850,7 @@ func (p *Player) Reload() {
 
 // TogglePlay pauses, fading out, or plays, fading in.
 func (p *Player) TogglePlay() {
+	p.cancelPending()
 	if !p.playing && p.track != nil && p.BeforeResume != nil {
 		track, gen := p.track, p.gen
 		if p.BeforeResume(*track, func() {
@@ -961,6 +991,7 @@ const seekGap = 30 * time.Millisecond
 func (p *Player) SeekRev() int { return p.seekGen }
 
 func (p *Player) Seek(t time.Duration) {
+	p.cancelPending()
 	p.commitTransitions()
 	// 听众自己选了位置，报告不再拿起播点兜底。
 	p.playFrom = 0
@@ -1158,6 +1189,7 @@ func (p *Player) StageLevelsAt(pos time.Duration) ([Bands]float32, bool) {
 }
 
 func (p *Player) stop() {
+	p.cancelPending()
 	if p.sourceSwitch != nil {
 		p.sourceSwitch.cancel()
 		p.sourceSwitch = nil
@@ -1268,6 +1300,9 @@ func (p *Player) record() {
 // loadSkipping loads the track at order[at], to play or not, from from,
 // skipping those that cannot play the way dir goes: skipped of them so far.
 func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duration) {
+	if p.chapters {
+		dir = stay
+	}
 	p.loadPlayback(at, skipped, dir, play, from, nil)
 }
 
@@ -1576,6 +1611,12 @@ const maxConsecutiveFailures = 3
 // dir goes, unless it stays, nothing in the queue can play, or the listener has
 // to do something first, which would stop the next track too.
 func (p *Player) loadFailed(source string, err error, skipped, dir int) {
+	if p.chapters {
+		dir = stay
+		if p.ChapterFailed != nil && p.track != nil {
+			p.ChapterFailed(*p.track, err)
+		}
+	}
 	p.setFailure(source, err, p.currentFailureTarget())
 	if errors.Is(err, music.ErrSignIn) || errors.Is(err, music.ErrSetup) {
 		p.playing = false
@@ -1773,21 +1814,33 @@ func (p *Player) Session() (Session, bool) {
 // Restore picks up a session where it was left, paused, and loads its
 // track to play at once when asked.
 func (p *Player) Restore(s Session) {
+	if s.Current() == nil {
+		return
+	}
+	p.installQueue(s)
+	p.loadSkipping(s.At, 0, stay, false, time.Duration(s.Position)*time.Millisecond)
+}
+
+// Current 同时核对整个播放顺序，避免从损坏的会话恢复到错误位置。
+func (s Session) Current() *music.Track {
 	n := len(s.Queue)
 	if n == 0 || len(s.Order) != n || s.At < 0 || s.At >= n {
-		return
+		return nil
 	}
 	seen := make([]bool, n)
 	for _, i := range s.Order {
 		if i < 0 || i >= n || seen[i] {
-			return
+			return nil
 		}
 		seen[i] = true
 	}
+	return &s.Queue[s.Order[s.At]]
+}
+
+func (p *Player) installQueue(s Session) {
 	p.queue, p.order = s.Queue, s.Order
 	p.resetQueueIDs()
 	p.shuffle, p.repeat = s.Shuffle, s.Repeat%3
-	p.loadSkipping(s.At, 0, stay, false, time.Duration(s.Position)*time.Millisecond)
 }
 
 // Audio is the current track's sound, opened apart from what plays by OpenAudio:

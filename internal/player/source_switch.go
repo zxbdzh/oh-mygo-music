@@ -33,25 +33,34 @@ func (p *Player) SwitchSource(fb PlaybackFeedback, track music.Track, failed fun
 	if src == nil || !src.Can("stream") || src.Info().Playback == music.PlaybackRemote {
 		return false
 	}
+	track.PlaybackID = ""
+	p.prepareSwitch(context.Background(), src, track, 0, func() bool { return p.CanSwitchSource(fb) }, func() int {
+		// 只换本队列项，保留队列 ID、随机顺序和电台续播状态。
+		p.queue[p.order[p.at]] = track
+		return p.at
+	}, failed)
+	return true
+}
 
+// 先验证目标位置有可读样本，必要时确认远端停播。只有主线程的 install 能交接队列。
+func (p *Player) prepareSwitch(parent context.Context, src music.Source, track music.Track, from time.Duration, valid func() bool, install func() int, failed func(error)) {
 	if p.sourceSwitch != nil {
 		p.sourceSwitch.cancel()
 	}
 	// 插件自身有调用时限，媒体响应和首批样本也必须有等待上限。
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
 	pending := &sourceSwitch{source: track.Source, cancel: cancel}
 	p.sourceSwitch = pending
 	quality := music.Qualities[len(music.Qualities)/2]
 	if p.Quality != nil {
 		quality = p.Quality()
 	}
-	track.PlaybackID = "" // 只有实际开播的录音身份才写入队列。
 	go func() {
 		info, s, err := p.openWithFeedback(ctx, src, track, quality, nil, nil, nil)
 		if err == nil {
 			dl, _ := s.source()
 			stop := context.AfterFunc(ctx, dl.Close)
-			prepared, failure := prepareStream(ctx, s, 0)
+			prepared, failure := prepareStream(ctx, s, from)
 			stop()
 			if failure != nil {
 				s.Close()
@@ -62,7 +71,7 @@ func (p *Player) SwitchSource(fb PlaybackFeedback, track music.Track, failed fun
 		}
 		current := func() bool {
 			p.commitTransitions()
-			return p.sourceSwitch == pending && p.CanSwitchSource(fb)
+			return p.sourceSwitch == pending && parent.Err() == nil && valid()
 		}
 		finished := false
 		var stopWaiting func() bool
@@ -92,12 +101,10 @@ func (p *Player) SwitchSource(fb PlaybackFeedback, track music.Track, failed fun
 				return
 			}
 
-			// 只换本队列项，保留队列 ID、随机顺序和电台续播状态。
-			p.queue[p.order[p.at]] = track
-			gen := p.beginPlayback(p.at, true, 0, &playbackAttempt{dir: stay}, track, src)
+			at := install()
+			gen := p.beginPlayback(at, true, from, &playbackAttempt{dir: stay}, track, src)
 			p.publishTrack(gen, src, p.track)
 			p.loading = false
-			// 备用流已读到首帧，从零开播既不定位，也不需要旧协作模式的准入回调。
 			if err := p.startLoaded(context.Background(), gen, s, info, quality, nil); err != nil {
 				s.Close()
 				p.stop()
@@ -106,7 +113,10 @@ func (p *Player) SwitchSource(fb PlaybackFeedback, track music.Track, failed fun
 		}
 		p.post(func() {
 			if err == nil && ctx.Err() == nil && current() {
-				old := p.sourceOf(p.track)
+				var old music.Source
+				if p.track != nil {
+					old = p.sourceOf(p.track)
+				}
 				if p.remote != nil {
 					old = p.remote.src
 				}
@@ -126,7 +136,6 @@ func (p *Player) SwitchSource(fb PlaybackFeedback, track music.Track, failed fun
 			finish(err)
 		})
 	}()
-	return true
 }
 
 func confirmRemoteStopped(ctx context.Context, src music.Source) error {

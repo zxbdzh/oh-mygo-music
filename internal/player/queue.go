@@ -55,6 +55,9 @@ func (p *Player) JumpQueued(id uint64) {
 
 // RemoveQueued removes a position without treating repeated songs as one.
 func (p *Player) RemoveQueued(id uint64) {
+	if p.chapters {
+		return
+	}
 	p.commitTransitions()
 	index := p.queuedIndex(id)
 	if index < 0 {
@@ -134,11 +137,17 @@ func (p *Player) clearQueue() {
 // PlayNext inserts a new queue entry immediately after the current track.
 // Without a current track it starts playback instead.
 func (p *Player) PlayNext(track music.Track) {
+	if p.chapters {
+		return
+	}
 	p.insertTrack(track, false)
 }
 
 // PlayInserted 立即播一首，保留原来的待播顺序和重复位置。
 func (p *Player) PlayInserted(track music.Track) {
+	if p.intercept([]music.Track{track}, 0) {
+		return
+	}
 	p.insertTrack(track, true)
 }
 
@@ -153,6 +162,9 @@ func (p *Player) PlayQueueInOrder(tracks []music.Track, start int) func() bool {
 }
 
 func (p *Player) playInOrder(tracks []music.Track, start, dir int) func() bool {
+	if p.intercept(tracks, start) {
+		return func() bool { return false }
+	}
 	if len(tracks) == 0 {
 		return func() bool { return false }
 	}
@@ -249,6 +261,9 @@ func (p *Player) insertTrack(track music.Track, playNow bool) {
 // PlayNextAll inserts several tracks after the current one, keeping their own
 // order. Without a current track it starts them as a queue instead.
 func (p *Player) PlayNextAll(tracks []music.Track) {
+	if p.chapters {
+		return
+	}
 	var playable []music.Track
 	for _, tr := range tracks {
 		if !tr.Unavailable {
@@ -356,6 +371,9 @@ func (p *Player) ReplaceRadioPending(tracks []music.Track) {
 // Enqueue puts tracks at the end of the queue, after what plays next.
 // Without a current track it plays them instead.
 func (p *Player) EnqueueAll(tracks []music.Track) {
+	if p.chapters {
+		return
+	}
 	var playable []music.Track
 	for _, tr := range tracks {
 		if !tr.Unavailable {
@@ -394,6 +412,9 @@ func (p *Player) EnqueueAll(tracks []music.Track) {
 // RemovePlaced takes the queued positions (in play order) out of the queue,
 // but the one playing, which plays on.
 func (p *Player) RemovePlaced(places []int) {
+	if p.chapters {
+		return
+	}
 	p.ensureQueueIDs()
 	ids := make([]uint64, 0, len(places))
 	for _, k := range places {
@@ -409,6 +430,9 @@ func (p *Player) RemovePlaced(places []int) {
 
 // ClearUpcoming takes out of the queue every track after the one playing.
 func (p *Player) ClearUpcoming() {
+	if p.chapters {
+		return
+	}
 	places := make([]int, 0, len(p.order))
 	for k := p.at + 1; k < len(p.order); k++ {
 		places = append(places, k)
