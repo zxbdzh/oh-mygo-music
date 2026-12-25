@@ -28,6 +28,9 @@ func (a *app) drawerAvailable(tr *music.Track, pane int) bool {
 
 func (a *app) drawerTabs(tr *music.Track) []npTab {
 	tabs := []npTab{{paneQueue, T("Up Next")}}
+	if a.inAudiobook() {
+		tabs[0] = npTab{paneQueue, T("Chapters")}
+	}
 	if a.npPane.Peek() == paneWallGrid {
 		return tabs
 	}
@@ -179,7 +182,13 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int], room f
 			} else {
 				buttons[i] = ui.ButtonBase().Key(tab.pane).Label(tab.label).Tooltip(tab.label).Style(s.Width(36), s.Height(34),
 					s.Justify(s.Center), s.Align(s.Center), s.Radius(17), s.TextColor(ink), s.Hover(s.TextColor(fg)),
-					s.Pressed(s.Scale(0.96)), roundBtnTransition).Children(func() { paneGlyph(tab.pane, 19) })
+					s.Pressed(s.Scale(0.96)), roundBtnTransition).Children(func() {
+					if tab.pane == paneLyrics && a.inAudiobook() {
+						ui.Icon(iconAudiobook).Style(s.Width(19), s.Height(19))
+						return
+					}
+					paneGlyph(tab.pane, 19)
+				})
 			}
 			buttons[i].Checked(active).OnClick(func() { choose(i) }).Children(func() {
 				ui.Show(active, func() {

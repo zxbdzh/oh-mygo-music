@@ -189,7 +189,11 @@ func (a *app) searchField() {
 	field := a.toolbarSearch(p).Style(style.Width(366), style.MinWidth(135), style.Margin(0, 6, 0, 12))
 	field.Children(func() {
 		cb := ui.ComboboxBase(query)
-		cb.Input.Placeholder(T("Songs, artists, albums")).OnChange(func() { a.query = query.Peek() }).OnSubmit(func() {
+		placeholder := T("Songs, artists, albums")
+		if canResumeBooks(a.library) && !a.settings.SearchAll {
+			placeholder = T("Search books")
+		}
+		cb.Input.Placeholder(placeholder).OnChange(func() { a.query = query.Peek() }).OnSubmit(func() {
 			if q := strings.TrimSpace(query.Peek()); q != "" {
 				cb.Close()
 				a.search(q)

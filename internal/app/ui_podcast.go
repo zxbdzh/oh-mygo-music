@@ -426,6 +426,10 @@ func (a *app) showRow(show *music.Show) {
 func (a *app) showPane(tr *music.Track) {
 	ui.ScrollView().Key(tr.ID).Style(style.Grow(1), style.Padding(4, 12, 48, 0)).Children(func() {
 		desc := strings.TrimSpace(tr.Description)
+		// 整本目录只在第一章附一份简介，避免长篇在会话文件中重复数千次。
+		if q := a.pl.Queue(); desc == "" && a.inAudiobook() && len(q) > 0 && q[0].ShowID == tr.ShowID {
+			desc = strings.TrimSpace(q[0].Description)
+		}
 		if desc == "" {
 			desc = T("This episode has no description")
 		}

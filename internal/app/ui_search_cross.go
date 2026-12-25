@@ -247,7 +247,7 @@ func (a *app) crossSourceChips(cs *crossSearch, total int) {
 }
 
 // searchScopeControl switches between the active source and every source.
-// 切回当前来源时，仅在它不支持当前分类的情况下回到歌曲。
+// 切回当前来源时，只有当前分类不可用才回到该来源的默认分类。
 func (a *app) searchScopeControl() {
 	at := 0
 	if a.settings.SearchAll {
@@ -261,7 +261,7 @@ func (a *app) searchScopeControl() {
 		r := a.route
 		a.exitTrackSelect()
 		if !a.settings.SearchAll && !canSearchKind(a.library, r.kind) {
-			r.kind = music.SearchTracks
+			r.kind = defaultSearchKind(a.library)
 			a.resetPagePosition(r)
 			a.show(r)
 		} else {

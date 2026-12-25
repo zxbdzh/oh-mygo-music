@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/listening"
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 	"mygo-music/internal/player"
@@ -652,8 +653,18 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 	if empty {
 		bg, face, dim, color = a.pal.hover, a.pal.faint, a.pal.faint, a.pal.faint
 	}
+	book := a.inAudiobook()
+	prev, next := T("Previous"), T("Next")
+	order, at := pl.PlayOrder()
+	if book {
+		prev, next = T("Previous chapter"), T("Next chapter")
+	}
 	return ui.Row().Style(style.Gap(size*0.5), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 		ui.DynamicOn(a.ps.shuffle.Get, func(enabled bool) {
+			if book {
+				a.bookSkip(-15, dim)
+				return
+			}
 			shuffle := dim
 			if enabled {
 				shuffle = on
@@ -662,7 +673,7 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 				pl.ToggleShuffle()
 			})
 		})
-		barButton(iconButton(iconPrev, skip, color, T("Previous"))).Key("prev").Disabled(empty).OnClick(func() {
+		barButton(iconButton(iconPrev, skip, color, prev)).Key("prev").Disabled(empty || book && at <= 0).OnClick(func() {
 			a.skipBarCover(-1, pl.Prev)
 		})
 		barButton(playButton(a.ps.playing.Get, size, face)).Key("play").Disabled(empty).Style(
@@ -671,10 +682,14 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 		).OnClick(func() {
 			pl.TogglePlay()
 		})
-		barButton(iconButton(iconNext, skip, color, T("Next"))).Key("next").Disabled(empty).OnClick(func() {
+		barButton(iconButton(iconNext, skip, color, next)).Key("next").Disabled(empty || book && at+1 >= len(order)).OnClick(func() {
 			a.skipBarCover(1, pl.Next)
 		})
 		ui.DynamicOn(a.ps.repeat.Get, func(mode player.RepeatMode) {
+			if book {
+				a.bookSkip(15, dim)
+				return
+			}
 			repeat, ricon := dim, iconRepeat
 			switch mode {
 			case player.RepeatAll:
@@ -756,11 +771,28 @@ func (a *app) playerBar() {
 	if tag {
 		sideW = 268
 	}
+	books, book := canResumeBooks(a.libOf(listening.Source)), a.inAudiobook()
+	wide := w >= 1040
+	if books && tag {
+		sideW = 290
+		if wide {
+			sideW = 348
+		}
+	}
 	pad = max(pad, (w-maxControls-centerPadding)/2-sideW-gap)
 	available := w - 2*(pad+gap) - centerPadding
 	sideW = min(sideW, (available-minControls)/2)
 	// 歌词、待播、静音、更多和留白共 158。失败时只缩进度条，不移动音量滑块。
 	volumeWidth := sideW - 158
+	if books {
+		volumeWidth -= 36
+		if wide {
+			volumeWidth -= 50
+		}
+		if book {
+			volumeWidth -= 24
+		}
+	}
 	infoWidth := float32(0)
 	// 失败时左侧胶囊最多 300；恢复入口放到标题下面一行，并排会把歌名挤到只剩几个字。
 	if recovery {
@@ -894,6 +926,8 @@ func (a *app) playerBar() {
 								ink = p.accent
 							}
 							ui.Text(sub).Tooltip(sub).Style(style.FontSize(12), style.TextColor(ink), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+						} else if book && tr.Album.Name != "" {
+							ui.Text(tr.Album.Name).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0)).TooltipTruncated()
 						} else if !recovery {
 							a.artistLinks(tr, p.muted, p.text).Style(style.FontSize(12), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 						}
@@ -902,12 +936,15 @@ func (a *app) playerBar() {
 							if fb.Failure != "" {
 								a.playbackDetailsTrigger("bar", tr, fb, p.accent, p.hover, "", true, p.dark, false)
 							}
+							if book {
+								return
+							}
 							a.playbackSwitchButton(tr, fb, p.accent, p.hover)
 							a.alternativeButton(tr, fb, p.accent, p.hover)
 							return
 						}
 						if source != "" && fb.Failure == "" {
-							if tr.ArtistNames() != "" || fb.Stage != "" {
+							if book && tr.Album.Name != "" || tr.ArtistNames() != "" || fb.Stage != "" {
 								ui.Text("·").Style(style.FontSize(12), style.TextColor(p.muted))
 							}
 							// 窄窗先让位给歌手：来源名跟着缩并截断，不再锁死 124 的宽度。
@@ -923,7 +960,7 @@ func (a *app) playerBar() {
 			})
 			// 失败时直接保留详情和换源入口，不能藏到二级菜单里。
 			a.syncPlaybackDetailsState(tr, fb)
-			if w >= 720 && !recovery {
+			if w >= 720 && !recovery && !book {
 				heart := p.muted
 				if onReading {
 					heart = p.accent
@@ -950,7 +987,7 @@ func (a *app) playerBar() {
 			ui.Column().Style(style.Width(controlsWidth), style.NoShrink(true), style.Gap(3), style.Align(style.Stretch)).Children(centerCluster)
 		})
 
-		rightCluster := func() {
+		readingButton := func() {
 			ink := p.muted
 			if open && regularPlayingPane(pane) {
 				ink = p.accent
@@ -971,8 +1008,18 @@ func (a *app) playerBar() {
 				a.npPane.Set(a.songReadingPane(tr))
 				a.nowPlaying.Set(true)
 			})
+		}
+		rightCluster := func() {
+			if books {
+				a.bookSwitch(p, wide)
+			}
+			if book {
+				a.speedButton("book-bar", p.muted, p.dark, false)
+			} else {
+				readingButton()
+			}
 			a.queueDrawerButton(p)
-			if tag {
+			if tag && volumeWidth >= 48 {
 				vol := p.text
 				if onReading {
 					vol = p.accent
@@ -1011,9 +1058,13 @@ func (a *app) playerOptions(tr *music.Track, p palette) {
 			}
 		})
 		ui.Row().Style(style.Align(style.Center), style.Gap(4)).Children(func() {
-			a.speedButton("bar", p.muted, p.dark, false)
+			if a.inAudiobook() {
+				a.voiceButton("bar", p.muted, p.dark, false)
+			} else {
+				a.speedButton("bar", p.muted, p.dark, false)
+			}
 			a.sleepTimerButton("bar", p.muted, p.dark, false)
-			if tr != nil {
+			if tr != nil && !a.inAudiobook() {
 				a.likeButton(tr, 16, p.muted)
 				a.saveCoverButton("bar-options-cover", tr, 16, p.muted)
 				a.songMenu(tr, 16, p.muted)

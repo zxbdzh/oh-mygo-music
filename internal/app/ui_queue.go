@@ -60,18 +60,22 @@ func (a *app) closeNowPlayingDrawer() bool {
 func (a *app) queueDrawerButton(p palette) {
 	c := ui.Current()
 	openPlaying := a.nowPlaying.Peek()
+	label, title, closeLabel := T("Queue"), T("Up Next"), T("Close Queue")
+	if a.inAudiobook() {
+		label, title, closeLabel = T("Chapters"), T("Chapters"), T("Close chapters")
+	}
 	// 改动不在视野里时图标轻跳一下；进度挂在主视图上，按钮重建也不丢。
 	button := barButton(iconButtonDyn(func() *ui.SVG { return iconQueue }, 16, func() s.Color {
 		if a.queueOpen.Get() || a.npDrawer.Get() == paneQueue || a.queueNudgeK() < 1 {
 			return p.accent
 		}
 		return p.muted
-	}, func() string { return T("Queue") })).Key("queue").Ref(&a.queueButton).Disabled(a.pl.Current() == nil)
+	}, func() string { return label })).Key("queue").Ref(&a.queueButton).Disabled(a.pl.Current() == nil)
 	button.Style(s.Scale(func() float32 {
 		k := a.queueNudgeK()
 		return 1 + 0.7*k*(1-k)
 	}))
-	button.Tooltip(T("Up Next")).OnClick(func() {
+	button.Tooltip(title).OnClick(func() {
 		if a.nowPlaying.Peek() {
 			if a.npPane.Peek() == paneWallGrid {
 				a.toggleNowPlayingDrawer(paneQueue)
@@ -97,10 +101,10 @@ func (a *app) queueDrawerButton(p palette) {
 			s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 28, Spread: -4, Color: s.RGBA(0, 0, 0, 0.18)}),
 			s.TextColor(p.text), s.Padding(12), s.Gap(8))
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Text(T("Up Next")).Style(s.FontSize(18), s.FontWeight(600), s.NoShrink(true), s.SingleLine(true))
+			ui.Text(title).Style(s.FontSize(18), s.FontWeight(600), s.NoShrink(true), s.SingleLine(true))
 			ui.Spacer()
 			a.queueSourceLink(p.muted)
-			close := iconButton(iconX, 16, p.muted, T("Close Queue")).Key("close-queue").AutoFocus()
+			close := iconButton(iconX, 16, p.muted, closeLabel).Key("close-queue").AutoFocus()
 			close.OnClick(func() {
 				a.queueOpen.Set(false)
 				a.queueButton.Focus()
@@ -283,6 +287,9 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 			case paneSimilar:
 				return T("Close Similar Songs")
 			}
+			if a.inAudiobook() {
+				return T("Close chapters")
+			}
 			return T("Close Queue")
 		}
 		// 先为关闭键和间距留位，右栏拖窄时仍能点到最后一个页签。
@@ -314,7 +321,9 @@ func (a *app) queueDrawerContents(state *queueViewState, ink s.Color, wall bool)
 	order, at := a.pl.PlayOrder()
 	ui.Row().Style(s.Align(s.Center), s.Gap(4), s.Padding(0, 0, 0, 8)).Children(func() {
 		tr := a.pl.Current()
-		if tr != nil {
+		if tr != nil && a.inAudiobook() {
+			ui.Text(Tf("%s · %d of %d", tr.Album.Name, at+1, len(order))).Style(s.FontSize(13), s.TextColor(ink.Alpha(0.75)), s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).TooltipTruncated()
+		} else if tr != nil {
 			// 按本轮播放顺序统计，插播和随机播放时原始队列下标并不代表进度。
 			n := len(order) - at - 1
 			left := i18n.Songs(n)
@@ -329,6 +338,9 @@ func (a *app) queueDrawerContents(state *queueViewState, ink s.Color, wall bool)
 		}
 		ui.Spacer()
 		label := T("Locate Current Track")
+		if a.inAudiobook() {
+			label = T("Locate current chapter")
+		}
 		iconButton(iconTarget, 16, ink.Alpha(0.8), label).Key("locate-current").Tooltip(label).Disabled(tr == nil).OnClick(func() {
 			state.current = 0
 			bump(a.ps.queueRev)
@@ -428,7 +440,11 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 		win := size.Get()
 		return max(38, min(48, win.Height*0.046, win.Width*0.028))
 	}
+	chapters := a.inAudiobook()
 	rowHeight := func() float32 {
+		if chapters {
+			return 40
+		}
 		if state == &a.queuePaneView && size.Get().Height < 640 {
 			return art() + 14
 		}
@@ -440,11 +456,11 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 		playingRow := entryID == current
 		track := pl.Queue()[index]
 		switch {
-		case playingRow:
+		case !chapters && playingRow:
 			ui.Text(a.queuePlaybackStatus).Style(s.Padding(6, 8), s.FontSize(12), s.FontWeight(650), s.TextColor(p.accent))
-		case at+1 < len(order) && index == order[at+1]:
+		case !chapters && at+1 < len(order) && index == order[at+1]:
 			queueHeading(T("Coming Up"), ink.Alpha(0.75))
-		case at > 0 && index == order[0]:
+		case !chapters && at > 0 && index == order[0]:
 			queueHeading(T("Previously Played"), ink.Alpha(0.6))
 		}
 		hot := ui.NewSignal(false)
@@ -454,10 +470,11 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 				return rowHeight() * a.queueGrowK.Get()
 			}
 			return rowHeight()
-		}), s.Padding(0, 8, 0, 8), s.Gap(6), s.Radius(9), s.Align(s.Center)).
-			ContextMenu(a.songItems(&track, ""))
-		// 把排队中的歌拖到侧栏的歌单上也能加入。
-		row.Drag(&track)
+		}), s.Padding(0, 8, 0, 8), s.Gap(6), s.Radius(9), s.Align(s.Center))
+		if !chapters {
+			row.ContextMenu(a.songItems(&track, ""))
+			row.Drag(&track)
+		}
 		if a.queueOpening[entryID] {
 			// 展开时内容不溢出还没长够的行。
 			row.Style(s.Overflow(s.Clip))
@@ -488,6 +505,23 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 		}
 		row.Children(func() {
 			play := ui.ButtonBase().Key("play").Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(10), s.Align(s.Center), s.Justify(s.Start)).Label(track.Name).Disabled(track.Unavailable)
+			play.OnClick(func() { pl.JumpQueued(entryID) })
+			if chapters {
+				// 同一本书不重复铺封面和作者；给长章名留足空间。
+				play.Children(func() {
+					color := ink
+					if playingRow {
+						color = p.accent
+						ui.Box().Style(s.Width(18), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							idle := ui.NewSignal(false)
+							ui.Dynamic(func() { a.nowPlayingMark(&track, idle) })
+						})
+					}
+					ui.Text(track.Name).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(14), s.SingleLine(true), s.TextColor(color)).TooltipTruncated()
+					ui.Text(clock(track.Length())).Style(s.NoShrink(true), s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(ink.Alpha(0.65)))
+				})
+				return
+			}
 			play.Children(func() {
 				ui.Box().Style(s.Width(art), s.Height(art), s.NoShrink(true)).Children(func() {
 					a.coverFill(track.Album.ImageURL, 96, 7)
@@ -514,7 +548,6 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 					})
 				})
 			})
-			play.OnClick(func() { pl.JumpQueued(entryID) })
 			focused, repeated := false, false
 			iconButton(iconX, 14, ink.Alpha(0.7), Tf("Remove from Queue: %s", track.Name)).Key("remove").
 				OnFocus(func(in bool) { focused = in }).

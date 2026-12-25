@@ -49,6 +49,7 @@ func (a *app) listeningButton(lib *library, p palette) {
 }
 
 func (a *app) listeningDialog() {
+	a.bookPrompt()
 	v, p := &a.books, a.pal
 	open := ensureSignal(&v.open)
 	ui.Watch(open.Get, func(on, _ bool) {

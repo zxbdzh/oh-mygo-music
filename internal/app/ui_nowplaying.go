@@ -957,7 +957,7 @@ func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent my
 		// 只有确认无词后才把曲目信息移到歌词位置。请求失败和间奏热评仍需要原来的歌词区。
 		recordOnly := ui.NewMemo(func() bool {
 			a.ps.lyricsRev.Get()
-			return bodyPane == paneLyrics && a.ps.noLyricsLayout && !a.settings.HotComments
+			return bodyPane == paneLyrics && a.ps.noLyricsLayout && !a.settings.HotComments && !a.inAudiobook()
 		})
 		pad := max(w*0.095, (w-npMaxWidth)/2)
 		gap := min(64, w*0.04)
@@ -983,6 +983,17 @@ func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent my
 			case paneCaptions:
 				a.captionsPane(tr, h-top)
 			default:
+				if a.inAudiobook() {
+					// 有字幕能力也可能缺某一章，缺词时显示本书简介。
+					ui.DynamicOn(func() bool { a.ps.lyricsRev.Get(); return a.ps.noLyricsLayout }, func(empty bool) {
+						if empty {
+							a.showPane(tr)
+						} else {
+							a.lyricsPane(tr, h-top)
+						}
+					})
+					return
+				}
 				ui.DynamicOn(recordOnly.Get, func(record bool) {
 					if !record {
 						a.lyricsPane(tr, h-top)
@@ -1151,7 +1162,11 @@ func (a *app) viewTabs() []npTab {
 		// 来源自己给了逐句歌词（如番茄听书），就多一个歌词页签；
 		// 没有的来源维持原样，只显示简介与本地转写。
 		if a.trackLib(tr).can("lyrics") {
-			tabs = append(tabs, npTab{paneLyrics, T("Lyrics")})
+			label := T("Lyrics")
+			if a.inAudiobook() {
+				label = T("Chapter text")
+			}
+			tabs = append(tabs, npTab{paneLyrics, label})
 		}
 		if a.captionsShown() {
 			tabs = append(tabs, npTab{paneCaptions, T("Captions")})

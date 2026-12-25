@@ -20,6 +20,10 @@ type searchKind struct {
 }
 
 func (k searchKind) available(lib *library) bool {
+	// 番茄只接收 shows；用歌曲分类请求会返回空结果，跨源搜索也要跳过错的分类。
+	if canResumeBooks(lib) && k.kind != music.SearchShows {
+		return false
+	}
 	return lib.can("search") && (k.needs == "" || lib.can(k.needs))
 }
 
@@ -37,6 +41,13 @@ type searchData struct {
 	page paged
 }
 
+func defaultSearchKind(lib *library) music.SearchKind {
+	if canResumeBooks(lib) {
+		return music.SearchShows
+	}
+	return music.SearchTracks
+}
+
 // search searches for q, of the kind last searched for.
 func (a *app) search(q string) {
 	q = strings.TrimSpace(q)
@@ -45,7 +56,7 @@ func (a *app) search(q string) {
 	}
 	kind := a.searched.kind
 	if kind == "" || !a.settings.SearchAll && !canSearchKind(a.library, kind) {
-		kind = music.SearchTracks
+		kind = defaultSearchKind(a.library)
 	}
 	a.searchFor(route{page: pageSearch, src: a.id, query: q, kind: kind})
 }
