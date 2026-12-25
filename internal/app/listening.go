@@ -56,7 +56,7 @@ func (a *app) listeningAccount(lib *library, on bool) {
 		v.reset()
 		return
 	}
-	if a.settings.Listening == nil && (v.open == nil || !v.open.Peek()) {
+	if !canResumeBooks(lib) && a.settings.Listening == nil && (v.open == nil || !v.open.Peek()) {
 		return
 	}
 	a.readListener(lib)
@@ -93,6 +93,10 @@ func (a *app) readListener(lib *library) {
 				v.message = ""
 			}
 			v.status = status
+			if a.restored && a.inAudiobook() && status.User != "" && !a.settings.SplitSpeed {
+				a.splitSpeed(true, status.User)
+				a.pl.SetSpeed(a.bookSpeed(status.User).Value)
+			}
 			if c := a.settings.Listening; c != nil && status.Binding != "" && status.Binding == c.Binding() && v.session == nil {
 				v.session = listening.New(p, *c, status)
 				a.syncListening(false)
@@ -119,8 +123,9 @@ func (a *app) syncListening(again bool) {
 	}
 	v.busy = true
 	bump(v.rev)
+	speed := a.bookSpeed(s.User)
 	go func() {
-		result := s.Sync()
+		result := s.SyncWithSpeed(speed)
 		a.post(func() {
 			if v.session != s {
 				return
@@ -167,6 +172,12 @@ func (a *app) listeningResult(r listening.Result) {
 	v := &a.books
 	if r.User != "" {
 		v.status = r
+		if a.rememberBookSpeed(r.User, r.Speed) {
+			// 只改下次续听用的值，不重建正在朗读的音频。
+			if err := a.settings.save(); err != nil {
+				a.say(err.Error())
+			}
+		}
 	}
 	v.message = ""
 	if r.Err != nil {

@@ -626,7 +626,7 @@ var repeatNames = map[player.RepeatMode]string{player.RepeatOff: "off", player.R
 // agentNow is what plays, as an agent hears it. Main thread.
 func (a *app) agentNow() nowOut {
 	pl := a.pl
-	out := nowOut{Volume: int(math.Round(a.volume * 100)), Shuffle: pl.Shuffle(), Repeat: repeatNames[pl.Repeat()], Speed: a.settings.PlaybackSpeed}
+	out := nowOut{Volume: int(math.Round(a.volume * 100)), Shuffle: pl.Shuffle(), Repeat: repeatNames[pl.Repeat()], Speed: a.currentSpeed()}
 	switch {
 	case a.sleep.waitingForEnd:
 		out.SleepTimer = "at the end of this track"

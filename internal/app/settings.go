@@ -93,7 +93,9 @@ type settings struct {
 	// may ignore it.
 	Quality string `json:"quality"`
 	// PlaybackSpeed 是内容时间倍率（0.5–3），0 表示旧配置，按原速处理。
-	PlaybackSpeed float64 `json:"playbackSpeed"`
+	PlaybackSpeed float64                    `json:"playbackSpeed"`
+	BookSpeeds    map[string]listening.Speed `json:"bookSpeeds,omitempty"`
+	SplitSpeed    bool                       `json:"splitSpeed,omitempty"`
 	// 空值表示沿用播放音质（Quality），显式设置时作为下载的默认请求音质。
 	DownloadQuality string `json:"downloadQuality,omitempty"`
 	// DownloadDirectory 为默认下载文件夹；空值表示使用系统默认下载目录。

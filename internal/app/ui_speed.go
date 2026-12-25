@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"mygo-music/internal/listening"
 )
 
 // playbackSpeeds 是播客/有声书常用的变速档位；宿主播放器支持 0.5–3。
@@ -26,10 +27,20 @@ func (a *app) currentSpeed() float64 {
 // setPlaybackSpeed 保存倍率并让播放器从当前位置重建解码器；不改动队列。
 func (a *app) setPlaybackSpeed(v float64) {
 	v = min(3, max(0.5, v))
-	if a.settings.PlaybackSpeed == v {
-		return
+	if a.inAudiobook() {
+		user := a.books.status.User
+		if user == "" {
+			return
+		}
+		old := a.bookSpeed(user)
+		a.rememberBookSpeed(user, listening.Speed{Value: v, Updated: max(time.Now().UnixMilli(), old.Updated+1)})
+		a.syncListening(true)
+	} else {
+		if a.settings.PlaybackSpeed == v {
+			return
+		}
+		a.settings.PlaybackSpeed = v
 	}
-	a.settings.PlaybackSpeed = v
 	if err := a.settings.save(); err != nil {
 		a.say(err.Error())
 	}

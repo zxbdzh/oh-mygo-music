@@ -79,6 +79,12 @@ func (a *app) restoreSession() {
 		return
 	}
 	a.restored = true
+	// 首次启动没有旧会话时，旧倍速归音乐，不能等到首次听书才迁移。
+	defer func() {
+		if !a.inAudiobook() || a.books.status.User != "" {
+			a.splitSpeed(a.inAudiobook(), a.books.status.User)
+		}
+	}()
 	path, err := sessionPath()
 	if err != nil {
 		return
