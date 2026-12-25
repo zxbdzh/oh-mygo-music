@@ -56,6 +56,7 @@ type Session struct {
 	Plugin       Plugin
 	Config       Config
 	User, Device string
+	binding      string
 	ctx          context.Context
 	Close        context.CancelFunc
 	mu           sync.Mutex
@@ -66,7 +67,12 @@ type Session struct {
 
 func New(plugin Plugin, c Config, state Result) *Session {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Session{Plugin: plugin, Config: c, User: state.User, Device: state.Device, ctx: ctx, Close: cancel}
+	// 即使本机已换 WebDAV 地址，仍用插件当前绑定写本机进度，不向新地址发送。
+	binding := state.Binding
+	if binding == "" {
+		binding = c.Binding()
+	}
+	return &Session{Plugin: plugin, Config: c, User: state.User, Device: state.Device, binding: binding, ctx: ctx, Close: cancel}
 }
 
 func (s *Session) Playing(book string) {
@@ -90,7 +96,7 @@ func (s *Session) Local(req Request) <-chan Result {
 		if before != nil {
 			<-before
 		}
-		req["user"], req["binding"] = s.User, s.Config.Binding()
+		req["user"], req["binding"] = s.User, s.binding
 		if s.ctx.Err() != nil {
 			result <- Result{Err: s.ctx.Err()}
 			return

@@ -26,9 +26,16 @@ func (a *app) playingShowID() string {
 	return ""
 }
 
+func (a *app) voiceLibrary() *library {
+	if a.inAudiobook() {
+		return a.trackLib(a.pl.Current())
+	}
+	return a.library
+}
+
 // voiceSetting 返回当前音源声明的音色设置，以及这本书生效的值和它的键。
 func (a *app) voiceSetting() (music.Setting, string, string, bool) {
-	lib := a.library
+	lib := a.voiceLibrary()
 	if lib == nil || lib.src == nil {
 		return music.Setting{}, "", "", false
 	}
@@ -73,7 +80,7 @@ func voiceButtonLabel(setting music.Setting, current string) string {
 
 // changeTone 写入这本书的音色后重载当前章：插件按音色分缓存，旧音频不会自动换声。
 func (a *app) changeTone(setting music.Setting, key, value string) {
-	lib := a.library
+	lib := a.voiceLibrary()
 	if lib == nil {
 		return
 	}
@@ -86,7 +93,7 @@ func (a *app) changeTone(setting music.Setting, key, value string) {
 		return
 	}
 	a.saveSetting(lib, key, stored, func(err error) {
-		if err == nil && a.pl != nil && a.pl.Current().Source == lib.id {
+		if err == nil && a.pl != nil && a.pl.Current() != nil && a.pl.Current().Source == lib.id {
 			a.pl.Reload()
 		}
 	})

@@ -21,6 +21,11 @@ type listeningView struct {
 	draft               listening.Config
 	password, book      string
 	resume              func()
+	local               *listening.Session
+	cancel              context.CancelFunc
+	onReady             func()
+	problem             *bookProblem
+	prompt              *ui.Signal[bool]
 }
 
 func isBooks(lib *library) bool {
@@ -30,10 +35,25 @@ func isBooks(lib *library) bool {
 func (a *app) setupListening() {
 	a.pl.BeforeResume = a.resumeBook
 	a.pl.Checkpoint = a.bookCheckpoint
+	a.pl.BeforePick = a.beforePick
+	a.pl.CancelPending = a.cancelBook
+	a.pl.ChapterFailed = func(tr music.Track, err error) {
+		tr.StartAt = a.pl.Position().Milliseconds()
+		a.bookError(bookPick{Point: listening.Point{Track: tr}}, err.Error())
+	}
 	a.listeningAccount(a.libOf(listening.Source), true)
 }
 
 func (v *listeningView) reset() {
+	if v.local != nil {
+		v.local.Close()
+	}
+	if v.cancel != nil {
+		v.cancel()
+	}
+	if v.prompt != nil {
+		v.prompt.Set(false)
+	}
 	if v.session != nil {
 		v.session.Close()
 	}
@@ -43,7 +63,7 @@ func (v *listeningView) reset() {
 	if v.open != nil {
 		v.open.Set(false)
 	}
-	*v = listeningView{epoch: v.epoch + 1, open: v.open, rev: v.rev}
+	*v = listeningView{epoch: v.epoch + 1, open: v.open, rev: v.rev, prompt: v.prompt}
 	bump(v.rev)
 }
 
@@ -53,6 +73,7 @@ func (a *app) listeningAccount(lib *library, on bool) {
 	}
 	v := &a.books
 	if !on {
+		a.leaveBookProfile()
 		v.reset()
 		return
 	}
@@ -79,12 +100,17 @@ func (a *app) readListener(lib *library) {
 			if v.epoch != epoch || a.libOf(lib.id) != lib {
 				return
 			}
+			if ready := v.onReady; ready != nil {
+				v.onReady = nil
+				defer ready()
+			}
 			if status.Err != nil {
 				v.message = status.Err.Error()
 				bump(v.rev)
 				return
 			}
-			if v.session != nil && (status.User != v.session.User || status.Binding != v.session.Config.Binding()) {
+			if v.status.User != "" && v.status.User != status.User || v.session != nil && (status.User != v.session.User || status.Binding != v.session.Config.Binding()) {
+				a.leaveBookProfile()
 				v.reset()
 			}
 			if status.User == "" {
@@ -92,17 +118,21 @@ func (a *app) readListener(lib *library) {
 			} else if v.session == nil {
 				v.message = ""
 			}
-			v.status = status
-			if a.restored && a.inAudiobook() && status.User != "" && !a.settings.SplitSpeed {
-				a.splitSpeed(true, status.User)
-				a.pl.SetSpeed(a.bookSpeed(status.User).Value)
+			if v.local != nil && status.Binding != v.status.Binding {
+				v.local.Close()
+				v.local = nil
 			}
+			v.status = status
 			if c := a.settings.Listening; c != nil && status.Binding != "" && status.Binding == c.Binding() && v.session == nil {
 				v.session = listening.New(p, *c, status)
 				a.syncListening(false)
 			} else if status.Binding != "" && v.session == nil {
 				v.message = T("The WebDAV location changed, please confirm again")
 			}
+			if canResumeBooks(lib) && status.User != "" && v.writer() == nil {
+				v.local = listening.New(p, listening.Config{}, status)
+			}
+			a.restoreBook()
 			bump(v.rev)
 		})
 	}()
@@ -197,6 +227,11 @@ func (a *app) followListening(f listening.Follow) {
 	}
 	if cur.ID == f.Book+"-"+f.Mark.Chapter {
 		a.pl.Seek(time.Duration(f.Mark.Position) * time.Millisecond)
+	} else if a.inAudiobook() {
+		tr := *cur
+		tr.ID, tr.StartAt = f.Book+"-"+f.Mark.Chapter, f.Mark.Position
+		a.startBook(bookPick{Point: listening.Point{Track: tr, Tone: f.Mark.Tone, Finished: f.Mark.Duration > 0 && f.Mark.Position >= f.Mark.Duration}, follow: true})
+		return
 	} else {
 		a.resumeBookFollow(*cur)
 	}
@@ -204,21 +239,28 @@ func (a *app) followListening(f listening.Follow) {
 }
 func (a *app) bookCheckpoint(track music.Track, pos, duration time.Duration, reason string) {
 	v := &a.books
-	s := v.session
+	s := v.writer()
 	if s == nil || track.Source != listening.Source || track.ShowID == "" {
 		return
 	}
 	v.intent++
+	if reason == "finish" && a.bookMode != nil {
+		if order, at := a.pl.PlayOrder(); at+1 == len(order) {
+			a.bookEnd(a.bookMode.Complete)
+		}
+	}
 	if reason == "start" || reason == "tick" || reason == "seek" && a.pl.Playing() {
 		s.Playing(track.ShowID)
 	} else {
 		s.Playing("")
 	}
-	saved := s.Local(checkpoint(track, pos, duration, reason))
+	req := checkpoint(track, pos, duration, reason)
+	req["report"] = a.playReportOn(track.Source)
+	saved := s.Local(req)
 	go func() {
 		r := <-saved
 		a.post(func() {
-			if v.session != s {
+			if v.writer() != s {
 				return
 			}
 			if r.Err != nil {
@@ -229,6 +271,14 @@ func (a *app) bookCheckpoint(track music.Track, pos, duration time.Duration, rea
 				a.say(T("Last voice unavailable, using the default one and an estimated position"))
 				if r.Position != pos.Milliseconds() {
 					a.pl.Seek(time.Duration(r.Position) * time.Millisecond)
+				}
+			}
+			if r.User == s.User && canResumeBooks(a.libOf(track.Source)) {
+				v.status.Latest = r.Latest
+				bump(v.rev)
+				if reason != "tick" {
+					a.homeStale(track.Source)
+					a.refreshShowOf(track)
 				}
 			}
 			a.syncListening(true)
@@ -243,7 +293,7 @@ func checkpoint(track music.Track, pos, duration time.Duration, reason string) l
 
 // 退出不依赖下一次界面刷新。先等本机写入，再给最后一次上传有限的时间。
 func (a *app) finishListening() {
-	s := a.books.session
+	s := a.books.writer()
 	if s == nil {
 		return
 	}
@@ -253,13 +303,16 @@ func (a *app) finishListening() {
 	if tr != nil && tr.Source == listening.Source && a.pl.Playing() && !a.pl.Loading() {
 		saved = s.Local(checkpoint(*tr, a.pl.Position(), 0, "quit"))
 	}
+	syncEnabled := s == a.books.session
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		if saved != nil {
 			<-saved
 		}
-		s.Sync()
+		if syncEnabled {
+			s.Sync()
+		}
 	}()
 	select {
 	case <-done:
@@ -269,6 +322,13 @@ func (a *app) finishListening() {
 
 // 恢复是一次有时限的用户操作。切歌、拖动、换账号后，迟到的结果只能留给下一次。
 func (a *app) resumeBook(track music.Track, local func()) bool {
+	if isChapter(&track) && canResumeBooks(a.libOf(track.Source)) {
+		if sameTrack(&track, a.pl.Current()) {
+			track.StartAt = a.pl.Position().Milliseconds()
+		}
+		a.startBook(bookPick{Point: listening.Point{Track: track}, resume: true})
+		return true
+	}
 	return a.resumeBookAt(track, local, false)
 }
 

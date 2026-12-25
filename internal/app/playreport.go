@@ -20,15 +20,20 @@ func (a *app) homeStale(source string) {
 	})
 }
 
+func (a *app) playReportOn(source string) bool {
+	return !a.settings.PlayReportOff && !slices.Contains(a.settings.PlayReportOffSources, source)
+}
+
 // setupPlayReport 把一次播放的结束交给音源回传平台（听歌打卡）。
 // 总开关和按源关闭都在这里判一次，player 只负责计时和结算。
 func (a *app) setupPlayReport() {
 	a.pl.PlayedDone = func(track music.Track) { a.refreshShowOf(track) }
 	a.pl.Record = func(source string) bool {
-		if a.settings.PlayReportOff {
+		// 新版听书由串行 checkpoint 同时负责落盘和回传，避免旧回调晚到覆盖新章。
+		if canResumeBooks(a.libOf(source)) {
 			return false
 		}
-		on := !slices.Contains(a.settings.PlayReportOffSources, source)
+		on := a.playReportOn(source)
 		if on {
 			a.homeStale(source)
 		}
@@ -47,6 +52,9 @@ func (a *app) setupPlayReport() {
 		}()
 	}
 	a.pl.Progress = func(track music.Track, position time.Duration) {
+		if isChapter(&track) && canResumeBooks(a.libOf(track.Source)) {
+			return
+		}
 		progress, ok := a.sourceByID(track.Source).(music.PlayProgress)
 		if !ok {
 			return

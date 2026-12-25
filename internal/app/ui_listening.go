@@ -191,6 +191,7 @@ func (a *app) configureListening(lib *library, legacy string) {
 	if !ok || v.saving {
 		return
 	}
+	a.cancelBook()
 	password, c, user := v.password, v.draft, v.status.User
 	v.password, v.saving = "", true
 	v.epoch++
@@ -222,6 +223,10 @@ func (a *app) configureListening(lib *library, legacy string) {
 					v.busy = false
 					v.again = false
 				}
+				if v.local != nil {
+					v.local.Close()
+					v.local = nil
+				}
 				if legacy != "" {
 					a.settings.Listening = &c
 					if a.settings.save() != nil {
@@ -231,12 +236,16 @@ func (a *app) configureListening(lib *library, legacy string) {
 						a.syncListening(false)
 					}
 				}
+				if canResumeBooks(lib) && v.session == nil && v.local == nil {
+					v.local = listening.New(p, listening.Config{}, r)
+				}
 				lib.homeAt = time.Time{}
 				if d := lib.browses["history"]; d != nil {
 					d.at = time.Time{}
 				}
 			}
 			a.listeningResult(r)
+			a.restoreBook()
 		})
 	}()
 }

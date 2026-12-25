@@ -402,6 +402,9 @@ type app struct {
 	headers *headerPlugins // the plugins on, for the headers of their pictures
 	allLibs []*library     // every plugin, on or off; libs are those on
 
+	bookMode    *musicScene
+	waitingBook *savedPlayback
+
 	wasBehind bool // the window wasn't at the front as last built
 
 	captions  captionState    // the episode playing's captions, and the model they take
@@ -832,6 +835,7 @@ func (a *app) enabledChanged() {
 	}
 	// 同名插件热更新后，原来的虚拟机已经关闭，不能再向它提交进度。
 	if books := a.libOf(listening.Source); a.pl != nil && books != previousBooks {
+		a.leaveBookProfile()
 		a.books.reset()
 		a.listeningAccount(books, true)
 	}
@@ -986,7 +990,6 @@ func Run() error {
 		}
 		a.setBetterLyricsIntegration()
 		a.setupPlayReport()
-		a.setupListening()
 		a.setupPlayStats()
 		a.volume = a.settings.Volume
 		a.mutedFrom = a.settings.MutedFrom
@@ -1020,6 +1023,8 @@ func Run() error {
 		a.setMenu()
 		a.initGlobalShortcuts()
 		a.recognitionClient = recognition.NewClient()
+		// 插件状态可能立即返回；窗口就绪前 a.post 会丢弃身份确认，导致听书会话一直等候。
+		a.setupListening()
 		a.boot()
 		a.startAgents()
 		// The notch player is macOS's, over its menu bar: elsewhere it would

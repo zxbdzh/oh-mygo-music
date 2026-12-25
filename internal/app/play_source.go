@@ -50,6 +50,9 @@ func (a *app) playQueueFromRoute(r route, title string, tracks []music.Track, st
 	if len(tracks) == 0 {
 		return
 	}
+	if i := max(0, min(start, len(tracks)-1)); isChapter(&tracks[i]) && a.beforePick(tracks[i]) {
+		return
+	}
 	previous := a.playSource
 	a.playSource = &playSource{title: title, r: r, row: max(0, start)}
 	if r.orderedCollection() {
@@ -61,6 +64,9 @@ func (a *app) playQueueFromRoute(r route, title string, tracks []music.Track, st
 
 func (a *app) playTrackFrom(title string, tracks []music.Track, i int) {
 	if i < 0 || i >= len(tracks) || tracks[i].Unavailable {
+		return
+	}
+	if isChapter(&tracks[i]) && a.beforePick(tracks[i]) {
 		return
 	}
 	if tracks[i].Resume && a.route.page != pageShow && a.resumeBook(tracks[i], func() {
