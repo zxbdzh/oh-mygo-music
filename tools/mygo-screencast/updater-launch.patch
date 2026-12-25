@@ -1,0 +1,100 @@
+--- a/plugins/updater/updater.go
++++ b/plugins/updater/updater.go
+@@ -51,4 +51,7 @@
+ // Options configure the plugin.
+ type Options struct {
++	// PromptAtLaunch checks as soon as the app is ready and shows progress
++	// even if the first automatic check can install without asking.
++	PromptAtLaunch bool
+ 	// Interval between automatic checks. Zero means a day.
+ 	Interval time.Duration
+@@ -438,4 +441,7 @@
+ 	}
+ 	wait := firstCheckWait
++	if u.opts.PromptAtLaunch && !u.launchChecked {
++		wait = 0
++	}
+ 	if u.launchChecked {
+ 		wait = max(nextCheck(u.state.LastCheck, u.failed, u.opts.Interval, now()).Sub(now()), firstCheckWait)
+@@ -494,9 +500,10 @@
+ 		return
+ 	}
+-	if !user && u.installed != nil {
++	if !user && (u.installed != nil || !u.automaticChecks()) {
+ 		u.mu.Unlock()
+ 		return
+ 	}
+ 	s := newSession(u, t, user)
++	prompt := !user && !u.launchChecked && u.opts.PromptAtLaunch
+ 	u.session = s
+ 	u.launchChecked = true
+@@ -506,5 +513,5 @@
+ 	}
+ 	u.mu.Unlock()
+-	u.run(s)
++	u.run(s, prompt)
+ }
+ 
+@@ -521,5 +528,5 @@
+ 
+ // run checks for updates and drives the update window.
+-func (u *updater) run(s *session) {
++func (u *updater) run(s *session, prompt bool) {
+ 	defer u.end(s)
+ 	t := s.t
+@@ -576,4 +583,8 @@
+ 		}
+ 		if automatic {
++			if prompt {
++				s.set(t.downloadingView(0, 0))
++				s.show()
++			}
+ 			u.install(s, r)
+ 			return
+--- a/plugins/updater/updater_test.go
++++ b/plugins/updater/updater_test.go
+@@ -701,4 +701,44 @@
+ }
+ 
++// The launch check should not wait for the normal timer or download invisibly.
++func TestPromptAtLaunch(t *testing.T) {
++	defer func(w time.Duration) { firstCheckWait = w }(firstCheckWait)
++	firstCheckWait = time.Hour
++	for _, automatic := range []bool{false, true} {
++		t.Run(map[bool]string{false: "offer", true: "automatic"}[automatic], func(t *testing.T) {
++			h := newHarness(t, Options{PromptAtLaunch: true})
++			h.u.update(func(s *state) {
++				s.LastCheck = now()
++				s.AutomaticDownloads = automatic
++			})
++			h.result = func(context.Context) (*release, error) { return newRelease("2.0.0", nil), nil }
++			h.u.running = true
++			h.u.schedule()
++			s := h.shown()
++			title := "A new version of"
++			if automatic {
++				title = "Ready to Relaunch"
++			}
++			v := waitView(t, s, title)
++			s.Respond(v.Prompt, actionLater, automatic)
++			wait.Until(t, "launch prompt closed", func() bool {
++				h.u.mu.Lock()
++				defer h.u.mu.Unlock()
++				if h.u.session != nil || !automatic && h.u.timer == nil {
++					return false
++				}
++				if h.u.timer != nil {
++					h.u.timer.Stop()
++				}
++				return true
++			})
++			if h.checks.Load() != 1 || h.relaunches.Load() != 0 {
++				t.Fatal("duplicate check or unexpected relaunch")
++			}
++			h.noWindow()
++		})
++	}
++}
++
+ func TestCheckAtLaunch(t *testing.T) {
+ 	h := newHarness(t, Options{})

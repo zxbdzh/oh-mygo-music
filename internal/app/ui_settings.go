@@ -1106,9 +1106,9 @@ func (a *app) settingsSections(p palette) []settingsSection {
 	})
 	add("updates", T("Updates and About"), iconRefresh, 2, func(row settingsRow, block settingsBlock) {
 		if a.updates {
-			desc := T("Check for a new version once a day")
+			desc := T("Check at startup and daily. Show a window when an update is available")
 			if t := lastUpdateCheck(); !t.IsZero() {
-				desc = Tf("Check for a new version once a day. Last checked: %s", i18n.Ago(t, time.Now()))
+				desc = Tf("Check at startup and daily. Show a window when an update is available. Last checked: %s", i18n.Ago(t, time.Now()))
 			}
 			row(T("Check for Updates Automatically"), desc, func() {
 				on := ui.NewSignal(updateChecks())

@@ -209,6 +209,49 @@ func TestMirrorBodyRefreshesWhenCandidatesRunOut(t *testing.T) {
 	}
 }
 
+const testUpdateManifest = `{"version":"1.2.3","url":"https://github.com/o/n/releases/download/v1.2.3/app","signature":"test"}`
+
+// A stalled route must not hold up startup, and a proxy error page isn't an update.
+func TestMirrorManifestRace(t *testing.T) {
+	started, canceled := make(chan struct{}), make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/slow":
+			close(started)
+			<-r.Context().Done()
+			close(canceled)
+		case "/fast":
+			select {
+			case <-started:
+				io.WriteString(w, testUpdateManifest)
+			case <-r.Context().Done():
+			}
+		default:
+			io.WriteString(w, "<html>proxy error</html>")
+		}
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if body, err := fetchManifest(ctx, []string{server.URL}); err == nil {
+		body.Close()
+		t.Fatal("accepted proxy error page")
+	}
+	body, err := fetchManifest(ctx, []string{server.URL + "/slow", server.URL + "/fast"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer body.Close()
+	select {
+	case <-canceled:
+	case <-ctx.Done():
+		t.Fatal("slow request was not canceled")
+	}
+	if b, err := io.ReadAll(body); err != nil || string(b) != testUpdateManifest {
+		t.Fatalf("manifest after cancellation: %q, %v", b, err)
+	}
+}
+
 // 清单直接取 latest 资产的本平台文件名。
 func TestMirrorSourceManifestUsesPlatformAsset(t *testing.T) {
 	wantPath := "/o/n/releases/latest/download/update-" + runtime.GOOS + "-" + runtime.GOARCH + ".json"
@@ -217,7 +260,7 @@ func TestMirrorSourceManifestUsesPlatformAsset(t *testing.T) {
 			http.Error(w, "unexpected "+r.URL.Path, http.StatusNotFound)
 			return
 		}
-		io.WriteString(w, `{"version":"1.2.3"}`)
+		io.WriteString(w, testUpdateManifest)
 	}))
 	defer server.Close()
 
@@ -234,7 +277,7 @@ func TestMirrorSourceManifestUsesPlatformAsset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data) != `{"version":"1.2.3"}` {
+	if string(data) != testUpdateManifest {
 		t.Fatalf("got %q, want the platform manifest", data)
 	}
 }

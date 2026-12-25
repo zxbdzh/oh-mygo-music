@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -51,7 +53,7 @@ var updateHTTP = &http.Client{Transport: &http.Transport{
 }}
 
 // mirrorSource 是 mygo.Updater 的更新源：从 GitHub Releases 取本平台的清单，
-// 再按清单里的地址取安装包，每一步都并发测速后逐路重试。
+// 清单并发读取，安装包则按测速结果逐路重试。
 type mirrorSource struct {
 	repo string // owner/name，来自 release.json
 	base string // 测试用；空表示 https://github.com
@@ -68,7 +70,8 @@ func (m mirrorSource) baseURL() string {
 // 正式版的同名资产，省掉一次 GitHub API 请求，也让所有镜像都能直接代理。
 func (m mirrorSource) Manifest(ctx context.Context, _ bool) (io.ReadCloser, error) {
 	name := "update-" + runtime.GOOS + "-" + runtime.GOARCH + ".json"
-	return m.get(ctx, m.baseURL()+"/"+m.repo+"/releases/latest/download/"+name, orderBySpeed)
+	url := m.baseURL() + "/" + m.repo + "/releases/latest/download/" + name
+	return fetchManifest(ctx, append([]string{url}, mirrorURLs(url)...))
 }
 
 // Open 取清单里点名的安装包或增量包，同样逐路重试。清单可能经过镜像，
@@ -237,60 +240,54 @@ func (m *mirrorBody) stopGate() {
 	}
 }
 
-// orderBySpeed 并发 HEAD 探测各线路，按响应快慢排序。清单很小，
-// 响应延迟就够判断；安装包走 orderByThroughput。探测失败的线路
-// 保留在末尾按原顺序兜底：有的服务器不支持 HEAD，不能据此判定不可用。
-func orderBySpeed(ctx context.Context, urls []string) []string {
-	if len(urls) < 2 {
-		return urls
-	}
-	type probe struct {
-		index int
-		ok    bool
-		took  time.Duration
-	}
-	results := make([]probe, len(urls))
-	probeCtx, cancel := context.WithTimeout(ctx, updateProbeTimeout)
+// fetchManifest races the small GETs themselves. Waiting for every mirror's
+// HEAD before starting the GET used to delay the launch prompt by seconds.
+func fetchManifest(parent context.Context, urls []string) (io.ReadCloser, error) {
+	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
-	var wg sync.WaitGroup
-	for i, u := range urls {
-		wg.Add(1)
-		go func(i int, u string) {
-			defer wg.Done()
-			results[i] = probe{index: i}
-			req, err := http.NewRequestWithContext(probeCtx, http.MethodHead, u, nil)
-			if err != nil {
-				return
-			}
-			req.Header.Set("User-Agent", "oh-my-go-music-updater")
-			started := time.Now()
-			resp, err := updateHTTP.Do(req)
-			if err != nil {
-				return
-			}
-			resp.Body.Close()
-			if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusMethodNotAllowed {
-				return
-			}
-			results[i] = probe{index: i, ok: true, took: time.Since(started)}
-		}(i, u)
+	type result struct {
+		data []byte
+		err  error
 	}
-	wg.Wait()
-	sort.SliceStable(results, func(a, b int) bool {
-		ra, rb := results[a], results[b]
-		if ra.ok != rb.ok {
-			return ra.ok
-		}
-		if ra.ok && ra.took != rb.took {
-			return ra.took < rb.took
-		}
-		return ra.index < rb.index
-	})
-	out := make([]string, len(urls))
-	for i, r := range results {
-		out[i] = urls[r.index]
+	results := make(chan result, len(urls))
+	for _, u := range urls {
+		go func() {
+			data, err := readManifest(ctx, u)
+			results <- result{data, err}
+		}()
 	}
-	return out
+	var last error
+	for range urls {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case r := <-results:
+			if r.err == nil {
+				return io.NopCloser(bytes.NewReader(r.data)), nil
+			}
+			last = r.err
+		}
+	}
+	return nil, last
+}
+
+func readManifest(ctx context.Context, url string) ([]byte, error) {
+	body, err := openBody(ctx, url, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer body.Close()
+	const limit = 1 << 20 // mygo internal/update.MaxManifestSize
+	data, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	// A proxy's HTML landing page or truncated JSON must not win the race.
+	var m struct{ Version, URL, Signature string }
+	if len(data) > limit || json.Unmarshal(data, &m) != nil || m.Version == "" || m.URL == "" || m.Signature == "" {
+		return nil, fmt.Errorf("invalid update manifest from %s", url)
+	}
+	return data, nil
 }
 
 // orderByThroughput 并发实测各线路开头一段的下载速度，按吞吐从高到低排序。

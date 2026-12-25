@@ -47,7 +47,7 @@ func TestTurnOffUpdateChecks(t *testing.T) {
 		tt.ClickAt(ui.Point{X: 760 - 28 - 16 - 12, Y: (top.Y + bottom.Y + bottom.H) / 2})
 		tt.Frame()
 	}
-	toggle("Check for Updates Automatically", "Check for a new version once a day")
+	toggle("Check for Updates Automatically", "Check at startup and daily. Show a window when an update is available")
 	if checks {
 		t.Fatal("checks for updates still")
 	}
