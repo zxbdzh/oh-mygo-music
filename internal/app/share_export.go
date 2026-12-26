@@ -45,6 +45,9 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 			}
 			if err != nil {
 				task.state, task.status = backgroundTaskFailed, T("Could not verify share. Retry or open to edit.")
+				if a.quickShare == draft {
+					a.say(task.status)
+				}
 				// 图片不能触发上传。仅保留编辑器明确请求听歌链接时重建失效链接的行为。
 				if output.linkOutput() && errors.Is(err, errShareUnavailable) && ensureSignal(&draft.open).Get() {
 					a.retryBackgroundShare(draft)
@@ -67,6 +70,9 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 				a.copyPreparedShareImage(draft)
 			case shareOutputSaveImage:
 				a.savePreparedShareImage(draft)
+			}
+			if copied && a.quickShare == draft {
+				a.say(T("Link copied"))
 			}
 			if copied && a.sharing == draft && ensureSignal(&draft.open).Get() {
 				a.markDoneIn(ctx, doneKeyOf(output))
@@ -237,7 +243,7 @@ func (a *app) copyPreparedShareImage(draft *shareDraft) {
 		err := copy(data)
 		a.post(func() {
 			draft.exporting = false
-			if a.sharing != draft && draft.backgroundTask == nil {
+			if a.sharing != draft && a.quickShare != draft && draft.backgroundTask == nil {
 				return
 			}
 			defer a.shareChanged(draft)
@@ -247,6 +253,9 @@ func (a *app) copyPreparedShareImage(draft *shareDraft) {
 			}
 			if draft.backgroundTask != nil {
 				draft.backgroundTask.status = draft.status
+			}
+			if a.quickShare == draft {
+				a.say(draft.status)
 			}
 		})
 	}()

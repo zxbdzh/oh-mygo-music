@@ -115,7 +115,11 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		if artists := draft.track.ArtistNames(); artists != "" {
 			summary += " · " + artists
 		}
-		task = a.newBackgroundTask(draft.track.Name, summary)
+		if a.quickShare == draft {
+			task = a.newQuietBackgroundTask(draft.track.Name, summary)
+		} else {
+			task = a.newBackgroundTask(draft.track.Name, summary)
+		}
 		task.kind = backgroundTaskShare
 		draft.backgroundTask = task
 	}

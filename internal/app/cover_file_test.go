@@ -75,51 +75,28 @@ func TestSaveDownloadCoverKeepsOldPicture(t *testing.T) {
 	}
 }
 
-// 点播放条封面上的存封面徽标只保存封面，不会顺带打开播放页。
-func TestBarCoverBadgeSavesWithoutOpening(t *testing.T) {
-	picture := pngBytes(t, coverImage(s.RGB(20, 40, 60), s.RGB(200, 210, 220)))
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "image/png")
-		w.Write(picture)
-	}))
-	defer server.Close()
-
+// 小封面右下角原先会保存图片，现在点击整个封面都应切换播放页。
+func TestBarCoverCornerTogglesNowPlaying(t *testing.T) {
 	a := newTestApp()
 	tr := song("1", "First", "Artist")
-	tr.Album.ImageURL = server.URL + "/cover"
+	tr.Album.ImageURL = "test-cover"
+	giveCover(a, tr.Album.ImageURL, coverImage(s.RGB(20, 40, 60), s.RGB(200, 210, 220)))
 	a.pl.Cue([]music.Track{tr})
-	posts := posts(a)
-
-	dir := t.TempDir()
-	saved := ""
-	real := saveCoverAs
-	saveCoverAs = func(a *app, name, ext, _ string) (string, error) {
-		saved = filepath.Join(dir, name+ext)
-		return saved, nil
-	}
-	defer func() { saveCoverAs = real }()
-
 	tt := ui.NewTester(a.view, 1200, 800)
 	settled(tt)
-	info, ok := tt.Find(T("Open Now Playing"))
-	if !ok {
-		t.Fatal("the bar has no cover to hover")
-	}
-	// 封面在播放条左侧 48px，徽标只在悬停时出现。
-	tt.MoveTo(ui.Point{X: info.X + 24, Y: info.Y + info.H/2})
-	settled(tt)
-	if _, ok := tt.Find(T("Save Cover")); !ok {
-		t.Fatal("hovering the cover shows no badge")
-	}
-	if err := tt.Click(T("Save Cover")); err != nil {
-		t.Fatalf("the cover badge is not clickable: %v", err)
-	}
-	if a.nowPlaying.Get() {
-		t.Error("saving the cover opened Now Playing too")
-	}
-	until(t, posts, func() bool { return saved != "" })
-	if data, err := os.ReadFile(saved); err != nil || !bytes.Equal(data, picture) {
-		t.Fatalf("saved cover = %d bytes, %v", len(data), err)
+	for _, want := range []bool{true, false} {
+		info := a.barCover.LayoutBounds()
+		corner := ui.Point{X: info.X + info.W - 11, Y: info.Y + info.H - 11}
+		tt.MoveTo(corner)
+		settled(tt)
+		if _, ok := tt.Find(T("Save Cover")); ok {
+			t.Fatal("hover revealed a download button on the cover")
+		}
+		tt.ClickAt(corner)
+		settled(tt)
+		if a.nowPlaying.Get() != want {
+			t.Fatalf("click at %v did not toggle the player", corner)
+		}
 	}
 }
 
@@ -132,7 +109,7 @@ func pngBytes(t *testing.T, img image.Image) []byte {
 	return buf.Bytes()
 }
 
-// 歌曲菜单提供保存封面，有封面和没封面都列出，后者置灰并说明原因。
+// 单独保存封面仍可由歌曲操作打开。
 func TestSongMenuOffersSavingTheCover(t *testing.T) {
 	a := newTestApp()
 	tr := song("1", "First", "Artist")
@@ -143,15 +120,11 @@ func TestSongMenuOffersSavingTheCover(t *testing.T) {
 	a.npPane.Set(paneQueue)
 	tt := ui.NewTester(a.view, 1180, 780)
 	settled(tt)
-	if err := tt.Click(T("More playback options")); err != nil {
+	if err := tt.Click(T("Song actions")); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click(T("More")); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if menu := menuItems(tt); !hasMenuItem(menu, T("Save Cover…")) {
-		t.Fatalf("the song menu has no saving the cover: %q", menu)
+	if _, ok := tt.Find(T("Save Cover…")); !ok {
+		t.Fatal("missing save action in song menu")
 	}
 }
 

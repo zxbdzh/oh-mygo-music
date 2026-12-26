@@ -937,9 +937,13 @@ func (a *app) nowPlayingMore(tr *music.Track, pane int, video bool, fg mygostyle
 	}, popoverPlace(ui.SideBottom, popoverAlign(false)))
 }
 
+func playingCoverVisible(w, h float32) bool {
+	return w >= 720 && h >= 310
+}
+
 func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent mygostyle.Color, w, h float32) {
 	// 歌词留在左侧，右侧同一个位置在唱片和待播、评论之间切换。
-	withCover := w >= 720 && h >= 310
+	withCover := playingCoverVisible(w, h)
 	drawerMix := ui.AnimateTo(func() float32 {
 		if a.npDrawer.Get() != 0 {
 			return 1
@@ -1050,7 +1054,18 @@ func (a *app) playingCredits(tr *music.Track, titleSize float32, accent mygostyl
 	playbackTitleRow(tr.Name, titleSize, 2, a.readingInk(), a.readingPal())
 	ui.Row().Style(mygostyle.Align(mygostyle.Center), mygostyle.Gap(8)).Children(func() {
 		a.artistLinks(tr, a.readingInk().Alpha(0.8), a.readingInk(), true).Style(mygostyle.FontSize(15), mygostyle.SingleLine(true), mygostyle.MinWidth(0), mygostyle.Grow(1), mygostyle.Shrink(1))
-		a.likeButton(tr, 21, accent, accent).Style(mygostyle.NoShrink(true))
+		if tr.ShowID != "" || a.inAudiobook() {
+			a.likeButton(tr, 21, accent, accent).Style(mygostyle.NoShrink(true))
+		}
+	})
+	if tr.ShowID != "" || a.inAudiobook() {
+		return
+	}
+	ui.Row().Style(mygostyle.Align(mygostyle.Center), mygostyle.Gap(4), mygostyle.Margin(6, 0, 0, 0)).Children(func() {
+		a.quickShareButton(tr, a.readingPal(), false)
+		ui.Box().Style(mygostyle.Grow(1))
+		a.likeButton(tr, 19, accent, accent).Style(mygostyle.NoShrink(true))
+		a.playingSongMenu(tr, a.readingPal())
 	})
 }
 
@@ -1807,6 +1822,19 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 					mygostyle.Hover(mygostyle.Background(a.readingInk().Alpha(0.06))),
 					mygostyle.Origin(0, 0.5),
 				).FocusRing(false).Label(l.Text).OnHover(func(in bool) { hovered.Set(in) })
+				if st.lyricTiming && !a.inAudiobook() && !lyrics.IsCredit(l.Text) {
+					tr := pl.Current()
+					if tr != nil && tr.ShowID == "" {
+						line.ContextMenu(func(menu *ui.Menu) {
+							online := strings.TrimSpace(a.settings.ShareServerURL) != ""
+							label := T("Copy this lyric card")
+							if online {
+								label = T("Create a listening link for this line")
+							}
+							menu.Item(label).OnClick(func() { a.startQuickShare(tr, &l, online) })
+						})
+					}
+				}
 				if scale != nil {
 					line.Style(ui.LivePose(ui.AnimatedPose{Scale: scale}))
 				}

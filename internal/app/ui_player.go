@@ -767,9 +767,9 @@ func (a *app) playerBar() {
 	// 中间胶囊左右各 12；给两翼预留等宽，八字歌名和版本标签不用互相挤压。
 	const centerPadding, minControls, maxControls = 24, 210, 450
 	tag := w >= 820
-	sideW := float32(196)
+	sideW := float32(244)
 	if tag {
-		sideW = 268
+		sideW = 322
 	}
 	books, book := canResumeBooks(a.libOf(listening.Source)), a.inAudiobook()
 	wide := w >= 1040
@@ -794,6 +794,12 @@ func (a *app) playerBar() {
 		}
 	}
 	infoWidth := float32(0)
+	// 窄窗左边多出制卡和菜单两枚按钮，从横向音量条借一点宽度。
+	if tr != nil && !book && !recovery && tag && sideW < 322 && volumeWidth > 72 {
+		extra := min(322-sideW, volumeWidth-72)
+		infoWidth = sideW + extra
+		volumeWidth -= extra
+	}
 	// 失败时左侧胶囊最多 300；恢复入口放到标题下面一行，并排会把歌名挤到只剩几个字。
 	if recovery {
 		sideW = min(300, (available-minControls)/2)
@@ -905,11 +911,6 @@ func (a *app) playerBar() {
 						ui.Show(hovered, func() {
 							ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(npFromRadius), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.38)), style.TextColor(white)).Children(func() {
 								ui.Icon(iconDown).Style(style.Width(18), style.Height(18), style.Rotate(glyph))
-								if tr.Album.ImageURL != "" {
-									badge := pressGlass(ui.ButtonBase(), 6).Key("bar-save-cover").Style(style.Position(style.Absolute), style.Right(1), style.Bottom(1), style.Width(20), style.Height(20), style.Radius(6), style.Background(style.RGBA(0, 0, 0, 0.62)), style.Align(style.Center), style.Justify(style.Center)).Label(T("Save Cover")).Tooltip(T("Save Cover"))
-									badge.Children(func() { ui.Icon(iconSaveCover).Style(style.Width(13), style.Height(13), style.TextColor(white)) })
-									badge.OnClick(func() { a.saveCover(tr) })
-								}
 							})
 						})
 					})
@@ -960,16 +961,29 @@ func (a *app) playerBar() {
 			})
 			// 失败时直接保留详情和换源入口，不能藏到二级菜单里。
 			a.syncPlaybackDetailsState(tr, fb)
-			if w >= 720 && !recovery && !book {
+			if book {
+				return
+			}
+			if w >= 720 && !recovery {
 				heart := p.muted
 				if onReading {
 					heart = p.accent
 				}
-				barButton(a.likeButton(tr, 16, heart, heart)).Style(style.Margin(0, 0, 0, 4), style.NoShrink(true))
+				barButton(a.likeButton(tr, 16, heart, heart)).Style(style.Width(26), style.NoShrink(true))
 			}
+			ui.Show(func() bool {
+				return !onReading || tr.ShowID != "" || !playingCoverVisible(w, c.Size().Get().Height-playerBarHeight) || a.npDrawer.Get() != 0
+			}, func() {
+				if tr.ShowID != "" || tr.Unavailable {
+					barButton(a.songMenu(tr, 16, p.muted)).Label(T("Song actions")).Tooltip(T("Song actions")).Style(style.NoShrink(true))
+					return
+				}
+				a.quickShareButton(tr, p, true)
+				a.playingSongMenu(tr, p)
+			})
 		}
 		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(infoWidth), style.Align(style.Center)).Children(func() {
-			capsule(6, 10, 6, 6, sideW, leftCluster)
+			capsule(6, 10, 6, 6, max(sideW, infoWidth), leftCluster)
 		})
 
 		centerCluster := func() {
@@ -1064,10 +1078,8 @@ func (a *app) playerOptions(tr *music.Track, p palette) {
 				a.speedButton("bar", p.muted, p.dark, false)
 			}
 			a.sleepTimerButton("bar", p.muted, p.dark, false)
-			if tr != nil && !a.inAudiobook() {
+			if tr != nil && !a.inAudiobook() && (ui.Current().Size().Get().Width < 720 || tr.Unavailable || a.pl.Feedback().Failure != "") {
 				a.likeButton(tr, 16, p.muted)
-				a.saveCoverButton("bar-options-cover", tr, 16, p.muted)
-				a.songMenu(tr, 16, p.muted)
 			}
 		})
 		if tr != nil && !a.nowPlaying.Peek() {

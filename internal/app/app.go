@@ -568,6 +568,7 @@ type app struct {
 	nextVideoWork   uint64
 	sharing         *shareDraft
 	parkedShares    []*shareDraft
+	quickShare      *shareDraft
 	queueOpen       *ui.Signal[bool]
 	queueButton     ui.Element
 	queueDrawer     queueViewState

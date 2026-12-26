@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/local"
@@ -165,18 +164,4 @@ func (a *app) saveCoverItem(m *ui.Menu, tr *music.Track) {
 	item.OnClick(func() {
 		a.saveCover(tr)
 	})
-}
-
-// saveCoverButton 是“保存封面”的图标按钮；没有封面时置灰并说明原因。
-func (a *app) saveCoverButton(key string, tr *music.Track, size float32, color s.Color) ui.Element {
-	label := T("Save Cover")
-	b := iconButton(iconSaveCover, size, color, label).Key(key)
-	if tr == nil || tr.Album.ImageURL == "" {
-		return b.Disabled(true).Tooltip(T("This song has no cover"))
-	}
-	b.Tooltip(label)
-	b.OnClick(func() {
-		a.saveCover(tr)
-	})
-	return b
 }

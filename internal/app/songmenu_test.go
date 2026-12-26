@@ -81,18 +81,15 @@ func TestSongMenuCopies(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Frame()
 
-	if err := tt.Click("More playback options"); err != nil {
-		t.Fatal(err)
-	}
 	for _, c := range []struct{ item, want string }{
 		{"Copy Title", "宝船"},
 		{"Copy Title and Artists", "宝船 - DOUDOU, 小明"},
 		{"Copy Link", "https://example.com/song/1859"},
 	} {
-		if err := tt.Click("More"); err != nil {
+		if err := tt.Click("Song actions"); err != nil {
 			t.Fatal(err)
 		}
-		if err := chooseMenuItem(tt, c.item); err != nil {
+		if err := tt.Click(c.item); err != nil {
 			t.Fatalf("%v; the menu shows %q", err, menuItems(tt))
 		}
 		tt.Frame()
@@ -102,7 +99,7 @@ func TestSongMenuCopies(t *testing.T) {
 	}
 }
 
-// 底栏 ⋯ 在窗口右端，它的菜单与按钮右对齐，落在下方的底栏按钮上，不盖住歌名和右侧胶囊。
+// 播放页的歌曲菜单对齐操作按钮，避免超出窗口右边。
 func TestSongMenuFromTheBarLinesUpWithItsButton(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1859", "宝船", "DOUDOU")})
@@ -111,15 +108,11 @@ func TestSongMenuFromTheBarLinesUpWithItsButton(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("More playback options"); err != nil {
+	if err := tt.Click("Song actions"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("More"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	more, ok := tt.Find("More")
+	more, ok := tt.Find("Song actions")
 	if !ok {
 		t.Fatal("no ⋯ button")
 	}

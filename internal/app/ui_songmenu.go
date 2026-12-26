@@ -49,7 +49,7 @@ func (a *app) copyTrackList(tracks []music.Track) {
 }
 
 func (a *app) songMenu(tr *music.Track, size float32, color s.Color) ui.Element {
-	// 底栏 ⋯ 在窗口右端：菜单与按钮右对齐，落在它下方的底栏按钮上，不再盖住歌曲名和右侧胶囊。
+	// 播客和不可用曲目保留节目跳转、其他版本等专属入口。
 	return a.songMoreButton(tr, "", size, color, T("More"), true)
 }
 
@@ -65,6 +65,105 @@ func (a *app) songMoreButton(tr *music.Track, pid string, size float32, color s.
 	return button.Menu(a.songItems(tr, pid))
 }
 
+func (a *app) queueSong(tr *music.Track, next bool) {
+	track := *tr
+	if track.Source == "" {
+		track.Source = a.trackLib(tr).id
+	}
+	if next {
+		a.pl.PlayNext(track)
+		a.queueNotice(T("Playing next"))
+	} else {
+		a.pl.EnqueueAll([]music.Track{track})
+		a.queueNotice(T("Added to the queue"))
+	}
+}
+
+// 播放中的歌曲操作只展开一层，和列表菜单共用入队、歌单、下载和导出逻辑。
+func (a *app) playingSongMenu(tr *music.Track, p palette) {
+	label := T("Song actions")
+	open := ui.NewSignal(false)
+	a.holdStageControls(open)
+	more := iconButton(iconMore, 16, p.text, label).Key("song-actions").Tooltip(label).Style(s.Width(28), s.NoShrink(true))
+	more.OnClick(func() { open.Set(!open.Peek()) })
+	a.popover(more, open, func(panel ui.Element) {
+		lib := a.trackLib(tr)
+		pop := popoverColors(p.dark)
+		if a.npDarkSurface() {
+			a.npDarkGlass(panel)
+		}
+		panel.Style(s.Width(358), s.Padding(10), s.Gap(3), s.Background(pop.fill), s.Radius(16), s.BorderWidth(1), s.BorderColor(pop.edge),
+			s.Shadow(s.BoxShadow{Y: 8, Blur: 26, Spread: -4, Color: s.RGBA(0, 0, 0, 0.28)}))
+		button := func(label string, run func()) ui.Element {
+			return pressGlass(ui.ButtonBase(), 8).Label(label).Tooltip(label).Style(s.Height(32), s.PaddingX(8), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(p.hover)), s.TextColor(p.text)).OnClick(func() {
+				open.Set(false)
+				run()
+			})
+		}
+		ui.Row().Style(s.Gap(4)).Children(func() {
+			top := func(label string, icon *ui.SVG, run func()) {
+				button(label, run).Style(s.Height(56), s.Direction(s.Vertical), s.Gap(5), s.Grow(1), s.Basis(0)).Disabled(tr.Unavailable || lib == nil).Children(func() {
+					ui.Icon(icon).Style(s.Width(17), s.Height(17), s.TextColor(p.accent))
+					ui.Text(label).Style(s.FontSize(13), s.SingleLine(true))
+				})
+			}
+			top(T("Play Next"), iconNext, func() { a.queueSong(tr, true) })
+			top(T("Add to Queue"), iconQueue, func() { a.queueSong(tr, false) })
+			if lib.can("similar") {
+				top(T("Similar Songs"), iconRadio, func() { a.openSimilar(lib, *tr) })
+			}
+		})
+		ui.Box().Style(s.Height(1), s.Background(pop.edge), s.Margin(3, 6))
+		row := func(title string, actions func()) {
+			ui.Row().Style(s.Align(s.Center), s.Gap(3)).Children(func() {
+				ui.Text(title).Style(s.Width(61), s.PaddingStart(8), s.TextColor(p.muted), s.FontSize(12))
+				actions()
+			})
+		}
+		item := func(label, title string, run func()) {
+			button(label, run).Style(s.MinWidth(0), s.Shrink(1)).Children(func() {
+				ui.Text(title).Style(s.FontSize(13), s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
+			})
+		}
+		if !a.nowPlaying.Peek() || !regularPlayingPane(a.npPane.Peek()) || !playingCoverVisible(ui.Current().Size().Get().Width, ui.Current().Size().Get().Height-playerBarHeight) || a.npDrawer.Peek() != 0 {
+			row(T("Share Card…"), func() {
+				item(T("Edit lyric card"), T("Edit lyric card"), func() { a.openShare(*tr) })
+			})
+		}
+		row(T("Copy"), func() {
+			item(T("Copy Title"), T("Song title"), func() { copyText(tr.Name) })
+			if names := tr.ArtistNames(); names != "" {
+				item(T("Copy Title and Artists"), T("Title and artists"), func() { copyText(tr.Name + " - " + names) })
+			}
+			if tr.URL != "" {
+				item(T("Copy Link"), T("Original link"), func() { copyText(tr.URL) })
+			}
+		})
+		if lib.can("addToPlaylist") && !lib.signedOut() {
+			row(T("Playlist"), func() {
+				item(T("Add to Playlist…"), T("Add to Playlist…"), func() { a.openPlaylistPick(lib, "", *tr) })
+				if a.settings.AIEnabled && a.settings.AIBaseURL != "" && a.settings.AIModel != "" {
+					item(T("AI Add to Playlist…"), T("AI Add to Playlist…"), func() { a.openAISuggestion(tr) })
+				}
+			})
+		}
+		if a.canDownload(tr) || tr.Album.ImageURL != "" {
+			row(T("Save"), func() {
+				if a.canDownload(tr) {
+					item(T("Download…"), T("Download Song"), func() { a.download(*tr) })
+				}
+				if tr.Album.ImageURL != "" {
+					item(T("Save Cover…"), T("Save Cover…"), func() { a.saveCover(tr) })
+				}
+			})
+		}
+		row(T("Stage"), func() {
+			item(T("Export Stage Video…"), T("Export video…"), func() { a.openStageVideoExport(*tr) })
+			item(T("Export Stage Video Now"), T("Export Stage Video Now"), func() { a.exportStageVideoNow() })
+		})
+	}, ui.Placement{Side: ui.SideTop, Align: s.End, Offset: 8})
+}
+
 // songItems builds the menu of what can be done with tr, behind its dots
 // or a right click on its row: playing it next or last, copying its title, its title with its
 // artists, or the link to its page, downloading it, opening its artists',
@@ -74,20 +173,10 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
 		lib := a.trackLib(tr)
 		m.Item(T("Play Next")).Icon(menuIcon(iconNext)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
-			next := *tr
-			if next.Source == "" {
-				next.Source = lib.id
-			}
-			a.pl.PlayNext(next)
-			a.queueNotice(T("Playing next"))
+			a.queueSong(tr, true)
 		})
 		m.Item(T("Add to Queue")).Icon(menuIcon(iconQueue)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
-			queued := *tr
-			if queued.Source == "" {
-				queued.Source = lib.id
-			}
-			a.pl.EnqueueAll([]music.Track{queued})
-			a.queueNotice(T("Added to the queue"))
+			a.queueSong(tr, false)
 		})
 		// 灰显曲目不能直接点播，仍可从菜单选择来源提供的其他版本。
 		if tr.Unavailable {

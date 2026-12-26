@@ -365,11 +365,16 @@ func (a *app) backgroundTasksView(inPreview bool) {
 		}
 	}
 	available := max(float32(44), sz.Height-bottom-topBar()-14)
+	// 播放页的制卡入口在右下方，任务浮层让开它，完成时仍能在原位复制。
+	edge := s.Right(18)
+	if a.nowPlaying.Get() && regularPlayingPane(a.npPane.Get()) && a.npDrawer.Get() == 0 && playingCoverVisible(sz.Width, sz.Height-playerBarHeight) {
+		edge = s.Left(18)
+	}
 	label := fmt.Sprintf("%s (%d)", T("Background Tasks"), total)
 	if !a.backgroundTasksOpen {
 		panelWidth = min(panelWidth, 288)
 		panelHeight := min(float32(60), available)
-		pressGlass(ui.ButtonBase(), 20).Key("background-task-toggle").Style(s.Position(s.Absolute), s.Right(18), s.Bottom(bottom), s.Width(panelWidth), s.Height(panelHeight), s.Padding(9, 14), s.Direction(s.Vertical), s.Justify(s.Center), s.Gap(4), s.Align(s.Stretch), s.Radius(20), s.Background(a.pal.sidebar), s.BorderWidth(1), s.BorderColor(a.pal.hairline)).Label(label).
+		pressGlass(ui.ButtonBase(), 20).Key("background-task-toggle").Style(s.Position(s.Absolute), edge, s.Bottom(bottom), s.Width(panelWidth), s.Height(panelHeight), s.Padding(9, 14), s.Direction(s.Vertical), s.Justify(s.Center), s.Gap(4), s.Align(s.Stretch), s.Radius(20), s.Background(a.pal.sidebar), s.BorderWidth(1), s.BorderColor(a.pal.hairline)).Label(label).
 			OnClick(a.toggleBackgroundTasks).Children(func() {
 			a.backgroundTaskCollapsedPill(counts, total)
 		})
@@ -416,7 +421,7 @@ func (a *app) backgroundTasksView(inPreview bool) {
 		// 只占用预览画布，按画布实际高度滚动，避开状态行、时间轴和投稿表单。
 		panel.Style(s.Top(0), s.Right(0), s.MaxWidth(s.Fill), s.MaxHeight(s.Fill))
 	} else {
-		panel.Style(s.Right(18), s.Bottom(bottom))
+		panel.Style(edge, s.Bottom(bottom))
 	}
 	panelHeight := min(available, 480, max(120, contentHeight+fixedHeight))
 	panel.Style(s.Width(panelWidth), s.Height(panelHeight)).Children(func() {

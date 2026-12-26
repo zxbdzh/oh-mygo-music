@@ -265,8 +265,8 @@ func (a *app) loadShareLyrics(draft *shareDraft) {
 					}
 				}
 			}
-			if a.sharing == draft {
-				a.requestShareRender()
+			if a.sharing == draft || a.quickShare == draft {
+				a.requestShareRenderFor(draft)
 			}
 		})
 	}()
@@ -338,8 +338,8 @@ func (a *app) loadShareCover(draft *shareDraft) {
 		a.post(func() {
 			a.art.letGo(key, load)
 			draft.coverLoading, draft.coverError, draft.cover = false, load.err, load.img
-			if a.sharing == draft {
-				a.requestShareRender()
+			if a.sharing == draft || a.quickShare == draft {
+				a.requestShareRenderFor(draft)
 			}
 		})
 	}()
@@ -352,7 +352,7 @@ func (a *app) requestShareRender() {
 
 // 迟到的导出结果只刷新自己的任务，不能覆盖后来打开的分享草稿。
 func (a *app) shareChanged(draft *shareDraft) {
-	if a.sharing == draft {
+	if a.sharing == draft || a.quickShare == draft {
 		bump(a.shareRev)
 	}
 	if draft.backgroundTask != nil {
@@ -395,7 +395,7 @@ func (draft *shareDraft) clearShareThumbs() {
 }
 
 func (a *app) requestShareRenderFor(draft *shareDraft) {
-	if draft == nil || (!ensureSignal(&draft.open).Get() && draft.backgroundTask == nil) {
+	if draft == nil || (!ensureSignal(&draft.open).Get() && draft.backgroundTask == nil && a.quickShare != draft) {
 		return
 	}
 	defer a.shareChanged(draft)
@@ -443,7 +443,7 @@ func (a *app) requestShareRenderFor(draft *shareDraft) {
 		}
 		a.post(func() {
 			draft.rendering = false
-			if a.sharing != draft && draft.cardSnapshot == nil {
+			if a.sharing != draft && a.quickShare != draft && draft.cardSnapshot == nil {
 				return
 			}
 			defer a.shareChanged(draft)
@@ -459,6 +459,22 @@ func (a *app) requestShareRenderFor(draft *shareDraft) {
 			}
 			if err != nil && draft.backgroundTask != nil && draft.cardSnapshot != nil {
 				draft.backgroundTask.status = T("Online link ready; image unavailable. Open to edit.")
+			}
+			// 只有快捷入口发起的第一次渲染能推进操作，在线成品回写时必须等用户点复制。
+			if a.quickShare == draft && draft.cardSnapshot == nil {
+				switch {
+				case a.quitting:
+				case err != nil:
+					a.say(T("Could not create the card"))
+				case draft.cardOnline:
+					a.publishOnlineShare(draft)
+					if draft.onlineError != nil {
+						a.say(draft.status)
+					}
+				default:
+					a.copyShareImage(draft)
+				}
+				return
 			}
 			// 缩略图内容跟着当前卡片走，主预览出图后才开始算。
 			a.fillShareThumbs(draft, serial, card, data)
