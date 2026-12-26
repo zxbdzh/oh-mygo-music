@@ -214,13 +214,13 @@ func (a *app) mainView() {
 	a.shortcutsHelpView()
 	// 命令面板画在所有页面和弹窗之上。
 	ui.Show(ensureSignal(&a.commandPalette.open), a.commandPaletteView)
-	if a.aiToast != nil {
-		c.AddToast(*a.aiToast)
-		a.aiToast = nil
-	}
-	// 提示条自己订阅 toastRev：失败提示不必等主视图下次重跑才出现。
+	// AI 写入结果可能晚于界面构建，和普通提示一起订阅，避免等到下一次切页才出现。
 	ui.Dynamic(func() {
 		a.toastRev.Get()
+		if a.aiToast != nil {
+			c.AddToast(*a.aiToast)
+			a.aiToast = nil
+		}
 		if a.toast != "" {
 			c.Toast(a.toast)
 			a.toast = ""

@@ -46,10 +46,13 @@ func TestLikeShowsPersistentSuggestionBar(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	settled(tt)
 	texts := strings.Join(tt.Texts(), "\n")
-	for _, want := range []string{"通勤", T("Add"), T("Adjust"), T("Close")} {
+	for _, want := range []string{"通勤", tr.Name} {
 		if !strings.Contains(texts, want) {
 			t.Errorf("bar misses %q: %q", want, texts)
 		}
+	}
+	if err := tt.Click(T("Evidence")); err != nil || !a.aiBar.evidenceOpen {
+		t.Fatalf("cannot inspect why the song was recommended: %v", err)
 	}
 	if a.aiToast != nil {
 		t.Error("the suggestion still moved as a toast")
@@ -80,7 +83,7 @@ func TestSuggestionBarCloseKeepsTheSongOutOfPlaylists(t *testing.T) {
 	}
 }
 
-// Add on the bar writes the suggested playlist.
+// 在推荐条确认后立即切歌，收到的回执仍要对应提交的原曲和歌单。
 func TestSuggestionBarAdds(t *testing.T) {
 	var added []string
 	a := newTestApp()
@@ -96,11 +99,15 @@ func TestSuggestionBarAdds(t *testing.T) {
 	if err := tt.Click(T("Add")); err != nil {
 		t.Fatal(err)
 	}
-	until(t, ch, func() bool { return len(added) == 1 })
+	a.pl.Cue([]music.Track{song("2", "下一首")})
+	until(t, ch, func() bool { tt.Frame(); return tt.HasText(Tf("Added to %s", "通勤")) })
+	if !tt.HasText("夜曲") {
+		t.Fatal("the receipt followed the currently playing track")
+	}
 	if ensureSignal(&a.aiBar.open).Peek() {
 		t.Error("the bar stayed open after adding")
 	}
-	if added[0] != "10:1" {
+	if len(added) != 1 || added[0] != "10:1" {
 		t.Errorf("added = %v", added)
 	}
 }

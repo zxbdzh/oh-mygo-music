@@ -209,7 +209,7 @@ func (a *app) finishAISuggestion(request context.Context, pick ai.Suggestion, na
 			task.state, task.status = backgroundTaskSucceeded, Tf("Suggests %s", name)
 			task.actions = []backgroundTaskAction{{label: T("Add"), accent: true, run: func() {
 				ensureSignal(&d.open).Set(false)
-				a.addTo(d.lib, pick.PlaylistID, &d.track)
+				a.addSuggestedTrack(d.lib, d.track, pick.PlaylistID, name)
 				a.removeBackgroundTask(task)
 				d.task = nil
 				a.redraw()
@@ -743,7 +743,7 @@ func (a *app) autoSuggestPlaylist(lib *library, tr music.Track) {
 					OnAction: func() { a.autoSuggestPlaylist(lib, tr) },
 					Timeout:  10 * time.Second,
 				}
-				a.redraw()
+				bump(a.toastRev)
 			})
 			return
 		}
@@ -776,20 +776,18 @@ func (a *app) autoSuggestPlaylist(lib *library, tr music.Track) {
 			if a.settings.AIAutoAdd && lib.can("removeFromPlaylist") {
 				a.aiBar.busy = true
 				a.addToThen(lib, pick.PlaylistID, &tr, func(err error) {
-					a.aiBar.busy = false
-					bump(a.aiRev)
+					// 前一首的加歌结果不能收起后来出现的推荐，撤销仍绑定原曲。
+					if a.aiBar.lib == lib && a.aiBarMatches(tr.ID) {
+						a.aiBar.busy = false
+						bump(a.aiRev)
+						if err == nil {
+							a.closeAIBar(tr.ID)
+						}
+					}
 					if err != nil {
 						return
 					}
-					ensureSignal(&a.aiBar.open).Set(false)
-					a.aiToast = &ui.Toast{
-						ID:       "ai-added-" + tr.ID,
-						Title:    Tf("Added to %s", name),
-						Action:   T("Undo"),
-						OnAction: func() { a.removeFrom(lib, pick.PlaylistID, &tr) },
-						Timeout:  10 * time.Second,
-					}
-					a.redraw()
+					a.showAddedSuggestion(tr, name, func() { a.removeFrom(lib, pick.PlaylistID, &tr) })
 				})
 				return
 			}
@@ -813,14 +811,43 @@ func (a *app) dropAIBackgroundTask(task *backgroundTask) {
 
 // addSuggested adds what the bar or the dialog suggests, and lets the
 // suggestion go, including any record it left in the task center.
-func (a *app) addSuggested(lib *library, tr *music.Track, pick ai.Suggestion) {
+func (a *app) addSuggested(lib *library, tr music.Track, pick ai.Suggestion, name string) {
 	if task := a.aiSuggestion.task; task != nil {
 		a.dropAIBackgroundTask(task)
 	}
 	ensureSignal(&a.aiBar.open).Set(false)
 	ensureSignal(&a.aiSuggestion.open).Set(false)
 	ensureSignal(&a.aiRefine.open).Set(false)
-	a.addTo(lib, pick.PlaylistID, tr)
+	a.addSuggestedTrack(lib, tr, pick.PlaylistID, name)
+}
+
+func (a *app) addSuggestedTrack(lib *library, tr music.Track, id, name string) {
+	a.addToThen(lib, id, &tr, func(err error) {
+		if err == nil {
+			a.showAddedSuggestion(tr, name, nil)
+		}
+	})
+}
+
+// 回执沿用提交时的歌曲和歌单，切歌、调整下一条推荐都不影响这次结果。
+func (a *app) showAddedSuggestion(tr music.Track, name string, undo func()) {
+	a.aiToast = &ui.Toast{
+		ID:          "ai-added-" + tr.Source + "-" + tr.ID,
+		Type:        "ai-added",
+		Title:       Tf("Added to %s", name),
+		Description: suggestionSong(tr),
+	}
+	if undo != nil {
+		a.aiToast.Action, a.aiToast.OnAction, a.aiToast.Timeout = T("Undo"), undo, 10*time.Second
+	}
+	bump(a.toastRev)
+}
+
+func suggestionSong(tr music.Track) string {
+	if artists := tr.ArtistNames(); artists != "" {
+		return tr.Name + "  ·  " + artists
+	}
+	return tr.Name
 }
 
 // closeSuggestion hides the suggestion for this song for the rest of the
@@ -829,126 +856,119 @@ func (a *app) closeSuggestion() {
 	a.dropAISuggestion()
 }
 
-// aiSuggestOverlay draws the suggestion and its evidence above everything,
-// including Now Playing, which hides the whole browse page. 没有侧边栏时贴左边；
-// 底栏不画时才贴窗口底边，底栏在的时候要让开它，否则播控会被盖住。
+// 建议跟随点喜欢的那首歌。切到下一首后仍要看得出正要添加哪首。
 func (a *app) aiSuggestOverlay(onNowPlaying bool) {
 	a.aiRev.Get()
-	if !ensureSignal(&a.aiBar.open).Get() {
+	b := &a.aiBar
+	if !ensureSignal(&b.open).Get() {
 		return
 	}
-	left := a.sidebarWidth(ui.Current().Size().Get().Width) + 16
-	bottom := float32(playerBarHeight + 4)
-	if onNowPlaying {
-		left = 16
-		if !a.usesPlayerBar() {
-			bottom = 24
-		}
+	size := ui.Current().Size().Get()
+	left, bottom := float32(18), float32(playerBarHeight+14)
+	if !onNowPlaying {
+		left = min(a.sidebarWidth(size.Width)+18, max(18, size.Width-450))
+	} else if !a.usesPlayerBar() {
+		bottom = 20
 	}
 	p := a.pal
 	if a.npDarkSurface() {
-		// 压在深色播放页上，条和依据面板也用深色：浅色玻璃上的浅蓝主操作只剩色相差异。
 		p = darkPalette
 	}
-	a.evidencePanel(p, left, bottom)
-	a.suggestionBar(p, left, bottom)
+	g := shellGlass(p.dark, 0.82, 0.82)
+	card := ui.Column().Key("ai-suggestion-bar").Style(style.Position(style.Absolute), style.Left(left), style.Bottom(bottom),
+		style.Width(min(458, size.Width-left-18)), style.Radius(18), style.BorderWidth(1), style.BorderColor(g.border), style.TextColor(p.text),
+		style.Shadow(style.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: g.shade}))
+	a.aiGlass(card, g.tint)
+	card.Children(func() {
+		// 理由向上展开，让添加、调整和关闭的位置保持不动。
+		if b.evidenceOpen && b.settled() {
+			a.evidencePanel(p, min(208, max(52, size.Height-bottom-148)))
+		}
+		ui.Row().Style(style.Height(64), style.PaddingX(10), style.Gap(6), style.Align(style.Center)).Children(func() {
+			if b.track.Album.ImageURL != "" {
+				a.cover(b.track.Album.ImageURL, 96, 42, 10).Style(style.NoShrink(true))
+			} else {
+				ui.Box().Style(style.Width(42), style.Height(42), style.Radius(10), style.Background(p.hover), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Icon(iconNote).Style(style.Width(18), style.Height(18), style.TextColor(p.muted))
+				})
+			}
+			a.suggestionInfo(p)
+			if b.settled() && !b.busy && !b.failed {
+				capsuleButton(nil, T("Adjust"), style.Transparent, p.muted).Key("ai-bar-adjust").
+					Style(style.PaddingX(8), style.Height(32), style.Hover(style.Background(p.hover))).OnClick(a.openAIRefine)
+				capsuleButton(iconPlus, T("Add"), p.accent, p.onAccent).Key("ai-bar-add").
+					Style(style.PaddingX(12), style.Gap(4), style.Height(32)).OnClick(func() {
+					a.addSuggested(b.lib, b.track, b.pick, b.name)
+				})
+			}
+			iconButton(iconX, 14, p.muted, T("Close")).Key("ai-bar-close").Tooltip(T("Close")).OnClick(a.closeSuggestion)
+		})
+	})
 }
 
-// evidencePanel is the expandable source list above the bar: each hit is a
-// link the listener can open to check what the model actually read.
-func (a *app) evidencePanel(p palette, left, bottom float32) {
+func (a *app) suggestionInfo(p palette) {
 	b := &a.aiBar
-	if !ensureSignal(&b.open).Get() || !b.evidenceOpen || !b.settled() {
-		return
+	title := Tf("AI suggests %s", b.name)
+	switch {
+	case b.busy:
+		title = T("Adding…")
+	case b.failed:
+		title = T("Couldn't guess a playlist. Choose one yourself.")
+	case !b.settled():
+		title = aiStageStatus(b.stage)
 	}
-	g := shellGlass(p.dark, 0.48, 0.52)
-	panel := ui.Column().Key("ai-evidence").Style(style.Position(style.Absolute), style.Left(left), style.Right(16), style.Bottom(bottom+64), style.Padding(14), style.Gap(6), style.Radius(16), style.BorderWidth(1), style.BorderColor(g.border), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: -6, Color: g.shade}))
-	a.aiGlass(panel, g.tint)
+	hasDetail := b.settled() && (len(b.sources) > 0 || b.pick.Reason != "" || b.query != "")
+	var info ui.Element
+	if hasDetail {
+		detail := T("Evidence")
+		if len(b.sources) > 0 {
+			detail = Tf("Searched %s", i18n.Pages(len(b.sources)))
+		}
+		info = ui.ButtonBase().Key("ai-bar-evidence").Label(detail).Description(detail).Checked(b.evidenceOpen).
+			Style(style.Radius(8), style.Hover(style.Background(p.hover))).OnClick(func() {
+			b.evidenceOpen = !b.evidenceOpen
+			bump(a.aiRev)
+		})
+	} else {
+		info = ui.Column()
+	}
+	info.Style(style.Direction(style.Vertical), style.Align(style.Stretch), style.Justify(style.Center), style.PaddingX(5),
+		style.Height(46), style.Gap(3), style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(5)).Children(func() {
+			ui.Icon(iconSparkles).Style(style.Width(13), style.Height(13), style.TextColor(p.accent), style.NoShrink(true))
+			ui.Text(title).Style(style.FontSize(13.5), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.Shrink(1), style.MinWidth(0)).TooltipTruncated()
+			if hasDetail {
+				arrow := ui.Icon(iconDown).Style(style.Width(12), style.Height(12), style.TextColor(p.muted), style.NoShrink(true))
+				if !b.evidenceOpen {
+					arrow.Style(style.Rotate(180))
+				}
+			}
+		})
+		ui.Text(suggestionSong(b.track)).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.MinWidth(0)).TooltipTruncated()
+	})
+}
 
-	panel.Children(func() {
-		ui.Text(T("Evidence")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
-		if len(b.sources) == 0 {
-			ui.Text(T("No web results")).Style(style.FontSize(11.5), style.TextColor(p.muted))
+func (a *app) evidencePanel(p palette, height float32) {
+	b := &a.aiBar
+	ui.ScrollView().Key("ai-evidence").Style(style.MaxHeight(height), style.Padding(14, 18, 8, 18), style.Gap(7)).Children(func() {
+		if b.pick.Reason != "" {
+			ui.Text(b.pick.Reason).Style(style.FontSize(13), style.LineHeight(1.45), style.TextColor(p.text))
+		}
+		if b.query != "" {
+			ui.Text(Tf("Search: %s", b.query)).Style(style.FontSize(11.5), style.TextColor(p.muted))
+		}
+		if len(b.sources) > 0 {
+			ui.Text(Tf("Searched %s", i18n.Pages(len(b.sources)))).Style(style.FontSize(11.5), style.TextColor(p.muted))
 		}
 		for i, src := range b.sources {
 			if src.Title == "" || src.URL == "" {
 				continue
 			}
-			link := ui.ButtonBase().Key(fmt.Sprint("ai-evidence-", i)).
-				Style(style.Height(24), style.Justify(style.Start)).Role(ui.RoleLink).Label(src.Title)
-			link.Children(func() {
-				ui.Text(src.Title).Style(style.FontSize(11.5), style.TextColor(p.accent), style.Shrink(1), style.MinWidth(0))
-			})
-			link.OnClick(func() {
-				mygo.Shell.OpenExternal(src.URL)
+			ui.ButtonBase().Key(i).Role(ui.RoleLink).Label(src.Title).Style(style.Height(22), style.Justify(style.Start)).
+				OnClick(func() { mygo.Shell.OpenExternal(src.URL) }).Children(func() {
+				ui.Text(src.Title).Style(style.FontSize(12), style.TextColor(p.accent), style.SingleLine(true), style.Shrink(1), style.MinWidth(0)).TooltipTruncated()
 			})
 		}
-		if b.pick.Reason != "" {
-			ui.Text(b.pick.Reason).Style(style.FontSize(11.5), style.TextColor(p.muted))
-		}
-	})
-}
-
-// suggestionBar is the suggestion after a like: it stays above the player,
-// with adding it, adjusting it, or closing it.
-func (a *app) suggestionBar(p palette, left, bottom float32) {
-	b := &a.aiBar
-	if !ensureSignal(&b.open).Get() {
-		return
-	}
-	// 与底部播放胶囊同款玻璃：推荐条悬浮在内容之上，实心底色会在封面氛围下突兀。
-	g := shellGlass(p.dark, 0.48, 0.52)
-	bar := ui.Row().Key("ai-suggestion-bar").Style(style.Position(style.Absolute), style.Left(left), style.Right(16), style.Bottom(bottom), style.Height(56), style.Padding(0, 16, 0, 16), style.Gap(12), style.Align(style.Center), style.Radius(20), style.BorderWidth(1), style.BorderColor(g.border), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 32, Spread: -6, Color: g.shade}))
-	a.aiGlass(bar, g.tint)
-
-	bar.Children(func() {
-		// AI 标记：歌名前的小星形提示这是模型的判断，不是系统通知。
-		ui.Icon(iconSparkles).Style(style.Width(16), style.Height(16), style.NoShrink(true), style.TextColor(p.accent))
-		ui.Column().Style(style.Grow(1), style.Basis(0), style.Shrink(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-			// 阶段文案让"正在搜 / 正在判断"可见，出结果后才显示歌单名。
-			title := Tf("AI suggests %s", b.name)
-			switch b.stage {
-			case aiBarSearching:
-				title = T("Searching the web…")
-			case aiBarThinking:
-				title = T("Thinking…")
-			}
-			switch {
-			case b.busy:
-				title = T("Adding…")
-			case b.failed:
-				title = T("Couldn't guess a playlist. Choose one yourself.")
-			}
-			ui.Text(title).Style(style.FontSize(13), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
-			// 有联网时第二行优先展示实际搜索词，让听众知道结论从何而来。
-			line := b.pick.Reason
-			if b.query != "" {
-				line = Tf("Search: %s", b.query)
-			}
-			if b.settled() && line != "" && !b.failed {
-				ui.Text(line).Style(style.FontSize(11.5), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
-			}
-		})
-		if b.settled() && !b.busy && !b.failed {
-			// 依据按钮：展开后能看到模型读过的网页。
-			if len(b.sources) > 0 {
-				label := Tf("Searched %s", i18n.Pages(len(b.sources)))
-				pillButton(nil, label, p.hover.Over(p.bg), p.text).Key("ai-bar-evidence").OnClick(func() {
-					b.evidenceOpen = !b.evidenceOpen
-					bump(a.aiRev)
-				})
-			}
-			// 主操作用 accent，次操作用 hover 底，与对话框按钮的层级一致。
-			pillButton(nil, T("Add"), p.accent, p.onAccent).Key("ai-bar-add").OnClick(func() {
-				a.addSuggested(b.lib, &b.track, b.pick)
-			})
-			pillButton(nil, T("Adjust"), p.hover.Over(p.bg), p.text).Key("ai-bar-adjust").OnClick(func() {
-				a.openAIRefine()
-			})
-		}
-		pillButton(nil, T("Close"), p.hover.Over(p.bg), p.text).Key("ai-bar-close").OnClick(func() {
-			a.closeSuggestion()
-		})
 	})
 }
 
@@ -1071,7 +1091,7 @@ func (a *app) aiSuggestionDialog() {
 								a.openAIRefineFromSuggestion()
 							})
 							pillButton(nil, T("Add"), p.accent, p.onAccent).Key("ai-add").OnClick(func() {
-								a.addSuggested(d.lib, &d.track, d.pick)
+								a.addSuggested(d.lib, d.track, d.pick, d.name)
 							})
 						}
 					})
@@ -1245,7 +1265,7 @@ func (a *app) adoptRefined() {
 		if a.aiPrefs != nil && preference.Text != "" {
 			a.aiPrefs.add(preference)
 		}
-		a.say(T("Added to the playlist"))
+		a.showAddedSuggestion(tr, preference.PlaylistName, nil)
 	})
 }
 

@@ -18,6 +18,7 @@ import (
 
 	"mygo-music/internal/ai"
 	"mygo-music/internal/i18n"
+	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 	"mygo-music/internal/websearch"
 )
@@ -248,7 +249,8 @@ func TestAutoAddCanBeUndone(t *testing.T) {
 	a.pl.Cue([]music.Track{tr})
 	a.account = &music.Account{ID: "1"}
 
-	var added, removed []string
+	var added []string
+	removed := make(chan string, 1)
 	f := fake(a)
 	f.like = func(id string, on bool) error { return nil }
 	f.addTo = func(id string, tracks []string) error {
@@ -256,23 +258,30 @@ func TestAutoAddCanBeUndone(t *testing.T) {
 		return nil
 	}
 	f.removeFrom = func(id string, tracks []string) error {
-		removed = append(removed, id)
+		removed <- id + ":" + tracks[0]
 		return nil
 	}
 
 	ch := posts(a)
-	a.likeCurrent()
-	until(t, ch, func() bool { return len(added) == 1 })
-	until(t, ch, func() bool { return a.aiToast != nil })
-
 	tt := ui.NewTester(a.view, 1200, 800)
-	tt.Frame()
+	settled(tt)
+	a.likeCurrent()
+	until(t, ch, func() bool { return a.aiBar.busy })
+	a.aiBar = aiBarState{open: ui.NewSignal(true), lib: a.library, track: song("2", "下一首"), name: "旅行"}
+	until(t, ch, func() bool { tt.Frame(); _, ok := tt.Find(T("Undo")); return ok })
+	if len(added) != 1 || added[0] != "10" || !tt.HasText(suggestionSong(tr)) {
+		t.Fatal("receipt does not describe the saved song")
+	}
+
+	if !a.aiBarMatches("2") {
+		t.Fatal("late automatic add hid the next suggestion")
+	}
+	settled(tt)
 	if err := tt.Click(T("Undo")); err != nil {
 		t.Fatal(err)
 	}
-	until(t, ch, func() bool { return len(removed) == 1 })
-	if removed[0] != "10" {
-		t.Errorf("removed = %v, want 10", removed)
+	if got := wait(t, removed, "undo add"); got != "10:1" {
+		t.Errorf("undo removed %s, want 10:1", got)
 	}
 }
 
@@ -561,6 +570,53 @@ func TestAIFrames(t *testing.T) {
 	npView := ui.NewTester(np.view, 1200, 800)
 	settled(npView)
 	saveFrame(t, dir, "ai-bar-on-now-playing.png", npView.Image())
+}
+
+// 对照切歌后的推荐、展开理由和窄窗曲库，确认推荐仍指向刚喜欢的那首。
+func TestSuggestionBarFrames(t *testing.T) {
+	dir := framesDir(t)
+	previous := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	defer i18n.SetLanguage(previous)
+	a := newTestApp()
+	tracks := framesTracks(a)
+	tracks[0].Name = "看得见的风"
+	tracks[1].Name = "纸船"
+	a.pl.Cue(tracks[1:])
+	a.pl.SetLyrics(lyrics.Build("[00:00]纸船摇过了河湾\n[00:04]沿着晚风去看海\n[00:09]星光落在船沿", ""))
+	a.nowPlaying.Set(true)
+	a.aiBar = aiBarState{open: ui.NewSignal(true), lib: a.library, stage: aiBarDone,
+		track: tracks[0], pick: ai.Suggestion{PlaylistID: "10", Reason: "木吉他和轻快的鼓点，和歌单里常听的独立流行很搭。"},
+		name: "下班路上", sources: []websearch.Result{{Title: "看得见的风 · 专辑介绍", URL: "https://example.com/song"}},
+	}
+	tt := ui.NewTester(a.view, 880, 580)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	settled(tt)
+	saveFrame(t, dir, "ai-liked.png", tt.Image())
+	if err := tt.Click(Tf("Searched %s", i18n.Pages(1))); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	saveFrame(t, dir, "ai-reason.png", tt.Image())
+	a.aiBar.open.Set(false)
+	a.showAddedSuggestion(tracks[0], "下班路上", func() {})
+	settled(tt)
+	saveFrame(t, dir, "ai-saved-dark.png", tt.Image())
+	a.winCtx.CloseToast("")
+	a.aiBar.open.Set(true)
+	a.aiBar.evidenceOpen = false
+	a.aiBar.name = "回家路上的木吉他和独立流行精选"
+	a.nowPlaying.Set(false)
+	a.settings.Appearance = "light"
+	bump(a.settingsRev)
+	tt.Resize(760, 580)
+	tt.SetDark(false)
+	settled(tt)
+	saveFrame(t, dir, "ai-light.png", tt.Image())
+	a.aiBar.open.Set(false)
+	a.showAddedSuggestion(tracks[0], "下班路上", func() {})
+	settled(tt)
+	saveFrame(t, dir, "ai-saved.png", tt.Image())
 }
 
 // With a suggestion showing over Now Playing, the suggestion stays above the
@@ -907,13 +963,14 @@ func TestLikingShowsSearchThenEvidence(t *testing.T) {
 
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if !strings.Contains(strings.Join(tt.Texts(), "\n"), Tf("Searched %s", i18n.Pages(1))) {
-		t.Fatalf("texts = %q", tt.Texts())
-	}
+	before := find(t, tt, T("Add"))
 	if err := tt.Click(Tf("Searched %s", i18n.Pages(1))); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	if after := find(t, tt, T("Add")); before != after {
+		t.Fatalf("evidence displaced the Add control: %v -> %v", before, after)
+	}
 	if !a.aiBar.evidenceOpen {
 		t.Fatal("evidence panel did not open")
 	}

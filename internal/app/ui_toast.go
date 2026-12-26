@@ -20,17 +20,36 @@ func (a *app) toastViewport() {
 		ink := p.bg
 		root := t.Root.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(8, 14), s.Radius(8), s.MaxWidth(480),
 			s.Background(p.text), s.TextColor(p.bg), s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: p.cardShade}))
-		if a.glassOn(ui.Current()) {
+		saved := t.Type == "ai-added"
+		if saved {
+			// 让两行回执有独立底色，避免曲库里的深色操作透到歌单名下。
+			if a.npDarkSurface() {
+				p = darkPalette
+			}
+			ink = p.text
+			root.Style(s.Padding(10, 12), s.Radius(16), s.Gap(10), s.TextColor(ink), s.Background(p.sidebar),
+				s.BorderWidth(1), s.BorderColor(p.hairline))
+		} else if a.glassOn(ui.Current()) {
 			root.Material(glass.Glass{}).Style(s.TextColor(p.text))
 			ink = p.text
 		}
 		root.Children(func() {
-			ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
-				ui.Text(t.Title).Style(s.FontWeight(s.Medium))
-				if t.Description != "" {
-					ui.Text(t.Description).Style(s.Opacity(0.75))
-				}
-			})
+			if saved {
+				ui.Box().Style(s.Width(30), s.Height(30), s.Radius(15), s.NoShrink(true), s.Background(p.accent.Alpha(0.14)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					ui.Icon(iconCheck).Style(s.Width(16), s.Height(16), s.TextColor(p.accent))
+				})
+				ui.Column().Style(s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+					ui.Text(t.Title).Style(s.FontSize(13.5), s.FontWeight(600), s.SingleLine(true)).TooltipTruncated()
+					ui.Text(t.Description).Style(s.FontSize(12), s.SingleLine(true), s.TextColor(p.muted)).TooltipTruncated()
+				})
+			} else {
+				ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
+					ui.Text(t.Title).Style(s.FontWeight(s.Medium))
+					if t.Description != "" {
+						ui.Text(t.Description).Style(s.Opacity(0.75))
+					}
+				})
+			}
 			if t.Action != "" {
 				t.ActionButton().Style(s.Padding(4, 10), s.Radius(6), s.Background(ink.Alpha(0.15)), s.TextColor(ink),
 					s.Hover(s.Background(ink.Alpha(0.25))), s.Pressed(s.Background(ink.Alpha(0.3)))).Children(func() { ui.Text(t.Action) })
