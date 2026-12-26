@@ -359,9 +359,7 @@ func (a *app) updateBackgroundShareStep(draft *shareDraft, generation uint64, la
 		return false
 	}
 	draft.status = draft.backgroundTask.status
-	if a.sharing == draft {
-		bump(a.shareRev)
-	}
+	a.shareChanged(draft)
 	return true
 }
 

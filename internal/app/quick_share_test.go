@@ -42,6 +42,21 @@ func TestQuickShareSelectsLyric(t *testing.T) {
 	}
 	clickShare(t, tt, "Copy lyric card")
 	check(1)
+	previousText := copyText
+	defer func() { copyText = previousText }()
+	var copiedText string
+	copyText = func(value string) error { copiedText = value; return nil }
+	before, _ := tt.Find("First line")
+	if err := tt.Hover("First line"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	clickShare(t, tt, "Copy Lyrics")
+	if after, ok := tt.Find("First line"); !ok || after != before || copiedText != "First line" || a.pl.Position() != 7*time.Second {
+		t.Fatalf("hover moved or sought the lyric: %v -> %v, text=%q, pos=%v", before, after, copiedText, a.pl.Position())
+	}
+	clickShare(t, tt, "Copy this lyric card")
+	check(0)
 	if err := tt.RightClick("First line"); err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +106,16 @@ func TestQuickShareOnlineWaitsForCopy(t *testing.T) {
 	clickShare(t, tt, "Create Listen Link")
 	a.pl.Hold(11 * time.Second)
 	until(t, posted, func() bool { tt.Frame(); return a.quickShare != nil && a.shareImageReady(a.quickShare) })
+	if _, total := a.backgroundTaskCounts(); total != 0 {
+		t.Fatal("the same quick card also covered the lyrics")
+	}
+	if err := tt.Hover("Copy lyric card"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	if _, ok := tt.Find("Card Preview"); !ok {
+		t.Fatal("hover did not show the finished image")
+	}
 	if len(copied) != 0 || !a.quickShare.selected[1] || a.backgroundTasksOpen {
 		t.Fatal("publishing copied, changed selection, or covered the controls")
 	}
@@ -99,6 +124,11 @@ func TestQuickShareOnlineWaitsForCopy(t *testing.T) {
 	assertCardListeningQR(t, wait(t, copied, "online card"), "https://share.example/s/listening-1")
 	if uploads.Load() != 1 || len(a.backgroundTasks) != 1 || len(copied) != 0 {
 		t.Fatalf("uploads=%d, tasks=%d, extra copies=%d", uploads.Load(), len(a.backgroundTasks), len(copied))
+	}
+	a.nowPlaying.Set(false)
+	settled(tt)
+	if _, total := a.backgroundTaskCounts(); total != 1 {
+		t.Fatal("quick card not recoverable after leaving the player")
 	}
 }
 
@@ -136,14 +166,21 @@ func TestQuickShareFrame(t *testing.T) {
 	defer i18n.SetLanguage(previous)
 	a, tt, posted, _ := quickSharePlayer(t)
 	saveFrame(t, dir, "quick-before.png", tt.Image())
+	if err := tt.Hover("你会听见远方"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	saveFrame(t, dir, "lyric-hover.png", tt.Image())
 	clickShare(t, tt, T("Create Listen Link"))
 	until(t, posted, func() bool { tt.Frame(); return a.quickShare != nil && a.shareImageReady(a.quickShare) })
 	settled(tt)
 	saveFrame(t, dir, "quick-ready.png", tt.Image())
-	a.toggleBackgroundTasks()
-	settled(tt)
-	saveFrame(t, dir, "quick-task.png", tt.Image())
-	a.toggleBackgroundTasks()
+	if err := tt.Hover(T("Copy lyric card")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(350 * time.Millisecond)
+	saveFrame(t, dir, "quick-preview.png", tt.Image())
+	tt.MoveTo(ui.Point{X: 20, Y: 300})
 	a.setNowPlayingDrawer(paneQueue)
 	tt.Resize(880, 580)
 	settled(tt)

@@ -242,12 +242,25 @@ type backgroundTaskGroup struct {
 	tasks []*backgroundTask
 }
 
+// 快捷制卡在播放页原位领取。切歌、退出播放页或隐藏制卡入口后，仍能从任务列表找回。
+func (a *app) showBackgroundTask(task *backgroundTask) bool {
+	if task.kind == backgroundTaskDownload {
+		return false
+	}
+	d := a.quickShare
+	if d == nil || d.backgroundTask != task || !a.nowPlaying.Get() || !regularPlayingPane(a.npPane.Get()) {
+		return true
+	}
+	tr := a.ps.track.Get()
+	return tr == nil || !sameTrack(&d.track, tr) || d.track.PlaybackID != tr.PlaybackID || tr.Unavailable || a.inAudiobook()
+}
+
 func (a *app) backgroundTaskGroups() []backgroundTaskGroup {
 	groups := make([]backgroundTaskGroup, 0, len(backgroundTaskGroupOrder))
 	for _, state := range backgroundTaskGroupOrder {
 		var tasks []*backgroundTask
 		for _, task := range a.backgroundTasks {
-			if task.kind != backgroundTaskDownload && task.state == state {
+			if a.showBackgroundTask(task) && task.state == state {
 				tasks = append(tasks, task)
 			}
 		}
@@ -273,7 +286,7 @@ func backgroundTaskStateLabel(state backgroundTaskState) string {
 
 func (a *app) backgroundTaskCounts() (counts [4]int, total int) {
 	for _, task := range a.backgroundTasks {
-		if task.kind == backgroundTaskDownload {
+		if !a.showBackgroundTask(task) {
 			continue
 		}
 		counts[task.state]++
@@ -305,7 +318,7 @@ func (a *app) backgroundTaskRep() *backgroundTask {
 	for _, state := range backgroundTaskGroupOrder {
 		var waiting *backgroundTask
 		for _, task := range a.backgroundTasks {
-			if task.kind == backgroundTaskDownload {
+			if !a.showBackgroundTask(task) {
 				continue
 			}
 			if task.state != state {
@@ -521,7 +534,7 @@ func (a *app) backgroundTaskFooter(terminal int) {
 func (a *app) clearCompletedTasks() {
 	snapshot := append([]*backgroundTask(nil), a.backgroundTasks...)
 	for _, task := range snapshot {
-		if task.kind != backgroundTaskDownload && (task.state == backgroundTaskSucceeded || task.state == backgroundTaskCanceled) {
+		if a.showBackgroundTask(task) && (task.state == backgroundTaskSucceeded || task.state == backgroundTaskCanceled) {
 			a.removeBackgroundTask(task)
 		}
 	}

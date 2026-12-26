@@ -38,6 +38,8 @@ func (a *app) startQuickShare(tr *music.Track, line *lyrics.Line, online bool) {
 	}
 	d.timingReliable = len(lines) > 0 && lines[len(lines)-1].At > 0
 	a.sharePresentation(d)
+	delete(a.doneAt, "quick-card")
+	delete(a.doneAt, "quick-link")
 	a.quickShare = d
 	// 刚切歌时播放器还没有歌词，仍按点击时的位置选句。
 	if !loaded || a.pl.LyricsFailed() {
@@ -45,6 +47,58 @@ func (a *app) startQuickShare(tr *music.Track, line *lyrics.Line, online bool) {
 	}
 	a.loadShareCover(d)
 	a.requestShareRenderFor(d)
+}
+
+func (a *app) lyricLineActions(row ui.Element, hot *ui.Signal[bool], tr *music.Track, l lyrics.Line) {
+	online := strings.TrimSpace(a.settings.ShareServerURL) != ""
+	card := T("Copy this lyric card")
+	if online {
+		card = T("Create a listening link for this line")
+	}
+	makeCard := func() { a.startQuickShare(tr, &l, online) }
+	copyLine := func(value string) {
+		if copyText(value) != nil {
+			a.say(T("Could not copy lyrics"))
+			return
+		}
+		a.markDone("copy-line")
+	}
+	menu := func(m *ui.Menu) {
+		m.Item(card).Icon(menuIcon(iconCopyImage)).OnClick(makeCard)
+		m.Item(T("Copy Lyrics")).Icon(menuIcon(iconCopy)).OnClick(func() { copyLine(l.Text) })
+		if l.Translation != "" {
+			m.Item(T("Copy with translation")).OnClick(func() { copyLine(l.Text + "\n" + l.Translation) })
+		}
+		m.Item(T("Copy with timestamp")).OnClick(func() { copyLine("[" + clock(l.At) + "] " + l.Text) })
+	}
+	row.ContextMenu(menu)
+	ui.Show(func() bool { return hot.Get() || row.FocusWithin() }, func() {
+		// 原文和译文共用一组操作。占用行间留白，长句不会为图标重新换行。
+		ui.Row().Key("lyric-actions").Style(s.Position(s.Absolute), s.Right(4), s.Top(-13), s.Radius(13), s.PaddingX(3),
+			s.Background(s.RGBA(0, 0, 0, 0.55)), s.Align(s.Center), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)),
+			ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Snappy})).Children(func() {
+			button := func(b ui.Element, label string) ui.Element {
+				return b.Style(s.Width(29), s.Height(25), s.Radius(12), s.Hover(s.Background(white.Alpha(0.16)))).Tooltip(label)
+			}
+			button(a.doneIconButton("copy-line", iconCopy, 14, white, T("Copy Lyrics")), T("Copy Lyrics")).OnClick(func() { copyLine(l.Text) })
+			button(iconButton(iconCopyImage, 15, white, card), card).OnClick(makeCard)
+			button(iconButton(iconMore, 16, white, T("Lyric actions")), T("Lyric actions")).Menu(menu)
+		})
+	})
+}
+
+// 悬停只展示已渲染的成品，预览层不拦截鼠标，也不触发上传。
+func quickCardPreview(button ui.Element, d *shareDraft) {
+	hot, rest := rowRest()
+	button.OnHover(rest)
+	ui.Show(hot.Get, func() {
+		ui.AttachTo(button, ui.Placement{Side: ui.SideTop, Align: s.Center, Offset: 8}, func(panel ui.Element) {
+			w, h := d.preview.Size()
+			scale := min(218/float32(w), 268/float32(h))
+			panel.PassThrough(true).Style(s.Radius(10), s.Padding(4), s.Background(s.RGBA(0, 0, 0, 0.78)))
+			ui.Image(d.preview).Fit(ui.Contain).Style(s.Width(float32(w)*scale), s.Height(float32(h)*scale), s.Radius(7)).Label(T("Card Preview")).PassThrough(true)
+		})
+	})
 }
 
 func (a *app) quickShareButton(tr *music.Track, p palette, compact bool) {
@@ -59,28 +113,51 @@ func (a *app) quickShareButton(tr *music.Track, p palette, compact bool) {
 		}
 		busy := d != nil && (d.loading || d.coverLoading || d.rendering || d.onlinePublishing || d.exporting)
 		ready := online && d != nil && a.shareImageReady(d)
+		failed := d != nil && !busy && (d.onlineError != nil || d.renderError != nil || d.status == T("Could not copy image"))
 		label, icon := T("Copy lyric card"), iconCopyImage
-		if online && !ready {
+		switch {
+		case busy:
+			label = T("Preparing card…")
+			if task := d.backgroundTask; d.onlinePublishing && task != nil && task.progress != nil && *task.progress >= 0 {
+				label = Tf("Uploading %d%%", min(100, int(*task.progress*100)))
+			}
+		case failed:
+			label, icon = T("Retry"), iconRefresh
+		case online && !ready:
 			label, icon = T("Create Listen Link"), iconLink
 		}
-		if busy {
-			label = T("Preparing card…")
-		}
 		run := func() {
-			if ready {
+			switch {
+			case ready || failed && !online && a.shareImageReady(d):
 				a.copyShareImage(d)
-			} else if d != nil && d.backgroundTask != nil && !d.backgroundTask.removed && d.backgroundTask.state == backgroundTaskFailed {
+			case failed && d.renderError != nil:
+				a.requestShareRenderFor(d)
+			case failed:
 				a.retryBackgroundShare(d)
-			} else {
+			default:
 				a.startQuickShare(tr, nil, online)
 			}
 		}
 		hint := label
-		if online && !ready && !busy {
+		if failed && d.status != "" {
+			hint = d.status
+		} else if busy && d.backgroundTask != nil {
+			hint = d.backgroundTask.status
+		} else if online && !ready && !busy {
 			hint = T("Upload the full song to create a listening link")
 		}
+		ensureSignal(&a.doneRev).Get()
+		shown := label
+		if d != nil && !busy && !failed && ui.Current().Now().Sub(a.doneAt["quick-card"]) < doneTime {
+			icon, shown = iconCheck, T("Copied")
+		}
 		if compact {
-			barButton(iconButton(icon, 16, p.text, label)).Key("bar-share").Style(s.Width(26), s.NoShrink(true)).Disabled(busy).Tooltip(hint).OnClick(run)
+			b := barButton(iconButton(icon, 16, p.text, label)).Key("bar-share").Style(s.Width(26), s.NoShrink(true)).Disabled(busy).OnClick(run)
+			if ready && !busy && !failed && d.preview != nil {
+				quickCardPreview(b, d)
+			} else {
+				b.Tooltip(hint)
+			}
 			return
 		}
 		ink := a.readingInk()
@@ -94,7 +171,12 @@ func (a *app) quickShareButton(tr *music.Track, p palette, compact bool) {
 				return pressGlass(ui.ButtonBase(), 18).Label(title).Style(s.Height(36), s.PaddingX(11), s.Radius(18), s.Gap(6), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(ink.Alpha(0.1))), s.TextColor(ink))
 			}
 			main := button(label).Key("make-card").Disabled(busy).OnClick(run)
-			if small || online && !ready && !busy {
+			if !small {
+				main.Style(s.MinWidth(125))
+			}
+			if ready && !busy && !failed && d.preview != nil {
+				quickCardPreview(main, d)
+			} else if small || online || failed {
 				main.Tooltip(hint)
 			}
 			if ready {
@@ -103,7 +185,7 @@ func (a *app) quickShareButton(tr *music.Track, p palette, compact bool) {
 			main.Children(func() {
 				ui.Icon(icon).Style(s.Width(16), s.Height(16))
 				if !small {
-					ui.Text(label).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
+					ui.Text(shown).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
 				}
 			})
 			if !ready {
@@ -114,8 +196,18 @@ func (a *app) quickShareButton(tr *music.Track, p palette, compact bool) {
 				button(title).Key("copy-link-text").Tooltip(title).Disabled(busy).OnClick(func() {
 					a.copyOnlineShareTitleAndLink(d)
 				}).Children(func() {
-					ui.Icon(iconLink).Style(s.Width(15), s.Height(15))
+					glyph := iconLink
+					if ui.Current().Now().Sub(a.doneAt["quick-link"]) < doneTime {
+						glyph = iconCheck
+					}
+					ui.Icon(glyph).Style(s.Width(15), s.Height(15))
 				})
+			}
+			if busy && d.onlinePublishing && d.backgroundTask != nil && d.backgroundTask.cancel != nil {
+				button(T("Cancel")).Key("cancel-card").Tooltip(T("Cancel")).OnClick(d.backgroundTask.cancel).Children(func() {
+					ui.Icon(iconX).Style(s.Width(15), s.Height(15))
+				})
+				return
 			}
 			button(T("Edit lyric card")).Key("edit-card").Tooltip(T("Edit lyric card")).OnClick(func() {
 				if d != nil && d.cardSnapshot != nil && d.backgroundTask != nil && !d.backgroundTask.removed && a.findShareDraft(*tr, nil) == nil {
@@ -125,7 +217,7 @@ func (a *app) quickShareButton(tr *music.Track, p palette, compact bool) {
 				a.openShare(*tr)
 			}).Children(func() {
 				ui.Icon(iconEditCard).Style(s.Width(15), s.Height(15))
-				if !small && !ready {
+				if !small && !ready && !busy {
 					ui.Text(T("Edit")).Style(s.FontSize(13))
 				}
 			})

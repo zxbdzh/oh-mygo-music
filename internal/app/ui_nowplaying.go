@@ -1826,19 +1826,6 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 					mygostyle.Hover(mygostyle.Background(a.readingInk().Alpha(0.06))),
 					mygostyle.Origin(0, 0.5),
 				).FocusRing(false).Label(l.Text).OnHover(func(in bool) { hovered.Set(in) })
-				if st.lyricTiming && !a.inAudiobook() && !lyrics.IsCredit(l.Text) {
-					tr := pl.Current()
-					if tr != nil && tr.ShowID == "" {
-						line.ContextMenu(func(menu *ui.Menu) {
-							online := strings.TrimSpace(a.settings.ShareServerURL) != ""
-							label := T("Copy this lyric card")
-							if online {
-								label = T("Create a listening link for this line")
-							}
-							menu.Item(label).OnClick(func() { a.startQuickShare(tr, &l, online) })
-						})
-					}
-				}
 				if scale != nil {
 					line.Style(ui.LivePose(ui.AnimatedPose{Scale: scale}))
 				}
@@ -1952,6 +1939,11 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 							}
 						}
 					})
+					if st.lyricTiming && !a.inAudiobook() && !lyrics.IsCredit(l.Text) {
+						if tr := pl.Current(); tr != nil && tr.ShowID == "" {
+							a.lyricLineActions(line, hovered, tr, l)
+						}
+					}
 				})
 				line.OnClick(func() {
 					if st.lyricTiming {

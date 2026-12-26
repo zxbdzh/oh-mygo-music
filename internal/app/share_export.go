@@ -72,7 +72,7 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 				a.savePreparedShareImage(draft)
 			}
 			if copied && a.quickShare == draft {
-				a.say(T("Link copied"))
+				a.markDoneIn(a.winCtx, "quick-link")
 			}
 			if copied && a.sharing == draft && ensureSignal(&draft.open).Get() {
 				a.markDoneIn(ctx, doneKeyOf(output))
@@ -255,7 +255,11 @@ func (a *app) copyPreparedShareImage(draft *shareDraft) {
 				draft.backgroundTask.status = draft.status
 			}
 			if a.quickShare == draft {
-				a.say(draft.status)
+				if err != nil {
+					a.say(draft.status)
+				} else {
+					a.markDoneIn(a.winCtx, "quick-card")
+				}
 			}
 		})
 	}()
