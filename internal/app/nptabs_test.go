@@ -9,7 +9,50 @@ import (
 	"mygo-music/internal/music"
 )
 
-// 播放页顶栏只留关闭、三个视图图标和 ⋯；右栏入口和工具收进 ⋯，点完即关。
+// 直达封面墙后，网格与沉浸都能回到原播放页和原右栏，切换视图不改队列。
+func TestCoverWallShortcut(t *testing.T) {
+	for _, immersive := range []bool{false, true} {
+		a := newTestApp()
+		a.settings.WallMode = immersive
+		a.pl.Cue(framesTracks(a))
+		a.pl.SetLyrics(lyrics.Build("[00:01]风经过山谷", ""))
+		a.nowPlaying.Set(true)
+		tt := ui.NewTester(a.view, 880, 580)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		settled(tt)
+		entry := a.pl.QueueEntryID(0)
+		for _, drawer := range []int{0, paneComments} {
+			a.setNowPlayingDrawer(drawer)
+			settled(tt)
+			// 直接点击，不能借用会自动打开更多菜单的 clickPlaying。
+			if err := tt.Click("Cover Wall"); err != nil {
+				t.Fatal(err)
+			}
+			tt.MoveTo(ui.Point{X: 230, Y: 32})
+			settled(tt)
+			want := paneWallGrid
+			if immersive {
+				want = paneWall
+			}
+			if a.npPane.Peek() != want || a.npDrawer.Peek() != 0 || a.queueOpen.Peek() {
+				t.Fatalf("opening wall: pane=%d drawer=%d", a.npPane.Peek(), a.npDrawer.Peek())
+			}
+			if drawer == 0 {
+				if err := tt.Click("Back"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				tt.Key(0, ui.KeyEscape)
+			}
+			settled(tt)
+			if !a.nowPlaying.Peek() || a.npPane.Peek() != paneLyrics || a.npDrawer.Peek() != drawer || a.pl.QueueEntryID(0) != entry {
+				t.Fatalf("leaving wall: playing=%v pane=%d drawer=%d", a.nowPlaying.Peek(), a.npPane.Peek(), a.npDrawer.Peek())
+			}
+		}
+	}
+}
+
+// 播放页顶栏的右栏入口和工具收进 ⋯，点完即关。
 func TestNowPlayingToolsCollapseIntoMore(t *testing.T) {
 	a := newTestApp()
 	tr := song("1", "宝船", "DOUDOU")

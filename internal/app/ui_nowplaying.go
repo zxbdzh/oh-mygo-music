@@ -843,7 +843,7 @@ func (a *app) nowPlayingTools(tr *music.Track, pane int, video bool) ui.Element 
 	if pane == paneStage && a.stageChromeLight() {
 		fg = a.stagePalette.ink.primary
 	}
-	// 顶栏只留关闭、视图图标和 ⋯；来源、工具和右栏入口都收进 ⋯。
+	// 封面墙独立于数字快捷键的页签顺序，保留原来的待播和评论快捷键。
 	row := ui.Row().Key("np-tools").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Height(a.playingToolsHeight()), mygostyle.PaddingLeft(left), mygostyle.PaddingRight(right), mygostyle.Align(mygostyle.Center), mygostyle.Gap(6))
 	if !full {
 		row.DragWindow()
@@ -854,6 +854,10 @@ func (a *app) nowPlayingTools(tr *music.Track, pane int, video bool) ui.Element 
 		}
 		ui.Spacer()
 		a.playingViewTabs(fg)
+		if tr != nil && tr.ShowID == "" && !a.inAudiobook() {
+			label := T("Cover Wall")
+			iconButton(iconWall, 19, fg.Alpha(0.58), label).Key("np-cover-wall").Tooltip(label).OnClick(a.openQueueWall)
+		}
 		a.nowPlayingMore(tr, pane, video, fg, full)
 	})
 	return row

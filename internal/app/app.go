@@ -544,6 +544,7 @@ type app struct {
 	npDrawer                       *ui.Signal[int]
 	npWallReturn                   int
 	npWallFromPlaying              bool
+	npWallReturnDrawer             int
 	npMotion                       contentMotion
 	lyricScroll                    *ui.ScrollState
 	lyricReading                   *ui.Signal[bool]

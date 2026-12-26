@@ -644,12 +644,13 @@ func (a *app) wallLocate() {
 func (a *app) openQueueWall() {
 	a.npWallFromPlaying = a.nowPlaying.Peek()
 	a.npWallReturn = a.npPane.Peek()
+	a.npWallReturnDrawer = a.npDrawer.Peek()
 	a.queueOpen.Set(false)
 	a.setQueueWallMode(a.settings.WallMode)
 	a.nowPlaying.Set(true)
 }
 
-// 待播按钮始终打开右栏，只有主动展开封面墙才恢复上一次的墙模式。
+// 入口共用墙模式偏好，待播按钮仍然只开右栏。
 func (a *app) setQueueWallMode(immersive bool) {
 	if a.settings.WallMode != immersive {
 		a.settings.WallMode = immersive
@@ -671,7 +672,10 @@ func (a *app) backFromQueueWall() {
 	a.closeNowPlayingDrawer()
 	a.npPane.Set(a.npWallReturn)
 	if a.npWallFromPlaying {
-		a.setNowPlayingDrawer(paneQueue)
+		// 顶栏直达时不凭空打开待播，原来有右栏时才恢复它。
+		if a.drawerAvailable(a.pl.Current(), a.npWallReturnDrawer) {
+			a.setNowPlayingDrawer(a.npWallReturnDrawer)
+		}
 	} else {
 		a.nowPlaying.Set(false)
 		a.queueDrawer.current = 0
@@ -872,7 +876,11 @@ func (a *app) wallPane(tr *music.Track, w, h float32, pointerIn *ui.Signal[bool]
 		tool := func(key string, icon *ui.SVG, label string) ui.Element {
 			return iconButton(icon, 18, white.Alpha(0.9), label).Key(key).Tooltip(label)
 		}
-		tool("close", iconDown, T("Close")).OnClick(func() { a.nowPlaying.Set(false) })
+		if a.wallBrowse == nil && a.npWallFromPlaying {
+			tool("back", iconBack, T("Back")).OnClick(a.backFromQueueWall)
+		} else {
+			tool("close", iconDown, T("Close")).OnClick(func() { a.nowPlaying.Set(false) })
+		}
 		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Align(style.Center), style.PaddingX(6)).Children(func() {
 			ui.Dynamic(func() {
 				a.ps.queueRev.Get()

@@ -308,14 +308,15 @@ func (a *app) shortcuts() {
 				a.wallReset()
 				return
 			}
-			// 墙上开着预览卡：先回到当前歌的大卡并走展开动画；已经对着当前歌再按才退出。
-			if a.npPane.Get() == paneWall && a.wallState.expanded {
-				if a.wallState.expID != a.wallState.playingID {
-					a.wallState.followNow = true
-					bump(a.wallState.tick)
-					return
+			// Esc 先收起其他歌曲的预览，再回到打开墙之前的播放视图。
+			if a.npPane.Peek() == paneWall {
+				if a.wallState.expanded && a.wallState.expID != a.wallState.playingID {
+					a.wallLocate()
+				} else if a.npWallFromPlaying {
+					a.backFromQueueWall()
+				} else {
+					a.nowPlaying.Set(false)
 				}
-				a.nowPlaying.Set(false)
 				return
 			}
 			// 观看模式先退回普通 MV 页，再按一次才关闭整页。
@@ -489,7 +490,7 @@ func (a *app) load(r route) {
 // closes Now Playing, which covers the pages.
 func (a *app) back() {
 	if a.nowPlaying.Get() {
-		if a.npPane.Peek() == paneWallGrid {
+		if pane := a.npPane.Peek(); pane == paneWallGrid || pane == paneWall && a.wallBrowse == nil && a.npWallFromPlaying {
 			a.backFromQueueWall()
 			return
 		}
