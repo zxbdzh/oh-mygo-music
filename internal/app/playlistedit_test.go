@@ -137,6 +137,31 @@ func TestAddSongToPlaylist(t *testing.T) {
 	}
 }
 
+// 最近添加目标仅在同一个账号内提升，搜索、删除和固定歌单都不能产生重复项。
+func TestPlaylistPickRecentTargets(t *testing.T) {
+	a := editTestApp()
+	a.mine = append(a.mine, music.Playlist{ID: "12"}, music.Playlist{ID: "13"}, music.Playlist{ID: "14", Fixed: true})
+	for _, id := range []string{"10", "11", "12", "13", "11"} {
+		a.rememberPlaylistAdd(a.library, id)
+	}
+	choices, recent := a.playlistTargets(a.library, "")
+	if len(choices) != 4 || recent != 3 || choices[0].ID != "11" || choices[1].ID != "13" || choices[2].ID != "12" {
+		t.Fatalf("recent=%d choices=%v", recent, choices)
+	}
+	a.mine = a.mine[:2]
+	choices, recent = a.playlistTargets(a.library, "")
+	if len(choices) != 2 || recent != 1 || choices[0].ID != "11" {
+		t.Fatal("a removed target survived refresh")
+	}
+	if found, n := a.playlistTargets(a.library, "sq"); len(found) != 1 || n != 0 {
+		t.Fatal("recent selection escaped search")
+	}
+	a.account = &music.Account{ID: "2"}
+	if _, n := a.playlistTargets(a.library, ""); n != 0 {
+		t.Fatal("another account inherited recent playlists")
+	}
+}
+
 // 歌单选择面板在长列表和深色主题下的布局由帧图验收。
 func TestPlaylistPickFrame(t *testing.T) {
 	directory := framesDir(t)
@@ -152,6 +177,9 @@ func TestPlaylistPickFrame(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		id := "30" + string(rune('a'+i))
 		a.mine = append(a.mine, music.Playlist{ID: id, Name: "歌单 " + string(rune('A'+i)), Mine: true, TrackCount: i * 7, ImageURL: fmt.Sprintf("cover:%d", i%2)})
+	}
+	for _, id := range []string{"30a", "30e", "30g"} {
+		a.rememberPlaylistAdd(a.library, id)
 	}
 	a.openPlaylistPick(a.library, "10", a.playlists["10"].Tracks[1])
 	for _, dark := range []bool{false, true} {

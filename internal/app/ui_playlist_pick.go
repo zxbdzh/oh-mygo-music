@@ -74,6 +74,40 @@ func (a *app) openPlaylistPick(lib *library, pid string, tracks ...music.Track) 
 	open.Set(true)
 }
 
+func (a *app) rememberPlaylistAdd(lib *library, id string) {
+	key := lib.id + "\x00" + lib.listener()
+	if a.settings.RecentPlaylistAdds == nil {
+		a.settings.RecentPlaylistAdds = make(map[string][]string)
+	}
+	recent := []string{id}
+	for _, old := range a.settings.RecentPlaylistAdds[key] {
+		if old != id && len(recent) < 3 {
+			recent = append(recent, old)
+		}
+	}
+	a.settings.RecentPlaylistAdds[key] = recent
+	if err := a.settings.save(); err != nil {
+		a.say(T("Could not save display preferences"))
+	}
+}
+
+// 从可写列表中提取最近项，已删除或失去权限的歌单不能被历史重新带回。
+func (a *app) playlistTargets(lib *library, query string) ([]music.Playlist, int) {
+	choices := playlistPickChoices(lib, query)
+	n := 0
+	if query == "" {
+		for _, id := range a.settings.RecentPlaylistAdds[lib.id+"\x00"+lib.listener()] {
+			if i := slices.IndexFunc(choices[n:], func(p music.Playlist) bool { return p.ID == id }); i >= 0 {
+				pl := choices[n+i]
+				copy(choices[n+1:n+i+1], choices[n:n+i])
+				choices[n] = pl
+				n++
+			}
+		}
+	}
+	return choices, n
+}
+
 // playlistPickChoices are the playlists the dialog offers for query: the listener's
 // own, without the fixed ones a source keeps itself, matching by name or pinyin.
 func playlistPickChoices(lib *library, query string) []music.Playlist {
@@ -157,11 +191,14 @@ func (a *app) playlistPickView() {
 						a.newPlaylist(&tr)
 					})
 				}
-				for _, pl := range playlistPickChoices(lib, query) {
+				choices, recent := a.playlistTargets(lib, query)
+				for i, pl := range choices {
 					shown++
 					added := pl.ID == d.pid || playlistHasTracks(lib, pl, d.tracks)
 					note := ""
-					if pl.TrackCount > 0 {
+					if i < recent {
+						note = T("Recently used")
+					} else if pl.TrackCount > 0 {
 						note = Tf("%d songs", pl.TrackCount)
 					}
 					a.playlistPickRow(p, pl.ID, iconPlaylist, pl.ImageURL, pl.Name, note, added).OnClick(func() {

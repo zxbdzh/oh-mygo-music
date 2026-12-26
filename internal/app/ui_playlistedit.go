@@ -320,7 +320,7 @@ func (a *app) addTo(lib *library, pid string, tr *music.Track) {
 
 // addToThen adds tr and lets done say how it went instead of the default toast.
 func (a *app) addToThen(lib *library, pid string, tr *music.Track, done func(error)) {
-	id := tr.ID
+	id, listener := tr.ID, lib.listener()
 	go func() {
 		err := lib.src.AddToPlaylist(pid, []string{id})
 		a.post(func() {
@@ -332,6 +332,9 @@ func (a *app) addToThen(lib *library, pid string, tr *music.Track, done func(err
 				return
 			}
 			a.sourceResult(lib, "Add to Playlist", err)
+			if listener == lib.listener() {
+				a.rememberPlaylistAdd(lib, pid)
+			}
 			if done == nil {
 				a.say(T("Added to the playlist"))
 			}
@@ -422,6 +425,7 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 					}
 					a.loadMine(lib)
 				} else {
+					a.rememberPlaylistAdd(lib, pid)
 					a.playlistChanged(lib, pid)
 				}
 			}

@@ -985,7 +985,14 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 		fadeLayer(p.accent.Alpha(0.12), selectedLayer, 6)
 		fadeLayer(p.accent.Alpha(0.09), playingLayer, 6)
 		followLayer(p.hover, hoverLayer, 6)
-		lead := ui.Box().Style(style.Width(26), style.Align(style.Center), style.Justify(style.Center))
+		searchActions := a.route.page == pageSearch && !selecting && !tr.Unavailable && tr.ShowID == ""
+		var lead ui.Element
+		if searchActions {
+			lead = ui.ButtonBase().Key("play-now").Label(T("Play now")).Tooltip(playHint).OnClick(play)
+		} else {
+			lead = ui.Box()
+		}
+		lead.Style(style.Width(26), style.Height(32), style.Align(style.Center), style.Justify(style.Center))
 		onLead := ui.NewSignal(false)
 		lead.OnHover(onLead.Set)
 		if playHint != "" {
@@ -1111,7 +1118,20 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 			}
 			ui.Text(Tf("%d plays", tr.PlayCount)).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(ink), style.Width(76), style.TextAlign(style.End), style.SingleLine(true))
 		}
-		ui.Text(clock(tr.Length())).Style(style.FontSize(12.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(52), style.TextAlign(style.End))
+		duration := func() {
+			ui.Text(clock(tr.Length())).Style(style.FontSize(12.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(52), style.TextAlign(style.End))
+		}
+		if searchActions {
+			// 借用时长这一列，悬停时不推动曲名、来源和更多菜单。
+			ui.Show(func() bool { return rested.Get() || row.FocusWithin() }, func() {
+				ui.Row().Key("search-tools").Style(style.Width(52), style.Align(style.Center)).Children(func() {
+					iconButton(iconNext, 14, p.muted, T("Play Next")).Key("next").Style(style.Width(26)).Tooltip(T("Play Next")).OnClick(func() { a.queueSong(tr, true) })
+					iconButton(iconCopyImage, 15, p.muted, T("Share Card…")).Key("share").Style(style.Width(26)).Tooltip(T("Share Card…")).OnClick(func() { a.openShare(*tr) })
+				})
+			}, duration)
+		} else {
+			duration()
+		}
 		if selecting {
 			ui.Box().Style(style.Width(30), style.NoShrink(true))
 		} else {

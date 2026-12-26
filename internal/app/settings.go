@@ -250,6 +250,8 @@ type settings struct {
 	SearchAll bool `json:"searchAll,omitempty"`
 	// PlaylistPins 是各音源置顶的自建歌单，按显示顺序；没列出的按音源给的顺序跟在后面。
 	PlaylistPins map[string][]string `json:"playlistPins,omitempty"`
+	// 只记成功加入过的三个目标，按音源和账号隔离。
+	RecentPlaylistAdds map[string][]string `json:"recentPlaylistAdds,omitempty"`
 
 	// 墙的显示设置，只存在本机，不写到音源。
 	// WallScale 是墙的视角倍率：0.5 / 0.75 / 1 / 1.25，四档吸附；0 表示默认 1。

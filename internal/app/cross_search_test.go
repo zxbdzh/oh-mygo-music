@@ -3,11 +3,46 @@ package app
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
 )
+
+// 搜索行快捷操作只作用于悬停的版本，下一首和制卡不应触发行播放。
+func TestSearchRowActions(t *testing.T) {
+	a := newTestApp()
+	a.route = route{page: pageSearch, src: "fake"}
+	a.settings.SearchAll = true
+	a.pl.Cue([]music.Track{song("a", "Original")})
+	tracks := []music.Track{song("b", "看得见的风 (Live)", "拾光乐队")}
+	tracks[0].Source = "fake"
+	tracks[0].Album.Name = "越过山谷"
+	played := 0
+	tt := ui.NewTester(func() {
+		a.trackRowPlay(tracks, 0, true, "", false, nil, func() { played++ })
+	}, 840, 64)
+	settled(tt)
+	if err := tt.Hover(tracks[0].Name); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(rowRestTime + 200*time.Millisecond)
+	saveHoverFrame(t, tt, "search-actions")
+	if err := tt.Click("Play Next"); err != nil {
+		t.Fatal(err)
+	}
+	q := a.pl.Queue()
+	if played != 0 || len(q) != 2 || q[1].ID != "b" || q[1].Source != "fake" {
+		t.Fatalf("play count=%d queue=%v", played, q)
+	}
+	if err := tt.Click("Share Card…"); err != nil || a.sharing == nil || a.sharing.track.ID != "b" || played != 0 {
+		t.Fatalf("wrong card or played on share: %v", err)
+	}
+	if err := tt.Click("Play now"); err != nil || played != 1 {
+		t.Fatalf("play count=%d err=%v", played, err)
+	}
+}
 
 // crossSource 是一个来源在跨源搜索里收到的提问。
 type crossSource struct {
