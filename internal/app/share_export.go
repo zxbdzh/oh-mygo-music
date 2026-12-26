@@ -19,7 +19,7 @@ var errShareUnavailable = errors.New("share is no longer available")
 // 领取结果仍校验服务端有效性；只有这次明确点击允许后续剪贴板或文件操作。
 func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 	task := draft.backgroundTask
-	if task == nil || task.removed || task.state != backgroundTaskSucceeded || draft.exporting || a.quitting {
+	if draft.exporting || a.quitting || !a.shareLinkReady(draft) || (!output.linkOutput() && !a.shareImageReady(draft)) {
 		return
 	}
 	// 结果回到主线程时已不在窗口的处理里，按钮反馈只能带着点击那一刻的上下文做。
@@ -31,7 +31,9 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 	go func() {
 		request, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		result, err := client.reuse(request, metadata, cover)
+		result, err := retryShareRequest(request, func() (*shareResult, error) {
+			return client.reuse(request, metadata, cover)
+		})
 		a.post(func() {
 			draft.exporting = false
 			defer a.shareChanged(draft)
@@ -43,9 +45,8 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 			}
 			if err != nil {
 				task.state, task.status = backgroundTaskFailed, T("Could not verify share. Retry or open to edit.")
-				// 编辑页里发现分享已在服务端消失时直接按当前草稿重新准备；
-				// 任务卡上的快速复制只报告失败，避免用户没看到界面就重新上传。
-				if errors.Is(err, errShareUnavailable) && ensureSignal(&draft.open).Get() {
+				// 图片不能触发上传。仅保留编辑器明确请求听歌链接时重建失效链接的行为。
+				if output.linkOutput() && errors.Is(err, errShareUnavailable) && ensureSignal(&draft.open).Get() {
 					a.retryBackgroundShare(draft)
 					return
 				}
@@ -112,29 +113,41 @@ func doneKeyOf(output shareOutput) string {
 	return ""
 }
 
+// 预览可能还没有听歌码，也可能属于旧排版。只有当前成品才能交付。
+func (a *app) shareImageReady(d *shareDraft) bool {
+	if d.loading || d.coverLoading || d.rendering || d.renderError != nil || len(d.png) == 0 {
+		return false
+	}
+	if !d.cardOnline {
+		return d.pngURL == d.track.URL
+	}
+	return d.qrRectOK && d.pngURL == d.onlineURL && a.shareLinkReady(d)
+}
+
+func (a *app) shareLinkReady(d *shareDraft) bool {
+	t := d.backgroundTask
+	return t != nil && !t.removed && t.state == backgroundTaskSucceeded && !d.onlinePublishing &&
+		d.metadata != nil && d.shareClient != nil && a.onlineLinkMatchesDraft(d)
+}
+
 func (a *app) prepareOnlineCardOutput(draft *shareDraft, output shareOutput) bool {
 	// 禁止从快捷键绕过试排与剪辑的确认；后台任务使用独立的提交快照。
 	if draft.inShareTrial() || draft.clipEditor != nil {
 		return true
 	}
-	if !draft.cardOnline && !output.linkOutput() {
-		return false
-	}
-	// 当前草稿已有成功发布的结果时，复制或保存直接交给该任务完成：
-	// 既会重新校验服务端有效性，也不会为一次点击重新发布并多出一条后台任务。
-	if a.onlineLinkMatchesDraft(draft) && draft.backgroundTask != nil &&
-		draft.backgroundTask.state == backgroundTaskSucceeded && draft.metadata != nil && draft.shareClient != nil {
-		if output.linkOutput() || len(draft.png) > 0 && draft.pngURL == a.shareCardURL(draft) {
-			a.deliverBackgroundShare(draft, output)
+	if !output.linkOutput() {
+		if !a.shareImageReady(draft) {
 			return true
 		}
-		return true
+		if !draft.cardOnline {
+			return false
+		}
 	}
-	if draft.onlinePublishing || draft.exporting {
-		return true
+	if a.shareLinkReady(draft) {
+		a.deliverBackgroundShare(draft, output)
+	} else if output.linkOutput() && !draft.onlinePublishing && !draft.exporting {
+		a.publishOnlineShare(draft)
 	}
-	// 每次导出重新确认服务端有效期与撤销状态，不能仅凭本地 URL 判断。
-	a.publishOnlineShare(draft)
 	return true
 }
 

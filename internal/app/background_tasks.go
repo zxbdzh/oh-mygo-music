@@ -382,6 +382,9 @@ func (a *app) backgroundTasksView(inPreview bool) {
 		contentHeight += 20
 		for _, task := range group.tasks {
 			contentHeight += 76
+			if task.kind == backgroundTaskShare && task.state == backgroundTaskSucceeded {
+				contentHeight += 30
+			}
 			if task.upload != nil {
 				contentHeight += float32(8 + len(task.upload.results)*28)
 			}
@@ -569,8 +572,15 @@ func (a *app) backgroundTaskCard(task *backgroundTask) {
 				color = a.pal.accent
 			}
 			ui.Text(task.status).Style(s.FontSize(11.5), s.TextColor(color), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
-			a.backgroundTaskCardActions(task)
+			if task.kind != backgroundTaskShare || task.state != backgroundTaskSucceeded {
+				a.backgroundTaskCardActions(task)
+			}
 		})
+		if task.kind == backgroundTaskShare && task.state == backgroundTaskSucceeded {
+			ui.Row().Style(s.Height(27), s.PaddingStart(38), s.Align(s.Center), s.Gap(6)).Children(func() {
+				a.backgroundTaskCardActions(task)
+			})
+		}
 		if task.progress != nil && task.state == backgroundTaskRunning && *task.progress >= 0 {
 			ui.ProgressBar(min(1, *task.progress)).Label(task.status)
 		}
@@ -672,6 +682,12 @@ func (a *app) backgroundTaskCardActions(task *backgroundTask) {
 			button.Label(primaryLabel)
 		}
 		button.Disabled(primary.disabled != nil && primary.disabled()).OnClick(primary.run)
+	}
+	if task.kind == backgroundTaskShare && task.state == backgroundTaskSucceeded && len(more) > 0 {
+		image := more[0]
+		actionButton(image.label).Key("copy-image").Style(s.FontSize(12), s.Padding(4, 10), s.Background(a.pal.accent), s.TextColor(a.pal.onAccent)).
+			Disabled(image.disabled != nil && image.disabled()).OnClick(image.run)
+		more = more[1:]
 	}
 	if len(more) > 0 {
 		a.backgroundTaskMore(task, more)

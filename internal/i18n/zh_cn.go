@@ -1762,7 +1762,7 @@ var zhCN = map[string]string{
 	"Online link will be generated when copying or saving":                 "复制或保存卡片时生成在线链接，未操作不上传",
 	"Copy Listen Link":                                                     "复制听歌链接",
 	"Copy Title and Link":                                                  "复制歌名和链接",
-	"Copying or saving reuses an active share or creates a listening link": "复制或保存时优先复用有效分享，没有则生成听歌链接",
+	"Create a listening link before copying or saving the image":            "先生成听歌链接，再复制或保存图片",
 	"Checking existing shares…":                                            "正在查找可复用的分享…",
 	"Preparing share":                                                      "正在生成分享",
 	"Preparing share…":                                                     "正在生成分享…",

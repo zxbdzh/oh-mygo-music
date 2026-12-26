@@ -100,7 +100,7 @@ func TestOnlineShareFailedUpdateKeepsPriorLink(t *testing.T) {
 	if d.onlineURL == "" || d.onlineURL != first.onlineURL || d.onlinePublishedSnapshot != first.onlinePublishedSnapshot || a.onlineLinkMatchesDraft(d) {
 		t.Fatal("failed update lost or incorrectly applied the prior link")
 	}
-	if len(keys) != 3 || keys[0] == keys[1] || keys[1] == "" || keys[1] != keys[2] {
+	if len(keys) != 5 || keys[0] == keys[1] || keys[1] == "" || keys[1] != keys[2] || keys[1] != keys[3] || keys[1] != keys[4] {
 		t.Fatalf("expected one stable request key per submission, got %v", keys)
 	}
 }
@@ -297,7 +297,7 @@ func TestOnlineCardReuseFailureRestoresControlsWithoutCopyingStaleLink(t *testin
 	}
 }
 
-// 已配置服务时，复制卡片必须先上传音频，并让最终 PNG 的二维码指向听歌页。
+// 在线卡片先显式生成听歌链接，再复制的 PNG 必须指向听歌页。
 func TestCopyShareCardPublishesAndEncodesListeningLink(t *testing.T) {
 	a, tester, posted, uploads := onlineCardOutputApp(t)
 	copied := make(chan []byte, 1)
@@ -305,11 +305,11 @@ func TestCopyShareCardPublishesAndEncodesListeningLink(t *testing.T) {
 	copyImage = func(data []byte) error { copied <- data; return nil }
 	defer func() { copyImage = previous }()
 	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
-	if err := tester.Click("Copy Image"); err != nil {
+	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
 	awaitShareSucceeded(t, a, tester, posted)
-	clickTaskMenu(t, tester, "Online card", T("Copy Image"))
+	clickShare(t, tester, T("Copy Image"))
 	until(t, posted, func() bool { tester.Frame(); return a.sharing.status == "Image copied" })
 	data := wait(t, copied, "published card image")
 	if uploads.Load() != 1 {
@@ -318,7 +318,7 @@ func TestCopyShareCardPublishesAndEncodesListeningLink(t *testing.T) {
 	assertCardListeningQR(t, data, "https://share.example/s/listening-1")
 }
 
-// 上传失败不能复制原曲二维码，失败解除后同一个复制动作仍能正常重试。
+// 上传失败不交付半成品，从任务重试后可以复制。
 func TestOnlineCardCopyRetriesAfterAudioFailure(t *testing.T) {
 	a, tester, posted, uploads := onlineCardOutputApp(t)
 	copied := make(chan []byte, 1)
@@ -328,7 +328,7 @@ func TestOnlineCardCopyRetriesAfterAudioFailure(t *testing.T) {
 	stream := fake(a).stream
 	fake(a).stream = func(string, string) (*music.Stream, error) { return nil, errors.New("audio unavailable") }
 	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
-	if err := tester.Click("Copy Image"); err != nil {
+	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
 	until(t, posted, func() bool { tester.Frame(); return a.sharing.onlineError != nil && !a.sharing.onlinePublishing })
@@ -342,7 +342,7 @@ func TestOnlineCardCopyRetriesAfterAudioFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	awaitShareSucceeded(t, a, tester, posted)
-	clickTaskMenu(t, tester, "Online card", T("Copy Image"))
+	clickShare(t, tester, T("Copy Image"))
 	until(t, posted, func() bool { tester.Frame(); return a.sharing.status == "Image copied" })
 	assertCardListeningQR(t, wait(t, copied, "retried card"), "https://share.example/s/listening-1")
 	if uploads.Load() != 1 {
@@ -377,7 +377,7 @@ func TestOnlineCardRunsInBackgroundUntilExplicitCopy(t *testing.T) {
 		a.backgroundTasksLayer()
 	}, 1200, 850)
 	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
-	if err := tester.Click("Copy Image"); err != nil {
+	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
 	wait(t, started, "audio request")
@@ -397,7 +397,7 @@ func TestOnlineCardRunsInBackgroundUntilExplicitCopy(t *testing.T) {
 		t.Fatal("background completion wrote the clipboard")
 	default:
 	}
-	clickTaskMenu(t, tester, "Online card", T("Copy Image"))
+	clickShare(t, tester, T("Copy Image"))
 	until(t, posted, func() bool { tester.Frame(); return a.sharing.status == "Image copied" })
 	wait(t, copied, "card after loading")
 	if uploads.Load() != 1 {
@@ -520,11 +520,11 @@ func TestCardLinkTargetAndChangedSelectionKeepCorrectQRCode(t *testing.T) {
 	}
 	chooseShareMenuItem(t, tester, "Card Link", "Online Listening Link")
 	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
-	if err := tester.Click("Copy Image"); err != nil {
+	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
 	awaitShareSucceeded(t, a, tester, posted)
-	clickTaskMenu(t, tester, "Online card", T("Copy Image"))
+	clickShare(t, tester, T("Copy Image"))
 	until(t, posted, func() bool { tester.Frame(); return a.sharing.status == "Image copied" })
 	assertCardListeningQR(t, wait(t, copied, "online card"), "https://share.example/s/listening-1")
 	if err := tester.Click("Open task: Online card"); err != nil {
@@ -532,11 +532,11 @@ func TestCardLinkTargetAndChangedSelectionKeepCorrectQRCode(t *testing.T) {
 	}
 	chooseShareMenuItem(t, tester, "Audio Quality", "Lossless")
 	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 && !a.sharing.rendering })
-	if err := tester.Click("Copy Image"); err != nil {
+	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
 	awaitShareSucceeded(t, a, tester, posted)
-	clickTaskMenu(t, tester, "Online card", T("Copy Image"))
+	clickShare(t, tester, T("Copy Image"))
 	until(t, posted, func() bool { tester.Frame(); return a.sharing.status == "Image copied" })
 	assertCardListeningQR(t, wait(t, copied, "updated card"), "https://share.example/s/listening-2")
 	if uploads.Load() != 2 {

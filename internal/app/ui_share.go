@@ -319,7 +319,7 @@ func (a *app) shareStage(draft *shareDraft, sheet *shareSheet, wide bool) {
 		case draft.cardOnline && draft.onlineURL != "":
 			hint = T("Online link is for a previous snapshot")
 		case draft.cardOnline:
-			hint = T("Copying or saving reuses an active share or creates a listening link")
+			hint = T("Create a listening link before copying or saving the image")
 		case draft.qrRectOK:
 			hint = T("Drag the QR code. Release to avoid text.")
 		case sharecard.PageURL(draft.track.URL) == "":
@@ -467,7 +467,8 @@ func (a *app) shareFooter(draft *shareDraft, sheet *shareSheet, width float32) {
 	_, _, clipAvailable := shareClipRange(draft.lines, draft.selected, draft.track.Length(), draft.timingReliable)
 	invalidClip := draft.onlineMode == "clip" && !clipAvailable
 	linkDisabled := locked || invalidClip || draft.loading || draft.coverLoading || draft.renderError != nil
-	imageDisabled := locked || len(draft.png) == 0 || (draft.cardOnline && invalidClip)
+	needsLink := draft.cardOnline && !a.shareLinkReady(draft)
+	imageDisabled := locked || !a.shareImageReady(draft) || (draft.cardOnline && invalidClip)
 	mode := T("Full Song")
 	if draft.onlineMode == "clip" {
 		mode = T("Selected Clip")
@@ -500,7 +501,11 @@ func (a *app) shareFooter(draft *shareDraft, sheet *shareSheet, width float32) {
 			ui.Box().Style(style.Height(1), style.Margin(6, 8), style.Background(p.hairline))
 			a.shareLinkControls(draft, locked)
 		}, ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: 8})
-		a.shareAction(T("Create Listen Link"), nil, linkDisabled || draft.rendering, false).Style(style.Background(p.hover)).OnClick(func() {
+		create := a.shareAction(T("Create Listen Link"), nil, linkDisabled || draft.rendering, needsLink)
+		if !needsLink {
+			create.Style(style.Background(p.hover))
+		}
+		create.OnClick(func() {
 			a.publishOnlineShare(draft)
 		})
 		a.doneIconButton("share-copy-link", iconLink, 16, p.muted, T("Copy Listen Link")).Disabled(linkDisabled).Tooltip(T("Copy Listen Link")).OnClick(func() {
@@ -520,7 +525,10 @@ func (a *app) shareFooter(draft *shareDraft, sheet *shareSheet, width float32) {
 			}
 		})
 		a.shareAction(T("Save PNG"), nil, imageDisabled, false).Style(style.Background(p.hover)).OnClick(func() { a.saveShareImage(draft) })
-		a.shareAction(T("Copy Image"), nil, imageDisabled, true).OnClick(func() { a.copyShareImage(draft) })
+		copy := a.shareAction(T("Copy Image"), nil, imageDisabled, !needsLink).OnClick(func() { a.copyShareImage(draft) })
+		if needsLink {
+			copy.Tooltip(T("Create a listening link before copying or saving the image"))
+		}
 	})
 }
 
@@ -638,7 +646,7 @@ func (a *app) shareLinkControls(draft *shareDraft, disabled bool) {
 	hint := "QR code links to the original song page"
 	if draft.cardOnline {
 		label = "Online Listening Link"
-		hint = "Copying or saving reuses an active share or creates a listening link"
+		hint = "Create a listening link before copying or saving the image"
 		if a.onlineLinkMatchesDraft(draft) {
 			hint = "QR code uses the online listening link"
 		}

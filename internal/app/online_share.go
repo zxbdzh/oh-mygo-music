@@ -22,6 +22,20 @@ import (
 	"mygo-music/internal/sharecard"
 )
 
+// 只补一次短暂故障。已有结果说明请求已经进入上传阶段，不能重放音频。
+func retryShareRequest(ctx context.Context, request func() (*shareResult, error)) (*shareResult, error) {
+	result, err := request()
+	if result != nil || !retryableShareError(err) {
+		return result, err
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(350 * time.Millisecond):
+		return request()
+	}
+}
+
 func (a *app) publishOnlineShare(draft *shareDraft) {
 	defer a.shareChanged(draft)
 	if draft.inShareTrial() || draft.clipEditor != nil || draft.onlinePublishing || a.quitting {
@@ -138,10 +152,13 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 			return draft.exporting
 		}},
 		{label: T("Copy Image"), icon: iconCopyImage, run: func() { a.deliverBackgroundShare(draft, shareOutputCopyImage) }, disabled: func() bool {
-			return draft.exporting || len(draft.png) == 0 || draft.pngURL != a.shareCardURL(draft)
+			return draft.exporting || !a.shareImageReady(draft)
+		}},
+		{label: T("Copy Title and Link"), icon: iconCopy, run: func() { a.deliverBackgroundShare(draft, shareOutputCopyTitleAndLink) }, disabled: func() bool {
+			return draft.exporting
 		}},
 		{label: T("Save PNG"), icon: iconDownload, run: func() { a.deliverBackgroundShare(draft, shareOutputSaveImage) }, disabled: func() bool {
-			return draft.exporting || len(draft.png) == 0 || draft.pngURL != a.shareCardURL(draft)
+			return draft.exporting || !a.shareImageReady(draft)
 		}},
 	}
 	draft.closeSheet()
@@ -149,11 +166,9 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 	go func() {
 		defer cancel()
 		// 查询放在下载之前，重新打开面板或重启应用也能直接复用服务端的有效快照。
-		reused, err := client.reuse(ctx, metadata, cover)
-		if err != nil && !errors.Is(err, errShareCardVersion) && ctx.Err() == nil {
-			// 查询失败不能盲目再传一份，但网络抖动经常只影响第一次：重试一次再判失败。
-			reused, err = client.reuse(ctx, metadata, cover)
-		}
+		reused, err := retryShareRequest(ctx, func() (*shareResult, error) {
+			return client.reuse(ctx, metadata, cover)
+		})
 		if err != nil || reused != nil {
 			a.finishOnlineShare(draft, reused, err, generation, requestSnapshot)
 			return
@@ -219,7 +234,10 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		}
 
 		uploadProgress := a.shareUploadProgress(task, generation)
-		result, err := client.create(ctx, idempotencyKey, metadata, cover, "image/png", remote, prepareAudio, uploadProgress)
+		// 使用同一个请求键，服务端即使已收到首次提交也不会另建分享。
+		result, err := retryShareRequest(ctx, func() (*shareResult, error) {
+			return client.create(ctx, idempotencyKey, metadata, cover, "image/png", remote, prepareAudio, uploadProgress)
+		})
 		if err == nil {
 			shareID := result.ID
 			a.post(func() {
@@ -249,7 +267,9 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 				if err != nil {
 					break
 				}
-				updated, pollErr := client.status(ctx, result.ID, metadata.CardLayout != nil)
+				updated, pollErr := retryShareRequest(ctx, func() (*shareResult, error) {
+					return client.status(ctx, result.ID, metadata.CardLayout != nil)
+				})
 				if pollErr != nil {
 					err = pollErr
 					break

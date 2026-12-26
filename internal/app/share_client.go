@@ -231,6 +231,26 @@ func (e *shareServiceError) Error() string {
 	return fmt.Sprintf("share service: %s", e.Code)
 }
 
+// 只补发临时故障。HTTP 客户端会把证书、跳转等永久错误也包装成 net.Error。
+func retryableShareError(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	var response *shareServiceError
+	if errors.As(err, &response) {
+		switch response.Status {
+		case http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusInternalServerError,
+			http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return true
+		}
+		return false
+	}
+	var op *net.OpError
+	var timeout net.Error
+	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) ||
+		errors.As(err, &op) || errors.As(err, &timeout) && timeout.Timeout()
+}
+
 func normalizeShareServerURL(raw string) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || parsed.Hostname() == "" {
