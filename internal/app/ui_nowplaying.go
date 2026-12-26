@@ -101,6 +101,9 @@ func (a *app) nowPlayingLayer(npOpen *ui.Memo[bool]) {
 		if open == prev {
 			return
 		}
+		if !open {
+			a.npHistory = nil
+		}
 		if !open && customClose {
 			customClose = false
 			return
@@ -854,10 +857,6 @@ func (a *app) nowPlayingTools(tr *music.Track, pane int, video bool) ui.Element 
 		}
 		ui.Spacer()
 		a.playingViewTabs(fg)
-		if tr != nil && tr.ShowID == "" && !a.inAudiobook() {
-			label := T("Cover Wall")
-			iconButton(iconWall, 19, fg.Alpha(0.58), label).Key("np-cover-wall").Tooltip(label).OnClick(a.openQueueWall)
-		}
 		a.nowPlayingMore(tr, pane, video, fg, full)
 	})
 	return row
@@ -1266,6 +1265,33 @@ func (a *app) choosePane(i int) {
 		a.toggleNowPlayingDrawer(i)
 		return
 	}
+	// 直接切回到过的模式时截短历史，避免 Esc 在两个模式间来回跳。
+	from := a.npPane.Peek()
+	if from != i && a.nowPlaying.Peek() {
+		if back := slices.Index(a.npHistory, i); back >= 0 {
+			a.npHistory = a.npHistory[:back]
+		} else if from != paneWall && from != paneWallGrid {
+			a.npHistory = append(a.npHistory, from)
+		}
+	}
+	a.selectPlayingMode(i)
+}
+
+func (a *app) previousPlayingMode() {
+	tabs := a.viewTabs()
+	for len(a.npHistory) > 0 {
+		end := len(a.npHistory) - 1
+		to := a.npHistory[end]
+		a.npHistory = a.npHistory[:end]
+		if to != a.npPane.Peek() && tabIndex(tabs, to) >= 0 {
+			a.selectPlayingMode(to)
+			return
+		}
+	}
+	a.nowPlaying.Set(false)
+}
+
+func (a *app) selectPlayingMode(i int) {
 	if i == paneStage {
 		a.stageControls.wake = true
 	}

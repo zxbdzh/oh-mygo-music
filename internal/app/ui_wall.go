@@ -694,9 +694,7 @@ func (a *app) queueWall(w, h float32) {
 			iconButton(iconBack, 18, p.muted, T("Back")).Key("back").OnClick(a.backFromQueueWall)
 			ui.Text(T("Cover Wall")).Style(style.FontSize(18), style.FontWeight(700))
 			ui.Spacer()
-			pillButton(iconWall, T("Immersive Wall"), style.Transparent, p.muted).Key("immersive-wall").Label(T("Immersive Wall")).OnClick(func() {
-				a.setQueueWallMode(true)
-			})
+			a.playingViewTabs(p.text)
 			ui.DynamicOn(a.npDrawer.Get, func(drawer int) {
 				ink := p.muted
 				if drawer == paneQueue {
@@ -889,7 +887,6 @@ func (a *app) wallPane(tr *music.Track, w, h float32, pointerIn *ui.Signal[bool]
 		})
 		// 浏览墙只展示这份列表，没有正在播放的队列可定位或重排。
 		if a.wallBrowse == nil {
-			tool("wall-grid", iconWall, T("Cover Grid")).OnClick(func() { a.setQueueWallMode(false) })
 			tool("wall-locate", iconTarget, T("Back to Now Playing")).OnClick(a.wallLocate)
 			on := ui.NewSignal(a.pl.ReshuffleOnSwitch())
 			ui.DynamicOn(on.Get, func(enabled bool) {

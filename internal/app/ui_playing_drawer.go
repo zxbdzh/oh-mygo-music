@@ -55,6 +55,8 @@ func paneGlyph(pane int, size float32) {
 		icon = iconLyrics
 	case paneStage:
 		icon = iconWaveform
+	case paneWall, paneWallGrid:
+		icon = iconWall
 	case paneMV:
 		icon = iconVideo
 	case paneShow:
@@ -106,7 +108,19 @@ func (a *app) paneMotion(pane *ui.Signal[int]) contentMotion {
 type playingSelector bool
 
 func (a *app) playingViewTabs(fg s.Color) {
-	a.playingTabs(fg, a.viewTabs(), a.npPane, nil)
+	// 仅在可见模式条追加封面墙，数字快捷键仍按原来的视图、右栏顺序。
+	tabs := a.viewTabs()
+	if tr := a.pl.Current(); tr != nil && tr.ShowID == "" && !a.inAudiobook() && a.wallBrowse == nil {
+		wall := npTab{paneWall, T("Cover Wall")}
+		switch a.npPane.Peek() {
+		case paneWall:
+			wall.label = T("Cover Grid")
+		case paneWallGrid:
+			wall = npTab{paneWallGrid, T("Immersive Wall")}
+		}
+		tabs = append(tabs, wall)
+	}
+	a.playingTabs(fg, tabs, a.npPane, nil)
 }
 
 // 保留顶栏图标和右栏文字两种外形，按当前可用的真实顺序拖选。
@@ -118,7 +132,23 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int], room f
 	}
 	preview := newTabPreview()
 	current := func() int { return tabIndex(tabs, pane.Peek()) }
-	choose := func(i int) { a.choosePane(tabs[i].pane) }
+	choose := func(i int) {
+		to := tabs[i].pane
+		switch {
+		case to == paneWall || to == paneWallGrid:
+			if pane.Peek() == to {
+				a.setQueueWallMode(to == paneWallGrid)
+			} else {
+				a.openQueueWall()
+			}
+		case to == paneStage && pane.Peek() == paneStage:
+			a.closeNowPlayingDrawer()
+			a.stageControls.wake = true
+			a.stagePanelOpen.Set(true)
+		default:
+			a.choosePane(to)
+		}
+	}
 	buttons := make([]ui.Element, len(tabs))
 	rowStyle := s.Of(s.Gap(gap), s.Align(s.Center), s.NoShrink(true))
 	face := s.Of(s.FontSize(13), s.FontWeight(600))
@@ -145,6 +175,14 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int], room f
 		}).Get
 	}
 	row := ui.Row().Style(rowStyle)
+	size := ui.Current().Size()
+	labels := !drawer && i18n.Language() == i18n.Chinese && !a.inAudiobook()
+	wide := func() bool {
+		return labels && size.Get().Width >= 960
+	}
+	if !drawer {
+		row.Style(s.Background(fg.Alpha(0.07)), s.Padding(3), s.Radius(20))
+	}
 	row.Children(func() {
 		for i, tab := range tabs {
 			active := func() bool {
@@ -180,14 +218,38 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int], room f
 					}
 				})
 			} else {
-				buttons[i] = ui.ButtonBase().Key(tab.pane).Label(tab.label).Tooltip(tab.label).Style(s.Width(36), s.Height(34),
+				label, hint := tab.label, tab.label
+				if tab.pane == paneWall || tab.pane == paneWallGrid {
+					label = T("Cover Wall")
+				} else if tab.pane == paneStage && pane.Peek() == paneStage {
+					hint = T("Stage Style")
+				}
+				textWidth := max(54, ui.ShapeText(label, face, 0).Width+24)
+				width := func() float32 {
+					if wide() {
+						return textWidth
+					}
+					return 36
+				}
+				buttons[i] = ui.ButtonBase().Key(tab.pane).Label(tab.label).Description(hint).Style(s.Width(width), s.Height(34),
 					s.Justify(s.Center), s.Align(s.Center), s.Radius(17), s.TextColor(ink), s.Hover(s.TextColor(fg)),
 					s.Pressed(s.Scale(0.96)), roundBtnTransition).Children(func() {
 					if tab.pane == paneLyrics && a.inAudiobook() {
 						ui.Icon(iconAudiobook).Style(s.Width(19), s.Height(19))
 						return
 					}
-					paneGlyph(tab.pane, 19)
+					ui.Show(wide, func() {
+						ui.Text(label).Style(face, s.SingleLine(true))
+					}, func() {
+						paneGlyph(tab.pane, 19)
+					})
+				})
+				// 已选项上的悬浮提示会先吃掉 Esc，保留读屏说明并让 Esc 直接退回上一视图。
+				buttons[i].Tooltip(func() string {
+					if tab.pane == pane.Get() {
+						return ""
+					}
+					return hint
 				})
 			}
 			buttons[i].Checked(active).OnClick(func() { choose(i) }).Children(func() {

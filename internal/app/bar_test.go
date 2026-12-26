@@ -9,6 +9,59 @@ import (
 	"mygo-music/internal/music"
 )
 
+// 从底栏切换音质要重新用目标档位取流，保持原来的歌曲和队列。
+func TestBarQualityReload(t *testing.T) {
+	a := newTestApp()
+	a.pl.Quality = func() string { return a.settings.Quality }
+	requests := make(chan string, 4)
+	fake(a).stream = func(id, quality string) (*music.Stream, error) {
+		requests <- id + "/" + quality
+		return nil, music.ErrUnavailable
+	}
+	tr := song("a", "First")
+	tr.Source = "fake"
+	a.pl.Cue([]music.Track{tr, song("b", "Second")})
+	a.pl.SetStream(&music.Stream{Quality: "high"})
+	a.pl.Hold(7 * time.Second)
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	entry := a.pl.QueueEntryID(0)
+	if err := tt.Click("Switch quality"); err != nil {
+		t.Fatal(err)
+	}
+	saveHoverFrame(t, tt, "bar-quality")
+	if err := chooseMenuItem(tt, "Lossless"); err != nil {
+		t.Fatal(err)
+	}
+	if got := wait(t, requests, "reload quality"); got != "a/lossless" || len(a.pl.Queue()) != 2 || a.pl.QueueEntryID(0) != entry || a.pl.Position() != 7*time.Second {
+		t.Fatalf("reload=%s, position=%v", got, a.pl.Position())
+	}
+}
+
+// 从曲库直达评论，切到待播再点评论应复用同一右栏，窄窗里也能原位收起。
+func TestBarCommentToggle(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue(framesTracks(a))
+	tt := ui.NewTester(a.view, 1180, 780)
+	settled(tt)
+	for _, width := range []float32{1180, 880, 760} {
+		tt.Resize(width, 580)
+		settled(tt)
+		for _, step := range []struct {
+			label string
+			want  int
+		}{{"Song comments", paneComments}, {"Queue", paneQueue}, {"Song comments", paneComments}, {"Song comments", 0}} {
+			if err := tt.Click(step.label); err != nil {
+				t.Fatal(err)
+			}
+			settled(tt)
+			if !a.nowPlaying.Peek() || a.npDrawer.Peek() != step.want {
+				t.Fatalf("%s at %.0f switched to %d", step.label, width, a.npDrawer.Peek())
+			}
+		}
+	}
+}
+
 // The player bar's buttons swell under the pointer, give as they are pressed,
 // and still take the click that follows.
 func TestBarButtonsSwellAndGive(t *testing.T) {

@@ -436,6 +436,26 @@ func popoverColors(dark bool) popover {
 	return popover{fill: style.Hex("#f6f6f6"), edge: style.RGBA(0, 0, 0, 0.12), track: style.RGBA(0, 0, 0, 0.12), knob: style.Hex("#ffffff")}
 }
 
+// 双击松手才复位，避免第二次按下时滑杆又把默认值改回指针位置。
+func (a *app) volumeInput(slider ui.Element) {
+	var start ui.Point
+	var twice bool
+	slider.OnScroll(a.scrollVolume).Tooltip(T("Double-click to reset volume")).ObserveInput(func(e ui.InputEvent) {
+		if e.Button != 0 {
+			return
+		}
+		switch e.Kind {
+		case ui.InputPointerDown:
+			twice, start = e.Clicks == 2, ui.Point{X: e.X, Y: e.Y}
+		case ui.InputPointerUp:
+			if twice && !e.Canceled && abs32(e.X-start.X) < 4 && abs32(e.Y-start.Y) < 4 {
+				a.setPlayerVolume(defaultSettings().Volume)
+			}
+			twice = false
+		}
+	})
+}
+
 // nativeVolumeSlider is a vertical slider as AppKit draws one: a thin
 // track, filled with the accent from the foot to a round knob.
 func (a *app) nativeVolumeSlider(pop popover) {
@@ -444,7 +464,7 @@ func (a *app) nativeVolumeSlider(pop popover) {
 	s := ui.SliderBase(v, 0, 1, ui.SliderOptions{Orientation: ui.Vertical, Step: 0.01}).Key("volume").Style(style.Width(knob+8), style.Height(124), style.Padding(knob/2, 0, knob/2, 0)).
 		AutoFocus().FocusRing(false).Label(T("Volume"))
 	s.OnChange(func() { a.setPlayerVolume(v.Peek()) })
-	s.OnScroll(a.scrollVolume)
+	a.volumeInput(s)
 	press := ui.NewSignal(false)
 	s.OnPress(press.Set)
 	reveal, trail := sliderLens(s, press, v)
@@ -541,7 +561,8 @@ func (a *app) volumeSlider(color, track style.Color, width float32) {
 		s := ui.SliderBase(v, 0, 1).Key("volume").Style(style.Width(width), style.Height(16)).FocusRing(false).Label(T("Volume"))
 		s.OnChange(func() { a.setPlayerVolume(v.Peek()) })
 		hover, press := ui.NewSignal(false), ui.NewSignal(false)
-		s.OnHover(hover.Set).OnPress(press.Set).OnScroll(a.scrollVolume)
+		s.OnHover(hover.Set).OnPress(press.Set)
+		a.volumeInput(s)
 		thick := ui.AnimateTo(func() float32 { return 4 + b2f(hover.Get() || press.Get()) }, ui.Snappy)
 		a.holdStageControls(press)
 		reveal, trail := sliderLens(s, press, v)
@@ -782,8 +803,12 @@ func (a *app) playerBar() {
 	pad = max(pad, (w-maxControls-centerPadding)/2-sideW-gap)
 	available := w - 2*(pad+gap) - centerPadding
 	sideW = min(sideW, (available-minControls)/2)
-	// 歌词、待播、静音、更多和留白共 158。失败时只缩进度条，不移动音量滑块。
+	// 评论占固定一格，数量变化不挤压音量和中间的进度条。
 	volumeWidth := sideW - 158
+	showComments := !book && a.drawerAvailable(tr, paneComments)
+	if showComments {
+		volumeWidth -= 34
+	}
 	if books {
 		volumeWidth -= 36
 		if wide {
@@ -956,6 +981,9 @@ func (a *app) playerBar() {
 								return 124
 							}), style.Shrink(1), style.MinWidth(0))
 						}
+						if !book && tr.ShowID == "" && st != nil && a.canDownload(tr) {
+							a.qualityButton(tr, st, p)
+						}
 					})
 				})
 			})
@@ -1032,6 +1060,9 @@ func (a *app) playerBar() {
 			} else {
 				readingButton()
 			}
+			if showComments {
+				a.barCommentsButton(tr, p, wide)
+			}
 			a.queueDrawerButton(p)
 			if tag && volumeWidth >= 48 {
 				vol := p.text
@@ -1047,6 +1078,31 @@ func (a *app) playerBar() {
 		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Justify(style.End), style.Align(style.Center)).Children(func() {
 			capsule(15, 8, 15, 8, 0, rightCluster)
 		})
+	})
+}
+
+// 标签展示实际音质，菜单勾选请求值。插件降级后两者可能不同。
+func (a *app) qualityButton(tr *music.Track, stream *music.Stream, p palette) {
+	actual := a.streamQualityText(stream)
+	label := actual
+	if stream.Quality == "" {
+		label = T("Quality")
+	}
+	ui.ButtonBase().Key("bar-quality").Label(T("Switch quality")).Tooltip(Tf("Actual quality: %s", actual)).
+		Style(style.NoShrink(true), style.Height(18), style.PaddingX(5), style.Radius(5), style.Align(style.Center),
+			style.Background(p.hover), style.Hover(style.Background(p.press))).Children(func() {
+		ui.Text(label).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(60))
+	}).Menu(func(m *ui.Menu) {
+		for _, q := range qualityLevels {
+			m.Item(T(q.label)).Checked(a.settings.Quality == q.level).OnClick(func() {
+				if a.settings.Quality == q.level || !sameTrack(tr, a.pl.Current()) {
+					return
+				}
+				a.settings.Quality = q.level
+				a.changed()
+				a.pl.Reload()
+			})
+		}
 	})
 }
 
@@ -1078,8 +1134,10 @@ func (a *app) playerOptions(tr *music.Track, p palette) {
 				a.speedButton("bar", p.muted, p.dark, false)
 			}
 			a.sleepTimerButton("bar", p.muted, p.dark, false)
-			if tr != nil && !a.inAudiobook() && (ui.Current().Size().Get().Width < 720 || tr.Unavailable || a.pl.Feedback().Failure != "") {
-				a.likeButton(tr, 16, p.muted)
+			if tr != nil && !a.inAudiobook() {
+				ui.Show(func() bool {
+					return ui.Current().Size().Get().Width < 720 || tr.Unavailable || a.pl.Feedback().Failure != ""
+				}, func() { a.likeButton(tr, 16, p.muted) })
 			}
 		})
 		if tr != nil && !a.nowPlaying.Peek() {

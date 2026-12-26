@@ -541,6 +541,7 @@ type app struct {
 	npHeld                         *ui.Signal[bool]    // whether the pointer presses on it, to pull it
 	npStill                        *ui.Signal[bool]    // whether it comes and goes in place, sliding or fading, rather than out of the bar's cover
 	npPane                         *ui.Signal[int]     // paneLyrics, paneQueue, paneStage, paneMV, paneComments or paneShow
+	npHistory                      []int               // 只记录本次打开播放页的模式，封面墙独立还原右栏。
 	npDrawer                       *ui.Signal[int]
 	npWallReturn                   int
 	npWallFromPlaying              bool

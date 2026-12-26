@@ -1,13 +1,86 @@
 package app
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/i18n"
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 )
+
+// 从歌词拖到律动、重按打开样式，Esc 逐层返回而不提前关闭播放页。
+func TestPlayingModeDragAndReturn(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue(framesTracks(a))
+	a.nowPlaying.Set(true)
+	tt := ui.NewTester(a.view, 1180, 780)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	settled(tt)
+	lyric, ok := tt.Find("Lyrics")
+	stage, found := tt.Find("Stage")
+	if !ok || !found {
+		t.Fatal("no mode selector")
+	}
+	tt.Press(lyric.Center(), 0)
+	tt.MoveTo(stage.Center())
+	tt.Release(stage.Center())
+	settled(tt)
+	if a.npPane.Peek() != paneStage || !slices.Contains(a.npHistory, paneLyrics) || a.stagePanelOpen.Peek() {
+		t.Fatalf("drag to stage: pane=%d history=%v styles=%v", a.npPane.Peek(), a.npHistory, a.stagePanelOpen.Peek())
+	}
+	if err := tt.Click("Stage"); err != nil || !a.stagePanelOpen.Peek() {
+		t.Fatalf("second click did not open styles: %v", err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	settled(tt)
+	if a.stagePanelOpen.Peek() || a.npPane.Peek() != paneStage {
+		t.Fatal("Escape skipped the style panel")
+	}
+	tt.Key(0, ui.KeyEscape)
+	settled(tt)
+	if !a.nowPlaying.Peek() || a.npPane.Peek() != paneLyrics {
+		t.Fatalf("Escape did not restore lyrics: open=%v pane=%d history=%v drawer=%d full=%v", a.nowPlaying.Peek(), a.npPane.Peek(), a.npHistory, a.npDrawer.Peek(), a.stageControls.fullScreen)
+	}
+}
+
+// 从宽窗缩到图标模式时点击范围曾保留首次宽度，放大后也要能从文字区切换。
+func TestPlayingModeDragAndReturnAfterResize(t *testing.T) {
+	previous := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	defer i18n.SetLanguage(previous)
+	a := newTestApp()
+	a.pl.Cue(framesTracks(a))
+	a.nowPlaying.Set(true)
+	tt := ui.NewTester(a.view, 1180, 780)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	settled(tt)
+	wide := find(t, tt, T("Cover Wall"))
+	tt.Resize(880, 580)
+	settled(tt)
+	narrow := find(t, tt, T("Cover Wall"))
+	tt.Resize(1180, 780)
+	settled(tt)
+	restored := find(t, tt, T("Cover Wall"))
+	if narrow.W >= wide.W || restored.W != wide.W {
+		t.Fatalf("mode width: %v -> %v -> %v", wide, narrow, restored)
+	}
+	at := ui.Point{X: restored.X + 6, Y: restored.Center().Y}
+	tt.Press(find(t, tt, T("Lyrics")).Center(), 0)
+	tt.MoveTo(at)
+	tt.Release(at)
+	settled(tt)
+	if pane := a.npPane.Peek(); pane != paneWall && pane != paneWallGrid {
+		t.Fatalf("wide button edge missed: pane=%d", pane)
+	}
+	tt.Key(0, ui.KeyEscape)
+	settled(tt)
+	if !a.nowPlaying.Peek() || a.npPane.Peek() != paneLyrics {
+		t.Fatal("resizing lost the return pane")
+	}
+}
 
 // 直达封面墙后，网格与沉浸都能回到原播放页和原右栏，切换视图不改队列。
 func TestCoverWallShortcut(t *testing.T) {

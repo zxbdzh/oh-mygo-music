@@ -59,7 +59,7 @@ func (a *app) stageBack() {
 	case a.stageControls.fullScreen:
 		a.setStageFullScreen(false)
 	default:
-		a.nowPlaying.Set(false)
+		a.previousPlayingMode()
 	}
 	a.stageControls.wake = true
 }

@@ -125,11 +125,14 @@ func (a *app) playingSongMenu(tr *music.Track, p palette) {
 				ui.Text(title).Style(s.FontSize(13), s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
 			})
 		}
-		if !a.nowPlaying.Peek() || !regularPlayingPane(a.npPane.Peek()) || !playingCoverVisible(ui.Current().Size().Get().Width, ui.Current().Size().Get().Height-playerBarHeight) || a.npDrawer.Peek() != 0 {
+		ui.Show(func() bool {
+			size := ui.Current().Size().Get()
+			return !a.nowPlaying.Get() || !regularPlayingPane(a.npPane.Get()) || !playingCoverVisible(size.Width, size.Height-playerBarHeight) || a.npDrawer.Get() != 0
+		}, func() {
 			row(T("Share Card…"), func() {
 				item(T("Edit lyric card"), T("Edit lyric card"), func() { a.openShare(*tr) })
 			})
-		}
+		})
 		row(T("Copy"), func() {
 			item(T("Copy Title"), T("Song title"), func() { copyText(tr.Name) })
 			if names := tr.ArtistNames(); names != "" {

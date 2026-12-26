@@ -63,6 +63,31 @@ func TestVolumeControlsScroll(t *testing.T) {
 	}
 }
 
+// 双击横向和弹层滑杆都要恢复默认值，下一次滚轮从复位后的音量继续。
+func TestVolumeDoubleClick(t *testing.T) {
+	for _, vertical := range []bool{true, false} {
+		a := newTestApp()
+		tt := ui.NewTester(func() {
+			if vertical {
+				a.nativeVolumeSlider(popoverColors(false))
+			} else {
+				a.volumeSlider(white, white.Alpha(0.15), 110)
+			}
+		}, 240, 200)
+		tt.Frame()
+		at := find(t, tt, "Volume").Center()
+		tt.ClickCount(at, 2)
+		want := defaultSettings().Volume
+		if a.volume != want || a.settings.Volume != want || a.volumeSignal().Peek() != want {
+			t.Fatalf("vertical=%v got %v, want %v", vertical, a.volume, want)
+		}
+		tt.Wheel(at, 0, 60, false, 0)
+		if math.Abs(a.volume-(want-wheelVolumeStep)) > 1e-6 {
+			t.Fatalf("wheel ignored reset: %v", a.volume)
+		}
+	}
+}
+
 // 横向拖动离开细轨道仍实时调音，松手后放开舞台播控，键盘继续从实际音量调节。
 func TestBarVolumeDrag(t *testing.T) {
 	a := newTestApp()

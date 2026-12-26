@@ -57,6 +57,43 @@ func (a *app) closeNowPlayingDrawer() bool {
 	return true
 }
 
+func (a *app) barCommentsButton(tr *music.Track, p palette, wide bool) {
+	active := func() bool { return a.nowPlaying.Get() && a.npDrawer.Get() == paneComments }
+	label := T("Song comments")
+	b := barButton(iconButtonDyn(func() *ui.SVG { return iconComment }, 16, func() s.Color {
+		if active() {
+			return p.accent
+		}
+		return p.muted
+	}, func() string { return label })).Key("bar-comments").Style(s.Width(30)).Checked(active)
+	b.Tooltip(T("Comments")).OnClick(func() {
+		a.queueOpen.Set(false)
+		if !a.nowPlaying.Peek() {
+			a.npPane.Set(a.songReadingPane(tr))
+			a.nowPlaying.Set(true)
+			a.setNowPlayingDrawer(paneComments)
+			return
+		}
+		a.choosePane(paneComments)
+	})
+	if wide {
+		b.Children(func() {
+			ui.DynamicOn(a.comments.rev.Get, func(int) {
+				// 复用已加载的计数，浏览时不为角标发请求，也不显示上一首的数量。
+				if a.comments.track != tr.Source+"\x00"+tr.ID || a.commentCount() <= 0 {
+					return
+				}
+				n := count(a.commentCount())
+				if a.commentCount() > 99 {
+					n = "99+"
+				}
+				ui.Text(n).Style(s.Position(s.Absolute), s.Top(-5), s.Right(-4), s.PaddingX(3), s.Radius(7),
+					s.FontSize(10), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(p.text), s.Background(p.bg)).PassThrough(true)
+			})
+		})
+	}
+}
+
 func (a *app) queueDrawerButton(p palette) {
 	c := ui.Current()
 	openPlaying := a.nowPlaying.Peek()

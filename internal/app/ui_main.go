@@ -319,13 +319,13 @@ func (a *app) shortcuts() {
 				}
 				return
 			}
-			// 观看模式先退回普通 MV 页，再按一次才关闭整页。
+			// 观看模式先退回普通 MV 页，再按一次才回到之前的模式。
 			if a.mv.watching && a.npPane.Get() == paneMV {
 				a.mv.watching, a.mv.controls = false, false
 				bump(a.mvRev)
 				return
 			}
-			a.nowPlaying.Set(false)
+			a.previousPlayingMode()
 		})
 		// ⌘ and a number choose Now Playing's tab of that place.
 		if a.pl.Current() != nil {
