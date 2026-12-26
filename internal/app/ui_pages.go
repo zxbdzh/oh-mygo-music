@@ -663,8 +663,10 @@ func (a *app) loadLikedPage(lib *library) {
 		return
 	}
 	lib.likedPaged.loading, lib.likedPaged.err = true, ""
-	offset := len(lib.likedList)
-	if offset == 0 {
+	was, rev := lib.likedList, lib.likedListRev
+	offset := len(was)
+	if !lib.likedPaged.loaded {
+		offset = 0
 		lib.likedAt = time.Now()
 	}
 	epoch := lib.pageEpoch
@@ -676,19 +678,24 @@ func (a *app) loadLikedPage(lib *library) {
 			}
 			defer bump(a.pageRev)
 			lib.likedPaged.loading = false
+			// 点赞回执改变了分页偏移，重新按当前列表取这一页。
+			if lib.likedListRev != rev {
+				a.loadLikedPage(lib)
+				return
+			}
 			if err != nil {
 				lib.likedPaged.err = a.problem(lib, err, T("Couldn't load your liked songs"), "Liked Songs")
 				return
 			}
 			a.sourceResult(lib, "Liked Songs", nil)
-			lib.likedList = append(lib.likedList, page.Tracks...)
+			if offset == 0 {
+				lib.likedList = page.Tracks
+				a.syncLikedPage(lib, page.Tracks, was)
+			} else {
+				lib.likedList = append(lib.likedList, page.Tracks...)
+				a.syncLikedPage(lib, page.Tracks, nil)
+			}
 			lib.likedPaged.loaded, lib.likedPaged.more = true, page.More && len(page.Tracks) > 0
-			if lib.liked == nil {
-				lib.liked = map[string]bool{}
-			}
-			for i := range page.Tracks {
-				lib.liked[page.Tracks[i].ID] = true
-			}
 		})
 	}()
 }
@@ -702,7 +709,7 @@ func (a *app) freshenLiked(lib *library) {
 	}
 	wasAt := lib.likedAt
 	lib.likedFresh, lib.likedAt = true, time.Now()
-	was := lib.likedList
+	was, rev := lib.likedList, lib.likedListRev
 	who := lib.listener()
 	epoch := lib.pageEpoch
 	go func() {
@@ -720,9 +727,10 @@ func (a *app) freshenLiked(lib *library) {
 			}
 			// Liked or not in the app meanwhile, or more of it loaded, or
 			// forgotten: what's there is newer than what was asked for.
-			if !sameList(lib.likedList, was) || lib.likedPaged.loading || lib.listener() != who {
+			if lib.likedListRev != rev || !sameList(lib.likedList, was) || lib.likedPaged.loading || lib.listener() != who {
 				return
 			}
+			a.syncLikedPage(lib, page.Tracks, was)
 			// 音源说的和眼前的一样：页面不动。
 			more := page.More && len(page.Tracks) > 0
 			if more == lib.likedPaged.more && reflect.DeepEqual(page.Tracks, lib.likedList) {
@@ -731,19 +739,6 @@ func (a *app) freshenLiked(lib *library) {
 			defer bump(a.pageRev)
 			lib.likedList = page.Tracks
 			lib.likedPaged.more = more
-			if lib.liked == nil {
-				lib.liked = map[string]bool{}
-			}
-			now := make(map[string]bool, len(page.Tracks))
-			for i := range page.Tracks {
-				now[page.Tracks[i].ID] = true
-				lib.liked[page.Tracks[i].ID] = true
-			}
-			for i := range was {
-				if !now[was[i].ID] {
-					delete(lib.liked, was[i].ID)
-				}
-			}
 		})
 	}()
 }

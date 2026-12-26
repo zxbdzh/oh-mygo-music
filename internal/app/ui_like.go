@@ -9,9 +9,14 @@ import (
 	"mygo-music/internal/music"
 )
 
-// likes are the songs and episodes the listener likes, which hearts show
-// filled. A source can't always list them all: those shown are asked about, a
-// frame's at a time, once each.
+// 只查询露出的红心。重新显示时复查过期结果，失败后也等到下次刷新再试。
+func (l *library) needsLikeCheck(id string) bool {
+	if l.likesPending[id] || l.likeWrites[id] != nil {
+		return false
+	}
+	_, known := l.liked[id]
+	return !known || time.Since(l.likeChecked[id]) > listsFresh
+}
 
 // wantLike notes that the heart of tr may show, to ask its source about it.
 func (a *app) wantLike(tr *music.Track) {
@@ -19,11 +24,12 @@ func (a *app) wantLike(tr *music.Track) {
 	if !lib.can("isLiked") {
 		return
 	}
-	if _, known := lib.liked[tr.ID]; known {
+	if !lib.needsLikeCheck(tr.ID) {
 		return
 	}
-	if lib.liked == nil {
-		lib.liked = map[string]bool{}
+	// 换歌、滚动和切页只重建局部视图，不能等主窗口再次构建才发出批量查询。
+	if len(lib.wantLikes) == 0 && a.winCtx != nil {
+		a.winCtx.Post(a.askLikes)
 	}
 	lib.wantLikes = append(lib.wantLikes, tr.ID)
 }
@@ -43,7 +49,7 @@ func (a *app) askLiked(lib *library, ids []string) {
 	seen := make(map[string]bool, len(ids))
 	var ask []string
 	for _, id := range ids {
-		if _, known := lib.liked[id]; !known && !seen[id] {
+		if !seen[id] && lib.needsLikeCheck(id) {
 			seen[id] = true
 			ask = append(ask, id)
 		}
@@ -54,9 +60,11 @@ func (a *app) askLiked(lib *library, ids []string) {
 	if lib.liked == nil {
 		lib.liked = map[string]bool{}
 	}
-	// Asked: they don't come up again, whatever it answers.
+	// 复查时保留旧值，避免已喜欢的红心在网络往返期间闪回空心。
 	for _, id := range ask {
-		lib.liked[id] = false
+		if _, known := lib.liked[id]; !known {
+			lib.liked[id] = false
+		}
 		lib.likesPending[id] = true
 	}
 	who := lib.listener()
@@ -78,10 +86,11 @@ func (a *app) askLiked(lib *library, ids []string) {
 				a.sourceResult(lib, "Check likes", err)
 			}
 			for _, id := range ask {
-				if lib.likeVersions[id] != versions[id] {
+				if !lib.likesPending[id] || lib.likeVersions[id] != versions[id] {
 					continue
 				}
 				delete(lib.likesPending, id)
+				lib.likeChecked[id] = time.Now()
 				if err != nil {
 					// 保留占位，避免视图重绘时对失败来源无限重发查询。
 					lib.likesFailed[id] = true
@@ -93,6 +102,45 @@ func (a *app) askLiked(lib *library, ids []string) {
 			}
 		})
 	}()
+}
+
+// 喜欢页和播放栏共用同一份结果。列表只能确认已列出的歌曲，不能覆盖在途点击。
+func (a *app) syncLikedPage(lib *library, tracks, previous []music.Track) {
+	if lib.liked == nil {
+		lib.liked = map[string]bool{}
+	}
+	now := time.Now()
+	for _, tr := range tracks {
+		id := tr.ID
+		if lib.likeWrites[id] != nil {
+			continue
+		}
+		lib.liked[id] = true
+		lib.likeChecked[id] = now
+		delete(lib.likesPending, id)
+		delete(lib.likesFailed, id)
+		a.resolveShortcutLike(lib, id, true)
+	}
+	var recheck []string
+	for _, tr := range previous {
+		id := tr.ID
+		if lib.likeWrites[id] != nil || lib.likeChecked[id] == now {
+			continue
+		}
+		delete(lib.liked, id)
+		delete(lib.likeChecked, id)
+		// 从第一页消失也可能只是被挤到下一页，丢弃旧查询后再核实。
+		if lib.likesPending[id] {
+			delete(lib.likesPending, id)
+			lib.likeVersions[id]++
+			a.resolveShortcutLike(lib, id, false)
+			recheck = append(recheck, id)
+		}
+	}
+	if len(recheck) > 0 {
+		a.askLiked(lib, recheck)
+	}
+	bump(a.likesRev)
 }
 
 // listener is the ID of who is signed in to the source, or "".
@@ -156,6 +204,7 @@ func (a *app) setLike(lib *library, tr music.Track, like, quiet bool) {
 	}
 	write.track, write.quiet = tr, quiet
 	lib.liked[id] = like
+	lib.likeChecked[id] = time.Now()
 	bump(a.likesRev)
 	delete(lib.likesPending, id)
 	delete(lib.likesFailed, id)
@@ -214,6 +263,9 @@ func (a *app) sendLike(lib *library, id string, write *likeWrite) {
 
 // likedChanged shows on the liked songs' page what was liked or unliked.
 func (a *app) likedChanged(lib *library, tr music.Track, like bool) {
+	lib.likeChecked[tr.ID] = time.Now()
+	// 未打开喜欢页时，取消喜欢前后列表可能都为空，无法通过切片判断写入。
+	lib.likedListRev++
 	// A new list: the player may be playing the old one.
 	var list []music.Track
 	if like {

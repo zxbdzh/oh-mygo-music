@@ -2,6 +2,7 @@ package app
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -12,10 +13,11 @@ import (
 
 // albumData is what the app has of an album.
 type albumData struct {
-	album   *music.AlbumPage
-	loading bool
-	saving  bool
-	err     string
+	album    *music.AlbumPage
+	loading  bool
+	saving   bool
+	err      string
+	loadedAt time.Time
 }
 
 func (a *app) loadAlbum(lib *library, id string) {
@@ -24,11 +26,12 @@ func (a *app) loadAlbum(lib *library, id string) {
 		d = &albumData{}
 		lib.albums[id] = d
 	}
-	if d.album != nil || d.loading {
+	if d.loading || d.saving || d.album != nil && (d.loadedAt.IsZero() || time.Since(d.loadedAt) <= listsFresh) {
 		return
 	}
 	d.loading, d.err = true, ""
 	epoch := lib.pageEpoch
+	rev := lib.savedAlbumsRev
 	go func() {
 		al, err := answered(lib.src.Album(id))
 		a.post(func() {
@@ -37,12 +40,16 @@ func (a *app) loadAlbum(lib *library, id string) {
 			}
 			defer bump(a.pageRev)
 			d.loading = false
+			if d.saving || rev != lib.savedAlbumsRev && d.album != nil {
+				return
+			}
 			if err != nil {
 				d.err = a.problem(lib, err, T("Couldn't load this album"), "Album")
 				return
 			}
 			a.sourceResult(lib, "Album", nil)
 			d.album = al
+			d.loadedAt = time.Now()
 		})
 	}()
 }
@@ -140,9 +147,15 @@ func (a *app) toggleAlbumSaved(lib *library, d *albumData) {
 	save := !al.Saved
 	al.Saved, d.saving = save, true
 	id := al.ID
+	epoch := lib.pageEpoch
+	bump(a.pageRev)
 	go func() {
 		err := lib.src.SaveAlbum(id, save)
 		a.post(func() {
+			if !a.libraryCurrent(lib, epoch) || lib.albums[id] != d {
+				return
+			}
+			defer bump(a.pageRev)
 			d.saving = false
 			if err != nil {
 				al.Saved = !save
@@ -151,9 +164,11 @@ func (a *app) toggleAlbumSaved(lib *library, d *albumData) {
 			}
 			a.sourceResult(lib, "Save Album", nil)
 			// Their page lists it, or doesn't, once it loads anew.
+			d.loadedAt = time.Now()
+			lib.savedAlbumsRev++
 			lib.savedAlbums, lib.savedAlbumsPaged = nil, paged{}
 
-			lib.homeAlbums, lib.homeAlbumsTried = nil, false
+			lib.homeAlbums, lib.homeAlbumsAt = nil, time.Time{}
 			if a.route.page == pageSavedAlbums && a.route.src == lib.id {
 				a.loadSavedAlbums(lib)
 			}
@@ -163,16 +178,21 @@ func (a *app) toggleAlbumSaved(lib *library, d *albumData) {
 
 // loadSavedAlbums loads the next page of the albums the listener saved.
 func (a *app) loadSavedAlbums(lib *library) {
+	a.fetchSavedAlbums(lib, len(lib.savedAlbums))
+}
+
+// 重新进入收藏页时从第一页更新，失败仍保留上次加载的内容。
+func (a *app) fetchSavedAlbums(lib *library, offset int) {
 	if lib.savedAlbumsPaged.loading {
 		return
 	}
 	lib.savedAlbumsPaged.loading, lib.savedAlbumsPaged.err = true, ""
-	offset := len(lib.savedAlbums)
 	epoch := lib.pageEpoch
+	rev := lib.savedAlbumsRev
 	go func() {
 		page, err := answered(lib.src.SavedAlbums(offset))
 		a.post(func() {
-			if !a.libraryCurrent(lib, epoch) {
+			if !a.libraryCurrent(lib, epoch) || lib.savedAlbumsRev != rev {
 				return
 			}
 			defer bump(a.pageRev)
@@ -182,8 +202,31 @@ func (a *app) loadSavedAlbums(lib *library) {
 				return
 			}
 			a.sourceResult(lib, "Saved Albums", nil)
+			if offset == 0 {
+				lib.savedAlbumsAt = time.Now()
+				lib.savedAlbums = nil
+				lib.homeAlbums, lib.homeAlbumsAt = page.Albums, lib.savedAlbumsAt
+				lib.savedAlbumsRev++
+			}
 			lib.savedAlbums = append(lib.savedAlbums, page.Albums...)
 			lib.savedAlbumsPaged.loaded, lib.savedAlbumsPaged.more = true, page.More && len(page.Albums) > 0
+			// 分页没取完，只能确认本页已收藏的专辑，不能推断其余的已取消。
+			for _, album := range page.Albums {
+				if d := lib.albums[album.ID]; d != nil && d.album != nil && !d.saving {
+					d.album.Album.Saved = true
+				}
+			}
+			if !lib.savedAlbumsPaged.more {
+				saved := make(map[string]bool, len(lib.savedAlbums))
+				for _, album := range lib.savedAlbums {
+					saved[album.ID] = true
+				}
+				for id, d := range lib.albums {
+					if d.album != nil && !d.saving {
+						d.album.Album.Saved = saved[id]
+					}
+				}
+			}
 		})
 	}()
 }

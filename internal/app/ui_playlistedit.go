@@ -43,10 +43,9 @@ func (a *app) editable(id string) *music.Playlist {
 	return nil
 }
 
-// isSaved reports whether the listener saved playlist pl, as its page or
-// the sidebar says.
+// 完整的账号歌单优先，旧详情的 Saved 不能让已取消的收藏重新出现。
 func (a *app) isSaved(pl *music.Playlist) bool {
-	return pl.Saved || slices.ContainsFunc(a.saved, func(s music.Playlist) bool { return s.ID == pl.ID })
+	return (!a.mineLoaded && pl.Saved) || slices.ContainsFunc(a.saved, func(s music.Playlist) bool { return s.ID == pl.ID })
 }
 
 // savable reports whether the listener may save playlist pl: anyone's but
@@ -72,12 +71,18 @@ func (a *app) toggleSaved(pl music.Playlist) {
 		lib.savingPl = map[string]bool{}
 	}
 	lib.savingPl[id] = true
+	epoch := lib.pageEpoch
+	lib.mineRev++
 	save := !a.isSaved(&pl)
 	at := lib.setSaved(pl, save, 0)
 	bump(a.pageRev)
 	go func() {
 		err := lib.src.SavePlaylist(id, save)
 		a.post(func() {
+			if !a.libraryCurrent(lib, epoch) {
+				return
+			}
+			lib.mineRev++
 			delete(lib.savingPl, id)
 			if err != nil {
 				lib.setSaved(pl, !save, max(at, 0))
@@ -119,11 +124,13 @@ func (a *app) loadMine(lib *library) {
 		return
 	}
 	lib.mineAt = time.Now()
+	lib.mineRev++
+	rev := lib.mineRev
 	epoch := lib.pageEpoch
 	go func() {
 		lists, err := lib.src.Playlists()
 		a.post(func() {
-			if !a.libraryCurrent(lib, epoch) {
+			if !a.libraryCurrent(lib, epoch) || lib.mineRev != rev || len(lib.savingPl) != 0 {
 				return
 			}
 			if err != nil {
@@ -144,9 +151,10 @@ func (a *app) loadMine(lib *library) {
 				}
 			}
 			// 音源说的和眼前的一样：侧栏不动。
-			if reflect.DeepEqual(lib.mine, mine) && reflect.DeepEqual(lib.saved, saved) {
+			if lib.mineLoaded && reflect.DeepEqual(lib.mine, mine) && reflect.DeepEqual(lib.saved, saved) {
 				return
 			}
+			lib.mineLoaded = true
 			lib.mine, lib.saved = mine, saved
 			// 首页和歌单独立返回，不能依赖首页恰好最后刷新侧栏。
 			if lib == a.library {

@@ -81,15 +81,19 @@ type library struct {
 	mine, saved []music.Playlist // the listener's playlists: made, and saved
 	mineAt      time.Time        // when they were last asked for
 	savingPl    map[string]bool  // the playlists whose saving or its end is on its way
+	mineLoaded  bool
+	mineRev     uint64
 
 	liked        map[string]bool // the tracks known to be liked, or not
 	likesPending map[string]bool
 	likesFailed  map[string]bool
+	likeChecked  map[string]time.Time
 	likeVersions map[string]uint64
 	likeWrites   map[string]*likeWrite
 	likeEpoch    uint64
 	wantLikes    []string      // the tracks a heart showed for, to ask about
 	likedList    []music.Track // the liked songs' page
+	likedListRev uint64
 	likedPaged   paged
 	likedAt      time.Time // when the liked songs' first page was asked for
 	likedFresh   bool      // it's being asked for anew
@@ -137,9 +141,11 @@ type library struct {
 
 	savedAlbums      []music.Album
 	savedAlbumsPaged paged
+	savedAlbumsAt    time.Time
+	savedAlbumsRev   uint64
 
-	homeAlbums      []music.Album // 首页那一排用的收藏专辑
-	homeAlbumsTried bool
+	homeAlbums   []music.Album // 首页那一排用的收藏专辑
+	homeAlbumsAt time.Time
 }
 
 func newLibrary(src music.Source) *library {
@@ -154,6 +160,7 @@ func (l *library) forget() {
 	l.liked = nil
 	l.likesPending = map[string]bool{}
 	l.likesFailed = map[string]bool{}
+	l.likeChecked = map[string]time.Time{}
 	l.likeVersions = map[string]uint64{}
 	l.likeWrites = map[string]*likeWrite{}
 	l.likeEpoch++
@@ -161,6 +168,10 @@ func (l *library) forget() {
 
 func (l *library) forgetPages() {
 	l.pageEpoch++
+	l.wantLikes = nil
+	l.savingPl = nil
+	l.mineLoaded = false
+	l.savedAlbumsAt = time.Time{}
 	l.homeLoading = false
 	l.playlists = map[string]*music.Playlist{}
 	l.loadingPl = map[string]bool{}
@@ -181,7 +192,7 @@ func (l *library) forgetPages() {
 	l.savedAlbums, l.savedAlbumsPaged = nil, paged{}
 	l.playlistFilter, l.albumFilter, l.showFilter, l.playlistGroup = nil, nil, nil, nil
 
-	l.homeAlbums, l.homeAlbumsTried = nil, false
+	l.homeAlbums, l.homeAlbumsAt = nil, time.Time{}
 	l.subscribed, l.subscribedOnce, l.subscribedBusy = nil, false, false
 	l.stations, l.stationsOnce, l.stationsBusy = nil, false, false
 }
@@ -270,6 +281,9 @@ func (a *app) activate(lib *library) {
 	a.settings.save()
 	a.dismissSuggestions()
 	a.accountOpen.Set(false)
+	if lib.started && !lib.mineAt.IsZero() && time.Since(lib.mineAt) > listsFresh {
+		a.loadMine(lib)
+	}
 	a.startLibrary(lib)
 }
 

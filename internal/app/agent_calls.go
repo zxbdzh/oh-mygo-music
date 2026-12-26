@@ -1402,7 +1402,14 @@ func (c *agentCall) like(args json.RawMessage) (any, error) {
 		return nil, err
 	}
 	var can, out bool
-	c.main(func() { can, out = lib.canLike(&tr), lib.signedOut() })
+	var epoch, version uint64
+	var listener string
+	if err := c.main(func() {
+		can, out = lib.canLike(&tr), lib.signedOut()
+		epoch, version, listener = lib.likeEpoch, lib.likeVersions[tr.ID], lib.listener()
+	}); err != nil {
+		return nil, err
+	}
 	switch {
 	case !can:
 		return nil, fmt.Errorf("%s can't like that", lib.name())
@@ -1417,6 +1424,14 @@ func (c *agentCall) like(args json.RawMessage) (any, error) {
 		return nil, err
 	}
 	c.main(func() {
+		// 外部控制也要尊重换号和更晚的手动点击，不能把旧回执写给新账号。
+		if lib.likeEpoch != epoch || lib.listener() != listener || lib.likeVersions[tr.ID] != version || lib.likeWrites[tr.ID] != nil {
+			return
+		}
+		lib.likeVersions[tr.ID]++
+		delete(lib.likesPending, tr.ID)
+		delete(lib.likesFailed, tr.ID)
+		c.a.resolveShortcutLike(lib, tr.ID, false)
 		if lib.liked == nil {
 			lib.liked = map[string]bool{}
 		}

@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -172,19 +173,21 @@ func (a *app) homeSavedAlbums() {
 
 // loadHomeAlbums 取一页收藏的专辑，供首页那一排使用；失败就留空，不打扰。
 func (a *app) loadHomeAlbums(lib *library) {
-	if lib.homeAlbumsTried || !lib.can("savedAlbums") || lib.signedOut() {
+	if time.Since(lib.homeAlbumsAt) <= listsFresh || !lib.can("savedAlbums") || lib.signedOut() {
 		return
 	}
-	lib.homeAlbumsTried = true
+	lib.homeAlbumsAt = time.Now()
+	at, hadAlbums := lib.homeAlbumsAt, len(lib.homeAlbums) > 0
 	epoch := lib.pageEpoch
+	rev := lib.savedAlbumsRev
 	go func() {
 		page, err := answered(lib.src.SavedAlbums(0))
-		// 没有专辑就不回主线程：首页不因此重排，也不挤进别的请求之间。
-		if err != nil || len(page.Albums) == 0 {
+		// 空结果也可能是用户在别处取消了最后一张收藏。
+		if err != nil || !hadAlbums && len(page.Albums) == 0 {
 			return
 		}
 		a.post(func() {
-			if !a.libraryCurrent(lib, epoch) {
+			if !a.libraryCurrent(lib, epoch) || lib.savedAlbumsRev != rev || lib.homeAlbumsAt != at {
 				return
 			}
 			lib.homeAlbums = page.Albums

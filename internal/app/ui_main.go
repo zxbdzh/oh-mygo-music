@@ -469,8 +469,8 @@ func (a *app) load(r route) {
 			a.freshenLiked(lib)
 		}
 	case pageSavedAlbums:
-		if !lib.savedAlbumsPaged.loaded {
-			a.loadSavedAlbums(lib)
+		if !lib.savedAlbumsPaged.loaded || time.Since(lib.savedAlbumsAt) > listsFresh {
+			a.fetchSavedAlbums(lib, 0)
 		}
 	case pageBrowse:
 		a.loadBrowse(lib, r.id, false)
@@ -1245,7 +1245,13 @@ func (a *app) freshen() {
 	if time.Since(lib.mineAt) > listsFresh {
 		a.loadMine(lib)
 	}
-	if r := a.route; r.src == lib.id && (r.page == pagePlaylist || r.page == pageLiked) {
+	if a.route.page == pageHome && !lib.homeAlbumsAt.IsZero() {
+		a.loadHomeAlbums(lib)
+	}
+	if tr := a.pl.Current(); tr != nil {
+		a.wantLike(tr)
+	}
+	if r := a.route; r.src == lib.id && (r.page == pagePlaylist || r.page == pageLiked || r.page == pageAlbum || r.page == pageSavedAlbums) {
 		a.load(r)
 	}
 }

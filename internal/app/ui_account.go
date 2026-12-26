@@ -91,6 +91,9 @@ func (a *app) loadAccount(lib *library) {
 				// loading it again could only move it. But hearts asked about
 				// before they were known are dropped as someone else's.
 				lib.liked = nil
+				clear(lib.likesPending)
+				clear(lib.likesFailed)
+				bump(a.likesRev)
 			case (was == nil) != (acc == nil), was != nil && acc != nil && was.ID != acc.ID:
 				// 同一插件可能切换两个均已登录的平台，不能继续显示上一账号的个人列表。
 				a.afterAccount(lib)
@@ -106,6 +109,7 @@ func (a *app) loadAccount(lib *library) {
 // afterAccount loads anew what's personal to who listens to a source.
 func (a *app) afterAccount(lib *library) {
 	defer bump(a.pageRev)
+	defer bump(a.likesRev)
 	if a.library == lib && a.accountOpen != nil {
 		a.accountOpen.Set(false)
 	}
