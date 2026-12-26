@@ -94,7 +94,7 @@ func (a *app) mvSettingSlider(key, label string, value *float64, low, high float
 // 键盘调整则立即保存。
 func (a *app) intSettingSlider(key, label string, value *int, low, high, step float64) {
 	ui.Row().Key(key).Style(mygostyle.Gap(8), mygostyle.Align(mygostyle.Center)).Children(func() {
-		v := ui.NewSignal(float64(*value))
+		v := ui.NewSignal(min(high, max(low, float64(*value))))
 		slider := glassSlider(v, low, high).Key("slider").Step(step).Style(mygostyle.Width(150)).Label(label)
 		a.saveSlider(slider, func() { *value = int(v.Peek() + 0.5) })
 		ui.Text(func() string { return strconv.Itoa(int(v.Get() + 0.5)) }).Style(mygostyle.Width(34), mygostyle.FontSize(12), mygostyle.TextAlign(mygostyle.End))
@@ -202,6 +202,7 @@ func (a *app) settingsView() {
 		}
 	})
 	ui.DynamicOn(a.viewLanguage, func(string) { a.settingsContent(p) })
+	a.collectionDialog(p)
 }
 
 func (a *app) settingsPageView() {

@@ -37,7 +37,9 @@ type settings struct {
 	// AIWebSearch 旧版布尔开关，只读它迁移成 aiWebProvider，不再写入。
 	AIWebSearch bool `json:"aiWebSearch,omitempty"`
 	// AIAutoAdd 高置信度时直接写入；默认关闭。
-	AIAutoAdd bool `json:"aiAutoAdd,omitempty"`
+	AIAutoAdd         bool `json:"aiAutoAdd,omitempty"`
+	AISmartCollection bool `json:"aiSmartCollection,omitempty"`
+	AIStopLearning    bool `json:"aiStopLearning,omitempty"`
 	// AIAutoSuggestDisabled 关闭喜欢后的自动推荐；默认开启，所以存反向值。
 	AIAutoSuggestDisabled bool `json:"aiAutoSuggestDisabled,omitempty"`
 	// AIManualSamples 手动建议时每张歌单给模型看的歌曲数；越大越准，消耗越多。

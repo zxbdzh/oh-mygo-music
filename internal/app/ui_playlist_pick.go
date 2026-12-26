@@ -62,6 +62,7 @@ type playlistPickState struct {
 	pid    string // the playlist the songs are listed in, if any
 	query  string
 	box    ui.Element
+	offer  *collectionOffer
 }
 
 // openPlaylistPick asks which playlist to put tracks in.
@@ -186,15 +187,22 @@ func (a *app) playlistPickView() {
 					(query == "" || playlistMatch(query, T("New Playlist…"))) {
 					shown++
 					a.playlistPickRow(p, "new", iconPlus, "", T("New Playlist…"), "", false).OnClick(func() {
+						if d.offer != nil && !d.offer.valid() {
+							return
+						}
 						tr := d.tracks[0]
 						ensureSignal(&d.open).Set(false)
 						a.newPlaylist(&tr)
+						a.naming.offer = d.offer
 					})
 				}
 				choices, recent := a.playlistTargets(lib, query)
 				for i, pl := range choices {
 					shown++
 					added := pl.ID == d.pid || playlistHasTracks(lib, pl, d.tracks)
+					if d.offer != nil {
+						added = added || d.offer.added[pl.ID] || d.offer.pending[pl.ID]
+					}
 					note := ""
 					if i < recent {
 						note = T("Recently used")
@@ -206,7 +214,10 @@ func (a *app) playlistPickView() {
 						tracks := slices.Clone(d.tracks)
 						ensureSignal(&d.open).Set(false)
 						if len(tracks) == 1 {
-							a.addTo(lib, pid, &tracks[0])
+							if d.offer != nil && !d.offer.canChoose(pid) {
+								return
+							}
+							a.addToWithLearning(lib, pid, &tracks[0], d.offer == nil || d.offer.remember)
 						} else {
 							a.batchPlaylistTracks(lib, pid, tracks, false)
 						}

@@ -30,13 +30,15 @@ var (
 )
 
 type aiSuggestionState struct {
-	open   *ui.Signal[bool]
-	busy   bool
-	failed bool
-	track  music.Track
-	lib    *library
-	pick   ai.Suggestion
-	name   string
+	open    *ui.Signal[bool]
+	busy    bool
+	failed  bool
+	track   music.Track
+	lib     *library
+	pick    ai.Suggestion
+	name    string
+	offer   *collectionOffer
+	account string
 	// 手动入口也把联网进度、实际搜索词和来源留在弹窗里，折叠后由任务卡接管。
 	stage        aiBarStage
 	query        string
@@ -68,6 +70,7 @@ type aiBarState struct {
 	lib    *library
 	pick   ai.Suggestion
 	name   string
+	offer  *collectionOffer
 	// stage 是联网与判断的进度；sources 是搜到的网页，供"依据"面板核实。
 	stage        aiBarStage
 	sources      []websearch.Result
@@ -91,15 +94,8 @@ type aiRefineState struct {
 	prefs      []string
 	// learned is the listener's reason for changing the playlist.
 	learned string
-}
-
-// aiSearchQueryFor reports the query the app would search with, and whether
-// web search is part of this suggestion at all.
-func (a *app) aiSearchQueryFor(song ai.Song, learned bool) (string, bool) {
-	if learned || a.aiWebProvider() == nil {
-		return "", false
-	}
-	return aiSearchQuery(song), true
+	offer   *collectionOffer
+	account string
 }
 
 func aiStageStatus(stage aiBarStage) string {
@@ -119,70 +115,49 @@ func (a *app) openAISuggestion(tr *music.Track) {
 	if lib == nil || !lib.can("addToPlaylist") {
 		return
 	}
-	prefs, learned := a.aiPreferenceTexts(lib, tr.ID)
-	// 已有这首歌的调整记录，模型直接复用曲目信息和调整原因。
-	cfg := a.aiConfig(a.settings.AIWebProvider == "native" && !learned)
-	song := ai.Song{Name: tr.Name, Artists: tr.ArtistNames(), Album: tr.Album.Name}
-	query, web := a.aiSearchQueryFor(song, learned)
-	stage := aiBarThinking
-	if web {
-		stage = aiBarSearching
+	if d := &a.aiSuggestion; d.request != nil {
+		d.cancel()
+		a.dropAIBackgroundTask(d.task)
 	}
+	req := a.newSuggestionRequest(lib, *tr, false)
 	ctx, cancel := context.WithCancel(context.Background())
 	a.aiSuggestion = aiSuggestionState{
-		open: ensureSignal(&a.aiSuggestion.open), busy: true, track: *tr, lib: lib, request: ctx,
-		stage: stage, query: query, cancel: cancel,
+		open: ensureSignal(&a.aiSuggestion.open), busy: true, track: *tr, lib: lib, account: req.account, request: ctx,
+		stage: req.stage, query: req.query, cancel: cancel,
 	}
-	// 弹窗在根视图挂载时就已订阅开关，重试时只更新这次请求的内容。
 	a.aiSuggestion.open.Set(true)
 	bump(a.aiRev)
 	go func() {
 		defer cancel()
-		var results []websearch.Result
-		if web {
-			// 已有记录时不重复联网查同一首歌。
-			webCtx, cancelWeb := context.WithTimeout(ctx, 20*time.Second)
-			results = a.aiWebContext(webCtx, song)
-			cancelWeb()
-		}
-		if len(results) > 5 {
-			results = results[:5]
-		}
+		result, err := req.ask(ctx, func(results []websearch.Result) {
+			a.post(func() {
+				d := &a.aiSuggestion
+				if d.request != ctx || (!ensureSignal(&d.open).Peek() && d.task == nil) {
+					return
+				}
+				d.stage, d.sources = aiBarThinking, results
+				bump(a.aiRev)
+				if d.task != nil && d.task.state == backgroundTaskRunning {
+					d.task.status = aiStageStatus(aiBarThinking)
+				}
+				a.redraw()
+			})
+		})
 		a.post(func() {
 			d := &a.aiSuggestion
-			if d.request != ctx || (!ensureSignal(&d.open).Peek() && d.task == nil) {
+			if d.request != ctx || d.task != nil && d.task.state == backgroundTaskCanceled {
 				return
 			}
-			d.stage, d.sources = aiBarThinking, results
-			bump(a.aiRev)
-			if d.task != nil && d.task.state == backgroundTaskRunning {
-				d.task.status = aiStageStatus(aiBarThinking)
+			if req.account != lib.listener() {
+				a.dropAISuggestion()
+				return
 			}
-			a.redraw()
-		})
-		candidates := a.aiCandidates(lib, tr, aiSampleCount(a.settings.AIManualSamples))
-		if len(candidates) == 0 {
-			a.post(func() { a.finishAISuggestion(ctx, ai.Suggestion{}, "", false) })
-			return
-		}
-		// 联网的 reasoning 模型可能接近一分钟，手动入口给它更长的余地。
-		aiCtx, cancelAI := context.WithTimeout(ctx, 120*time.Second)
-		defer cancelAI()
-		pick, err := ai.Suggest(aiCtx, newAIClient(cfg), ai.SuggestInput{
-			Song:        song,
-			Candidates:  candidates,
-			Preferences: prefs,
-			WebResults:  toWebResults(results),
-		})
-		name := pick.PlaylistID
-		for _, c := range candidates {
-			if c.ID == pick.PlaylistID {
-				name = c.Name
-				break
+			d.offer = a.collectionOffer(lib, req, result)
+			pick, name := result.pick, result.name
+			if pick.NewName != "" && lib == a.library && lib.can("createPlaylist") {
+				name = pick.NewName
 			}
-		}
-		a.post(func() {
-			a.finishAISuggestion(ctx, pick, name, err == nil && pick.PlaylistID != "")
+			a.finishAISuggestion(ctx, pick, name, err == nil && name != "")
 		})
 	}()
 }
@@ -207,11 +182,25 @@ func (a *app) finishAISuggestion(request context.Context, pick ai.Suggestion, na
 		task.cancel = nil
 		if ok {
 			task.state, task.status = backgroundTaskSucceeded, Tf("Suggests %s", name)
+			account, tr, lib, offer := d.account, d.track, d.lib, d.offer
 			task.actions = []backgroundTaskAction{{label: T("Add"), accent: true, run: func() {
-				ensureSignal(&d.open).Set(false)
-				a.addSuggestedTrack(d.lib, d.track, pick.PlaylistID, name)
+				if account != lib.listener() {
+					return
+				}
+				if offer != nil {
+					if pick.PlaylistID != "" && len(pick.Alternatives) == 0 {
+						a.addChoice(offer, pick.PlaylistID)
+					} else if d.request == request {
+						ensureSignal(&d.open).Set(true)
+					}
+					return
+				}
+				a.addSuggestedTrack(lib, tr, pick.PlaylistID, name)
 				a.removeBackgroundTask(task)
-				d.task = nil
+				if d.task == task {
+					ensureSignal(&d.open).Set(false)
+					d.task = nil
+				}
 				a.redraw()
 			}}}
 		} else {
@@ -242,17 +231,23 @@ func (a *app) foldAISuggestion() {
 	task := a.newQuietBackgroundTask(d.track.Name, summary)
 	task.kind = backgroundTaskAI
 	task.status = aiStageStatus(d.stage)
+	request := d.request
 	task.open = func() {
+		if a.aiSuggestion.request != request {
+			return
+		}
 		ensureSignal(&d.open).Set(true)
 		a.redraw()
 	}
 	task.cancel = func() {
+		if d.request != request {
+			return
+		}
 		if d.cancel != nil {
 			d.cancel()
 		}
 		task.state, task.status = backgroundTaskCanceled, T("Canceled")
 		task.cancel, task.retry = nil, nil
-		delete(a.aiAsked, d.track.ID)
 		a.redraw()
 	}
 	d.task = task
@@ -328,9 +323,6 @@ func (a *app) aiWebProvider() websearch.Provider {
 	return newWebProvider(name, key)
 }
 
-// aiWebContext searches the web for the song's identity before the
-// suggestion, so the model can correct a mismatched name or a lost artist.
-// 查询只含歌曲信息，不含用户的歌单名；失败返回 nil 按无联网继续。
 // aiSearchQuery 只含歌曲信息，不含用户的歌单名；界面也用它展示实际搜了什么。
 func aiSearchQuery(song ai.Song) string {
 	query := song.Name
@@ -341,18 +333,6 @@ func aiSearchQuery(song ai.Song) string {
 		query += " " + song.Album
 	}
 	return query
-}
-
-func (a *app) aiWebContext(ctx context.Context, song ai.Song) []websearch.Result {
-	p := a.aiWebProvider()
-	if p == nil {
-		return nil
-	}
-	results, err := p.Search(ctx, aiSearchQuery(song))
-	if err != nil || len(results) == 0 {
-		return nil
-	}
-	return results
 }
 
 // toWebResults caps the search hits at five and trims each snippet, so the
@@ -463,9 +443,22 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 				a.changed()
 			})
 		})
-		row(T("Add When Confident"), T("Add the song to the suggested playlist at once when the model is at least 85 percent sure. You can undo for 10 seconds."), func() {
+		autoHelp := T("Add the song to the suggested playlist at once when the model is at least 85 percent sure. You can undo for 10 seconds.")
+		if s.AISmartCollection {
+			autoHelp = T("Only add a single confident pick that matches local evidence. Undo for 10 seconds.")
+		}
+		row(T("Add When Confident"), autoHelp, func() {
 			switchSetting(&s.AIAutoAdd, "", a.changed).Label(T("Add When Confident")).Key("ai-auto-add")
 		})
+		if s.AISmartCollection {
+			row(T("Sample Songs"), T("Include up to three sample songs per candidate for manual suggestions."), func() {
+				a.intSettingSlider("smart-manual-samples", T("Sample Songs"), &s.AIManualSamples, 0, 3, 1)
+			})
+			row(T("Sample Songs After Like"), T("Include up to three samples per candidate after a like."), func() {
+				a.intSettingSlider("smart-auto-samples", T("Sample Songs After Like"), &s.AIAutoSamples, 0, 3, 1)
+			})
+			return
+		}
 		// 手动和自动分开设置：手动请求值得多带样本，喜欢后的后台判断默认轻量。
 		row(T("Sample Songs"), T("How many songs of each playlist the model may see when you ask for a suggestion. More songs give better picks and use more tokens."), func() {
 			a.intSettingSlider("ai-manual-samples", T("Sample Songs"), &s.AIManualSamples, 0, 100, 10)
@@ -474,6 +467,8 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 			a.intSettingSlider("ai-auto-samples", T("Sample Songs After Like"), &s.AIAutoSamples, 0, 100, 10)
 		})
 	})
+	// 直接注册到设置索引，让搜索“智能收藏”与“歌单画像”也能找到入口。
+	a.collectionSettings(row)
 	a.aiPreferencesSettings(p, block)
 }
 
@@ -531,7 +526,10 @@ func (a *app) aiPreferencesSettings(p palette, block settingsBlock) {
 				})
 				iconButton(iconTrash, 15, p.muted, T("Remove")).Key("ai-pref-remove").
 					Style(style.Width(28), style.Height(28), style.Radius(7)).OnClick(func() {
-					a.aiPrefs.remove(a.library.id, a.library.listener(), i)
+					if !a.aiPrefs.remove(a.library.id, a.library.listener(), i) {
+						a.say(T("Could not save AI preferences"))
+						return
+					}
 					bump(a.settingsRev)
 				})
 			})
@@ -576,7 +574,10 @@ func (a *app) addAIPreference() {
 	if text == "" || a.aiPrefs == nil {
 		return
 	}
-	a.aiPrefs.add(Preference{Source: a.library.id, Account: a.library.listener(), Text: text})
+	if !a.aiPrefs.add(Preference{Source: a.library.id, Account: a.library.listener(), Text: text}) {
+		a.say(T("Could not save AI preferences"))
+		return
+	}
 	a.aiPrefDraft.Set("")
 	a.aiPrefOpen = false
 	bump(a.settingsRev)
@@ -667,131 +668,108 @@ func (a *app) autoSuggestPlaylist(lib *library, tr music.Track) {
 	if a.aiAsked == nil {
 		a.aiAsked = map[string]bool{}
 	}
-	if a.aiAsked[tr.ID] {
+	key := lib.id + "\x00" + lib.listener() + "\x00" + tr.ID
+	if a.aiAsked[key] {
 		return
 	}
-	a.aiAsked[tr.ID] = true
-	prefs, learned := a.aiPreferenceTexts(lib, tr.ID)
-	cfg := a.aiConfig(a.settings.AIWebProvider == "native" && !learned)
-	song := ai.Song{Name: tr.Name, Artists: tr.ArtistNames(), Album: tr.Album.Name}
-	query, web := a.aiSearchQueryFor(song, learned)
-	stage := aiBarThinking
-	if web {
-		stage = aiBarSearching
-	}
+	a.aiAsked[key] = true
+	req := a.newSuggestionRequest(lib, tr, true)
 	ctx, cancel := context.WithCancel(context.Background())
 	summary := T("AI Playlist Suggestion")
 	if artists := tr.ArtistNames(); artists != "" {
 		summary += " · " + artists
 	}
 	task := a.newQuietBackgroundTask(tr.Name, summary)
-	task.kind = backgroundTaskAI
-	task.status = aiStageStatus(stage)
+	task.kind, task.status = backgroundTaskAI, aiStageStatus(req.stage)
 	task.cancel = func() {
 		cancel()
 		task.state, task.status = backgroundTaskCanceled, T("Canceled")
 		task.cancel = nil
-		delete(a.aiAsked, tr.ID)
+		delete(a.aiAsked, key)
 		a.redraw()
 	}
 	a.redraw()
 	go func() {
 		defer cancel()
-		candidates := a.aiCandidates(lib, &tr, aiSampleCount(a.settings.AIAutoSamples))
-		if len(candidates) == 0 {
+		result, err := req.ask(ctx, func(_ []websearch.Result) {
 			a.post(func() {
-				a.dropAIBackgroundTask(task)
-				delete(a.aiAsked, tr.ID)
-				a.redraw()
+				if !task.removed && task.state == backgroundTaskRunning {
+					task.status = aiStageStatus(aiBarThinking)
+					a.redraw()
+				}
 			})
-			return
-		}
-		// 应用侧搜索给独立子超时；失败或没结果就按无联网继续判断。
-		var results []websearch.Result
-		if web {
-			webCtx, cancelWeb := context.WithTimeout(ctx, 20*time.Second)
-			results = a.aiWebContext(webCtx, song)
-			cancelWeb()
-		}
-		if len(results) > 5 {
-			results = results[:5]
-		}
+		})
 		a.post(func() {
 			if task.removed || task.state != backgroundTaskRunning {
 				return
 			}
-			task.status = aiStageStatus(aiBarThinking)
+			a.dropAIBackgroundTask(task)
 			a.redraw()
-		})
-		aiCtx, cancelAI := context.WithTimeout(ctx, 30*time.Second)
-		defer cancelAI()
-		pick, err := ai.Suggest(aiCtx, newAIClient(cfg), ai.SuggestInput{
-			Song:        song,
-			Candidates:  candidates,
-			Preferences: prefs,
-			WebResults:  toWebResults(results),
-		})
-		if err != nil {
-			a.post(func() {
-				delete(a.aiAsked, tr.ID)
-				a.dropAIBackgroundTask(task)
-				// 失败只提示一次；提示里直接重试，不必先取消喜欢再点一次。
-				a.aiToast = &ui.Toast{
-					ID:       "ai-suggest-failed-" + tr.ID,
-					Title:    T("Couldn't suggest a playlist"),
-					Action:   T("Retry"),
-					OnAction: func() { a.autoSuggestPlaylist(lib, tr) },
-					Timeout:  10 * time.Second,
-				}
-				bump(a.toastRev)
-			})
-			return
-		}
-		if pick.PlaylistID == "" || pick.Confidence < 0.85 {
-			a.post(func() {
-				a.dropAIBackgroundTask(task)
-				a.redraw()
-			})
-			return
-		}
-		name := pick.PlaylistID
-		for _, c := range candidates {
-			if c.ID == pick.PlaylistID {
-				name = c.Name
-				break
-			}
-		}
-		a.post(func() {
-			if task.removed {
+			if lib.listener() != req.account || !a.settings.AIEnabled || a.settings.AIAutoSuggestDisabled || req.pool.smart != a.settings.AISmartCollection {
+				delete(a.aiAsked, key)
 				return
 			}
-			a.dropAIBackgroundTask(task)
+			if err != nil {
+				delete(a.aiAsked, key)
+				a.aiToast = &ui.Toast{
+					ID: "ai-suggest-failed-" + key, Title: T("Couldn't suggest a playlist"), Action: T("Retry"),
+					OnAction: func() {
+						if lib.listener() == req.account {
+							a.autoSuggestPlaylist(lib, tr)
+						}
+					}, Timeout: 10 * time.Second,
+				}
+				bump(a.toastRev)
+				return
+			}
+			pick, name := result.pick, result.name
+			if pick.PlaylistID == "" && (pick.NewName == "" || !lib.can("createPlaylist") || a.library != lib) {
+				delete(a.aiAsked, key)
+				return
+			}
+			if pick.PlaylistID != "" && (pick.Confidence < 0.85 || !writableTarget(lib, pick.PlaylistID)) {
+				return
+			}
 			a.aiToast = nil
+			offer := a.collectionOffer(lib, req, result)
+			if offer != nil && pick.PlaylistID != "" && !offer.canAdd(pick.PlaylistID) {
+				return
+			}
 			a.aiBar = aiBarState{
-				open: ensureSignal(&a.aiBar.open), track: tr, lib: lib, pick: pick, name: name,
-				stage: aiBarDone, sources: results, query: query,
+				open: ensureSignal(&a.aiBar.open), track: tr, lib: lib, pick: pick, name: name, offer: offer,
+				stage: aiBarDone, sources: result.sources, query: req.query,
 			}
 			a.aiBar.open.Set(true)
 			bump(a.aiRev)
-			if a.settings.AIAutoAdd && lib.can("removeFromPlaylist") {
-				a.aiBar.busy = true
-				a.addToThen(lib, pick.PlaylistID, &tr, func(err error) {
-					// 前一首的加歌结果不能收起后来出现的推荐，撤销仍绑定原曲。
-					if a.aiBar.lib == lib && a.aiBarMatches(tr.ID) {
-						a.aiBar.busy = false
-						bump(a.aiRev)
-						if err == nil {
-							a.closeAIBar(tr.ID)
-						}
-					}
-					if err != nil {
-						return
-					}
-					a.showAddedSuggestion(tr, name, func() { a.removeFrom(lib, pick.PlaylistID, &tr) })
-				})
+			if !a.settings.AIAutoAdd || !lib.can("removeFromPlaylist") || pick.PlaylistID == "" ||
+				offer != nil && (result.supported != pick.PlaylistID || len(pick.Alternatives) > 0) {
 				return
 			}
-			a.redraw()
+			a.aiBar.busy = true
+			a.addToThen(lib, pick.PlaylistID, &tr, func(err error) {
+				if lib.listener() != req.account {
+					return
+				}
+				if a.aiBar.lib == lib && a.aiBarMatches(tr.ID) && a.aiBar.offer == offer {
+					a.aiBar.busy = false
+					bump(a.aiRev)
+					if err == nil {
+						a.closeAIBar(tr.ID)
+					}
+				}
+				if err == nil {
+					a.showAddedSuggestion(tr, name, func() {
+						if lib.listener() != req.account {
+							return
+						}
+						a.removeFromThen(lib, pick.PlaylistID, &tr, func() {
+							if offer != nil && lib.listener() == req.account {
+								a.rememberChoice(lib, tr, pick.PlaylistID, name, true)
+							}
+						})
+					})
+				}
+			})
 		})
 	}()
 }
@@ -880,6 +858,12 @@ func (a *app) aiSuggestOverlay(onNowPlaying bool) {
 		style.Shadow(style.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: g.shade}))
 	a.aiGlass(card, g.tint)
 	card.Children(func() {
+		if b.offer != nil && !b.busy {
+			ui.Column().Style(style.Padding(12), style.Align(style.Stretch)).Children(func() {
+				a.collectionActions(p, b.offer, &b.evidenceOpen, false)
+			})
+			return
+		}
 		// 理由向上展开，让添加、调整和关闭的位置保持不动。
 		if b.evidenceOpen && b.settled() {
 			a.evidencePanel(p, min(208, max(52, size.Height-bottom-148)))
@@ -951,7 +935,7 @@ func (a *app) suggestionInfo(p palette) {
 func (a *app) evidencePanel(p palette, height float32) {
 	b := &a.aiBar
 	ui.ScrollView().Key("ai-evidence").Style(style.MaxHeight(height), style.Padding(14, 18, 8, 18), style.Gap(7)).Children(func() {
-		if b.pick.Reason != "" {
+		if b.offer == nil && b.pick.Reason != "" {
 			ui.Text(b.pick.Reason).Style(style.FontSize(13), style.LineHeight(1.45), style.TextColor(p.text))
 		}
 		if b.query != "" {
@@ -987,45 +971,6 @@ func (a *app) aiGlass(e ui.Element, tint style.Color) {
 // aiSampleCount 把设置里的样本数限制在滑块范围内，手改设置文件也不会失控。
 func aiSampleCount(value int) int { return min(max(value, 0), 100) }
 
-// aiCandidates are the listener's own playlists for the song's source, with
-// at most samples of each. The model never sees saved or fixed playlists.
-func (a *app) aiCandidates(lib *library, tr *music.Track, samples int) []ai.Candidate {
-	lists := lib.mine
-	// 非活动源（例如当前在汽水、却播了网易云的歌）不会启动侧栏，lib.mine 一直是空的；
-	// 建议请求自己拉一次，否则候选为空，界面只会显示"没猜出来"。
-	if len(lists) == 0 && lib.can("playlists") {
-		if ps, err := lib.src.Playlists(); err == nil {
-			lists = ps
-		}
-	}
-	var out []ai.Candidate
-	for _, pl := range lists {
-		if len(out) >= 20 {
-			break
-		}
-		if !pl.Mine || pl.Fixed {
-			continue
-		}
-		c := ai.Candidate{ID: pl.ID, Name: pl.Name, Description: pl.Description, TrackCount: pl.TrackCount}
-		if samples > 0 {
-			if full, err := lib.src.Playlist(pl.ID); err == nil && full != nil {
-				for _, t := range full.Tracks {
-					if len(c.Samples) >= samples {
-						break
-					}
-					line := t.Name
-					if names := t.ArtistNames(); names != "" {
-						line += " - " + names
-					}
-					c.Samples = append(c.Samples, line)
-				}
-			}
-		}
-		out = append(out, c)
-	}
-	return out
-}
-
 func (a *app) aiSuggestionDialog() {
 	p := a.pal
 	d := &a.aiSuggestion
@@ -1043,6 +988,14 @@ func (a *app) aiSuggestionDialog() {
 		panel.Children(func() {
 			ui.DynamicOn(a.aiRev.Get, func(int) {
 				ui.Column().Style(style.Gap(12)).Children(func() {
+					if offer := d.offer; offer != nil && !d.busy && !d.failed {
+						ui.Row().Style(style.Align(style.Center)).Children(func() {
+							ui.Text(T("AI Playlist Suggestion")).Style(style.Grow(1), style.FontSize(17), style.FontWeight(700))
+							iconButton(iconX, 15, p.muted, T("Close")).Key("close").OnClick(func() { a.dismissOffer(offer) })
+						})
+						a.collectionActions(p, offer, &d.evidenceOpen, true)
+						return
+					}
 					ui.Text(T("AI Playlist Suggestion")).Style(style.FontSize(17), style.FontWeight(700))
 					switch {
 					case d.busy:
@@ -1082,6 +1035,9 @@ func (a *app) aiSuggestionDialog() {
 								a.foldAISuggestion()
 							})
 						} else if d.failed {
+							if d.offer != nil {
+								capsuleButton(nil, T("Other playlists"), p.hover, p.text).Key("other").OnClick(func() { a.chooseOtherPlaylist(d.offer) })
+							}
 							// 失败不必关掉弹窗再从头点一遍，原地再问一次。
 							pillButton(nil, T("Retry"), p.accent, p.onAccent).Key("ai-suggestion-retry").OnClick(func() {
 								a.retryAISuggestion()
@@ -1091,7 +1047,9 @@ func (a *app) aiSuggestionDialog() {
 								a.openAIRefineFromSuggestion()
 							})
 							pillButton(nil, T("Add"), p.accent, p.onAccent).Key("ai-add").OnClick(func() {
-								a.addSuggested(d.lib, d.track, d.pick, d.name)
+								if d.account == d.lib.listener() {
+									a.addSuggested(d.lib, d.track, d.pick, d.name)
+								}
 							})
 						}
 					})
@@ -1133,7 +1091,7 @@ func (a *app) aiSuggestionEvidence(p palette) {
 // openAIRefine starts the conversation about the suggestion on screen.
 func (a *app) openAIRefine() {
 	if ensureSignal(&a.aiBar.open).Get() {
-		a.openAIRefineFrom(a.aiBar.track, a.aiBar.lib, a.aiBar.pick, a.aiBar.name)
+		a.openAIRefineFrom(a.aiBar.track, a.aiBar.lib, a.aiBar.pick, a.aiBar.name, a.aiBar.offer)
 	}
 }
 
@@ -1142,17 +1100,18 @@ func (a *app) openAIRefine() {
 func (a *app) openAIRefineFromSuggestion() {
 	d := a.aiSuggestion
 	if ensureSignal(&d.open).Get() {
-		a.openAIRefineFrom(d.track, d.lib, d.pick, d.name)
+		a.openAIRefineFrom(d.track, d.lib, d.pick, d.name, d.offer)
 	}
 }
 
-func (a *app) openAIRefineFrom(tr music.Track, lib *library, pick ai.Suggestion, name string) {
-	if lib == nil {
+func (a *app) openAIRefineFrom(tr music.Track, lib *library, pick ai.Suggestion, name string, offer *collectionOffer) {
+	if lib == nil || offer != nil && !offer.valid() {
 		return
 	}
 	prefs, _ := a.aiPreferenceTexts(lib, tr.ID)
 	a.aiRefine = aiRefineState{
-		open:    ensureSignal(&a.aiRefine.open),
+		open:  ensureSignal(&a.aiRefine.open),
+		offer: offer, account: lib.listener(),
 		draft:   ui.NewSignal(""),
 		track:   tr,
 		lib:     lib,
@@ -1162,9 +1121,15 @@ func (a *app) openAIRefineFrom(tr music.Track, lib *library, pick ai.Suggestion,
 		prefs:   prefs,
 	}
 	a.aiRefine.open.Set(true)
+	if offer != nil {
+		// 调整沿用最初的候选，避免切歌、重新排序或采样导致上下文变化。
+		a.aiRefine.candidates = offer.result.candidates
+		return
+	}
 	draft := a.aiRefine.draft
+	pool, samples := a.candidatePool(lib, tr), aiSampleCount(a.settings.AIManualSamples)
 	go func() {
-		candidates := a.aiCandidates(lib, &tr, aiSampleCount(a.settings.AIManualSamples))
+		candidates, _ := pool.selectLists(context.Background(), tr, samples)
 		a.post(func() {
 			if a.aiRefine.draft == draft {
 				a.aiRefine.candidates = candidates
@@ -1180,7 +1145,7 @@ func (a *app) refineSuggestion() {
 	d := &a.aiRefine
 	draft := ensureSignal(&d.draft)
 	text := strings.TrimSpace(draft.Peek())
-	if text == "" || d.busy || len(d.candidates) == 0 {
+	if text == "" || d.busy || len(d.candidates) == 0 || d.lib == nil || d.lib.listener() != d.account {
 		return
 	}
 	d.busy = true
@@ -1238,7 +1203,7 @@ func (a *app) refineSuggestion() {
 // when they adopt it.
 func (a *app) adoptRefined() {
 	d := &a.aiRefine
-	if d.pick.PlaylistID == "" || d.lib == nil {
+	if d.pick.PlaylistID == "" || d.lib == nil || d.account != d.lib.listener() || d.offer != nil && !d.offer.canAdd(d.pick.PlaylistID) {
 		return
 	}
 	lib, tr, pick := d.lib, d.track, d.pick
@@ -1254,16 +1219,21 @@ func (a *app) adoptRefined() {
 		PlaylistID:   pick.PlaylistID,
 		PlaylistName: d.name,
 	}
-	ensureSignal(&a.aiBar.open).Set(false)
-	ensureSignal(&a.aiSuggestion.open).Set(false)
+	if d.offer != nil {
+		a.dismissOffer(d.offer)
+	} else {
+		ensureSignal(&a.aiBar.open).Set(false)
+		ensureSignal(&a.aiSuggestion.open).Set(false)
+	}
 	ensureSignal(&a.aiRefine.open).Set(false)
+	remember := d.offer == nil || d.offer.remember
 	a.addToThen(lib, pick.PlaylistID, &tr, func(err error) {
-		if err != nil {
+		if err != nil || lib.listener() != preference.Account {
 			return
 		}
 		// 歌单确实加入成功才记录采纳，避免失败后把错误结果当作偏好。
-		if a.aiPrefs != nil && preference.Text != "" {
-			a.aiPrefs.add(preference)
+		if remember && !a.settings.AIStopLearning && a.aiPrefs != nil && preference.Text != "" && !a.aiPrefs.add(preference) {
+			a.say(T("Could not save AI preferences"))
 		}
 		a.showAddedSuggestion(tr, preference.PlaylistName, nil)
 	})

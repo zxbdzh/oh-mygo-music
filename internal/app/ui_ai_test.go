@@ -872,7 +872,7 @@ func TestLikeSuggestionFailureShowsToastAndRetries(t *testing.T) {
 	if ensureSignal(&a.aiBar.open).Peek() || len(a.backgroundTasks) != 0 {
 		t.Fatalf("a failed suggestion left UI behind: bar=%v tasks=%d", a.aiBar.open, len(a.backgroundTasks))
 	}
-	if a.aiAsked[tr.ID] {
+	if len(a.aiAsked) != 0 {
 		t.Fatal("a failed suggestion blocked the next attempt")
 	}
 	// 提示里的重试直接重新发起，不用先取消喜欢再点一次。

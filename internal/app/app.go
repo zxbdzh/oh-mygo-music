@@ -472,6 +472,7 @@ type app struct {
 	aiBar          aiBarState                   // the suggestion after a like, kept until answered
 	aiRefine       aiRefineState                // talking the suggestion into another playlist
 	aiPrefs        *preferenceStore             // what the AI learned from adopted suggestions
+	aiProfiles     collectionEditor
 	deleting       deleteDialog                 // whether to delete a playlist, asked
 	toast          string                       // a message to show once
 	stale          *staleRefresh                // a refresh that failed while its page kept what it had

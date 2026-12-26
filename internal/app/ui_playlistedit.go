@@ -23,6 +23,7 @@ type nameDialog struct {
 	rename string           // the playlist renamed, or "" to make one
 	add    *music.Track     // the song to add to the playlist made, if any
 	busy   *ui.Signal[bool] // the source is making the playlist
+	offer  *collectionOffer
 }
 
 // deleteDialog asks whether to delete one of the listener's playlists.
@@ -231,11 +232,18 @@ func (a *app) submitName() {
 		return
 	}
 	busy.Set(true)
-	add := d.add
+	add, offer, account := d.add, d.offer, lib.listener()
+	if offer != nil && (lib != offer.lib || !offer.valid()) {
+		busy.Set(false)
+		return
+	}
 	go func() {
 		pl, err := answered(lib.src.CreatePlaylist(name))
 		a.post(func() {
 			busy.Set(false)
+			if lib.listener() != account {
+				return
+			}
 			if err != nil {
 				a.actionFailed(lib, err, T("Couldn't create the playlist. Try again later."), "Create Playlist")
 				return
@@ -248,7 +256,7 @@ func (a *app) submitName() {
 			lib.playlists[pl.ID] = pl
 			a.open(route{page: pagePlaylist, src: lib.id, id: pl.ID})
 			if add != nil {
-				a.addTo(lib, pl.ID, add)
+				a.addToWithLearning(lib, pl.ID, add, offer == nil || offer.remember)
 			}
 		})
 	}()
@@ -315,7 +323,27 @@ func (l *library) setPlaylistName(id, name string) {
 
 // addTo adds tr to the listener's playlist pid; a toast says how it went.
 func (a *app) addTo(lib *library, pid string, tr *music.Track) {
-	a.addToThen(lib, pid, tr, nil)
+	a.addToWithLearning(lib, pid, tr, true)
+}
+
+func (a *app) addToWithLearning(lib *library, pid string, tr *music.Track, remember bool) {
+	if !remember || !a.settings.AIEnabled || !a.settings.AISmartCollection || a.settings.AIStopLearning {
+		a.addToThen(lib, pid, tr, nil)
+		return
+	}
+	listener, track, name := lib.listener(), *tr, pid
+	for _, pl := range lib.mine {
+		if pl.ID == pid {
+			name = pl.Name
+			break
+		}
+	}
+	a.addToThen(lib, pid, tr, func(err error) {
+		if err == nil && lib.listener() == listener {
+			a.rememberChoice(lib, track, pid, name, false)
+			a.say(T("Added to the playlist"))
+		}
+	})
 }
 
 // addToThen adds tr and lets done say how it went instead of the default toast.
@@ -346,6 +374,10 @@ func (a *app) addToThen(lib *library, pid string, tr *music.Track, done func(err
 // removeFrom takes tr out of the listener's playlist pid, at once in the
 // app and then with its source, which may refuse: the song comes back then.
 func (a *app) removeFrom(lib *library, pid string, tr *music.Track) {
+	a.removeFromThen(lib, pid, tr, nil)
+}
+
+func (a *app) removeFromThen(lib *library, pid string, tr *music.Track, removed func()) {
 	id := tr.ID
 	pl := lib.playlists[pid]
 	var before []music.Track
@@ -369,6 +401,9 @@ func (a *app) removeFrom(lib *library, pid string, tr *music.Track) {
 				return
 			}
 			a.sourceResult(lib, "Remove from Playlist", err)
+			if removed != nil {
+				removed()
+			}
 			// The songs listed are right: only the sidebar's covers may
 			// have changed.
 			a.loadMine(lib)
