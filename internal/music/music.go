@@ -143,6 +143,7 @@ func (r *SearchResult) Len() int {
 type Page struct {
 	Tracks []Track `json:"tracks,omitempty"`
 	More   bool    `json:"more,omitempty"`
+	Total  int     `json:"total,omitempty"` // 音源已知的完整曲目数，未提供时为零
 }
 
 // AlbumList is a page of albums.

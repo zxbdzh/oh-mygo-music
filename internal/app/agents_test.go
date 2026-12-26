@@ -426,6 +426,18 @@ func TestAgentsSettingsFrame(t *testing.T) {
 	saveFrame(t, dir, "settings-agents.png", tt.Image())
 }
 
+// 长歌单只载入一批，返回条数还受 limit 限制，两者都不能代替总数。
+func TestAgentPlaylistCount(t *testing.T) {
+	a, ch := agentTestApp(t)
+	fake(a).playlist = func(id string) (*music.Playlist, error) {
+		return &music.Playlist{ID: id, TrackCount: 5, Tracks: []music.Track{song("1", "A"), song("2", "B")}}, nil
+	}
+	out, failed := agentTool(t, a, ch, "get_details", `{"ref":"playlist:fake:10","limit":1}`)
+	if failed || !strings.Contains(out, `"total":5`) || !strings.Contains(out, `"loaded":2`) || !slices.Equal(refsIn(t, out), []string{"track:fake:1"}) {
+		t.Fatal(out)
+	}
+}
+
 // Without a source named, the library is the open source's if it has the
 // section asked for, else another's; and an empty one says where else to look.
 func TestAgentLibraryFindsSource(t *testing.T) {

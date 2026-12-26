@@ -276,6 +276,14 @@ func (a *app) likedChanged(lib *library, tr music.Track, like bool) {
 			list = append(list, t)
 		}
 	}
+	// 未载入的尾页也可能包含刚取消喜欢的歌曲。
+	if lib.likedPaged.more && lib.likedPaged.total > 0 {
+		if like {
+			lib.likedPaged.total += len(list) - len(lib.likedList)
+		} else {
+			lib.likedPaged.total = max(len(list), lib.likedPaged.total-1)
+		}
+	}
 	lib.likedList = list
 	// 心形会先乐观更新，列表只在来源确认后增删。
 	if a.library == lib && a.route.page == pageLiked {

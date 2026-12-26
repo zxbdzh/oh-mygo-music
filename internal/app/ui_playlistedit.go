@@ -346,10 +346,12 @@ func (a *app) removeFrom(lib *library, pid string, tr *music.Track) {
 	id := tr.ID
 	pl := lib.playlists[pid]
 	var before []music.Track
+	var beforeCount int
 	if pl != nil {
 		// A new list: the player may be playing the old one.
-		before = pl.Tracks
+		before, beforeCount = pl.Tracks, pl.TrackCount
 		pl.Tracks = slices.DeleteFunc(slices.Clone(before), func(t music.Track) bool { return t.ID == id })
+		pl.TrackCount = max(beforeCount, len(before)) - (len(before) - len(pl.Tracks))
 		bump(a.pageRev)
 	}
 	go func() {
@@ -357,7 +359,7 @@ func (a *app) removeFrom(lib *library, pid string, tr *music.Track) {
 		a.post(func() {
 			if err != nil {
 				if pl != nil && lib.playlists[pid] == pl {
-					pl.Tracks = before
+					pl.Tracks, pl.TrackCount = before, beforeCount
 					bump(a.pageRev)
 				}
 				a.actionFailed(lib, err, T("Couldn't remove it from the playlist. Try again later."), "Remove from Playlist")
@@ -413,7 +415,9 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 				if remove {
 					// 只删除服务端确认成功的项，失败项保持原位，不用旧快照覆盖后来编辑。
 					if pl := lib.playlists[pid]; pl != nil {
+						before := len(pl.Tracks)
 						pl.Tracks = slices.DeleteFunc(slices.Clone(pl.Tracks), func(tr music.Track) bool { return removed[tr.ID] })
+						pl.TrackCount = max(pl.TrackCount, before) - (before - len(pl.Tracks))
 						bump(a.pageRev)
 					}
 					a.loadMine(lib)

@@ -837,6 +837,7 @@ type paged struct {
 	loaded  bool // whether the first page came
 	loading bool
 	more    bool   // whether there is a page after those loaded
+	total   int    // 来源提供的总数，独立于已加载行数
 	err     string // why the last page didn't load
 }
 

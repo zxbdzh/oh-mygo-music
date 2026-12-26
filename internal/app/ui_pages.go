@@ -177,7 +177,7 @@ func (a *app) playlistCard(pl *music.Playlist) {
 	id := pl.ID
 	r := route{page: pagePlaylist, id: id}
 	var art ui.Element
-	card := a.coverCard(pl.Name, pl.ImageURL, playlistLine(pl), func() { a.loadPlaylist(lib, id, true) }, func(got ui.Element) { art = got; a.flyCard(got, r, pl.ImageURL) })
+	card := a.coverCard(pl.Name, pl.ImageURL, lib.playlistLine(pl), func() { a.loadPlaylist(lib, id, true) }, func(got ui.Element) { art = got; a.flyCard(got, r, pl.ImageURL) })
 	card.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
 	card.OnClick(func() {
 		a.flyFrom(art, pl.ImageURL, r, a.playlists[id] != nil)
@@ -185,13 +185,18 @@ func (a *app) playlistCard(pl *music.Playlist) {
 	})
 }
 
-// playlistLine is what a playlist's card says under its name: how many songs
-// it has and who made it, as strangers' playlists are told apart by their
-// makers.
-func playlistLine(pl *music.Playlist) string {
+// 详情比首页、侧栏的摘要更准确，只查询本音源、本账号的缓存。
+func (lib *library) playlistCount(pl *music.Playlist) int {
+	if detail := lib.playlists[pl.ID]; detail != nil {
+		pl = detail
+	}
+	return max(pl.TrackCount, len(pl.Tracks))
+}
+
+func (lib *library) playlistLine(pl *music.Playlist) string {
 	var meta []string
-	if pl.TrackCount > 0 {
-		meta = append(meta, i18n.Songs(pl.TrackCount))
+	if count := lib.playlistCount(pl); count > 0 {
+		meta = append(meta, i18n.Songs(count))
 	}
 	if pl.Owner != "" {
 		meta = append(meta, pl.Owner)
@@ -326,6 +331,10 @@ func (a *app) collectionRows(all func() []music.Track, render func([]music.Track
 	var pl *music.Playlist
 	if a.route.page == pagePlaylist {
 		pl = a.playlists[a.route.id]
+		// 刷新后即使歌单 ID 不变，新的首批也不能沿用旧游标或末页标记。
+		if s.playlist != pl {
+			s.playlist, s.nextOffset, s.noMore, s.moreErr = pl, 0, false, ""
+		}
 	}
 	// 两栏共用同一份结果，避免每次输入都做两遍拼音匹配。
 	results := ui.NewMemo(func() *[]music.Track {
@@ -634,7 +643,12 @@ func (a *app) likedPage() {
 	a.collectionRows(func() []music.Track { return lib.likedList }, func(tracks []music.Track, split bool) {
 		title := a.builtinTitle("liked")
 		info := func() {
-			ui.Text(i18n.Songs(len(lib.likedList))).Style(style.FontSize(13), style.TextColor(a.pal.muted))
+			loaded := len(lib.likedList)
+			label := i18n.Songs(loaded)
+			if lib.likedPaged.more && lib.likedPaged.total > loaded {
+				label = Tf("Loaded %d / %d songs", loaded, lib.likedPaged.total)
+			}
+			ui.Text(label).Style(style.FontSize(13), style.TextColor(a.pal.muted))
 		}
 		actions := func() { a.playButtons(tracks) }
 		if split {
@@ -696,6 +710,7 @@ func (a *app) loadLikedPage(lib *library) {
 				a.syncLikedPage(lib, page.Tracks, nil)
 			}
 			lib.likedPaged.loaded, lib.likedPaged.more = true, page.More && len(page.Tracks) > 0
+			lib.likedPaged.total = page.Total
 		})
 	}()
 }
@@ -733,12 +748,13 @@ func (a *app) freshenLiked(lib *library) {
 			a.syncLikedPage(lib, page.Tracks, was)
 			// 音源说的和眼前的一样：页面不动。
 			more := page.More && len(page.Tracks) > 0
-			if more == lib.likedPaged.more && reflect.DeepEqual(page.Tracks, lib.likedList) {
+			if more == lib.likedPaged.more && page.Total == lib.likedPaged.total && reflect.DeepEqual(page.Tracks, lib.likedList) {
 				return
 			}
 			defer bump(a.pageRev)
 			lib.likedList = page.Tracks
 			lib.likedPaged.more = more
+			lib.likedPaged.total = page.Total
 		})
 	}()
 }

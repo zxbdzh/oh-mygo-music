@@ -45,6 +45,7 @@ func TestTrackSelectionBatchPlaylist(t *testing.T) {
 			}
 			t.Run(name, func(t *testing.T) {
 				a := editTestApp()
+				a.playlists["10"].TrackCount = 2
 				ch := posts(a)
 				// 刷新歌单列表时仍保留测试账号拥有的两个目标。
 				mine := append([]music.Playlist(nil), a.mine...)
@@ -95,7 +96,7 @@ func TestTrackSelectionBatchPlaylist(t *testing.T) {
 						want = 1
 					}
 					remaining := a.playlists["10"].Tracks
-					if len(remaining) != want || (fail && remaining[0].ID != "2") {
+					if len(remaining) != want || a.playlists["10"].TrackCount != want || (fail && remaining[0].ID != "2") {
 						t.Fatalf("remaining tracks %+v", remaining)
 					}
 				}
@@ -514,12 +515,13 @@ func TestPlaylistEditsGoBack(t *testing.T) {
 	a = editTestApp()
 	ch = posts(a)
 	fake(a).removeFrom = func(string, []string) error { return offline }
+	a.playlists["10"].TrackCount = 5
 	a.removeFrom(a.library, "10", &a.playlists["10"].Tracks[1])
-	if len(a.playlists["10"].Tracks) != 1 {
+	if len(a.playlists["10"].Tracks) != 1 || a.playlists["10"].TrackCount != 4 {
 		t.Fatal("not taken out at once")
 	}
 	runPost(t, ch)
-	if len(a.playlists["10"].Tracks) != 2 {
+	if len(a.playlists["10"].Tracks) != 2 || a.playlists["10"].TrackCount != 5 {
 		t.Error("a song the source refused to take out stayed gone")
 	}
 }

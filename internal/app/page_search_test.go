@@ -216,7 +216,7 @@ func TestPlaylistSearchKeepsAndClearsByPage(t *testing.T) {
 func TestPlaylistSearchLoadsMorePages(t *testing.T) {
 	a := editTestApp()
 	pl := a.playlists["10"]
-	pl.Name, pl.TrackCount = "大歌单", 4
+	pl.Name, pl.TrackCount = "大歌单", 3 // 第一次续查后已经达到摘要总数，但音源仍有下一页。
 	pl.Tracks = []music.Track{
 		song("1", "晴天", "周杰伦"),
 		song("2", "雨天", "孙燕姿"),
@@ -226,7 +226,7 @@ func TestPlaylistSearchLoadsMorePages(t *testing.T) {
 		offsets = append(offsets, offset)
 		if offset == 2 {
 			// 这一页也没有，More 说还能继续。
-			return &music.Page{Tracks: []music.Track{song("3", "七里香", "周杰伦")}, More: true}, nil
+			return &music.Page{Tracks: []music.Track{song("2", "雨天", "孙燕姿"), song("3", "七里香", "周杰伦")}, More: true}, nil
 		}
 		return &music.Page{Tracks: []music.Track{song("4", "夜曲", "周杰伦")}}, nil
 	}
@@ -244,8 +244,11 @@ func TestPlaylistSearchLoadsMorePages(t *testing.T) {
 	if !tt.HasText("夜曲") {
 		t.Error("the song on the next page did not show")
 	}
-	if len(offsets) != 2 || offsets[0] != 2 || offsets[1] != 3 {
-		t.Errorf("asked for offsets %v, want 2 then 3", offsets)
+	if pl.TrackCount != 4 {
+		t.Fatalf("last page count = %d, want 4", pl.TrackCount)
+	}
+	if len(offsets) != 2 || offsets[0] != 2 || offsets[1] != 4 {
+		t.Errorf("asked for offsets %v, want 2 then 4", offsets)
 	}
 }
 
@@ -270,6 +273,11 @@ func TestPlaylistSearchCanGoOnWithResults(t *testing.T) {
 	tt.Type("qingtian")
 	settled(tt)
 	until(t, ch, func() bool { return len(pl.Tracks) == 2 })
+	// 末页只有两首时，详情和添加歌单弹窗不能保留摘要的三首。
+	a.mine[0].TrackCount = 3
+	if pl.TrackCount != 2 || playlistPickChoices(a.library, "")[0].TrackCount != 2 {
+		t.Fatal("stale playlist count after the last page")
+	}
 	settled(tt)
 	if !tt.HasText("晴天娃娃") {
 		t.Error("a match on the next page did not show")
@@ -312,7 +320,7 @@ func TestPlaylistSearchFrame(t *testing.T) {
 		song("2", "雨天", "孙燕姿"),
 		song("3", "晴天娃娃", "某人"),
 	}
-	// 音源说后面没有歌了：查找停在已载入的三首，并说明还有两首没载入。
+	// 摘要报了五首，续查确认只有三首。
 	fake(a).playlistTracks = func(id string, offset int) (*music.Page, error) {
 		return &music.Page{}, nil
 	}
@@ -334,7 +342,7 @@ func TestPlaylistSearchFrame(t *testing.T) {
 	tt.SetDark(true)
 	settled(tt)
 	saveFrame(t, dir, "playlist-search-dark.png", tt.Image())
-	// 没搜到且歌单还有未载入的歌时，说明还有歌没载入。
+	// 已查完时，空结果不应再提示还有歌曲未载入。
 	tt.SetDark(false)
 	tt.Key(0, ui.KeyEscape)
 	settled(tt)
@@ -451,6 +459,9 @@ func TestPlaylistSearchRetryKeepsFocus(t *testing.T) {
 	settled(tt)
 	tt.Type("u")
 	settled(tt)
+	if pl.TrackCount != 10 {
+		t.Fatal("failed page replaced the playlist total")
+	}
 	if attempts != 1 {
 		t.Fatalf("出错后又请求了 %d 次", attempts)
 	}
@@ -461,7 +472,7 @@ func TestPlaylistSearchRetryKeepsFocus(t *testing.T) {
 	settled(tt)
 	tt.Type("e")
 	settled(tt)
-	if a.localSearch.query != "Blue" || a.localSearch.moreErr != "" || !a.localSearch.noMore || len(pl.Tracks) != 1 {
+	if a.localSearch.query != "Blue" || a.localSearch.moreErr != "" || !a.localSearch.noMore || len(pl.Tracks) != 1 || pl.TrackCount != 10 {
 		t.Fatalf("续查后状态错误：%+v", a.localSearch)
 	}
 	if err := tt.Click(T("Clear Search")); err != nil {

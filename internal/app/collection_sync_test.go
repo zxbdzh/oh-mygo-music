@@ -32,6 +32,36 @@ func TestCollectionSyncLikedPageWinsOverPendingCheck(t *testing.T) {
 	}
 }
 
+// 首批曲目未变时，后续页的增减也要反映到标题总数。
+func TestCollectionSyncLikedTotal(t *testing.T) {
+	a := editTestApp()
+	ch := posts(a)
+	total := 55
+	fake(a).liked = func(int) (*music.Page, error) {
+		return &music.Page{Tracks: []music.Track{song("1", "一")}, More: true, Total: total}, nil
+	}
+	a.loadLikedPage(a.library)
+	runPost(t, ch)
+	if a.likedPaged.total != 55 || len(a.likedList) != 1 {
+		t.Fatal("first page lost total")
+	}
+	total = 60
+	a.likedAt = time.Time{}
+	a.freshenLiked(a.library)
+	runPost(t, ch)
+	if a.likedPaged.total != 60 {
+		t.Fatal("unchanged first page hid a new total")
+	}
+	a.likedChanged(a.library, song("2", "二"), false)
+	if a.likedPaged.total != 59 {
+		t.Fatal("unlike outside the first page kept the old total")
+	}
+	a.library.forget()
+	if a.likedPaged.total != 0 {
+		t.Fatal("forgotten account kept a total")
+	}
+}
+
 // 首次打开喜欢页时，本地已点过喜欢的歌曲不能被当作第一页的分页偏移。
 func TestCollectionSyncFirstPageAfterLike(t *testing.T) {
 	a := editTestApp()

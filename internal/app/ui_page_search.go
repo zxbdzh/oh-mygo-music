@@ -30,6 +30,8 @@ type localSearchState struct {
 	loadingMore bool
 	moreErr     string
 	noMore      bool
+	playlist    *music.Playlist
+	nextOffset  int // 已收到 More 时按来源返回的原始条数续查，不能按去重后的行数跳页
 }
 
 // localSearchKey 是当前页面在搜索状态里的身份；不在可搜索页面时为空。
@@ -293,6 +295,8 @@ func (a *app) playlistSearchStatus(pl *music.Playlist, s *localSearchState, chec
 		total := checked
 		if pl != nil {
 			total = max(total, pl.TrackCount)
+		} else if a.route.page == pageLiked && a.likedPaged.more {
+			total = max(total, a.likedPaged.total)
 		}
 		count := ui.Text(Tf("Checked %d / %d · %d matches", checked, total, matches)).Style(style.FontSize(12.5), style.FontWeight(600))
 		if matches > 0 {
@@ -302,7 +306,7 @@ func (a *app) playlistSearchStatus(pl *music.Playlist, s *localSearchState, chec
 	if pl == nil {
 		return
 	}
-	if rest := pl.TrackCount - len(pl.Tracks); rest > 0 {
+	if rest := pl.TrackCount - len(pl.Tracks); rest > 0 || s.nextOffset > 0 {
 		_, paged := a.library.src.(music.PlaylistPager)
 		switch {
 		case s.noMore || !paged || !a.library.can("playlistTracks"):
@@ -322,7 +326,10 @@ func (a *app) playlistSearchStatus(pl *music.Playlist, s *localSearchState, chec
 // searchMoreIfNeeded 在有查询、歌单还有没载入的歌时接着拉下一页，搜到为止；
 // 出错后停住，等用户点重试。
 func (a *app) searchMoreIfNeeded(pl *music.Playlist, s *localSearchState) {
-	if s.loadingMore || s.noMore || s.moreErr != "" || len(pl.Tracks) >= pl.TrackCount || strings.TrimSpace(s.query) == "" {
+	if s.loadingMore || s.noMore || s.moreErr != "" || strings.TrimSpace(s.query) == "" {
+		return
+	}
+	if s.nextOffset == 0 && len(pl.Tracks) >= pl.TrackCount {
 		return
 	}
 	if _, paged := a.library.src.(music.PlaylistPager); !paged || !a.library.can("playlistTracks") {
@@ -343,7 +350,8 @@ func (a *app) loadMorePlaylistTracks(pl *music.Playlist, s *localSearchState) {
 		return
 	}
 	results := s.results
-	offset := len(pl.Tracks)
+	loaded := len(pl.Tracks)
+	offset := max(loaded, s.nextOffset)
 	s.loadingMore, s.moreErr = true, ""
 	bump(s.results)
 	epoch := lib.pageEpoch
@@ -357,7 +365,7 @@ func (a *app) loadMorePlaylistTracks(pl *music.Playlist, s *localSearchState) {
 			s.loadingMore = false
 			defer bump(s.results)
 			// 翻页期间若刷新或编辑了列表，原偏移量不再适用。
-			if !a.libraryCurrent(lib, epoch) || lib.playlists[pl.ID] != pl || len(pl.Tracks) != offset {
+			if !a.libraryCurrent(lib, epoch) || lib.playlists[pl.ID] != pl || len(pl.Tracks) != loaded {
 				return
 			}
 			if err != nil {
@@ -376,7 +384,15 @@ func (a *app) loadMorePlaylistTracks(pl *music.Playlist, s *localSearchState) {
 					pl.Tracks = append(pl.Tracks, tr)
 				}
 			}
-			s.noMore = !page.More || len(pl.Tracks) == offset
+			s.noMore = !page.More || len(pl.Tracks) == loaded
+			s.nextOffset = 0
+			if !s.noMore {
+				s.nextOffset = offset + len(page.Tracks)
+			}
+			// 只有明确的末页才能校正总数。重复页触发的防循环停止不代表已读完。
+			if !page.More {
+				pl.TrackCount = len(pl.Tracks)
+			}
 			a.searchMoreIfNeeded(pl, s)
 		})
 	}()

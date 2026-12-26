@@ -548,10 +548,7 @@ type playlistOut struct {
 }
 
 func playlistInfo(source string, pl music.Playlist) playlistOut {
-	n := pl.TrackCount
-	if n == 0 {
-		n = len(pl.Tracks)
-	}
+	n := max(pl.TrackCount, len(pl.Tracks))
 	return playlistOut{
 		Ref: ref{"playlist", source, pl.ID}.String(), Name: pl.Name, Owner: pl.Owner, Songs: n,
 		Description: brief(pl.Description), Yours: pl.Mine, Fixed: pl.Fixed,
@@ -1700,11 +1697,13 @@ func (c *agentCall) getDetails(args json.RawMessage) (any, error) {
 			return nil, err
 		}
 		tracks := stamp(pl.Tracks)
+		info := playlistInfo(lib.id, *pl)
 		return struct {
 			Playlist playlistOut `json:"playlist"`
 			Total    int         `json:"total"`
+			Loaded   int         `json:"loaded"`
 			Songs    []trackOut  `json:"songs"`
-		}{playlistInfo(lib.id, *pl), len(tracks), trackInfos(tracks, limit)}, nil
+		}{info, info.Songs, len(tracks), trackInfos(tracks, limit)}, nil
 	case "artist":
 		page, err := ask(c, lib, func() (*music.ArtistPage, error) { return answered(lib.src.Artist(r.id)) })
 		if err != nil {
