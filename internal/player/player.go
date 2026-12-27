@@ -176,6 +176,8 @@ type Player struct {
 	transitionOffset   time.Duration
 	transitionID       uint64
 	transitionDone     chan struct{}
+	lineLoop           LineLoop
+	lineTimer          *time.Timer
 }
 
 func New(post func(func())) *Player {
@@ -191,6 +193,7 @@ func New(post func(func())) *Player {
 
 // sync shows the system, and Changed, where playback is.
 func (p *Player) sync() {
+	p.scheduleLineLoop()
 	if p.Changed != nil {
 		defer p.Changed()
 	}
@@ -202,6 +205,13 @@ func (p *Player) sync() {
 }
 
 func (p *Player) ended() {
+	if p.lineLoop.Lines > 0 && p.out != nil && !p.stopAfterTrack {
+		if p.playing && !p.seeking {
+			p.restartLineLoop()
+		}
+		return
+	}
+	p.lineLoop = LineLoop{}
 	// 到达结尾就是这首歌播完了；下一首无论怎么来，这次播放先结算。
 	p.checkpoint("finish", p.Position())
 	p.settleReport(true)
@@ -991,6 +1001,9 @@ const seekGap = 30 * time.Millisecond
 func (p *Player) SeekRev() int { return p.seekGen }
 
 func (p *Player) Seek(t time.Duration) {
+	if p.lineLoop.Lines > 0 && (t < p.lineLoop.Start || t >= p.lineLoop.End) {
+		p.StopLineLoop()
+	}
 	p.cancelPending()
 	p.commitTransitions()
 	// 听众自己选了位置，报告不再拿起播点兜底。
@@ -1071,6 +1084,10 @@ func (p *Player) SetSpeed(v float64) {
 	p.speed = v
 	// 远控播放器的速度由远端决定；本地只记住下次播放用的倍率。
 	if p.out == nil || p.remote != nil && p.remote.started {
+		return
+	}
+	if p.lineLoop.Lines > 0 {
+		p.loadPlayback(p.at, 0, stay, p.playing, position, p.playback)
 		return
 	}
 	p.loadSkipping(p.at, 0, forward, p.playing, position)
@@ -1189,6 +1206,7 @@ func (p *Player) StageLevelsAt(pos time.Duration) ([Bands]float32, bool) {
 }
 
 func (p *Player) stop() {
+	p.cancelLineTimer()
 	p.cancelPending()
 	if p.sourceSwitch != nil {
 		p.sourceSwitch.cancel()
@@ -1251,6 +1269,7 @@ func (p *Player) load(at int) {
 // stopForFeed stops what plays, at the end of a radio's queue, while its feed
 // gives more.
 func (p *Player) stopForFeed() {
+	p.lineLoop = LineLoop{}
 	if was := p.remote; was != nil && was.started && p.playing {
 		p.command(was.src, was.src.RemotePause)
 	}
@@ -1313,6 +1332,7 @@ func (p *Player) beginPlayback(at int, play bool, from time.Duration, playback *
 	}
 	p.report.tick(p.Position(), p.playing)
 	if playback != p.playback {
+		p.lineLoop = LineLoop{}
 		p.stagePlaybackID++
 	}
 	// 重建音频流只清除待应用的节奏，不重开本次播放的自动换样式额度。
@@ -1365,6 +1385,7 @@ func (p *Player) loadPlayback(at, skipped, dir int, play bool, from time.Duratio
 	gen := p.beginPlayback(at, play, from, playback, t, src)
 	p.syncSystemMedia()
 	p.publishTrack(gen, src, p.track)
+	looping := p.lineLoop.Lines > 0
 	// 队列和当前曲目已切换，封面墙等视图无需等到音频解析完成。
 	if p.Changed != nil {
 		p.Changed()
@@ -1390,7 +1411,7 @@ func (p *Player) loadPlayback(at, skipped, dir int, play bool, from time.Duratio
 			p.noteTrace(gen, step)
 		})
 		settings := p.transitionSettings()
-		if err == nil && p.Transitions != nil && settings.Crossfade && measuredChapterDuration(t, s) == 0 {
+		if err == nil && p.Transitions != nil && !looping && settings.Crossfade && measuredChapterDuration(t, s) == 0 {
 			s, err = trimSilenceStream(s)
 		}
 		if err == nil && p.Transitions != nil {
@@ -1438,7 +1459,8 @@ func (p *Player) startLoaded(ctx context.Context, gen int, s stream, info *music
 	trimOffset := silenceTrimOffset(s)
 	trimmedFrom := max(from-trimOffset, 0)
 	var decoder audio.Decoder = watch
-	if p.Transitions != nil {
+	// 区间内只重用本曲的解码流，不混入下一首，也不把定位后的起点当作新的曲首。
+	if p.Transitions != nil && p.lineLoop.Lines == 0 {
 		// 定位先于输出构造；原生输出会立即预读，不能让未激活的恢复流先返回 EOF。
 		positioned := newTransitionDecoder(watch)
 		if trimmedFrom > 0 {

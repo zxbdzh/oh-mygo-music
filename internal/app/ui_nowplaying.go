@@ -1995,6 +1995,10 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 					if st.lyricTiming {
 						a.lyricAt = -2
 						st.reading.Set(false)
+						if a.loopStart.Peek() != nil {
+							a.finishLineLoop(i)
+							return
+						}
 						a.seekLyric(l.At)
 					} else {
 						pl.Seek(l.At)

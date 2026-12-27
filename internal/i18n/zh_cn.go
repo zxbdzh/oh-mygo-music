@@ -2,6 +2,15 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"Loop this line":                                          "循环播放这句",
+	"Start loop here…":                                        "从这句开始循环…",
+	"Loop through this line":                                  "循环到这句",
+	"Stop lyric loop":                                         "退出歌词循环",
+	"Choose the last line":                                    "请点击结束句",
+	"Looping one line":                                        "单句循环",
+	"Looping %d lines":                                        "循环播放 %d 句",
+	"This line has no usable time range":                      "这句歌词没有可循环的时间范围",
+
 	"Saved lyrics":                                            "歌词收藏",
 	"Save this line":                                          "收藏这句歌词",
 	"Unsave this line":                                        "取消收藏这句",

@@ -70,6 +70,7 @@ func (a *app) lyricLineActions(row ui.Element, hot, paneMenuOpen *ui.Signal[bool
 			m.Item(T("Copy with translation")).OnClick(func() { copyLine(l.Text + "\n" + l.Translation) })
 		}
 		m.Item(T("Copy with timestamp")).OnClick(func() { copyLine("[" + clock(l.At) + "] " + l.Text) })
+		a.lineLoopMenu(m, tr, index)
 	}
 	row.ContextMenu(menu)
 	// 鼠标移进弹层会离开歌词行；菜单关闭前不能卸载它依附的按钮。

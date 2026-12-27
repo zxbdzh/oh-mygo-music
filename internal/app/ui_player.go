@@ -227,6 +227,14 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		} else if dur > 0 {
 			p.Fill(played, fill, thick/2)
 		}
+		if loop := a.ps.lineLoop.Get(); loop.Lines > 0 && dur > 0 {
+			lo := r.X + r.W*float32(loop.Start.Seconds()/dur)
+			hi := r.X + r.W*float32(loop.End.Seconds()/dur)
+			p.Fill(ui.Rect{X: lo, Y: cy - 4, W: max(2, hi-lo), H: 8}, fill.Alpha(0.48), 3)
+			for _, x := range []float32{lo, hi} {
+				p.Fill(ui.Rect{X: x - 1, Y: cy - 6, W: 2, H: 12}, fill, 1)
+			}
+		}
 		if mixing && !st.active && dur > 0 {
 			// 交叉淡化区间画在播放头前方：新曲从这一刻开始在节拍上淡入。
 			span := float32(mixRemaining.Seconds() / dur)
@@ -894,6 +902,7 @@ func (a *app) playerBar() {
 		} else if !glassy {
 			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(1), style.Background(p.hairline)).PassThrough(true)
 		}
+		a.lineLoopControl(p)
 		leftCluster := func() {
 			if tr == nil {
 				if a.local != nil && w >= 600 {

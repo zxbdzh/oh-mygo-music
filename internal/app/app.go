@@ -145,6 +145,7 @@ type playerState struct {
 	seekRev   *ui.Signal[int]
 	pos       *ui.Signal[time.Duration]
 	dur       *ui.Signal[time.Duration]
+	lineLoop  *ui.Signal[player.LineLoop]
 	rev       *ui.Signal[int]
 
 	lastLyricsLen    int
@@ -180,6 +181,7 @@ func newPlayerState() playerState {
 		seekRev:   ui.NewSignal(0),
 		pos:       ui.NewSignal(time.Duration(0)),
 		dur:       ui.NewSignal(time.Duration(0)),
+		lineLoop:  ui.NewSignal(player.LineLoop{}),
 		rev:       ui.NewSignal(0),
 		lastAt:    -1,
 	}
@@ -197,6 +199,7 @@ func (a *app) initViewState() {
 	a.captions.rev = ui.NewSignal(0)
 	a.aiRev = ui.NewSignal(0)
 	a.assistant.rev = ui.NewSignal(0)
+	a.loopStart = ui.NewSignal[*lyrics.Line](nil)
 	a.djOpen = ui.NewSignal(false)
 	a.resourceCommentsOpen = ui.NewSignal(false)
 	a.signIn.open = ui.NewSignal(false)
@@ -259,6 +262,7 @@ func (a *app) syncPlayer() {
 	pos := pl.Position()
 	ps.pos.Set(pos)
 	ps.dur.Set(pl.Duration())
+	ps.lineLoop.Set(pl.LineLoop())
 	seekGen := pl.SeekRev()
 	if pos != prevPos || seekGen != ps.lastSeekRev || !sameTrack(prevTrack, tr) {
 		ps.lastSeekRev = seekGen
@@ -278,6 +282,7 @@ func (a *app) syncPlayer() {
 	if len(lines) != ps.lastLyricsLen || loaded != ps.lastLyricsLoaded || failed != ps.lastLyricsFailed || lptr != ps.lastLyricsPtr {
 		ps.lastLyricsLen, ps.lastLyricsLoaded, ps.lastLyricsFailed, ps.lastLyricsPtr = len(lines), loaded, failed, lptr
 		bump(ps.lyricsRev)
+		a.loopStart.Set(nil)
 	}
 
 	q := pl.Queue()
@@ -582,6 +587,7 @@ type app struct {
 	parkedShares    []*shareDraft
 	quickShare      *shareDraft
 	book            lyricBook
+	loopStart       *ui.Signal[*lyrics.Line]
 	queueOpen       *ui.Signal[bool]
 	queueButton     ui.Element
 	queueDrawer     queueViewState
