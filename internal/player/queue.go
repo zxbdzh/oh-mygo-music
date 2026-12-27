@@ -368,9 +368,15 @@ func (p *Player) ReplaceRadioPending(tracks []music.Track) {
 	p.sync()
 }
 
-// Enqueue puts tracks at the end of the queue, after what plays next.
+// EnqueueAll puts tracks at the end of the queue, after what plays next.
 // Without a current track it plays them instead.
 func (p *Player) EnqueueAll(tracks []music.Track) {
+	p.EnqueueMix(tracks, nil)
+}
+
+// EnqueueMix follows manual insertions and earlier picks of this mix.
+// A nil mix appends after the whole queue instead.
+func (p *Player) EnqueueMix(tracks []music.Track, mix map[uint64]bool) {
 	if p.chapters {
 		return
 	}
@@ -400,8 +406,19 @@ func (p *Player) EnqueueAll(tracks []music.Track) {
 		p.queueIDs = append(p.queueIDs, p.nextQueueID)
 		added[i] = base + i
 	}
-	// 排在现有播放顺序之后，电台随后补的推荐仍在更后面。
-	p.order = slices.Insert(slices.Clone(p.order), len(p.order), added...)
+	// 只调整播放顺序，不重建队列或改变当前条目，手动插入始终优先。
+	pos := len(p.order)
+	if mix != nil {
+		pos = p.at + 1
+		for pos < len(p.order) {
+			id := p.queueIDs[p.order[pos]]
+			if !p.Inserted(id) && !mix[id] {
+				break
+			}
+			pos++
+		}
+	}
+	p.order = slices.Insert(slices.Clone(p.order), pos, added...)
 	if p.remote != nil {
 		p.remote.queueChanged = true
 	}

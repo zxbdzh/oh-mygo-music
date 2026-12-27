@@ -605,6 +605,27 @@ func TestPlayInOrderUndoEmptyQueue(t *testing.T) {
 	}
 }
 
+// 接着听要排在用户插入的下一首后面，补歌也要接在同一批推荐之后，不打乱原来的顺序。
+func TestEnqueueMixKeepsManualNext(t *testing.T) {
+	p := New(func(func()) {})
+	p.Cue([]music.Track{{ID: "a"}, {ID: "b"}, {ID: "c"}})
+	p.order = []int{0, 2, 1}
+	p.PlayNext(music.Track{ID: "manual"})
+	mix := map[uint64]bool{}
+	p.EnqueueMix([]music.Track{{ID: "x"}, {ID: "gone", Unavailable: true}}, mix)
+	mix[p.QueueEntryID(4)] = true
+	p.EnqueueMix([]music.Track{{ID: "y"}}, mix)
+	order, at := p.PlayOrder()
+	if at != 0 || len(order) != 6 || p.Current().ID != "a" {
+		t.Fatalf("interrupted playback: %v at %d", order, at)
+	}
+	for i, want := range []string{"a", "manual", "x", "y", "c", "b"} {
+		if got := p.Queue()[order[i]].ID; got != want {
+			t.Fatalf("position %d: %s, want %s", i, got, want)
+		}
+	}
+}
+
 // 加入待播排在现有播放顺序之后，当前歌与原有位置不变，不可用的歌不入队。
 func TestEnqueueAllAppendsAfterPlayOrder(t *testing.T) {
 	p := &Player{}
