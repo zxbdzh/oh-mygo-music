@@ -184,6 +184,7 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		shown.Get()
 		st.dwelled.Get()
 		a.ps.lyricsRev.Get()
+		a.ps.lineLoop.Get()
 		s.Repaint()
 	})
 
@@ -227,7 +228,7 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		} else if dur > 0 {
 			p.Fill(played, fill, thick/2)
 		}
-		if loop := a.ps.lineLoop.Get(); loop.Lines > 0 && dur > 0 {
+		if loop := a.ps.lineLoop.Peek(); loop.Lines > 0 && dur > 0 {
 			lo := r.X + r.W*float32(loop.Start.Seconds()/dur)
 			hi := r.X + r.W*float32(loop.End.Seconds()/dur)
 			p.Fill(ui.Rect{X: lo, Y: cy - 4, W: max(2, hi-lo), H: 8}, fill.Alpha(0.48), 3)
