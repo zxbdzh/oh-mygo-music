@@ -57,6 +57,24 @@ func (a *app) beginLyricMatch(tr *music.Track, center *library) {
 		a.lyricMatch.listener = center.listener()
 	}
 	ensureSignal(&a.lyricMatchOpen).Set(true)
+	if center != nil {
+		d := a.lyricMatch
+		current, _ := a.pl.Lyrics()
+		switch {
+		case a.betterLyricsOverrides.Instrumental(key):
+			d.status = T("Instrumental")
+		case a.betterLyricsOverrides.Has(key):
+			d.lines = lyrics.FromSource(a.betterLyricsOverrides.Get(key))
+		case a.pl.Current() != nil && a.betterLyricsSongKey(*a.pl.Current()) == key && len(current) > 0:
+			d.lines = current
+		default:
+			if id := a.settings.LyricBindings[center.bindingKey(tr.ID)]; id != "" {
+				a.loadLyricPreview(d, nil, id, -1)
+			} else if center.can("lyrics") {
+				a.loadLyricPreview(d, center, tr.ID, -1)
+			}
+		}
+	}
 }
 
 func (a *app) lyricMatchCurrent(d *lyricMatchState) bool {
@@ -181,11 +199,21 @@ func (a *app) previewLyrics(d *lyricMatchState, i int) {
 	if !a.lyricMatchCurrent(d) || d.saving {
 		return
 	}
-	lib, id := d.lib, d.tracks[i].ID
-	d.cancel()
+	a.loadLyricPreview(d, d.lib, d.tracks[i].ID, i)
+}
+
+// 管理页打开时只读当前版本，只有主动搜索选出的候选才允许写入。
+func (a *app) loadLyricPreview(d *lyricMatchState, lib *library, id string, i int) {
+	if d.cancel != nil {
+		d.cancel()
+	}
+	epoch := d.epoch
+	if i < 0 {
+		epoch = d.centerEpoch
+	}
 	d.selected, d.preview, d.lines, d.status = i, nil, nil, T("Loading…")
 	bump(d.rev)
-	if lib != nil && !a.libraryCurrent(lib, d.epoch) {
+	if lib != nil && !a.libraryCurrent(lib, epoch) {
 		d.status = T("Search again after changing source")
 		return
 	}
@@ -201,12 +229,18 @@ func (a *app) previewLyrics(d *lyricMatchState, i int) {
 			}
 			defer bump(d.rev)
 			switch {
-			case lib != nil && !a.libraryCurrent(lib, d.epoch):
+			case lib != nil && !a.libraryCurrent(lib, epoch):
 				d.status = T("Search again after changing source")
 			case err != nil:
 				d.status = lyricMatchError(err, T("Couldn't load lyrics"))
 			case len(lines) == 0:
 				d.status = T("No lyrics")
+			case i < 0:
+				d.lines, d.status = lines, ""
+				if binding := a.settings.LyricBindings[d.center.bindingKey(d.track.ID)]; (lib != nil && binding == "") || (lib == nil && binding == id) {
+					d.center.lyricBatch.rememberFeatures(d.track.ID, inspectLyricFeatures(lines))
+					bump(ensureSignal(&d.center.lyricBatch.rev))
+				}
 			default:
 				d.preview, d.lines, d.status = source, lines, ""
 			}

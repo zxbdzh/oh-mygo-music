@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/amll"
 	"mygo-music/internal/local"
+	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 )
 
@@ -58,8 +59,10 @@ type lyricBatch struct {
 	cancel               context.CancelFunc
 	done, total, matched int
 	results              map[string]string
-	message              string
-	rev                  *ui.Signal[int]
+	// 本次会话已验证的歌词能力，不保存在线歌词或发起列表预取。
+	features map[string]lyricFeatures
+	message  string
+	rev      *ui.Signal[int]
 	// 切主题或调整窗口可能重建页面，检索和分组应跟随当前音源而非视图。
 	query            *ui.Signal[string]
 	tab, group, page *ui.Signal[int]
@@ -91,6 +94,7 @@ func (a *app) setLyricBinding(tr music.Track, id string) bool {
 	}
 	a.settings = next
 	delete(a.lyricBatch.results, tr.ID)
+	delete(a.lyricBatch.features, tr.ID)
 	if current := a.pl.Current(); current != nil && a.betterLyricsSongKey(*current) == a.betterLyricsSongKey(tr) && a.settings.AutoMatchLyrics {
 		a.reloadMatchedLyrics()
 	}
@@ -98,41 +102,77 @@ func (a *app) setLyricBinding(tr music.Track, id string) bool {
 	return true
 }
 
-func (a *app) lyricStatus(tr music.Track) (label string, pending bool) {
-	key := a.betterLyricsSongKey(tr)
-	switch {
-	case a.betterLyricsOverrides.Instrumental(key) || instrumentalVersion(tr.Name):
-		return T("Instrumental"), false
-	case a.betterLyricsOverrides.Has(key):
-		return T("Manual selection"), false
-	case a.settings.LyricBindings[a.library.bindingKey(tr.ID)] != "":
-		return "AMLL", false
-	case strings.TrimSpace(tr.Name) == "" || strings.TrimSpace(tr.ArtistNames()) == "":
-		return T("Missing metadata"), false
-	}
-	if status := a.lyricBatch.results[tr.ID]; status != "" {
-		return T(status), true
-	}
-	return T("Not linked"), true
+// 状态页签互斥。失败或未匹配的歌曲留在待核对页，仍可手动重试。
+const (
+	centerLinked = iota + 1
+	centerPending
+	centerReview
+)
+
+type lyricEntryStatus struct {
+	label    string
+	category int
+	pending  bool
 }
 
-func resolveOnlineLyric(ctx context.Context, tr music.Track) (string, error) {
+func (a *app) lyricStatus(tr music.Track) lyricEntryStatus {
+	key := a.betterLyricsSongKey(tr)
+	switch {
+	case a.betterLyricsOverrides.Instrumental(key):
+		return lyricEntryStatus{T("Instrumental"), centerLinked, false}
+	case a.betterLyricsOverrides.Has(key):
+		return lyricEntryStatus{T("Manual selection"), centerLinked, false}
+	case a.settings.LyricBindings[a.library.bindingKey(tr.ID)] != "":
+		return lyricEntryStatus{"AMLL", centerLinked, false}
+	case instrumentalVersion(tr.Name):
+		return lyricEntryStatus{T("Instrumental"), centerReview, false}
+	case strings.TrimSpace(tr.Name) == "" || strings.TrimSpace(tr.ArtistNames()) == "":
+		return lyricEntryStatus{T("Missing metadata"), centerReview, false}
+	}
+	if status := a.lyricBatch.results[tr.ID]; status != "" {
+		return lyricEntryStatus{T(status), centerReview, true}
+	}
+	return lyricEntryStatus{T("Not linked"), centerPending, true}
+}
+
+type lyricFeatures struct{ timed, words, translation, roman bool }
+
+func inspectLyricFeatures(lines []lyrics.Line) lyricFeatures {
+	var f lyricFeatures
+	for _, l := range lines {
+		f.timed = f.timed || l.AtSource
+		f.words = f.words || l.WordsSource
+		f.translation = f.translation || l.Translation != ""
+		f.roman = f.roman || l.Romanization != ""
+	}
+	return f
+}
+
+func (b *lyricBatch) rememberFeatures(id string, f lyricFeatures) {
+	if b.features == nil {
+		b.features = make(map[string]lyricFeatures)
+	}
+	b.features[id] = f
+}
+
+func resolveOnlineLyric(ctx context.Context, tr music.Track) (string, lyricFeatures, error) {
 	candidates, err := amll.Search(ctx, tr.Name+" "+tr.ArtistNames())
 	if err != nil {
-		return "", err
+		return "", lyricFeatures{}, err
 	}
 	id := uniqueLyricID(tr, candidates)
 	if id == "" {
-		return "", nil
+		return "", lyricFeatures{}, nil
 	}
 	raw, err := amll.Lyrics(ctx, id)
 	if err != nil {
-		return "", err
+		return "", lyricFeatures{}, err
 	}
-	if len(matchingLines(tr.Length(), raw)) == 0 {
-		return "", nil
+	lines := matchingLines(tr.Length(), raw)
+	if len(lines) == 0 {
+		return "", lyricFeatures{}, nil
 	}
-	return id, nil
+	return id, inspectLyricFeatures(lines), nil
 }
 
 // 每次仅发一首。回到 UI 线程复查账号和手动覆盖，再决定是否写入、是否发下一首。
@@ -145,7 +185,7 @@ func (a *app) startLyricBatch(tracks []music.Track) {
 	var pending []music.Track
 	for _, tr := range tracks {
 		if tr.Source == lib.id && tr.ID != "" && tr.ShowID == "" && !tr.Unavailable {
-			if _, ok := a.lyricStatus(tr); ok {
+			if a.lyricStatus(tr).pending {
 				pending = append(pending, tr)
 			}
 		}
@@ -168,7 +208,7 @@ func (a *app) startLyricBatch(tracks []music.Track) {
 		}
 		tr := pending[b.done]
 		go func() {
-			id, err := resolveOnlineLyric(ctx, tr)
+			id, features, err := resolveOnlineLyric(ctx, tr)
 			a.post(func() {
 				if ctx.Err() != nil {
 					return
@@ -178,7 +218,7 @@ func (a *app) startLyricBatch(tracks []music.Track) {
 					return
 				}
 				b.done++
-				if _, ok := a.lyricStatus(tr); ok {
+				if a.lyricStatus(tr).pending {
 					switch {
 					case err != nil:
 						b.results[tr.ID] = N("Failed")
@@ -194,6 +234,7 @@ func (a *app) startLyricBatch(tracks []music.Track) {
 						b.stop()
 						return
 					default:
+						b.rememberFeatures(tr.ID, features)
 						b.matched++
 					}
 				}
