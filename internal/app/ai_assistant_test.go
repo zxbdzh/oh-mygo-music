@@ -24,6 +24,7 @@ func assistantTestApp(t *testing.T, handler http.HandlerFunc) (*app, *ui.Tester,
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	a := newTestApp()
+	a.extendedAI = true
 	a.settings.AIBaseURL, a.settings.AIModel, a.settings.AIChatModel = srv.URL, "base", "music-chat"
 	a.settings.AIEnabled = true
 	a.account = &music.Account{ID: "listener-A"}
@@ -41,6 +42,19 @@ func assistantTestApp(t *testing.T, handler http.HandlerFunc) (*app, *ui.Tester,
 		t.Fatal("assistant did not open in the drawer")
 	}
 	return a, tt, ch
+}
+
+// 旧版的模型配置不能让助理重新占用待播栏，直接请求该页签也应保留原视图。
+func TestMusicAssistantHiddenWithSavedModel(t *testing.T) {
+	a := newTestApp()
+	a.settings.AIEnabled, a.settings.AIChatModel = true, "saved-chat"
+	a.pl.Cue([]music.Track{song("1", "First")})
+	a.nowPlaying.Set(true)
+	a.npDrawer.Set(paneQueue)
+	a.choosePane(paneAssistant)
+	if a.npDrawer.Peek() != paneQueue || a.assistant.active != nil {
+		t.Fatal("hidden assistant replaced the queue")
+	}
 }
 
 // 自动提示只填入输入框；追问按聊天专用模型请求，写入磁盘的仅是已完成的问答。
@@ -194,6 +208,7 @@ func TestMusicAssistantDesignShortcut(t *testing.T) {
 // 未配置时直达 AI 设置，不能在没有地址的情况下发起请求。
 func TestMusicAssistantSetup(t *testing.T) {
 	a, _ := stagePreviewSong()
+	a.extendedAI = true
 	a.npPane.Set(paneLyrics)
 	a.settings.AIBaseURL = ""
 	tt := ui.NewTester(a.view, 760, 580)

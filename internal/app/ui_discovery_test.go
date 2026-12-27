@@ -36,6 +36,7 @@ func discoveryTestApp(t *testing.T, answer string) (*app, chan func(), chan stri
 	}))
 	t.Cleanup(srv.Close)
 	a := newTestApp()
+	a.extendedAI = true
 	a.settings.AIBaseURL, a.settings.AIModel = srv.URL, "base"
 	a.settings.AISearchModel, a.settings.AIOrganizeModel = "find", "sort"
 	return a, posts(a), requests

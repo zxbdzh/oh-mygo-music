@@ -287,7 +287,7 @@ func (a *app) searchField() {
 				// The query first, which Enter searches as typed.
 				first := Tf("Search for “%s”", q)
 				option("query", first, 500)
-				if canSearchKind(a.library, music.SearchTracks) || a.settings.SearchAll {
+				if a.extendedAI && (canSearchKind(a.library, music.SearchTracks) || a.settings.SearchAll) {
 					option("ai", T("Find songs with AI"), 500)
 				}
 				if s.query == q && len(s.items) > 0 {

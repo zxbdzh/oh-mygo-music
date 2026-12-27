@@ -176,6 +176,7 @@ func TestDJFrames(t *testing.T) {
 	defer i18n.SetLanguage(old)
 	i18n.SetLanguage(i18n.Chinese)
 	a, _ := stagePreviewSong()
+	a.extendedAI = true
 	a.npPane.Set(paneLyrics)
 	a.settings.AIEnabled = true
 	a.settings.AIBaseURL, a.settings.AIModel = "https://example.invalid", "music-assistant"

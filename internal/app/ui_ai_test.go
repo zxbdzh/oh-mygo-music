@@ -189,7 +189,7 @@ func TestAISettingsPageExists(t *testing.T) {
 	}
 }
 
-// 旧配置只需要默认模型；为助理单独填模型并测试时，不能改动收藏用的模型。
+// 旧配置只需要默认模型；修改收藏模型不应影响创作工具或清空已隐藏的助理配置。
 func TestAITaskModelSettings(t *testing.T) {
 	models := make(chan string, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -204,6 +204,7 @@ func TestAITaskModelSettings(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
 	a.settingsPage = "ai"
+	a.settings.AIChatModel = "saved-chat"
 	a.settings.AIBaseURL, a.settings.AIModel = srv.URL, "base"
 	if !a.settings.aiReady(" ") || a.settings.aiModel(" ") != "base" {
 		t.Fatal("missing default fallback")
@@ -214,23 +215,23 @@ func TestAITaskModelSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	settled(tt)
-	chat, ok := tt.AccessByRole(ui.RoleTextField, T("Music assistant"))
+	collection, ok := tt.AccessByRole(ui.RoleTextField, T("Playlist suggestions and adjustments"))
 	if !ok {
 		t.Fatal("missing task input")
 	}
-	r := chat.Bounds
+	r := collection.Bounds
 	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-	tt.Type("chat")
-	if err := tt.Click(Tf("Test %s", T("Music assistant"))); err != nil {
+	tt.Type("collect")
+	if err := tt.Click(Tf("Test %s", T("Playlist suggestions and adjustments"))); err != nil {
 		t.Fatal(err)
 	}
 	until(t, ch, func() bool { return !a.aiTesting })
-	if got := wait(t, models, "test connection"); got != "chat" {
+	if got := wait(t, models, "test connection"); got != "collect" {
 		t.Fatalf("tested model = %q", got)
 	}
 	var restored settings
 	data, err := json.Marshal(a.settings)
-	if err != nil || json.Unmarshal(data, &restored) != nil || restored.AIChatModel != "chat" || restored.aiModel(restored.AICollectionModel) != "base" {
+	if err != nil || json.Unmarshal(data, &restored) != nil || restored.AIChatModel != "saved-chat" || restored.AICollectionModel != "collect" || restored.aiModel(restored.AICardModel) != "base" {
 		t.Fatal("task override did not survive settings round-trip")
 	}
 }

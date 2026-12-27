@@ -17,6 +17,7 @@ func TestMusicAssistantFrames(t *testing.T) {
 	i18n.SetLanguage(i18n.Chinese)
 	t.Cleanup(func() { i18n.SetLanguage(old) })
 	a, _ := stagePreviewSong()
+	a.extendedAI = true
 	a.npPane.Set(paneLyrics)
 	a.pl.Seek(15900 * time.Millisecond)
 	a.account = &music.Account{ID: "preview"}
@@ -62,6 +63,7 @@ func TestMusicAssistantFrames(t *testing.T) {
 
 	i18n.SetLanguage(i18n.English)
 	b, _ := stagePreviewSong()
+	b.extendedAI = true
 	b.npPane.Set(paneLyrics)
 	b.account = &music.Account{ID: "preview"}
 	b.settings.AIEnabled, b.settings.RailWidth = true, 320

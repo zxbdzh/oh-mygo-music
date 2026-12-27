@@ -701,6 +701,7 @@ type app struct {
 	updates         bool  // the update plugin is used (useUpdater)
 	shareTokenDraft string
 	aiKeyDraft      *ui.Signal[string]
+	extendedAI      bool // 助理、DJ、找歌和整理暂不开放，已有模型配置不能重新开启入口。
 	assistant       musicAssistant
 	dj              *personalDJ
 	djOpen          *ui.Signal[bool]
@@ -957,7 +958,9 @@ func Run() error {
 		a.loadMVLogin()
 		if path, err := preferencesPath(); err == nil {
 			a.aiPrefs = newPreferenceStore(path)
-			a.assistant.load(filepath.Join(filepath.Dir(path), "ai-chats.json"))
+			if a.extendedAI {
+				a.assistant.load(filepath.Join(filepath.Dir(path), "ai-chats.json"))
+			}
 		}
 		if overrides, err := betterlyrics.NewOverrideStore(userDataDir("betterlyrics-lyrics.json")); err != nil {
 			log.Printf("loading BetterLyrics lyric overrides: %v", err)

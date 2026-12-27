@@ -332,6 +332,11 @@ func TestSmartFrames(t *testing.T) {
 	settled(prefs)
 	saveFrame(t, dir, "smart-profile.png", prefs.Image())
 	a.aiProfiles.open.Set(false)
+	a.settingsPage, a.aiModelsOpen = "ai", true
+	a.settings.AIChatModel = "saved-chat"
+	models := ui.NewTester(a.settingsView, 880, 940)
+	settled(models)
+	saveFrame(t, dir, "smart-models.png", models.Image())
 	a.settingsQuery = T("Smart collection")
 	bump(a.settingsRev)
 	settled(prefs)

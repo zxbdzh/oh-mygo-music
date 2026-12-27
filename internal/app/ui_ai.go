@@ -412,12 +412,14 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 		row(T("Web Search"), T("How the suggestion may look the song up: the service's own search, or an app-side search API. Searching sends the song's name, artists and album only."), func() {
 			names := []string{T("Off"), T("Service's own"), "Tavily", "AnySearch"}
 			values := []string{"off", "native", "tavily", "anysearch"}
-			chosen := ui.NewSignal(names[0])
+			selected := names[0]
 			for index, value := range values {
 				if value == s.AIWebProvider || (s.AIWebProvider == "" && value == "off") {
-					chosen.Set(names[index])
+					selected = names[index]
+					break
 				}
 			}
+			chosen := ui.NewSignal(selected)
 			glassSelect(chosen, names).Key("ai-web-provider").Label(T("Web Search")).Style(style.Width(170)).OnChange(func() {
 				for index, name := range names {
 					if name == chosen.Peek() {
@@ -643,33 +645,31 @@ func (a *app) aiModelSettings(row settingsRow) {
 	if !a.aiModelsOpen {
 		return
 	}
-	for _, task := range []struct {
-		label string
-		model *string
-	}{
-		{T("Playlist suggestions and adjustments"), &s.AICollectionModel},
-		{T("Music assistant"), &s.AIChatModel},
-		{T("Personal DJ"), &s.AIDJModel},
-		{T("AI song search"), &s.AISearchModel},
-		{T("Playlist organization"), &s.AIOrganizeModel},
-		{T("Lyric card design"), &s.AICardModel},
-		{T("Stage colors"), &s.AIPaletteModel},
-	} {
-		row(task.label, "", func() {
-			ui.Row().Key(task.label).Style(style.Width(320), style.MaxWidth(style.Percent(86)), style.Gap(6), style.Align(style.Center)).Children(func() {
-				in := draftInput(task.model)
-				in.Placeholder(T("Default model")).Label(task.label).Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.FontSize(13))
+	modelRow := func(label string, model *string) {
+		row(label, "", func() {
+			ui.Row().Key(label).Style(style.Width(320), style.MaxWidth(style.Percent(86)), style.Gap(6), style.Align(style.Center)).Children(func() {
+				in := draftInput(model)
+				in.Placeholder(T("Default model")).Label(label).Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.FontSize(13))
 				in.OnChange(func() {
 					a.settings.save()
 					bump(a.settingEditsRev)
 				})
-				actionButton(T("Test")).Label(Tf("Test %s", task.label)).Disabled(func() bool {
+				actionButton(T("Test")).Label(Tf("Test %s", label)).Disabled(func() bool {
 					a.settingEditsRev.Get()
-					return a.aiTesting || !s.aiReady(*task.model)
-				}).OnClick(func() { a.testAIConnection(*task.model) })
+					return a.aiTesting || !s.aiReady(*model)
+				}).OnClick(func() { a.testAIConnection(*model) })
 			})
 		})
 	}
+	modelRow(T("Playlist suggestions and adjustments"), &s.AICollectionModel)
+	if a.extendedAI {
+		modelRow(T("Music assistant"), &s.AIChatModel)
+		modelRow(T("Personal DJ"), &s.AIDJModel)
+		modelRow(T("AI song search"), &s.AISearchModel)
+		modelRow(T("Playlist organization"), &s.AIOrganizeModel)
+	}
+	modelRow(T("Lyric card design"), &s.AICardModel)
+	modelRow(T("Stage colors"), &s.AIPaletteModel)
 }
 
 func (a *app) testAIConnection(override string) {

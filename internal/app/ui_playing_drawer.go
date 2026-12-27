@@ -15,7 +15,7 @@ func drawerPane(pane int) bool {
 func (a *app) drawerAvailable(tr *music.Track, pane int) bool {
 	switch pane {
 	case paneAssistant:
-		return tr != nil && tr.ShowID == ""
+		return a.extendedAI && tr != nil && tr.ShowID == ""
 	case paneComments:
 		return tr != nil && a.trackLib(tr).can("comments")
 	case paneSimilar:
