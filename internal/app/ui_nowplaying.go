@@ -1592,10 +1592,20 @@ func (a *app) lyricsPane(tr *music.Track, h float32) {
 		}
 		return next
 	}, func(next, _ lyricUpdate) { visible.Set(next) })
+	// 动画随歌词栏存活，和声边界、翻词和布局重建不能重复触发入场。
+	voice := newContentMotion()
+	previous := ""
+	handoff := func(agent string, dx float32) contentMotion {
+		if previous != "" && agent != previous && a.ps.playing.Peek() && !reading.Peek() {
+			voice.enter(dx)
+		}
+		previous = agent
+		return voice
+	}
 	ui.Dynamic(func() {
 		visible.Get()
 		a.ps.lyricsRev.Get()
-		a.lyricsPaneView(tr, h, tick, follow, hot, menuOpen)
+		a.lyricsPaneView(tr, h, tick, follow, hot, menuOpen, handoff)
 	})
 }
 
@@ -1628,7 +1638,7 @@ func (a *app) emptyLyricsView(tr *music.Track, ink mygostyle.Color) {
 }
 
 // lyricsPaneView 画出歌词栏；每次重建都会为下一句或下一条热评预约重建。
-func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int], follow *ui.Animated, hot, menuOpen *ui.Signal[bool]) {
+func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int], follow *ui.Animated, hot, menuOpen *ui.Signal[bool], handoff func(string, float32) contentMotion) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	lines = a.displayedLyrics(tr, lines)
@@ -1705,7 +1715,7 @@ func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int], f
 	}
 	defer a.quietCard(dim, h*0.18)
 	font := min(float32(36), max(24, ui.Current().Size().Get().Width*0.028))
-	a.timedLines(scroll, func() []lyrics.Line { return lines }, func() int { return cur }, linesStyle{height: h, size: font, weight: 700, lineHeight: 1.25, shadow: mv, lyricTiming: true, centerLine: !mv, interlude: interlude, reading: reading, menuOpen: menuOpen}, func() bool { return quiet }, nil)
+	a.timedLines(scroll, func() []lyrics.Line { return lines }, func() int { return cur }, linesStyle{height: h, size: font, weight: 700, lineHeight: 1.25, shadow: mv, lyricTiming: true, centerLine: !mv, interlude: interlude, reading: reading, menuOpen: menuOpen, handoff: handoff}, func() bool { return quiet }, nil)
 	ui.Show(reading.Get, func() {
 		// 右下角的小圆钮，只留准星：不压歌词行的开头，停下滚动后淡下去。
 		label := T("Back to Current Line")
@@ -1726,6 +1736,7 @@ type linesStyle struct {
 	shadow      bool
 	lyricTiming bool // 播客字幕复用此视图，但不能套用歌曲歌词偏移。
 	centerLine  bool
+	handoff     func(string, float32) contentMotion
 	interlude   bool
 	reading     *ui.Signal[bool]
 	menuOpen    *ui.Signal[bool]
@@ -1836,6 +1847,17 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 		left, right = duetAgents(linesFn())
 		pos = a.lyricPosition()
 	}
+	var incoming contentMotion
+	if i := curFn(); left != "" && i >= 0 && i < len(linesFn()) && !st.interlude && st.handoff != nil {
+		l := linesFn()[i]
+		if !l.IsChorus && (l.AgentID == left || l.AgentID == right) && !lyrics.IsCredit(l.Text) {
+			dx := float32(-7)
+			if l.AgentID == right {
+				dx = 7
+			}
+			incoming = st.handoff(l.AgentID, dx)
+		}
+	}
 
 	black := mygostyle.RGB(0, 0, 0)
 	scroll.Mask(ui.Mask{Image: ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
@@ -1856,7 +1878,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 				singing, harmony := false, false
 				if st.lyricTiming {
 					align = mygostyle.Center
-					if left != "" && !l.IsChorus {
+					if left != "" && !l.IsChorus && !lyrics.IsCredit(l.Text) {
 						switch l.AgentID {
 						case left:
 							align = mygostyle.Start
@@ -1916,6 +1938,9 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 				if scale != nil {
 					line.Style(ui.LivePose(ui.AnimatedPose{Scale: scale}))
 				}
+				if left != "" && align != mygostyle.Center && curFn() == i {
+					incoming.apply(line)
+				}
 
 				line.Children(func() {
 					ui.Show(func() bool { return follow.Get() == i }, func() {
@@ -1926,6 +1951,10 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 						mygostyle.Align(align), mygostyle.TextAlign(align), mygostyle.Gap(6),
 						ui.LiveOpacity(alpha),
 					)
+					// 收在歌词栏中间，两位歌手沿内侧边沿对齐；合唱和未标声部的行仍共用中线。
+					if left != "" && align != mygostyle.Center {
+						text.Style(mygostyle.AlignSelf(mygostyle.Center), mygostyle.Width(mygostyle.Percent(66)), mygostyle.Gap(4))
+					}
 					// 当前句保持清晰，暂停、翻词或悬停时也清除模糊。
 					var soft *ui.Animated
 					if st.lyricTiming {
@@ -2008,7 +2037,12 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 												})
 												attrs := []mygostyle.Attr{
 													mygostyle.TextColor(func() mygostyle.Color {
-														return a.readingInk().Alpha(0.38 + 0.62*float32(step.Get())/20)
+														base := float32(.38)
+														if left != "" && !background && align != mygostyle.Center {
+															// 对唱交叠时，新声部的起音不能比上一句的译文还暗。
+															base = .62
+														}
+														return a.readingInk().Alpha(base + (1-base)*float32(step.Get())/20)
 													}),
 													// 唱到的词上浮，长音再放大。
 													ui.LivePose(func() mygostyle.Transform { return e.pose(w, wpos.Get(), st.size) }),
@@ -2043,7 +2077,11 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 								vocal(l, main, on.Get, alpha, false)
 								continue
 							}
-							label := ui.Text(values[k]).Style(mygostyle.FontSize(size), mygostyle.FontWeight(600), mygostyle.TextColor(a.readingInk().Alpha(alpha)))
+							weight := mygostyle.Weight(500)
+							if k == romanLayer {
+								weight = 400
+							}
+							label := ui.Text(values[k]).Style(mygostyle.FontSize(size), mygostyle.FontWeight(weight), mygostyle.TextColor(a.readingInk().Alpha(alpha)))
 							if soft != nil {
 								label.Style(mygostyle.Blur(func() float32 { return min(1, soft.Get()*0.4) }))
 							}
@@ -2054,13 +2092,13 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 									continue
 								}
 								live := bg.At <= pos && pos < bg.End
-								opacity := float32(.45)
+								opacity := float32(.38)
 								if live {
-									opacity = .92
+									opacity = .78
 								}
 								small := st
-								small.size = st.size * .65
-								small.weight = 550
+								small.size = max(13, st.size*.58)
+								small.weight = 450
 								ui.Column().Key(j).Style(mygostyle.Align(align), mygostyle.TextAlign(align)).Children(func() {
 									vocal(bg, small, func() bool { return live }, opacity, true)
 								})
