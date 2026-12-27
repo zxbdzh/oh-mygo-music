@@ -677,3 +677,9 @@ func menuNodes(tt *ui.Tester) []ui.AccessInfo {
 	}
 	return nodes
 }
+
+// 侧栏导航项增多后，靠后的歌单行落到可见区外；点它们前先滚到底。
+func scrollSidebarToBottom(tt *ui.Tester, a *app) {
+	a.navScroll.ScrollTo(0, a.navScroll.MaxY())
+	tt.Frame()
+}

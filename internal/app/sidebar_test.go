@@ -226,6 +226,7 @@ func TestSidebarPlaylistCollapse(t *testing.T) {
 
 			tt.Key(0, ui.KeyEnter)
 			tt.Frame()
+			scrollSidebarToBottom(tt, a)
 			if err := tt.Click(tc.row); err != nil {
 				t.Fatalf("the restored playlist cannot be opened: %v", err)
 			}

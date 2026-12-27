@@ -79,6 +79,7 @@ func TestUnsavePlaylistFromSidebar(t *testing.T) {
 	a.playlists["20"] = &music.Playlist{ID: "20", Name: "飙升榜", Saved: true}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
+	scrollSidebarToBottom(tt, a)
 	if err := tt.RightClick("飙升榜"); err != nil {
 		t.Fatal(err)
 	}
