@@ -58,11 +58,29 @@ func TestLyricLayersControls(t *testing.T) {
 	}
 	click(T("Customize this song"))
 	click(T("Romanization"))
-	click(Tf("Move up: %s", T("Translation")))
-	click(T("Translation") + " · " + T("Opacity"))
-	if err := chooseMenuItem(tt, "90%"); err != nil {
-		t.Fatal(err)
+	from := tabPoint(t, tt, Tf("Reorder: %s", T("Translation")))
+	to := tabPoint(t, tt, Tf("Reorder: %s", T("Romanization")))
+	tt.Press(from, 0)
+	tt.MoveTo(to)
+	settled(tt)
+	if v, _ := a.playbackLayers(a.pl.Current()); v.Order[1] != 1 {
+		t.Fatal("saved before dropping")
 	}
+	tt.Release(to)
+	settled(tt)
+	r, found := tt.Find(T("Translation") + " · " + T("Opacity"))
+	if !found {
+		t.Fatal("missing slider")
+	}
+	point := r.Center()
+	point.X = r.X + 10 + (r.W-20)*.875
+	tt.Press(r.Center(), 0)
+	tt.MoveTo(point)
+	settled(tt)
+	if v, _ := a.playbackLayers(a.pl.Current()); v.Alpha[2] != 70 || !tt.HasText("90%") {
+		t.Fatalf("preview committed or missing: %v", tt.Texts())
+	}
+	tt.Release(point)
 	settled(tt)
 	v, ok := a.playbackLayers(a.pl.Current())
 	if !ok || !v.Hidden[1] || v.Order[1] != 2 || v.Alpha[2] != 90 || tt.HasText("ame no machi") {
