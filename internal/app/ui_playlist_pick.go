@@ -56,13 +56,15 @@ func playlistMatch(query, name string) bool {
 // playlists: searchable for a long list, which a submenu overflowed, and
 // saying which playlists the songs are already in.
 type playlistPickState struct {
-	open   *ui.Signal[bool]
-	lib    *library
-	tracks []music.Track
-	pid    string // the playlist the songs are listed in, if any
-	query  string
-	box    ui.Element
-	offer  *collectionOffer
+	open      *ui.Signal[bool]
+	lib       *library
+	tracks    []music.Track
+	pid       string // the playlist the songs are listed in, if any
+	query     string
+	box       ui.Element
+	offer     *collectionOffer
+	groupName string
+	valid     func() bool
 }
 
 // openPlaylistPick asks which playlist to put tracks in.
@@ -183,17 +185,21 @@ func (a *app) playlistPickView() {
 				// 行高 56：高度取整行数，最后一行才不会被切成半截。
 				return max(56, float32(int(min(520, max(1, c.Size().Get().Height-240))/56))*56)
 			})).Children(func() {
-				if lib.can("createPlaylist") && lib == a.library && len(d.tracks) == 1 &&
+				if lib.can("createPlaylist") && lib == a.library && (len(d.tracks) == 1 || d.groupName != "") &&
 					(query == "" || playlistMatch(query, T("New Playlist…"))) {
 					shown++
 					a.playlistPickRow(p, "new", iconPlus, "", T("New Playlist…"), "", false).OnClick(func() {
-						if d.offer != nil && !d.offer.valid() {
+						if d.valid != nil && !d.valid() || d.offer != nil && !d.offer.valid() {
 							return
 						}
 						tr := d.tracks[0]
 						ensureSignal(&d.open).Set(false)
 						a.newPlaylist(&tr)
 						a.naming.offer = d.offer
+						if d.groupName != "" {
+							a.naming.name, a.naming.valid = d.groupName, d.valid
+							a.naming.add, a.naming.batch = nil, d.tracks
+						}
 					})
 				}
 				choices, recent := a.playlistTargets(lib, query)
@@ -210,6 +216,11 @@ func (a *app) playlistPickView() {
 						note = Tf("%d songs", pl.TrackCount)
 					}
 					a.playlistPickRow(p, pl.ID, iconPlaylist, pl.ImageURL, pl.Name, note, added).OnClick(func() {
+						if d.valid != nil && (!d.valid() || a.editable(pl.ID) == nil) {
+							d.open.Set(false)
+							a.say(T("The playlist changed. Open it again."))
+							return
+						}
 						pid := pl.ID
 						tracks := slices.Clone(d.tracks)
 						ensureSignal(&d.open).Set(false)

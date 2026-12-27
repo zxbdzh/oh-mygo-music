@@ -576,6 +576,9 @@ func (a *app) queuePlaylistItem(m *ui.Menu, lib *library, id string) {
 func (a *app) playlistMenu(m *ui.Menu, pl *music.Playlist) {
 	id := pl.ID
 	a.queuePlaylistItem(m, a.library, id)
+	if loaded := a.playlists[id]; loaded != nil && len(loaded.Tracks) > 0 && !isBooks(a.library) {
+		m.Item(T("Organize with AI…")).Icon(menuIcon(iconSparkles)).OnClick(func() { a.openOrganizer(loaded) })
+	}
 	mine := a.editable(id)
 	if mine == nil {
 		if a.isSaved(pl) && a.can("savePlaylist") {

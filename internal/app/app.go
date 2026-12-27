@@ -523,6 +523,7 @@ type app struct {
 	// cross 是“全部来源”这次搜索的分组结果；epoch 用来丢弃上一轮的迟到响应。
 	cross      *crossSearch
 	discovery  *songDiscovery
+	organizer  playlistOrganizer
 	crossEpoch uint64
 
 	// recognition 是听歌识曲面板与它背后的一轮；识别与采集可注入假实现测试。
@@ -618,6 +619,7 @@ type app struct {
 	clearStatsConfirm bool
 	trackSelect       trackSelectState
 	playlistBatchBusy bool
+	playlistRetry     *ui.Toast
 	playlistPick      playlistPickState
 	// capabilitiesOpen 记录设置页中展开的来源，避免停用来源点击后状态随重绘丢失。
 	capabilitiesOpen       map[string]bool
@@ -1096,6 +1098,7 @@ func Run() error {
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
 		a.assistant.stop()
+		a.organizer.stop()
 		if d := a.discovery; d != nil && d.cancel != nil {
 			d.cancel()
 		}

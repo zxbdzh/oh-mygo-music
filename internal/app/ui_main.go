@@ -190,6 +190,7 @@ func (a *app) mainView() {
 	a.signInDialog(a.pal)
 	a.listeningDialog()
 	a.installDialog(a.pal)
+	a.organizerDialog()
 	a.playlistNameDialog()
 	a.aiSuggestionDialog()
 	a.aiRefineDialog()
@@ -217,6 +218,10 @@ func (a *app) mainView() {
 	// AI 写入结果可能晚于界面构建，和普通提示一起订阅，避免等到下一次切页才出现。
 	ui.Dynamic(func() {
 		a.toastRev.Get()
+		if a.playlistRetry != nil {
+			c.AddToast(*a.playlistRetry)
+			a.playlistRetry = nil
+		}
 		if a.aiToast != nil {
 			c.AddToast(*a.aiToast)
 			a.aiToast = nil

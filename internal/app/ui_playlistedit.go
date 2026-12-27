@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/i18n"
 	"mygo-music/internal/music"
 )
 
@@ -24,6 +25,8 @@ type nameDialog struct {
 	add    *music.Track     // the song to add to the playlist made, if any
 	busy   *ui.Signal[bool] // the source is making the playlist
 	offer  *collectionOffer
+	batch  []music.Track
+	valid  func() bool
 }
 
 // deleteDialog asks whether to delete one of the listener's playlists.
@@ -204,6 +207,11 @@ func (a *app) submitName() {
 	name := strings.TrimSpace(d.name)
 	lib := a.library
 	busy := ensureSignal(&d.busy)
+	if d.valid != nil && !d.valid() {
+		d.open.Set(false)
+		a.say(T("The playlist changed. Open it again."))
+		return
+	}
 	if name == "" || busy.Peek() {
 		return
 	}
@@ -233,6 +241,7 @@ func (a *app) submitName() {
 	}
 	busy.Set(true)
 	add, offer, account := d.add, d.offer, lib.listener()
+	batch, epoch := d.batch, lib.pageEpoch
 	if offer != nil && (lib != offer.lib || !offer.valid()) {
 		busy.Set(false)
 		return
@@ -241,7 +250,7 @@ func (a *app) submitName() {
 		pl, err := answered(lib.src.CreatePlaylist(name))
 		a.post(func() {
 			busy.Set(false)
-			if lib.listener() != account {
+			if lib.listener() != account || len(batch) > 0 && (lib != a.library || !a.libraryCurrent(lib, epoch)) {
 				return
 			}
 			if err != nil {
@@ -255,7 +264,9 @@ func (a *app) submitName() {
 			pl.Tracks = nil
 			lib.playlists[pl.ID] = pl
 			a.open(route{page: pagePlaylist, src: lib.id, id: pl.ID})
-			if add != nil {
+			if len(batch) > 0 {
+				a.batchPlaylistTracks(lib, pl.ID, batch, false)
+			} else if add != nil {
 				a.addToWithLearning(lib, pl.ID, add, offer == nil || offer.remember)
 			}
 		})
@@ -439,6 +450,7 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 	at, succeeded, failed := 0, 0, 0
 	removed := map[string]bool{}
 	var firstErr error
+	var retry []music.Track
 	var next func()
 	next = func() {
 		current := a.libraryCurrent(lib, epoch) && lib.listener() == listener
@@ -470,6 +482,18 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 			}
 			if firstErr != nil && current {
 				a.problem(lib, firstErr, message)
+				if len(retry) > 0 {
+					// 仅由用户重试未确认成功的添加；切换账号后旧提示不能再写入。
+					a.playlistRetry = &ui.Toast{Title: message, Action: T("Retry failed songs"), Timeout: 10 * time.Second, OnAction: func() {
+						if !a.libraryCurrent(lib, epoch) || lib.listener() != listener || lib != a.library || a.editable(pid) == nil {
+							a.say(T("The playlist changed. Open it again."))
+							return
+						}
+						a.batchPlaylistTracks(lib, pid, retry, false)
+					}}
+					bump(a.toastRev)
+					return
+				}
 			}
 			a.say(message)
 			return
@@ -489,6 +513,9 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 				at++
 				if err != nil {
 					failed++
+					if !remove && (tr.Source == "" || tr.Source == lib.id) {
+						retry = append(retry, tr)
+					}
 					if firstErr == nil {
 						firstErr = err
 					}
@@ -595,6 +622,9 @@ func (a *app) playlistNameDialog() {
 		panel.Style(style.Width(360), style.Padding(24), style.Radius(18), style.Gap(16),
 			style.Background(p.bg), style.BorderWidth(1), style.BorderColor(p.hairline), style.Shadow(style.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: style.RGBA(0, 0, 0, 0.4)})).Style(style.Enter(style.Scale(0.94)), style.Exit(style.Scale(0.96)), ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}))
 		title, action := T("New Playlist"), T("Create")
+		if len(d.batch) > 0 {
+			action = Tf("Create and add %s", i18n.Songs(len(d.batch)))
+		}
 		if d.rename != "" {
 			title, action = T("Rename Playlist"), T("Save")
 		}
