@@ -152,3 +152,81 @@ func TestCollectionQueuePartial(t *testing.T) {
 		t.Fatal("group undo did not follow the original writes")
 	}
 }
+
+// 音源已把歌加入目标歌单，但写入回执报错；不能先报失败，也不能重发或误撤销。
+func TestCollectionQueueLostReceipt(t *testing.T) {
+	a, ch := smartApp(t, `{"choices":[{"playlist_id":"a","confidence":0.99}]}`)
+	tr := song("one", "One")
+	var written []music.Track
+	reads := 0
+	fake(a).addTo = func(pid string, ids []string) error {
+		written = append(written, tr)
+		return errors.New("invalid response after update")
+	}
+	a.autoSuggestPlaylist(a.library, tr)
+	until(t, ch, func() bool { return a.aiBar.offer != nil })
+	fake(a).playlist = func(pid string) (*music.Playlist, error) {
+		reads++
+		return &music.Playlist{ID: pid, Tracks: written}, nil
+	}
+	o := a.aiBar.offer
+	a.addChoice(o, "a")
+	until(t, ch, func() bool { return len(a.collections.writes) == 0 })
+	j := a.collectionJob(a.library, tr.ID, "a")
+	if j.state != collectDone || !o.added["a"] || !a.plMembers["a"][tr.ID] || len(written) != 1 || reads != 1 {
+		t.Fatalf("source contains %d, reads=%d, queue=%s, added=%v", len(written), reads, j.status(), o.added["a"])
+	}
+	if a.aiToast == nil || a.aiToast.OnAction != nil {
+		t.Fatal("missing receipt or unsafe undo after reconciliation")
+	}
+}
+
+// 已在前面页查到歌曲就能确认成功，最后一页不可用不应抹掉命中。
+func TestCollectionQueueVerifyMatch(t *testing.T) {
+	a := editTestApp()
+	tr := song("one", "One")
+	j := &collectionWrite{row: a.collectionRow(a.library, tr, music.Playlist{}), pid: "11"}
+	fake(a).playlist = func(id string) (*music.Playlist, error) {
+		return &music.Playlist{ID: id, TrackCount: 3, Tracks: []music.Track{song("other", "Other")}}, nil
+	}
+	fake(a).playlistTracks = func(id string, offset int) (*music.Page, error) {
+		if offset != 1 {
+			return nil, errors.New("unavailable tail")
+		}
+		return &music.Page{More: true, Tracks: []music.Track{tr}}, nil
+	}
+	if found, err := j.verify(true); err != nil || !found {
+		t.Fatalf("lost verified membership: found=%v err=%v", found, err)
+	}
+}
+
+// 回查不完整时不能当成写入失败；点重试也得先核对，已有歌曲不能再写一次。
+func TestCollectionQueueUnconfirmed(t *testing.T) {
+	a, ch := smartApp(t, "{}")
+	tr := song("one", "One")
+	writes, reads := 0, 0
+	fake(a).addTo = func(string, []string) error {
+		writes++
+		return errors.New("invalid response")
+	}
+	fake(a).playlist = func(pid string) (*music.Playlist, error) {
+		reads++
+		item := tr
+		if reads == 1 {
+			item.Source = "another"
+		}
+		return &music.Playlist{ID: pid, TrackCount: 20, Tracks: []music.Track{item}}, nil
+	}
+	without(a, "playlistTracks")
+	a.addTo(a.library, "a", &tr)
+	until(t, ch, func() bool { return len(a.collections.writes) == 0 })
+	j := a.collectionJob(a.library, tr.ID, "a")
+	if !j.unconfirmed || a.plMembers["a"][tr.ID] || writes != 1 {
+		t.Fatal("incomplete read treated as a definitive result")
+	}
+	a.retryCollection(j)
+	until(t, ch, func() bool { return len(a.collections.writes) == 0 })
+	if j.unconfirmed || j.state != collectDone || !a.plMembers["a"][tr.ID] || writes != 1 || reads != 2 {
+		t.Fatalf("state=%s writes=%d reads=%d", j.status(), writes, reads)
+	}
+}

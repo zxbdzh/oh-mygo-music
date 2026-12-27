@@ -19,6 +19,8 @@ var zhCN = map[string]string{
 	"Review %s": "查看推荐：%s",
 	"Retry %s": "重试：%s",
 	"Network paused": "等待网络",
+	"Not verified": "待核实",
+	"Couldn't verify the playlist. Check the collection queue.": "暂时无法确认是否已添加，请到收藏队列查看。",
 
 	"Right-click to manage playlists":                         "右键管理收藏歌单",
 	"In playlists: %d":                                        "已确认加入 %d 个歌单",

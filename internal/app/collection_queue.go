@@ -55,6 +55,7 @@ type collectionWrite struct {
 	pid, name     string
 	state         collectionStatus
 	check, paused bool
+	unconfirmed   bool
 	perform       func() error
 	finish        func(error)
 }
@@ -251,18 +252,31 @@ func (j *collectionWrite) verify(paged bool) (bool, error) {
 	if pl.ID != "" && pl.ID != j.pid {
 		return false, errNoAnswer
 	}
-	tracks := pl.Tracks
-	if len(tracks) < pl.TrackCount {
-		pager, ok := r.lib.src.(music.PlaylistPager)
+	// 跨页只找这首歌，已命中就不再让后面页的失败推翻结果。
+	matches := func(tr music.Track) bool {
+		return tr.ID == r.track.ID && (tr.Source == "" || tr.Source == r.lib.id)
+	}
+	if slices.ContainsFunc(pl.Tracks, matches) {
+		return true, nil
+	}
+	pager, ok := r.lib.src.(music.PlaylistPager)
+	for offset := len(pl.Tracks); offset < pl.TrackCount; {
 		if !ok || !paged {
 			return false, errNoAnswer
 		}
-		tracks, err = remainingPlaylist(pager, j.pid, r.lib.id, slices.Clone(tracks), pl.TrackCount)
+		page, err := answered(pager.PlaylistTracks(j.pid, offset))
 		if err != nil {
 			return false, err
 		}
+		if slices.ContainsFunc(page.Tracks, matches) {
+			return true, nil
+		}
+		if len(page.Tracks) == 0 || !page.More && offset+len(page.Tracks) < pl.TrackCount {
+			return false, errNoAnswer
+		}
+		offset += len(page.Tracks)
 	}
-	return slices.ContainsFunc(tracks, func(tr music.Track) bool { return tr.ID == r.track.ID && (tr.Source == "" || tr.Source == r.lib.id) }), nil
+	return false, nil
 }
 
 func collectionOffline(err error) bool {
@@ -277,6 +291,27 @@ func collectionOffline(err error) bool {
 		}
 	}
 	return false
+}
+
+// 写入报错后的核对只读，不自行补写；重试前核对则只有确认未收录才能继续写入。
+func (a *app) checkCollection(j *collectionWrite, writeErr error) {
+	j.state, j.check = collectChecking, true
+	paged := j.row.lib.can("playlistTracks")
+	go func() {
+		found, err := j.verify(paged)
+		a.post(func() {
+			j.unconfirmed = err != nil && j.row.track.ID != ""
+			switch {
+			case err != nil || found || !j.row.valid(a):
+				a.endCollectionWrite(j, err)
+			case writeErr != nil:
+				a.endCollectionWrite(j, writeErr)
+			default:
+				j.check, j.state = false, collectWaiting
+				a.pumpCollections()
+			}
+		})
+	}()
 }
 
 func (a *app) pumpCollections() {
@@ -301,20 +336,7 @@ func (a *app) pumpCollections() {
 			continue
 		}
 		if j.check {
-			j.state = collectChecking
-			paged := lib.can("playlistTracks")
-			go func() {
-				found, err := j.verify(paged)
-				a.post(func() {
-					if err != nil || found || !j.row.valid(a) {
-						a.endCollectionWrite(j, err)
-						return
-					}
-					j.check = false
-					j.state = collectWaiting
-					a.pumpCollections()
-				})
-			}()
+			a.checkCollection(j, nil)
 			continue
 		}
 		j.state = collectWriting
@@ -372,7 +394,7 @@ func (a *app) collectionReceipt(o *collectionOffer, name string) {
 func (a *app) endCollectionWrite(j *collectionWrite, err error) {
 	q := &a.collections
 	r := j.row
-	if r.valid(a) && err != nil && collectionOffline(err) {
+	if r.valid(a) && err != nil && !j.unconfirmed && collectionOffline(err) {
 		if r.list.ID != "" && !j.check {
 			j.finish(err)
 		}
@@ -388,6 +410,13 @@ func (a *app) endCollectionWrite(j *collectionWrite, err error) {
 				}
 			})
 		})
+		return
+	}
+	// 插件可能在平台已收录后才报回执解析错误。明确的权限或配置错误仍走原提示。
+	if err != nil && !j.check && r.track.ID != "" && r.valid(a) && !a.quitting &&
+		!errors.Is(err, music.ErrSignIn) && !errors.Is(err, music.ErrSetup) && !errors.Is(err, music.ErrUnsupported) {
+		a.checkCollection(j, err)
+		bump(a.aiRev)
 		return
 	}
 	q.writes = slices.DeleteFunc(q.writes, func(v *collectionWrite) bool { return v == j })

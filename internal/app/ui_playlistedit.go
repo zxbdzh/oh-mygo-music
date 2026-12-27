@@ -418,6 +418,8 @@ func (a *app) enqueueSong(lib *library, pid string, tr *music.Track, check bool,
 			lib.setMember(pid, track.ID, true)
 			a.rememberPlaylistAdd(lib, pid)
 			a.playlistChanged(lib, pid)
+		} else if j.unconfirmed {
+			a.actionFailed(lib, err, T("Couldn't verify the playlist. Check the collection queue."), "Check Playlist")
 		} else {
 			a.actionFailed(lib, err, T("Couldn't add it to the playlist. Try again later."), "Add to Playlist")
 		}

@@ -246,6 +246,9 @@ func (j *collectionWrite) status() string {
 	case collectDone:
 		return T("Added")
 	case collectFailed:
+		if j.unconfirmed {
+			return T("Not verified")
+		}
 		return T("Failed")
 	case collectChecking:
 		return T("Checking…")
