@@ -150,6 +150,7 @@ func (a *app) stageView(tr *music.Track, accent mygostyle.Color, tick *ui.Signal
 	}
 	// 歌词、译文、热评和前奏共用校准后的时间；音频进度条仍读播放器。
 	style := look.Style
+	preparing := a.stageWeb.open && !a.stageWeb.presented
 	pos := a.lyricPosition()
 	cur := lyrics.Index(lines, pos)
 	// Under a hot comment there is nothing to move: the quiet asks for
@@ -158,7 +159,7 @@ func (a *app) stageView(tr *music.Track, accent mygostyle.Color, tick *ui.Signal
 		lead := 80 * time.Millisecond
 		wait := 0 * time.Second
 		switch {
-		case c.Preferences().ReduceMotion:
+		case preparing || c.Preferences().ReduceMotion:
 			wait = time.Duration(float64(stageBoundaryWait(lines, cur, pos)) / max(0.5, pl.Speed()))
 		case (style == "fume" || style == "cadenza") && cur >= 0 && pos < lines[cur].End+900*time.Millisecond:
 			wait = time.Second / 30 // 逐字发光要跟上，按 30 帧预约
@@ -178,7 +179,7 @@ func (a *app) stageView(tr *music.Track, accent mygostyle.Color, tick *ui.Signal
 		}
 		quietUnder(ui.Box().Key("sung").Lang(lang).Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0), mygostyle.Overflow(mygostyle.Clip)).PassThrough(true), dim).Children(func() {
 			// 暂停在换句点时媒体时间不再前进，上一句会一直叠在当前句上。
-			if pl.Playing() && cur > 0 && !c.Preferences().ReduceMotion && style != "fume" && style != "cadenza" {
+			if !preparing && pl.Playing() && cur > 0 && !c.Preferences().ReduceMotion && style != "fume" && style != "cadenza" {
 				gone := float32((pos - lines[cur].At).Seconds()) / 0.4
 				if gone < 1 {
 					a.stageLine(&lines[cur-1], pos, f, w, h, 1-easeOutCubic(gone), accent)
@@ -190,6 +191,11 @@ func (a *app) stageView(tr *music.Track, accent mygostyle.Color, tick *ui.Signal
 			case cur+1 < len(lines) && pos > lines[cur].End+time.Second && lines[cur+1].At-lines[cur].End > 4*time.Second:
 				// A long break before the next line.
 				a.interlude(tr, accent, pos, lines[cur].End, lines[cur+1].At)
+			case preparing:
+				// 首绘前直接显示完整一句，避免只看见半截逐字入场，也不必预排另一套特效。
+				ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Padding(0, 32), mygostyle.Justify(mygostyle.Center), mygostyle.Align(mygostyle.Center)).Children(func() {
+					ui.Text(lines[cur].Text).Style(mygostyle.FontSize(f), mygostyle.FontWeight(700), mygostyle.TextAlign(mygostyle.Center), mygostyle.TextColor(a.stagePalette.ink.primary))
+				})
 			case style == "fume":
 				// 底栏上方还有译文与下一句叠层，镜头区要让出这段，否则下一句的第二行会贴到译文上。
 				room := float32(84)

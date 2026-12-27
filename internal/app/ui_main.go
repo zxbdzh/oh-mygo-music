@@ -182,7 +182,6 @@ func (a *app) mainView() {
 		})
 		ui.Dynamic(func() { a.barHintRev.Get(); a.barHintView() })
 		ui.Dynamic(func() { a.aiSuggestOverlay(npCovered.Get()) })
-		ui.Dynamic(a.stageLoading)
 	})
 	a.backgroundTasksLayer()
 	// 评论写入可能要求登录，登录框须能接收点击，取消后仍回到原草稿。

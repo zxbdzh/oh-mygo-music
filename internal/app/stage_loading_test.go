@@ -69,14 +69,38 @@ func TestWebStageRetryLyrics(t *testing.T) {
 	}
 }
 
-// 网页舞台首帧前用整窗加载页盖住旧页面，首帧完成后同一次切歌不再重新出现。
-func TestStageLoadingCoversFirstPresentation(t *testing.T) {
+// 以前刚点律动就被整窗加载页挡住，网页尚未画好时也应能看歌词、切回原页。
+func TestStageLoadingKeepsLyricsAndControls(t *testing.T) {
+	a, lines := stagePreviewSong()
+	a.pl.Seek(15900 * time.Millisecond)
+	a.npPane.Set(paneLyrics)
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	a.stageWeb.open, a.stageWeb.opening = true, true
+	if err := tt.Click("Stage"); err != nil || a.npPane.Peek() != paneStage {
+		t.Fatalf("switch to stage: %v", err)
+	}
+	tt.MoveTo(ui.Point{X: 420, Y: 300})
+	tt.Advance(250 * time.Millisecond)
+	if _, ok := tt.Find(lines[2].Text); !ok {
+		t.Error("lost the current lyric while waiting for the stage")
+	}
+	if _, ok := tt.Find("Progress"); !ok {
+		t.Error("lost playback controls while waiting for the stage")
+	}
+	if err := tt.Click("Lyrics"); err != nil || a.npPane.Peek() != paneLyrics {
+		t.Fatalf("could not switch back before first paint: %v", err)
+	}
+}
+
+// 原生舞台只在首绘前标注准备状态，同一实例切歌不重新等待。
+func TestStageLoadingUntilFirstPresentation(t *testing.T) {
 	a, _ := stagePreviewSong()
 	a.stageWeb.open, a.stageWeb.opening = true, true
 	tt := ui.NewTester(a.view, 1200, 800)
 	settled(tt)
 	if _, ok := tt.Find(T("Preparing lyric stage…")); !ok {
-		t.Fatal("stage loading did not cover the first frame")
+		t.Fatal("stage did not announce preparation before first paint")
 	}
 	stageTestPresented(a)
 	tt.Frame()
@@ -95,14 +119,18 @@ func TestStageLoadingCoversFirstPresentation(t *testing.T) {
 	}
 }
 
-// 创建失败或用户马上离开律动时撤掉加载页，原生歌词仍可使用。
+// 创建失败仍能看当前句，立刻离开时不残留准备状态。
 func TestStageLoadingClearsOnFailureOrLeave(t *testing.T) {
-	a, _ := stagePreviewSong()
+	a, lines := stagePreviewSong()
+	a.pl.Seek(15900 * time.Millisecond)
 	a.stageWeb.open, a.stageWeb.opening = true, true
 	tt := ui.NewTester(a.view, 1200, 800)
 	settled(tt)
 	a.webStageFailure()
 	tt.Frame()
+	if _, ok := tt.Find(lines[2].Translation); !ok {
+		t.Fatal("lost native lyrics after the web stage failed")
+	}
 	if _, ok := tt.Find(T("Preparing lyric stage…")); ok {
 		t.Fatal("stage loading stayed after the web stage failed")
 	}
@@ -116,7 +144,7 @@ func TestStageLoadingClearsOnFailureOrLeave(t *testing.T) {
 	}
 }
 
-// 系统要求降低动效时，等待页保持静态，但仍在首帧后正常消失。
+// 降低动效时，暂停的原生舞台不应为等待首帧而反复刷新。
 func TestStageLoadingReduceMotionSettles(t *testing.T) {
 	a, _ := stagePreviewSong()
 	a.stageWeb.open = true
@@ -134,7 +162,7 @@ func TestStageLoadingReduceMotionSettles(t *testing.T) {
 	}
 }
 
-// MM_FRAMES 下导出深浅主题的等待页，核对封面、歌曲信息和遮罩边界。
+// MM_FRAMES 下检查首绘前的双语歌词、播控和舞台明暗。
 func TestStageLoadingFrames(t *testing.T) {
 	dir := framesDir(t)
 	previous := i18n.Language()
@@ -151,6 +179,8 @@ func TestStageLoadingFrames(t *testing.T) {
 		a.pl.Seek(15900 * time.Millisecond)
 		tt := ui.NewTesterWith(a.view, 1166, 756, ui.TesterOptions{Dark: sample.dark})
 		settled(tt)
+		tt.MoveTo(ui.Point{X: 500, Y: 300})
+		tt.Advance(250 * time.Millisecond)
 		saveFrame(t, dir, "stage-loading-"+sample.name+".png", tt.Image())
 	}
 }

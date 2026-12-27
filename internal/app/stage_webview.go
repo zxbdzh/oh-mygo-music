@@ -492,7 +492,8 @@ func (a *app) mountWebStage(tr *music.Track, w float32) bool {
 	if !a.stageControls.fullScreen {
 		ui.Box().Key("stage-top-drag").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Height(topBar())).DragWindow()
 	}
-	return s.ready
+	// ready 只代表能接收歌词，直到网页确认首绘才让它接替原生舞台。
+	return s.presented
 }
 
 // updateWebStage 把舞台时钟推给网页，返回下一次推送前要等的时长（0 表示不需要）。

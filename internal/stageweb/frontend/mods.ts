@@ -46,10 +46,13 @@ export async function activateMods() {
 	const ids: string[] = await fetch(new URL('manifest.json', base))
 		.then(response => response.json())
 		.catch(() => []);
-	for (const id of ids) {
+	// 本地协议每次请求都要跨进程。并行读取，但仍按清单顺序注册，避免改变样式顺序。
+	const clients = await Promise.allSettled(ids.map(id => import(/* @vite-ignore */ new URL(`${id}/client.mjs`, base).href)));
+	for (const [index, client] of clients.entries()) {
+		const id = ids[index];
 		try {
-			const client = await import(/* @vite-ignore */ new URL(`${id}/client.mjs`, base).href);
-			client.default?.(modApi(id));
+			if (client.status === 'rejected') throw client.reason;
+			client.value.default?.(modApi(id));
 		} catch (error) {
 			console.warn(`[mod] ${id} failed to activate`, error);
 		}

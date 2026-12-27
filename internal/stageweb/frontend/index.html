@@ -8,6 +8,8 @@
        script-src 不放 'unsafe-inline' 的话它们的内联脚本不会执行，画面全空。 -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob:; media-src 'none'; frame-src https:; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Oh MyGo Music</title>
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="../fonts/noto-serif-sc-chinese-simplified-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="../fonts/noto-serif-sc-chinese-simplified-500-normal.woff2">
   <style>
     @font-face{font-family:"Folia Noto Serif SC";src:url("../fonts/noto-serif-sc-chinese-simplified-400-normal.woff2") format("woff2");font-weight:400;font-display:swap}
     @font-face{font-family:"Folia Noto Serif SC";src:url("../fonts/noto-serif-sc-chinese-simplified-500-normal.woff2") format("woff2");font-weight:500 900;font-display:swap}

@@ -787,15 +787,14 @@ func regularPlayingPane(pane int) bool {
 	return pane != paneStage && pane != paneMV && pane != paneWall && pane != paneWallGrid
 }
 
-// 律动与 MV 只改变公共底栏的可见性，首帧遮罩和观看模式下不留下可点击的透明按钮。
+// 律动与 MV 只改变公共底栏的可见性，观看模式下不留下可点击的透明按钮。
 func (a *app) usesPlayerBar() bool {
 	if !a.nowPlaying.Get() || a.ps.track.Get() == nil {
 		return true
 	}
 	switch a.npPane.Get() {
 	case paneStage:
-		a.webStageRev.Get()
-		return a.stageControlsReady() && ensureSignal(&a.controlsVisible).Get()
+		return ensureSignal(&a.controlsVisible).Get()
 	case paneMV:
 		return a.mvControlsVisible()
 	}
@@ -817,18 +816,15 @@ func (a *app) nowPlayingBody(pane int, video bool, tr *music.Track, art *artwork
 		a.mvBody(tr, w, h, pointerIn, video)
 	case paneStage:
 		if !a.mountWebStage(tr, w) {
-			stage := ui.Column().Key("native-stage").Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0))
-			a.npMotion.apply(stage).Children(func() { a.stage(tr, accent) })
+			a.nativeStage(tr, accent)
 		}
-		if a.stageControlsReady() {
-			a.stageControlLayers(tr)
-		}
+		a.stageControlLayers(tr)
 	case paneWall:
 		a.wallPane(tr, w, h, pointerIn)
 	default:
 		a.songPlayingView(pane, tr, art, accent, w, h)
 	}
-	if pane == paneMV || pane == paneStage && a.stageControlsReady() {
+	if pane == paneMV || pane == paneStage {
 		ui.Show(func() bool { return a.npDrawer.Get() != 0 }, func() { a.nowPlayingDrawer(tr, w) })
 	}
 }

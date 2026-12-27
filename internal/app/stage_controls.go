@@ -26,10 +26,6 @@ func (a *app) playingToolsHeight() float32 {
 	return max(topBar(), 62)
 }
 
-func (a *app) stageControlsReady() bool {
-	return !a.stageWeb.open || a.stageWeb.failed || a.stageWeb.presented
-}
-
 func (a *app) setStageFullScreen(full bool) {
 	a.stageControls.fullScreen = full
 	bump(a.settingsRev)
