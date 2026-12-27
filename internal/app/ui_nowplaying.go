@@ -1563,17 +1563,28 @@ func (a *app) lyricsPane(tr *music.Track, h float32) {
 			ui.OnCleanup(ui.Current().After(3*time.Second, func() { rest.Set(true) }))
 		}
 	})
-	// 歌词逐句推进，靠定时信号让这一块重建，替代旧版每帧重跑视图。
+	// 换句会重建整栏。菜单打开期间延后刷新，关闭后直接跟上播放位置。
+	type lyricUpdate struct {
+		tick, seek, comments int
+		playing              bool
+	}
 	tick := ui.NewSignal(0)
-	ui.Dynamic(func() {
-		tick.Get()
-		a.ps.lyricsRev.Get()
-		a.ps.seekRev.Get()
-		a.ps.playing.Get()
-		if a.settings.HotComments {
-			a.comments.rev.Get()
+	menuOpen := ui.NewSignal(false)
+	visible := ui.NewSignal(lyricUpdate{})
+	ui.Watch(func() lyricUpdate {
+		if menuOpen.Get() {
+			return visible.Peek()
 		}
-		a.lyricsPaneView(tr, h, tick, follow, hot)
+		next := lyricUpdate{tick: tick.Get(), seek: a.ps.seekRev.Get(), playing: a.ps.playing.Get()}
+		if a.settings.HotComments {
+			next.comments = a.comments.rev.Get()
+		}
+		return next
+	}, func(next, _ lyricUpdate) { visible.Set(next) })
+	ui.Dynamic(func() {
+		visible.Get()
+		a.ps.lyricsRev.Get()
+		a.lyricsPaneView(tr, h, tick, follow, hot, menuOpen)
 	})
 }
 
@@ -1604,7 +1615,7 @@ func (a *app) emptyLyricsView(tr *music.Track, ink mygostyle.Color) {
 }
 
 // lyricsPaneView 画出歌词栏；每次重建都会为下一句或下一条热评预约重建。
-func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int], follow *ui.Animated, hot *ui.Signal[bool]) {
+func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int], follow *ui.Animated, hot, menuOpen *ui.Signal[bool]) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
 	lines = a.displayedLyrics(tr, lines)
@@ -1676,7 +1687,7 @@ func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int], f
 	}
 	defer a.quietCard(dim, h*0.18)
 	font := min(float32(36), max(24, ui.Current().Size().Get().Width*0.028))
-	a.timedLines(scroll, func() []lyrics.Line { return lines }, func() int { return cur }, linesStyle{height: h, size: font, weight: 700, lineHeight: 1.25, shadow: mv, lyricTiming: true, centerLine: !mv, interlude: interlude, reading: reading}, func() bool { return quiet }, nil)
+	a.timedLines(scroll, func() []lyrics.Line { return lines }, func() int { return cur }, linesStyle{height: h, size: font, weight: 700, lineHeight: 1.25, shadow: mv, lyricTiming: true, centerLine: !mv, interlude: interlude, reading: reading, menuOpen: menuOpen}, func() bool { return quiet }, nil)
 	ui.Show(reading.Get, func() {
 		// 右下角的小圆钮，只留准星：不压歌词行的开头，停下滚动后淡下去。
 		label := T("Back to Current Line")
@@ -1699,6 +1710,7 @@ type linesStyle struct {
 	centerLine  bool
 	interlude   bool
 	reading     *ui.Signal[bool]
+	menuOpen    *ui.Signal[bool]
 }
 
 // 只有当前句跟随右栏宽度变化。手动翻词时移除定位点，保留阅读位置。
@@ -1975,7 +1987,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 					})
 					if st.lyricTiming && !a.inAudiobook() && !lyrics.IsCredit(l.Text) {
 						if tr := pl.Current(); tr != nil && tr.ShowID == "" {
-							a.lyricLineActions(line, hovered, tr, l)
+							a.lyricLineActions(line, hovered, st.menuOpen, tr, l)
 						}
 					}
 				})

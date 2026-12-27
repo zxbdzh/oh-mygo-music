@@ -49,7 +49,7 @@ func (a *app) startQuickShare(tr *music.Track, line *lyrics.Line, online bool) {
 	a.requestShareRenderFor(d)
 }
 
-func (a *app) lyricLineActions(row ui.Element, hot *ui.Signal[bool], tr *music.Track, l lyrics.Line) {
+func (a *app) lyricLineActions(row ui.Element, hot, paneMenuOpen *ui.Signal[bool], tr *music.Track, l lyrics.Line) {
 	online := strings.TrimSpace(a.settings.ShareServerURL) != ""
 	card := T("Copy this lyric card")
 	if online {
@@ -72,7 +72,9 @@ func (a *app) lyricLineActions(row ui.Element, hot *ui.Signal[bool], tr *music.T
 		m.Item(T("Copy with timestamp")).OnClick(func() { copyLine("[" + clock(l.At) + "] " + l.Text) })
 	}
 	row.ContextMenu(menu)
-	ui.Show(func() bool { return hot.Get() || row.FocusWithin() }, func() {
+	// 鼠标移进弹层会离开歌词行；菜单关闭前不能卸载它依附的按钮。
+	menuOpen := ui.NewSignal(false)
+	ui.Show(func() bool { return menuOpen.Get() || hot.Get() || row.FocusWithin() }, func() {
 		// 原文和译文共用一组操作。占用行间留白，长句不会为图标重新换行。
 		ui.Row().Key("lyric-actions").Style(s.Position(s.Absolute), s.Right(4), s.Top(-13), s.Radius(13), s.PaddingX(3),
 			s.Background(s.RGBA(0, 0, 0, 0.55)), s.Align(s.Center), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)),
@@ -82,7 +84,18 @@ func (a *app) lyricLineActions(row ui.Element, hot *ui.Signal[bool], tr *music.T
 			}
 			button(a.doneIconButton("copy-line", iconCopy, 14, white, T("Copy Lyrics")), T("Copy Lyrics")).OnClick(func() { copyLine(l.Text) })
 			button(iconButton(iconCopyImage, 15, white, card), card).OnClick(makeCard)
-			button(iconButton(iconMore, 16, white, T("Lyric actions")), T("Lyric actions")).Menu(menu)
+			more := button(iconButton(iconMore, 16, white, T("Lyric actions")), T("Lyric actions"))
+			if a.glassOn(ui.Current()) {
+				more.PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{Open: menuOpen})
+				ui.Watch(menuOpen.Get, func(open, _ bool) {
+					if open {
+						paneMenuOpen.Set(true)
+						ui.OnCleanup(func() { paneMenuOpen.Set(false) })
+					}
+				})
+			} else {
+				more.Menu(menu)
+			}
 		})
 	})
 }

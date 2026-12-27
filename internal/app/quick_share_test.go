@@ -12,6 +12,48 @@ import (
 	"mygo-music/internal/music"
 )
 
+// 从悬停工具条移到菜单末项时，歌词行失去悬停曾让整个菜单提前消失。
+func TestLyricActionsMenuPointer(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("one", "Test song")})
+	a.pl.SetLyrics(lyrics.Build("[00:01.00]First line\n[00:06.00]Second line\n[00:10.00]Third line", "[00:06.00]Translation"))
+	a.pl.Hold(7 * time.Second)
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneLyrics)
+	tt := ui.NewTester(a.view, 1180, 780)
+	settled(tt)
+	previous := copyText
+	defer func() { copyText = previous }()
+	var copied string
+	copyText = func(value string) error { copied = value; return nil }
+	if err := tt.Hover("Second line"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	clickShare(t, tt, "Lyric actions")
+	items := menuNodes(tt)
+	if len(items) == 0 {
+		t.Fatal("lyric actions did not open the in-app menu")
+	}
+	for _, item := range items {
+		tt.MoveTo(item.Bounds.Center())
+		tt.Advance(300 * time.Millisecond)
+		if !hasMenuItem(menuItems(tt), item.Name) {
+			t.Fatalf("menu disappeared while moving to %q", item.Name)
+		}
+	}
+	// 播放中跨越下一句的刷新时间，仍应操作最初选中的那一句。
+	a.pl.Hold(11 * time.Second)
+	tt.Advance(4 * time.Second)
+	if err := chooseMenuItem(tt, "Copy with timestamp"); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if copied != "[0:06] Second line" || a.pl.Position() != 11*time.Second || a.lyricAt != 2 {
+		t.Fatalf("copied=%q, position=%v, following=%d", copied, a.pl.Position(), a.lyricAt)
+	}
+}
+
 // 本地快捷复制按播放位置选句，右键只选指定的一句，且不影响未完成的编辑稿。
 func TestQuickShareSelectsLyric(t *testing.T) {
 	a := newTestApp()
@@ -171,6 +213,13 @@ func TestQuickShareFrame(t *testing.T) {
 	}
 	tt.Advance(time.Second)
 	saveFrame(t, dir, "lyric-hover.png", tt.Image())
+	clickShare(t, tt, T("Lyric actions"))
+	if err := tt.Hover(T("Copy with timestamp")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	saveFrame(t, dir, "lyric-menu.png", tt.Image())
+	closeMenu(tt)
 	clickShare(t, tt, T("Create Listen Link"))
 	until(t, posted, func() bool { tt.Frame(); return a.quickShare != nil && a.shareImageReady(a.quickShare) })
 	settled(tt)
