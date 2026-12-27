@@ -546,6 +546,23 @@ func TestPlayNextResumesRadioWaitingForFeed(t *testing.T) {
 	}
 }
 
+// 从收藏句插播只改变本次起点，重播仍从头开始，下一首不变。
+func TestPlayInsertedAt(t *testing.T) {
+	for _, queued := range []bool{false, true} {
+		p := New(func(func()) {})
+		if queued {
+			p.Cue([]music.Track{{ID: "now"}, {ID: "next"}})
+		}
+		p.PlayInsertedAt(music.Track{ID: "picked"}, 3*time.Second)
+		if p.Current().ID != "picked" || p.Current().StartAt != 0 || p.Position() != 3*time.Second {
+			t.Fatalf("unexpected pick %v at %v", p.Current(), p.Position())
+		}
+		if tr, ok := p.UpNext(); queued && (!ok || tr.ID != "next") {
+			t.Fatal("lost next song")
+		}
+	}
+}
+
 // 随机队列插播同一首后，自然结束仍回到原待播位置，不挤掉重复项。
 func TestPlayInsertedResumesShuffledQueue(t *testing.T) {
 	p := New(func(func()) {})

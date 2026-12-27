@@ -351,6 +351,7 @@ const (
 	pageVideoEditor
 	pageVideoPublish
 	pageDiscover
+	pageLyricBook
 )
 
 type route struct {
@@ -580,6 +581,7 @@ type app struct {
 	sharing         *shareDraft
 	parkedShares    []*shareDraft
 	quickShare      *shareDraft
+	book            lyricBook
 	queueOpen       *ui.Signal[bool]
 	queueButton     ui.Element
 	queueDrawer     queueViewState
@@ -990,6 +992,7 @@ func Run() error {
 		a.pl.SleepEnded = func() { a.clearSleepTimer() }
 		a.restoreDownloads()
 		a.restoreUploads(userDataDir("pending-uploads.json"))
+		a.book.load(userDataDir("saved-lyrics.json"))
 		a.restoreVideoWorks(userDataDir("video-works.json"))
 		a.pl.Changed = func() {
 			// 同步直接操作产生的状态变化，后台回调另由 post 包装同步。
@@ -1105,6 +1108,9 @@ func Run() error {
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
 		a.assistant.stop()
+		if a.book.writing != nil {
+			<-a.book.writing
+		}
 		a.stopDJ()
 		a.organizer.stop()
 		if d := a.discovery; d != nil && d.cancel != nil {

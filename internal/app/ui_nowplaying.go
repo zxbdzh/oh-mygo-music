@@ -1987,7 +1987,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 					})
 					if st.lyricTiming && !a.inAudiobook() && !lyrics.IsCredit(l.Text) {
 						if tr := pl.Current(); tr != nil && tr.ShowID == "" {
-							a.lyricLineActions(line, hovered, st.menuOpen, tr, l)
+							a.lyricLineActions(line, hovered, st.menuOpen, tr, l, i)
 						}
 					}
 				})

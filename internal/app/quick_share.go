@@ -49,7 +49,7 @@ func (a *app) startQuickShare(tr *music.Track, line *lyrics.Line, online bool) {
 	a.requestShareRenderFor(d)
 }
 
-func (a *app) lyricLineActions(row ui.Element, hot, paneMenuOpen *ui.Signal[bool], tr *music.Track, l lyrics.Line) {
+func (a *app) lyricLineActions(row ui.Element, hot, paneMenuOpen *ui.Signal[bool], tr *music.Track, l lyrics.Line, index int) {
 	online := strings.TrimSpace(a.settings.ShareServerURL) != ""
 	card := T("Copy this lyric card")
 	if online {
@@ -82,6 +82,27 @@ func (a *app) lyricLineActions(row ui.Element, hot, paneMenuOpen *ui.Signal[bool
 			button := func(b ui.Element, label string) ui.Element {
 				return b.Style(s.Width(29), s.Height(25), s.Radius(12), s.Hover(s.Background(white.Alpha(0.16)))).Tooltip(label)
 			}
+			ui.Dynamic(func() {
+				ensureSignal(&a.book.rev).Get()
+				a.pageRev.Get()
+				lines, _ := a.pl.Lyrics()
+				lib := a.trackLib(tr)
+				if lib == nil || index >= len(lines) || lines[index].At != l.At || !sameTrack(tr, a.pl.Current()) || tr.Source != "" && lib.id != tr.Source {
+					return
+				}
+				// 即使暂时隐藏了译文，也把未转换的原文、译文一起留下。
+				raw := lines[index]
+				if raw.At < 0 || tr.ID == "" || strings.TrimSpace(raw.Text) == "" {
+					return
+				}
+				item := &savedLyric{Track: *tr, Listener: lib.listener(), At: raw.At, Text: raw.Text, Translation: raw.Translation}
+				item.Track.Source = lib.id
+				icon, label := iconHeart, T("Save this line")
+				if a.book.find(item) >= 0 {
+					icon, label = iconHeartFill, T("Unsave this line")
+				}
+				button(iconButton(icon, 14, white, label), label).OnClick(func() { a.toggleSavedLyric(item) })
+			})
 			button(a.doneIconButton("copy-line", iconCopy, 14, white, T("Copy Lyrics")), T("Copy Lyrics")).OnClick(func() { copyLine(l.Text) })
 			button(iconButton(iconCopyImage, 15, white, card), card).OnClick(makeCard)
 			more := button(iconButton(iconMore, 16, white, T("Lyric actions")), T("Lyric actions"))

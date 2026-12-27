@@ -641,6 +641,7 @@ func (a *app) sidebar() {
 					a.navItem(n.icon, n.label, n.route)
 				}
 			}
+			a.navItem(iconLyrics, T("Saved lyrics"), route{page: pageLyricBook})
 			if a.can("playlists") {
 				a.myPlaylists(T("My Playlists"), a.mine, true, &a.mineCollapsed, &a.mineFilter)
 				a.myPlaylists(T("Saved Playlists"), a.saved, false, &a.savedCollapsed, &a.savedFilter)
@@ -986,6 +987,8 @@ func (a *app) content() {
 		})
 	case pageRecent:
 		a.recentPage()
+	case pageLyricBook:
+		a.lyricBookPage()
 	case pagePlaylists:
 		ui.Dynamic(a.allPlaylistsPage)
 	case pagePlaylist:

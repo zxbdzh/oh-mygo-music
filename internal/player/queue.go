@@ -2,6 +2,7 @@ package player
 
 import (
 	"slices"
+	"time"
 
 	"mygo-music/internal/music"
 )
@@ -140,15 +141,20 @@ func (p *Player) PlayNext(track music.Track) {
 	if p.chapters {
 		return
 	}
-	p.insertTrack(track, false)
+	p.insertTrack(track, false, 0)
 }
 
 // PlayInserted 立即播一首，保留原来的待播顺序和重复位置。
 func (p *Player) PlayInserted(track music.Track) {
+	p.PlayInsertedAt(track, 0)
+}
+
+// PlayInsertedAt 在解析前就指定起点，避免准备好的音频仍从曲首交接。
+func (p *Player) PlayInsertedAt(track music.Track, from time.Duration) {
 	if p.intercept([]music.Track{track}, 0) {
 		return
 	}
-	p.insertTrack(track, true)
+	p.insertTrack(track, true, max(0, from))
 }
 
 // PlayTrackInOrder 从点中的歌顺播，点播失败时留在原处提示。
@@ -196,7 +202,7 @@ func (p *Player) playInOrder(tracks []music.Track, start, dir int) func() bool {
 	}
 }
 
-func (p *Player) insertTrack(track music.Track, playNow bool) {
+func (p *Player) insertTrack(track music.Track, playNow bool, from time.Duration) {
 	p.commitTransitions()
 	if track.Unavailable {
 		return
@@ -205,7 +211,13 @@ func (p *Player) insertTrack(track music.Track, playNow bool) {
 	// 新入队是独立位置，不能继承另一个位置已经成功开播的版本。
 	track.PlaybackID = ""
 	if p.track == nil || p.at < 0 || p.at >= len(p.order) {
-		p.PlayTrack([]music.Track{track}, 0)
+		if !playNow {
+			p.PlayTrack([]music.Track{track}, 0)
+			return
+		}
+		p.endRadio()
+		p.setQueue([]music.Track{track})
+		p.loadSkipping(0, 0, stay, true, from)
 		return
 	}
 	insert := p.order[p.at] + 1
@@ -240,7 +252,7 @@ func (p *Player) insertTrack(track music.Track, playNow bool) {
 	}
 	p.dropAhead()
 	if playNow {
-		p.loadSkipping(p.at+1, 0, stay, true, 0)
+		p.loadSkipping(p.at+1, 0, stay, true, from)
 		return
 	}
 	if p.awaiting {

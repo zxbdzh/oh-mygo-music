@@ -2,6 +2,19 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"Saved lyrics":                                            "歌词收藏",
+	"Save this line":                                          "收藏这句歌词",
+	"Unsave this line":                                        "取消收藏这句",
+	"Search saved lyrics":                                     "搜索歌词、歌曲或歌手",
+	"Last 7 days":                                             "最近 7 天",
+	"Make card (%d)":                                          "制卡（%d 句）",
+	"No matching lyrics":                                      "没有符合条件的歌词",
+	"Hover over a lyric and click the heart to save it here.": "在播放页悬停歌词，点爱心收藏这一句。",
+	"Select line: %s":                                         "选择歌词：%s",
+	"Play from %s":                                            "从 %s 开始听",
+	"Could not open saved lyrics":                             "无法读取歌词收藏，原文件已保留",
+	"Could not save lyric changes":                            "未能保存歌词收藏，重启后可能丢失更改",
+
 	"Smart collection": "智能收藏",
 	"Rank writable playlists locally. Send up to six profiles and three samples per playlist to your model.": "先在本机筛选，最多向模型发送 6 份歌单画像，每份最多附 3 首样本。",
 	"Playlist profiles": "歌单画像",
