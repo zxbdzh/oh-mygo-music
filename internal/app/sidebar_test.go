@@ -308,6 +308,9 @@ func TestSidebarPlaylistFilter(t *testing.T) {
 	}
 	settled(tt)
 
+	// 展开全部自建歌单后，先滚到下方的收藏歌单分区。
+	tt.Scroll(ui.Point{X: 80, Y: 300}, 0, 2000)
+	settled(tt)
 	if err := tt.Click(T("Filter Saved Playlists")); err != nil {
 		t.Fatal(err)
 	}

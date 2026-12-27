@@ -239,7 +239,8 @@ func TestSharePublishRetriesAfterPollingFailure(t *testing.T) {
 			io.WriteString(w, `{"id":"retry-share","status":"processing"}`)
 		} else {
 			polls++
-			if polls == 1 {
+			// 连续两次失败，耗尽一次自动重试后才会出现手动重试入口。
+			if polls <= 2 {
 				w.WriteHeader(503)
 				io.WriteString(w, `{"error":"temporarily_unavailable"}`)
 				return

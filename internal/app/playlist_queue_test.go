@@ -31,6 +31,9 @@ func TestPlaylistQueueFromSidebar(t *testing.T) {
 	}
 	tt := ui.NewTester(a.view, 1243, 790)
 	tt.Frame()
+	// 歌词收藏入口增加后，收藏的歌单可能位于首屏下方。
+	tt.Scroll(ui.Point{X: 80, Y: 300}, 0, 2000)
+	settled(tt)
 	if err := tt.RightClick("飙升榜"); err != nil {
 		t.Fatal(err)
 	}
