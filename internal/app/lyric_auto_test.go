@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -39,6 +41,7 @@ func TestLyricMatchAutoPipeline(t *testing.T) {
 	a, ch := lyricMatchApp(t)
 	a.pl.MatchLyrics = a.autoMatchLyrics
 	a.settingsPage = "lyrics"
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	extra := newFakeSource("alternate")
 	extra.search = fake(a).search
 	extra.lyrics = func(string) (*music.Lyrics, error) {
@@ -50,14 +53,7 @@ func TestLyricMatchAutoPipeline(t *testing.T) {
 	}
 	tt := ui.NewTester(a.settingsView, 880, 580)
 	settled(tt)
-	toggle := func() {
-		t.Helper()
-		if err := tt.Click(T("Match Lyrics Automatically")); err != nil {
-			t.Fatal(err)
-		}
-		settled(tt)
-	}
-	toggle()
+	a.pl.ReloadLyrics()
 	until(t, ch, func() bool {
 		lines, _ := a.pl.Lyrics()
 		return len(lines) == 1 && lines[0].WordsSource
@@ -66,11 +62,23 @@ func TestLyricMatchAutoPipeline(t *testing.T) {
 	if lines[0].Translation != "rain" || lines[0].Romanization != "ame" || a.betterLyricsOverrides.Has(a.betterLyricsSongKey(*a.pl.Current())) {
 		t.Fatalf("failed to combine sources without saving: %+v", lines)
 	}
-	toggle()
+	if err := tt.Click(T("Match Lyrics Automatically")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
 	until(t, ch, func() bool { _, loaded := a.pl.Lyrics(); return loaded })
 	lines, _ = a.pl.Lyrics()
 	if len(lines) != 1 || lines[0].WordsSource || lines[0].Romanization != "" || a.pl.Position() != 2600*time.Millisecond {
 		t.Fatal("turning off matching did not restore source lyrics in place")
+	}
+	// 旧写法会省略 false，重新读取时就会意外恢复联网匹配。
+	data, err := os.ReadFile(a.settings.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored := defaultSettings()
+	if err := json.Unmarshal(data, &restored); err != nil || restored.AutoMatchLyrics {
+		t.Fatalf("did not retain the disabled setting: %v", err)
 	}
 }
 
@@ -235,7 +243,6 @@ func TestLyricMatchSettingsFrame(t *testing.T) {
 	i18n.SetLanguage(i18n.Chinese)
 	a := newTestApp()
 	a.settingsPage = "lyrics"
-	a.settings.AutoMatchLyrics = true
 	a.openSettings()
 	tt := ui.NewTester(a.view, 880, 580)
 	tt.SetDark(true)

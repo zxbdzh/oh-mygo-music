@@ -214,8 +214,8 @@ type settings struct {
 	BetterLyricsIntegration bool `json:"betterLyricsIntegration"`
 	// 独立授权默认关闭，旧版本只读联动不能在升级后自动获得写权限。
 	BetterLyricsLyricsWrite bool `json:"betterLyricsLyricsWrite"`
-	// 联网搜索会发送歌名和歌手，升级时不能默认打开。
-	AutoMatchLyrics bool   `json:"autoMatchLyrics,omitempty"`
+	// 缺省开启，必须写出显式 false，否则重启后会重新联网匹配。
+	AutoMatchLyrics bool   `json:"autoMatchLyrics"`
 	LyricSupplement string `json:"lyricSupplement,omitempty"`
 	// 正值延后歌词；单曲值是完整覆盖，不与全局默认相加，显式 0 也要保留。
 	LyricsOffsetMs    int            `json:"lyricsOffsetMs,omitempty"`
@@ -326,7 +326,7 @@ func (p *roamPicks) UnmarshalJSON(b []byte) error {
 }
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", PlaybackSpeed: 1, PromptDownload: true, Appearance: "dark", AccentFollowsCover: true, Glass: "on", CoverBackdrop: true, CoverBackdropStyle: defaultCoverBackdropStyle(), Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, StageIntensity: "standard", CrossfadeEnabled: true, CrossfadeDurationMs: 5000, AutoMixEnabled: true, PlaybackFadeEnabled: true, PauseFadeOutMs: 180, PlayFadeInMs: 260, MVBackground: true, MVScale: 115, MVBrightness: 100, AIManualSamples: 100, MVQuality: 1080, MV60FPS: true, MVAutoMatch: true, MVSource: string(mv.SourceNetease), Agents: true}
+	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", PlaybackSpeed: 1, PromptDownload: true, Appearance: "dark", AccentFollowsCover: true, Glass: "on", CoverBackdrop: true, CoverBackdropStyle: defaultCoverBackdropStyle(), Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048, StageIntensity: "standard", CrossfadeEnabled: true, CrossfadeDurationMs: 5000, AutoMixEnabled: true, PlaybackFadeEnabled: true, PauseFadeOutMs: 180, PlayFadeInMs: 260, MVBackground: true, MVScale: 115, MVBrightness: 100, AIManualSamples: 100, MVQuality: 1080, MV60FPS: true, AutoMatchLyrics: true, MVAutoMatch: true, MVSource: string(mv.SourceNetease), Agents: true}
 }
 
 // glassMode 是液态玻璃的模式；旧配置里的空值按默认的「开」算。
