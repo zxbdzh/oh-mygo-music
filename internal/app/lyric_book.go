@@ -21,8 +21,53 @@ type savedLyric struct {
 	Saved             time.Time
 }
 
+// 分组、勾选和制卡共用同一边界，同名歌曲或同曲的不同录音不能合并。
+type lyricSongKey struct {
+	source, listener, id, playbackID string
+}
+
+func (l *savedLyric) songKey() lyricSongKey {
+	return lyricSongKey{l.Track.Source, l.Listener, l.Track.ID, l.Track.PlaybackID}
+}
+
 func (l *savedLyric) sameSong(other *savedLyric) bool {
-	return l.Listener == other.Listener && sameTrack(&l.Track, &other.Track) && l.Track.PlaybackID == other.Track.PlaybackID
+	return l.songKey() == other.songKey()
+}
+
+func (b *lyricBook) groups(source, listener, query string, mode int) [][]*savedLyric {
+	cutoff := time.Now().AddDate(0, 0, -7)
+	var groups [][]*savedLyric
+	index := make(map[lyricSongKey]int)
+	for _, l := range b.items {
+		if l.Track.Source != source || l.Listener != listener || mode == 1 && l.Saved.Before(cutoff) {
+			continue
+		}
+		if query != "" && !strings.Contains(strings.ToLower(l.Text+"\n"+l.Translation+"\n"+l.Track.Name+"\n"+l.Track.ArtistNames()), query) {
+			continue
+		}
+		// 快照按收藏倒序存放，首次出现决定整首歌的位置，段内另按播放时间排。
+		key := l.songKey()
+		i, ok := index[key]
+		if !ok {
+			i = len(groups)
+			index[key] = i
+			groups = append(groups, nil)
+		}
+		groups[i] = append(groups[i], l)
+	}
+	for _, lines := range groups {
+		slices.SortStableFunc(lines, func(x, y *savedLyric) int { return cmp.Compare(x.At, y.At) })
+	}
+	if mode >= 2 {
+		slices.SortStableFunc(groups, func(x, y []*savedLyric) int {
+			a, b := &x[0].Track, &y[0].Track
+			if mode == 2 && a.Name != b.Name {
+				return strings.Compare(a.Name, b.Name)
+			}
+			return strings.Compare(a.ArtistNames(), b.ArtistNames())
+		})
+	}
+	return groups
 }
 
 type lyricBook struct {

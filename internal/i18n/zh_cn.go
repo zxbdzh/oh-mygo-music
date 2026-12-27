@@ -40,6 +40,9 @@ var zhCN = map[string]string{
 	"This line has no usable time range":                      "这句歌词没有可循环的时间范围",
 
 	"Saved lyrics":                                            "歌词收藏",
+	"Collapse all":                                            "全部收起",
+	"Expand all":                                              "全部展开",
+	"%d lines":                                                "%d 句",
 	"Save this line":                                          "收藏这句歌词",
 	"Unsave this line":                                        "取消收藏这句",
 	"Search saved lyrics":                                     "搜索歌词、歌曲或歌手",
