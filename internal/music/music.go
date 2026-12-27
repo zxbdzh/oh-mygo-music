@@ -336,9 +336,11 @@ type Stream struct {
 // Lyrics are a track's words: as LRC, the simple way, or as timed Lines, which
 // can time each word, and are used if there are any.
 type Lyrics struct {
-	LRC         string      `json:"lrc,omitempty"`
-	Translation string      `json:"translation,omitempty"` // LRC too
-	Lines       []LyricLine `json:"lines,omitempty"`
+	Provider            string      `json:"provider,omitempty"`
+	TranslationProvider string      `json:"translationProvider,omitempty"`
+	LRC                 string      `json:"lrc,omitempty"`
+	Translation         string      `json:"translation,omitempty"` // LRC too
+	Lines               []LyricLine `json:"lines,omitempty"`
 }
 
 // LyricLine is a line of timed lyrics, in milliseconds from the track's start.

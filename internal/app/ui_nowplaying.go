@@ -1652,6 +1652,11 @@ func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int], f
 	}
 	pos := a.lyricPosition()
 	cur := lyrics.Index(lines, pos)
+	if pl.Playing() {
+		if wait := nextVocalBoundary(lines, pos); wait > 0 {
+			scheduleIn(tick, time.Duration(float64(wait)/max(0.5, pl.Speed()))+time.Millisecond)
+		}
+	}
 	if pl.Playing() && cur+1 < len(lines) {
 		next := lines[cur+1].At
 		if cur >= 0 && next-lines[cur].End > 4*time.Second && pos < lines[cur].End+time.Second {
@@ -1823,10 +1828,13 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 		}
 	})
 
-	// 歌词和译文共用中线，播客字幕仍从行首读起。
-	align := mygostyle.Start
+	layers := lyricLayers{Hidden: [3]bool{false, true, false}}.normalized()
+	var left, right string
+	var pos time.Duration
 	if st.lyricTiming {
-		align = mygostyle.Center
+		layers, _ = a.playbackLayers(pl.Current())
+		left, right = duetAgents(linesFn())
+		pos = a.lyricPosition()
 	}
 
 	black := mygostyle.RGB(0, 0, 0)
@@ -1843,7 +1851,27 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 				l := lines[i]
 				lang := lyrics.Lang(lines)
 				hovered := ui.NewSignal(false)
-				on := ui.NewMemo(func() bool { return curFn() == i })
+				align := mygostyle.Start
+				var backgrounds []lyrics.Line
+				singing, harmony := false, false
+				if st.lyricTiming {
+					align = mygostyle.Center
+					if left != "" && !l.IsChorus {
+						switch l.AgentID {
+						case left:
+							align = mygostyle.Start
+						case right:
+							align = mygostyle.End
+						}
+					}
+					singing = l.EndSource && l.At <= pos && pos < l.End
+					for _, v := range l.BackgroundVocals {
+						bg := vocalLine(v)
+						backgrounds = append(backgrounds, bg)
+						harmony = harmony || bg.At <= pos && pos < bg.End
+					}
+				}
+				on := ui.NewMemo(func() bool { return curFn() == i || singing })
 
 				// 歌词靠亮度区分主次；整句缩放会在跟随滚动时让字形反复跳动。
 				var scale *ui.Animated
@@ -1858,7 +1886,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 
 				alpha := ui.AnimateTo(func() float32 {
 					al := float32(0.36)
-					if on.Get() {
+					if on.Get() || harmony {
 						al = 1
 						if st.interlude {
 							al = 0.68
@@ -1903,7 +1931,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 					if st.lyricTiming {
 						soft = ui.AnimateTo(func() float32 {
 							cur := curFn()
-							if cur < 0 || hovered.Get() || !a.ps.playing.Get() || (st.reading != nil && st.reading.Get()) {
+							if on.Get() || cur < 0 || hovered.Get() || !a.ps.playing.Get() || (st.reading != nil && st.reading.Get()) {
 								return 0
 							}
 							// 双语长句换行后，视口可能只剩前后两句。相邻句轻微虚化，往外每句再加字号的 5%。
@@ -1921,87 +1949,122 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 						text.Style(ui.TextShadow(0, 1, 4, mygostyle.RGBA(0, 0, 0, 0.65)))
 					}
 					text.Children(func() {
-						if len(l.Words) > 0 {
-							ui.Show(on.Get, func() {
-								// The line sung lights up word by word as it is sung.
-								wpos := ui.NewSignal(pl.Position()).OwnedWrite()
-								wtick := ui.NewSignal(0).OwnedWrite()
-								glowKey := ui.NewSignal(0).OwnedWrite()
-								emphas := amllLineEmphasis(l.Words)
-								type wordWatch struct {
-									playing bool
-									quiet   bool
-									seek    int
-									tick    int
+						// 和声和主句共用逐字时钟，但各按自己的时间区间点亮。
+						vocal := func(l lyrics.Line, st linesStyle, active func() bool, opacity float32, background bool) {
+							paint := func(e ui.Element) {
+								e.Style(mygostyle.Opacity(opacity))
+								if !background {
+									soften(e)
 								}
-								ui.Watch(func() wordWatch {
-									return wordWatch{
-										playing: a.ps.playing.Get(),
-										quiet:   quietFn != nil && quietFn(),
-										seek:    a.ps.seekRev.Get(),
-										tick:    wtick.Get(),
+							}
+							if len(l.Words) > 0 {
+								ui.Show(active, func() {
+									// The line sung lights up word by word as it is sung.
+									wpos := ui.NewSignal(pl.Position()).OwnedWrite()
+									wtick := ui.NewSignal(0).OwnedWrite()
+									glowKey := ui.NewSignal(0).OwnedWrite()
+									emphas := amllLineEmphasis(l.Words)
+									type wordWatch struct {
+										playing bool
+										quiet   bool
+										seek    int
+										tick    int
 									}
-								}, func(ws, _ wordWatch) {
-									pos := pl.Position()
-									if st.lyricTiming {
-										pos = a.lyricPosition()
-									}
-									wpos.Set(pos)
-									glowKey.Set(amllGlowKey(emphas, pos))
-									if !ws.playing || ws.quiet {
-										return
-									}
-									wait := wordNextWait(l.Words, pos)
-									if wait < 0 {
-										return
-									}
-									cancel := c.After(wait+5*time.Millisecond, func() {
-										wtick.Set(wtick.Peek() + 1)
-									})
-									ui.OnCleanup(cancel)
-								})
-								// 文字阴影不能跟着时间变，长音强调时按辉光档位重建整行词。
-								ui.Dynamic(func() {
-									glowKey.Get()
-									soften(ui.RichText(func() {
-										for wi, wd := range l.Words {
-											w, e := wd, emphas[wi]
-											step := ui.NewMemo(func() int {
-												lit := clamp01(float32((wpos.Get() - w.Start).Seconds() / max(0.05, (w.End-w.Start).Seconds())))
-												return int(lit*20 + 0.5)
-											})
-											attrs := []mygostyle.Attr{
-												mygostyle.TextColor(func() mygostyle.Color {
-													return a.readingInk().Alpha(0.38 + 0.62*float32(step.Get())/20)
-												}),
-												// 唱到的词上浮，长音再放大。
-												ui.LivePose(func() mygostyle.Transform { return e.pose(w, wpos.Get(), st.size) }),
-											}
-											if g := e.step(wpos.Peek()); g > 0 {
-												attrs = append(attrs, ui.TextShadow(0, 0, e.radius*st.size, a.readingInk().Alpha(e.glow*float32(g)/amllGlowSteps)))
-											}
-											ui.Text(w.Text).Key(wi).Style(attrs...)
+									ui.Watch(func() wordWatch {
+										return wordWatch{
+											playing: a.ps.playing.Get(),
+											quiet:   quietFn != nil && quietFn(),
+											seek:    a.ps.seekRev.Get(),
+											tick:    wtick.Get(),
 										}
-									}).Key("words").Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4)))
+									}, func(ws, _ wordWatch) {
+										pos := pl.Position()
+										if st.lyricTiming {
+											pos = a.lyricPosition()
+										}
+										wpos.Set(pos)
+										glowKey.Set(amllGlowKey(emphas, pos))
+										if !ws.playing || ws.quiet {
+											return
+										}
+										wait := wordNextWait(l.Words, pos)
+										if wait < 0 {
+											return
+										}
+										cancel := c.After(time.Duration(float64(wait)/max(0.5, pl.Speed()))+5*time.Millisecond, func() {
+											wtick.Set(wtick.Peek() + 1)
+										})
+										ui.OnCleanup(cancel)
+									})
+									// 文字阴影不能跟着时间变，长音强调时按辉光档位重建整行词。
+									ui.Dynamic(func() {
+										glowKey.Get()
+										paint(ui.RichText(func() {
+											for wi, wd := range l.Words {
+												w, e := wd, emphas[wi]
+												step := ui.NewMemo(func() int {
+													lit := clamp01(float32((wpos.Get() - w.Start).Seconds() / max(0.05, (w.End-w.Start).Seconds())))
+													return int(lit*20 + 0.5)
+												})
+												attrs := []mygostyle.Attr{
+													mygostyle.TextColor(func() mygostyle.Color {
+														return a.readingInk().Alpha(0.38 + 0.62*float32(step.Get())/20)
+													}),
+													// 唱到的词上浮，长音再放大。
+													ui.LivePose(func() mygostyle.Transform { return e.pose(w, wpos.Get(), st.size) }),
+												}
+												if g := e.step(wpos.Peek()); g > 0 {
+													attrs = append(attrs, ui.TextShadow(0, 0, e.radius*st.size, a.readingInk().Alpha(e.glow*float32(g)/amllGlowSteps)))
+												}
+												ui.Text(w.Text).Key(wi).Style(attrs...)
+											}
+										}).Key("words").Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4)))
+									})
+								}, func() {
+									paint(ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk())))
 								})
-							}, func() {
-								soften(ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk())))
-							})
-						} else {
-							soften(ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk())))
-						}
-						secondary := func(value string, size float32) {
-							text := ui.Text(value).Style(mygostyle.FontSize(size), mygostyle.FontWeight(600), mygostyle.TextColor(a.readingInk().Alpha(0.7)))
-							if soft != nil {
-								// 辅助行字号小，限制虚化半径，避免远处的笔画糊成一片。
-								text.Style(mygostyle.Blur(func() float32 { return min(1, soft.Get()*0.4) }))
+							} else {
+								paint(ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk())))
 							}
 						}
-						if st.lyricTiming && l.Romanization != "" && !a.settings.HideRomanization {
-							secondary(l.Romanization, 14)
+						values := [3]string{l.Text, l.Romanization, l.Translation}
+						sizes := [3]float32{st.size, 14, 17}
+						// 没有对应译文或注音的句子仍可读，不能留下可点击的空行。
+						fallback := (values[1] == "" || layers.Hidden[1]) && (values[2] == "" || layers.Hidden[2])
+						for _, k := range layers.Order {
+							if values[k] == "" || layers.Hidden[k] && !(k == originalLayer && fallback) {
+								continue
+							}
+							size := sizes[k] * float32(layers.Scale[k]) / 100
+							alpha := float32(layers.Alpha[k]) / 100
+							if k == originalLayer {
+								main := st
+								main.size = size
+								vocal(l, main, on.Get, alpha, false)
+								continue
+							}
+							label := ui.Text(values[k]).Style(mygostyle.FontSize(size), mygostyle.FontWeight(600), mygostyle.TextColor(a.readingInk().Alpha(alpha)))
+							if soft != nil {
+								label.Style(mygostyle.Blur(func() float32 { return min(1, soft.Get()*0.4) }))
+							}
 						}
-						if l.Translation != "" {
-							secondary(l.Translation, 17)
+						if st.lyricTiming {
+							for j, bg := range backgrounds {
+								if bg.Text == "" {
+									continue
+								}
+								live := bg.At <= pos && pos < bg.End
+								opacity := float32(.45)
+								if live {
+									opacity = .92
+								}
+								small := st
+								small.size = st.size * .65
+								small.weight = 550
+								ui.Column().Key(j).Style(mygostyle.Align(align), mygostyle.TextAlign(align)).Children(func() {
+									vocal(bg, small, func() bool { return live }, opacity, true)
+								})
+							}
 						}
 					})
 					if st.lyricTiming && !a.inAudiobook() && !lyrics.IsCredit(l.Text) {

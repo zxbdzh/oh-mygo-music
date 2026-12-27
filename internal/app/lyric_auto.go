@@ -53,11 +53,7 @@ func lookupLyricMatch(ctx context.Context, lib *library, tr music.Track) *music.
 
 func instrumentalVersion(name string) bool {
 	_, version := playbackTitle(name)
-	switch strings.ToLower(version) {
-	case "instrumental", "伴奏", "伴奏版", "纯音乐", "纯音乐版":
-		return true
-	}
-	return false
+	return lyrics.IsInstrumentalVersion(version)
 }
 
 func (a *app) autoMatchLyrics(tr music.Track, original []lyrics.Line, apply func(*music.Lyrics, []lyrics.Line)) context.CancelFunc {
@@ -75,6 +71,10 @@ func (a *app) autoMatchLyrics(tr music.Track, original []lyrics.Line, apply func
 	} else {
 		lib = nil
 	}
+	baseName, extraName := a.trackLib(&tr).name(), ""
+	if lib != nil {
+		extraName = lib.name()
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		primary := lookupLyricMatch(ctx, nil, tr)
@@ -85,7 +85,7 @@ func (a *app) autoMatchLyrics(tr music.Track, original []lyrics.Line, apply func
 		if ctx.Err() != nil || primary == nil && extra == nil {
 			return
 		}
-		result := fuseLyrics(tr.Length(), original, primary, extra)
+		result := fuseLyrics(tr.Length(), original, primary, extra, baseName, extraName)
 		if result == nil {
 			return
 		}

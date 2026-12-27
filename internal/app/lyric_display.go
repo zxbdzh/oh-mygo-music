@@ -39,7 +39,8 @@ func (a *app) displayedLyrics(track *music.Track, source []lyrics.Line) []lyrics
 	if len(source) == 0 {
 		return source
 	}
-	options := a.lyricOptions(track, a.settings.HidePlaybackTranslation)
+	layers, _ := a.playbackLayers(track)
+	options := a.lyricOptions(track, layers.Hidden[translationLayer])
 	cache := &a.lyricDisplay
 	key := a.lyricKey(track)
 	// 播放帧只复用结果；歌词数据或任一显示选择变化时才重新转换。
@@ -112,20 +113,21 @@ func (a *app) lyricDisplayButton(track *music.Track, ink s.Color) {
 	button.Menu(func(menu *ui.Menu) {
 		lines, _ := a.pl.Lyrics()
 		available := hasTranslation(lines)
-		item := menu.Item(T("Show Translation")).Checked(!a.settings.HidePlaybackTranslation).Disabled(!available)
+		v, song := a.playbackLayers(track)
+		menu.Item(T("Languages and style")).OnClick(func() { ensureSignal(&a.lyricLayersOpen).Set(true) })
+		item := menu.Item(T("Show Translation")).Checked(!v.Hidden[translationLayer]).Disabled(!available)
 		if !available {
 			item.Subtitle(T("No translation available"))
 		}
 		item.OnClick(func() {
-			a.settings.HidePlaybackTranslation = !a.settings.HidePlaybackTranslation
-			a.saveLyricChoices()
+			v.Hidden[translationLayer] = !v.Hidden[translationLayer]
+			a.saveLayers(track, v, song, false)
 		})
 		for _, line := range lines {
 			if line.Romanization != "" {
-				menu.Item(T("Show Romanization")).Checked(!a.settings.HideRomanization).OnClick(func() {
-					a.settings.HideRomanization = !a.settings.HideRomanization
-					bump(a.ps.lyricsRev)
-					a.saveLyricChoices()
+				menu.Item(T("Show Romanization")).Checked(!v.Hidden[romanLayer]).OnClick(func() {
+					v.Hidden[romanLayer] = !v.Hidden[romanLayer]
+					a.saveLayers(track, v, song, false)
 				})
 				break
 			}

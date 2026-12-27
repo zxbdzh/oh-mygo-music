@@ -200,6 +200,7 @@ func (a *app) mainView() {
 	a.playbackSwitchView()
 	a.alternativesView()
 	a.lyricMatchDialog()
+	a.lyricLayersDialog()
 	a.mvLoginDialog()
 	a.deletePlaylistDialog()
 	a.stagePanel()

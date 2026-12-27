@@ -266,6 +266,15 @@ func Quiets(lines []Line, length, least time.Duration) []Quiet {
 // creditNames are what credit lines begin with.
 var creditNames = []string{"作词", "作曲", "编曲", "制作", "监制", "混音", "录音", "母带", "和声", "吉他", "贝斯", "鼓", "键盘", "弦乐", "出品", "发行", "OP", "SP", "词", "曲", "Lyrics", "Music", "Composer", "Arranger", "Producer"}
 
+// IsInstrumentalVersion 只识别音源明确给出的版本名，不从歌名正文或钢琴版猜测。
+func IsInstrumentalVersion(version string) bool {
+	switch strings.ToLower(version) {
+	case "instrumental", "伴奏", "伴奏版", "纯音乐", "纯音乐版":
+		return true
+	}
+	return false
+}
+
 // IsCredit reports whether a line names who made the song, as "作词 :
 // 林夕", rather than being sung.
 func IsCredit(text string) bool {

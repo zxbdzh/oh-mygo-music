@@ -219,6 +219,13 @@ func (a *app) saveLyricMatch(d *lyricMatchState, choice lyricChoice) {
 			d.status = T("Search again after changing source")
 			return
 		}
+		selected := *source
+		selected.Provider = "AMLL"
+		if d.lib != nil {
+			selected.Provider = d.lib.name()
+		}
+		selected.TranslationProvider = ""
+		source = &selected
 	}
 	if d.cancel != nil {
 		d.cancel()

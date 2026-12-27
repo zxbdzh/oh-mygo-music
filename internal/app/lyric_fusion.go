@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -59,7 +60,8 @@ func matchingLines(duration time.Duration, source *music.Lyrics) []lyrics.Line {
 	return lines
 }
 
-func fuseLyrics(duration time.Duration, original []lyrics.Line, amll, extra *music.Lyrics) *music.Lyrics {
+func fuseLyrics(duration time.Duration, original []lyrics.Line, amll, extra *music.Lyrics, baseName, extraName string) *music.Lyrics {
+	primaryName := "AMLL"
 	primary, supplement := matchingLines(duration, amll), matchingLines(duration, extra)
 	base := original
 	changed := false
@@ -68,9 +70,12 @@ func fuseLyrics(duration time.Duration, original []lyrics.Line, amll, extra *mus
 			if len(supplement) == 0 {
 				return nil
 			}
-			return extra
+			copy := *extra
+			copy.Provider, copy.TranslationProvider = extraName, ""
+			return &copy
 		}
 		base, primary, changed = primary, nil, true
+		baseName = primaryName
 	}
 	// 只有大部分原文和时间都一致才换主时间轴；零星重合的句子不能证明是同一录音。
 	pairs := alignLyricLines(base, primary)
@@ -87,8 +92,13 @@ func fuseLyrics(duration time.Duration, original []lyrics.Line, amll, extra *mus
 	}
 	if words > 0 && words >= previous && len(pairs)*3 >= max(len(base), len(primary))*2 {
 		base, primary, changed = primary, base, true
+		baseName, primaryName = primaryName, baseName
 	}
-	result := &music.Lyrics{Lines: make([]music.LyricLine, len(base))}
+	result := &music.Lyrics{Provider: baseName, Lines: make([]music.LyricLine, len(base))}
+	var translations []string
+	if hasTranslation(base) {
+		translations = append(translations, baseName)
+	}
 	for i, line := range base {
 		out := &result.Lines[i]
 		*out = music.LyricLine{Start: line.At.Milliseconds(), Text: line.Text, Translation: line.Translation, Romanization: line.Romanization,
@@ -103,11 +113,15 @@ func fuseLyrics(duration time.Duration, original []lyrics.Line, amll, extra *mus
 			}
 		}
 	}
-	for _, donor := range [][]lyrics.Line{primary, supplement} {
+	for n, donor := range [][]lyrics.Line{primary, supplement} {
+		name := [2]string{primaryName, extraName}[n]
 		for i, j := range alignLyricLines(base, donor) {
 			line, from := &result.Lines[i], donor[j]
 			if line.Translation == "" && from.Translation != "" {
 				line.Translation, changed = from.Translation, true
+				if !slices.Contains(translations, name) {
+					translations = append(translations, name)
+				}
 			}
 			if line.Romanization == "" && from.Romanization != "" {
 				line.Romanization, changed = from.Romanization, true
@@ -117,5 +131,6 @@ func fuseLyrics(duration time.Duration, original []lyrics.Line, amll, extra *mus
 	if !changed {
 		return nil
 	}
+	result.TranslationProvider = strings.Join(translations, " + ")
 	return result
 }

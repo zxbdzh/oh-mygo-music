@@ -138,17 +138,21 @@ func TestLyricMatchThreeSources(t *testing.T) {
 		{Start: 9000, Text: "Rain"},
 	}}
 	extra := &music.Lyrics{Lines: []music.LyricLine{{Start: 1000, Text: "Snow", Romanization: "wrong"}, {Start: 8900, Text: "Rain", Romanization: "last"}}}
-	lines := lyrics.FromSource(fuseLyrics(12*time.Second, original, primary, extra))
+	fused := fuseLyrics(12*time.Second, original, primary, extra, "Platform", "Extra")
+	if fused == nil || fused.Provider != "AMLL" || fused.TranslationProvider != "AMLL + Platform" {
+		t.Fatalf("lost provider: %+v", fused)
+	}
+	lines := lyrics.FromSource(fused)
 	if len(lines) != 3 || !lines[0].WordsSource || lines[0].Words[0].End != 1910*time.Millisecond || lines[0].Translation != "雨" || lines[0].Romanization != "" || lines[1].Translation != "再来" || lines[1].WordsSource || lines[2].Romanization != "last" {
 		t.Fatalf("incorrect fusion: %+v", lines)
 	}
 	if primary.Lines[0].Translation != "" || original[1].Translation != "重来" {
 		t.Fatal("mutated source data")
 	}
-	if fuseLyrics(4*time.Second, nil, primary, nil) != nil || fuseLyrics(12*time.Second, original, nil, &music.Lyrics{LRC: "[00:03]Rain", Translation: "[00:03]wrong"}) != nil {
+	if fuseLyrics(4*time.Second, nil, primary, nil, "Platform", "Extra") != nil || fuseLyrics(12*time.Second, original, nil, &music.Lyrics{LRC: "[00:03]Rain", Translation: "[00:03]wrong"}, "Platform", "Extra") != nil {
 		t.Fatal("accepted the wrong timing")
 	}
-	if got := fuseLyrics(12*time.Second, original, nil, extra); got == nil || len(got.Lines[0].Words) != 0 || got.Lines[0].End != 0 || got.Lines[2].Romanization != "last" {
+	if got := fuseLyrics(12*time.Second, original, nil, extra, "Platform", "Extra"); got == nil || len(got.Lines[0].Words) != 0 || got.Lines[0].End != 0 || got.Lines[2].Romanization != "last" {
 		t.Fatal("lost fallback or promoted estimated timings to word timestamps")
 	}
 }

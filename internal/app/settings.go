@@ -142,13 +142,15 @@ type settings struct {
 	// Playing, rather than scrolling.
 	LyricsStage bool `json:"lyricsStage"`
 	// 反向字段让旧配置缺失时保持显示译文，用户明确关闭后可跨重启保留。
-	HidePlaybackTranslation bool            `json:"hidePlaybackTranslation,omitempty"`
-	HideRomanization        bool            `json:"hideRomanization,omitempty"`
-	HideCardTranslation     bool            `json:"hideCardTranslation,omitempty"`
-	LyricsScript            string          `json:"lyricsScript,omitempty"`
-	ChineseLyrics           map[string]bool `json:"chineseLyrics,omitempty"`
-	CardTemplate            string          `json:"cardTemplate,omitempty"`
-	CardSquare              bool            `json:"cardSquare,omitempty"`
+	HidePlaybackTranslation bool                   `json:"hidePlaybackTranslation,omitempty"`
+	HideRomanization        bool                   `json:"hideRomanization,omitempty"`
+	PlaybackLayers          lyricLayers            `json:"playbackLayers,omitzero"`
+	SongLyricLayers         map[string]lyricLayers `json:"songLyricLayers,omitempty"`
+	HideCardTranslation     bool                   `json:"hideCardTranslation,omitempty"`
+	LyricsScript            string                 `json:"lyricsScript,omitempty"`
+	ChineseLyrics           map[string]bool        `json:"chineseLyrics,omitempty"`
+	CardTemplate            string                 `json:"cardTemplate,omitempty"`
+	CardSquare              bool                   `json:"cardSquare,omitempty"`
 	// 四个外观开关全局一套：零值即默认（跟随封面、黑体、居中、中号），换模板不改变它们。
 	CardPalette   string `json:"cardPalette,omitempty"`
 	CardFont      string `json:"cardFont,omitempty"`

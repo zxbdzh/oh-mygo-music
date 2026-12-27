@@ -2,6 +2,20 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"Languages and style": "语言与样式",
+	"Manual selection": "手动选择",
+	"Translation: %s": "翻译：%s",
+	"Lyric layer": "显示内容",
+	"Text size": "字号",
+	"Opacity": "不透明度",
+	"Order": "顺序",
+	"Original lyrics": "原文",
+	"Romanization": "罗马音",
+	"Move up": "上移",
+	"Move up: %s": "上移：%s",
+	"Customize this song": "单独设置这首歌",
+	"Use global settings": "恢复全局设置",
+
 	"View suggestion": "查看推荐",
 
 	"Added to %d playlists": "已加入 %d 个歌单",

@@ -608,6 +608,7 @@ type app struct {
 	mvDialog          mvDialogState
 	lyricMatch        *lyricMatchState
 	lyricMatchOpen    *ui.Signal[bool]
+	lyricLayersOpen   *ui.Signal[bool]
 	mvLogin           mvLoginState
 	mvAccount         string
 	// mvAutoTried 记住哪些歌已经自动匹配过，失败也不每帧重搜。
