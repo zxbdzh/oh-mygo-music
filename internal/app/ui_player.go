@@ -882,6 +882,9 @@ func (a *app) playerBar() {
 	if open && pane == paneStage {
 		stageControlFade(bar)
 	}
+	if tr != nil && !book {
+		bar.ContextMenu(a.songItems(tr, ""))
+	}
 	bar.Children(func() {
 		if glassy && !open {
 			// 只让浏览内容渐隐；舞台和 MV 铺满窗口，不能在侧栏右侧叠一层页面底色。

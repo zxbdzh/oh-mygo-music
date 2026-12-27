@@ -9,6 +9,37 @@ import (
 	"mygo-music/internal/music"
 )
 
+// 底栏三块区域右键都操作当前歌曲，不触发左键的开合、切歌或音量调整。
+func TestBarSongContextMenu(t *testing.T) {
+	a := newTestApp()
+	tr := song("a", "First", "Artist")
+	a.pl.Cue([]music.Track{tr, song("b", "Second")})
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	var copied string
+	real := copyText
+	copyText = func(s string) error { copied = s; return nil }
+	defer func() { copyText = real }()
+
+	volume := a.volumeSignal().Peek()
+	for _, label := range []string{"Open Now Playing", "Next", "Volume"} {
+		copied = ""
+		if err := tt.RightClick(label); err != nil {
+			t.Fatal(err)
+		}
+		if label == "Volume" {
+			saveHoverFrame(t, tt, "bar-song-menu")
+		}
+		if err := chooseMenuItem(tt, "Copy Title"); err != nil {
+			t.Fatalf("%s: %v", label, err)
+		}
+		tt.Frame()
+		if copied != tr.Name || a.nowPlaying.Peek() || a.pl.Current().ID != tr.ID || a.volumeSignal().Peek() != volume {
+			t.Fatalf("%s: copied %q, open=%v, track=%v, volume=%v", label, copied, a.nowPlaying.Peek(), a.pl.Current(), a.volumeSignal().Peek())
+		}
+	}
+}
+
 // 从底栏切换音质要重新用目标档位取流，保持原来的歌曲和队列。
 func TestBarQualityReload(t *testing.T) {
 	a := newTestApp()
