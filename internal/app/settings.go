@@ -143,6 +143,7 @@ type settings struct {
 	LyricsStage bool `json:"lyricsStage"`
 	// 反向字段让旧配置缺失时保持显示译文，用户明确关闭后可跨重启保留。
 	HidePlaybackTranslation bool            `json:"hidePlaybackTranslation,omitempty"`
+	HideRomanization        bool            `json:"hideRomanization,omitempty"`
 	HideCardTranslation     bool            `json:"hideCardTranslation,omitempty"`
 	LyricsScript            string          `json:"lyricsScript,omitempty"`
 	ChineseLyrics           map[string]bool `json:"chineseLyrics,omitempty"`
@@ -213,6 +214,9 @@ type settings struct {
 	BetterLyricsIntegration bool `json:"betterLyricsIntegration"`
 	// 独立授权默认关闭，旧版本只读联动不能在升级后自动获得写权限。
 	BetterLyricsLyricsWrite bool `json:"betterLyricsLyricsWrite"`
+	// 联网搜索会发送歌名和歌手，升级时不能默认打开。
+	AutoMatchLyrics bool   `json:"autoMatchLyrics,omitempty"`
+	LyricSupplement string `json:"lyricSupplement,omitempty"`
 	// 正值延后歌词；单曲值是完整覆盖，不与全局默认相加，显式 0 也要保留。
 	LyricsOffsetMs    int            `json:"lyricsOffsetMs,omitempty"`
 	SongLyricsOffsets map[string]int `json:"songLyricsOffsets,omitempty"`

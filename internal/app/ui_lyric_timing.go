@@ -78,17 +78,46 @@ func (a *app) lyricTimingPopover(track *music.Track, button ui.Element, open *ui
 		panel.Key("lyric-timing-popover").Style(s.Margin(8, 0, 0, 0), s.Width(360), s.Padding(14), s.Gap(10), s.Radius(12),
 			s.Background(pop.fill), s.BorderWidth(.5), s.BorderColor(pop.edge), s.TextColor(white))
 		ui.Text(track.Name).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
-		ui.DynamicOn(a.ps.lyricsRev.Get, func(int) {
+		undoRev := ui.NewSignal(-1)
+		var restore func()
+		ui.DynamicOn(a.ps.lyricsRev.Get, func(rev int) {
+			key := a.lyricTimingKey(track)
 			_, overridden := a.settings.SongLyricsOffsets[key]
 			scope := T("Following default timing")
 			if overridden {
 				scope = T("Timing for this version")
 			}
-			ui.Textf("%s · %s", scope, lyricOffsetLabel(int(a.lyricOffset(track).Milliseconds()))).Style(s.FontSize(12), s.TextColor(white.Alpha(.7)))
+			ui.Row().Style(s.Align(s.Center), s.Height(26)).Children(func() {
+				ui.Textf("%s · %s", scope, lyricOffsetLabel(int(a.lyricOffset(track).Milliseconds()))).Style(s.FontSize(12), s.TextColor(white.Alpha(.7)), s.Grow(1), s.SingleLine(true))
+				ui.Show(func() bool { return undoRev.Get() == rev }, func() {
+					actionButton(T("Undo")).Key("undo-sync").Style(s.Height(25), s.Background(white.Alpha(.14)), s.TextColor(white)).OnClick(func() {
+						undoRev.Set(-1)
+						restore()
+					})
+				})
+			})
 			lines, _ := a.pl.Lyrics()
 			lines = a.displayedLyrics(track, lines)
-			if current := lyrics.Index(lines, a.lyricPosition()); current >= 0 {
-				ui.Text(lines[current].Text).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(2))
+			if key != "" && len(lines) > 0 {
+				ui.Text(T("Click a line as it starts to sync lyrics")).Style(s.FontSize(12), s.TextColor(white.Alpha(.8)))
+				current := max(0, lyrics.Index(lines, a.lyricPosition()))
+				ui.ScrollView().Key("sync-lines").Style(s.Height(90), s.Radius(8), s.Background(white.Alpha(.05))).Children(func() {
+					for i, line := range lines {
+						row := ui.ButtonBase().Key(i).Label(Tf("Sync: %s", line.Text)).Style(s.Height(30), s.PaddingX(8), s.Align(s.Center), s.Gap(8), s.Hover(s.Background(white.Alpha(.14))))
+						if i == current {
+							row.Style(s.Background(white.Alpha(.10))).ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Center})
+						}
+						row.Children(func() {
+							ui.Text(clock(line.At)).Style(s.Width(40), s.FontSize(11), s.TextColor(white.Alpha(.6)))
+							ui.Text(line.Text).Style(s.Grow(1), s.SingleLine(true), s.FontSize(14), s.TextColor(white)).TooltipTruncated()
+						}).OnClick(func() {
+							if fn := a.syncLyricLine(track, line.At); fn != nil {
+								restore = fn
+								undoRev.Set(a.ps.lyricsRev.Peek())
+							}
+						})
+					}
+				})
 			}
 		})
 		a.lyricTimingControls(track, false, true)

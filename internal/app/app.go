@@ -990,6 +990,7 @@ func Run() error {
 		a.pl.LyricsOverride = func(track music.Track) *music.Lyrics {
 			return a.betterLyricsOverrides.Get(a.betterLyricsSongKey(track))
 		}
+		a.pl.MatchLyrics = a.autoMatchLyrics
 		a.pl.Quiet = func(fn func()) { mygo.RunOnMain(fn) }
 		a.pl.Source = a.sourceByID
 		a.pl.Failed = a.sourceFailed

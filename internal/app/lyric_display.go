@@ -120,6 +120,16 @@ func (a *app) lyricDisplayButton(track *music.Track, ink s.Color) {
 			a.settings.HidePlaybackTranslation = !a.settings.HidePlaybackTranslation
 			a.saveLyricChoices()
 		})
+		for _, line := range lines {
+			if line.Romanization != "" {
+				menu.Item(T("Show Romanization")).Checked(!a.settings.HideRomanization).OnClick(func() {
+					a.settings.HideRomanization = !a.settings.HideRomanization
+					bump(a.ps.lyricsRev)
+					a.saveLyricChoices()
+				})
+				break
+			}
+		}
 		menu.Separator()
 		a.lyricScriptItems(menu, track, nil)
 		menu.Separator()

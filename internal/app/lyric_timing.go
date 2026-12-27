@@ -86,7 +86,7 @@ func (a *app) seekLyric(at time.Duration) {
 	a.pl.Seek(target)
 }
 
-func (a *app) setLyricOffset(track *music.Track, value int, global, reset bool) {
+func (a *app) setLyricOffset(track *music.Track, value int, global, reset bool) bool {
 	next := a.settings
 	value = min(lyricOffsetLimit, max(-lyricOffsetLimit, value))
 	if global {
@@ -98,7 +98,7 @@ func (a *app) setLyricOffset(track *music.Track, value int, global, reset bool) 
 			key = base
 		}
 		if key == "" {
-			return
+			return false
 		}
 		next.SongLyricsOffsets = maps.Clone(next.SongLyricsOffsets)
 		if full != "" {
@@ -114,13 +114,37 @@ func (a *app) setLyricOffset(track *music.Track, value int, global, reset bool) 
 		}
 	}
 	if !a.saveLyricTiming(next) {
-		return
+		return false
 	}
 	a.lyricAt = -2
 	// 校准只改变歌词时钟，暂停时也必须重算当前句，不触发音频跳转。
 	bump(a.ps.lyricsRev)
 	a.publishBetterLyrics()
 	a.redraw()
+	return true
+}
+
+// 用音频的绝对位置减去源时间，不要把已经应用的偏移再算一次。
+func (a *app) syncLyricLine(track *music.Track, at time.Duration) func() {
+	key := a.lyricTimingKey(track)
+	if track != a.pl.Current() || key == "" {
+		return nil
+	}
+	delta := a.pl.Position() - at
+	if delta.Abs() > lyricOffsetLimit*time.Millisecond {
+		a.say(T("Choose a line within 10 seconds of playback"))
+		return nil
+	}
+	previous, had := a.settings.SongLyricsOffsets[key]
+	value := int(delta.Milliseconds())
+	if !a.setLyricOffset(track, value, false, false) {
+		return nil
+	}
+	return func() {
+		if current, ok := a.settings.SongLyricsOffsets[key]; ok && current == value && track == a.pl.Current() && key == a.lyricTimingKey(track) {
+			a.setLyricOffset(track, previous, false, !had)
+		}
+	}
 }
 
 func (a *app) saveLyricTiming(next settings) bool {

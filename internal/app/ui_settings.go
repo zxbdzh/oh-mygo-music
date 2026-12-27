@@ -768,6 +768,27 @@ func (a *app) settingsSections(p palette) []settingsSection {
 	})
 	add("lyrics", T("Lyrics and Visualizers"), iconLyrics, 0, func(row settingsRow, block settingsBlock) {
 		settingsHeading(block, T("Playback Display"), iconLyrics)
+		row(T("Match Lyrics Automatically"), T("Search AMLL by title and artist for word timing. Manual choices and instrumental tracks are skipped."), func() {
+			switchSetting(&s.AutoMatchLyrics, "", func() {
+				a.changed()
+				a.reloadMatchedLyrics()
+			}).Label(T("Match Lyrics Automatically")).Key("auto-match-lyrics")
+		})
+		row(T("Extra Lyric Source"), T("When automatic matching is on, also search this source by title and artist to fill missing translations or romanization."), func() {
+			ids, labels := []string{""}, []string{T("Off")}
+			for _, lib := range a.libs {
+				if canSearchKind(lib, music.SearchTracks) && lib.can("lyrics") {
+					ids, labels = append(ids, lib.id), append(labels, lib.name())
+				}
+			}
+			choice("lyric-supplement", T("Extra Lyric Source"), labels, max(0, slices.Index(ids, s.LyricSupplement)), func(i int) {
+				s.LyricSupplement = ids[i]
+				a.changed()
+				if s.AutoMatchLyrics {
+					a.reloadMatchedLyrics()
+				}
+			})
+		})
 		row(T("Default Lyric Timing"), T("Used unless this song version has its own timing. Audio and MV stay unchanged."), func() {
 			ui.Column().Style(mygostyle.Gap(6)).Children(func() {
 				ui.Text(func() string { a.ps.lyricsRev.Get(); return lyricOffsetLabel(s.LyricsOffsetMs) }).Style(mygostyle.FontSize(12))

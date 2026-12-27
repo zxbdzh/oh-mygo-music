@@ -48,6 +48,8 @@ type Player struct {
 	Cache *Cache
 	// 手动覆盖优先读取，不改写音源本来的歌词。
 	LyricsOverride func(music.Track) *music.Lyrics
+	// 在来源歌词已可显示后异步增强；回调只在主线程执行，不能阻塞首屏。
+	MatchLyrics func(music.Track, []lyrics.Line, func(*music.Lyrics, []lyrics.Line)) context.CancelFunc
 	// Changed, if set, hears that what plays, where it is or whether it
 	// plays changed.
 	Changed func()
@@ -140,6 +142,7 @@ type Player struct {
 	lyricsLoaded     bool
 	lyricsErr        error
 	lyricsGeneration uint64
+	lyricsCancel     context.CancelFunc
 
 	// pending holds a seek asked for while the track loads.
 	pending time.Duration
@@ -712,6 +715,10 @@ func (p *Player) LyricsFailed() bool { return p.lyricsErr != nil && !p.LyricsUns
 func (p *Player) LyricsUnsupported() bool { return errors.Is(p.lyricsErr, music.ErrUnsupported) }
 
 func (p *Player) clearLyrics() {
+	if p.lyricsCancel != nil {
+		p.lyricsCancel()
+		p.lyricsCancel = nil
+	}
 	p.lyrics, p.lyricsSource, p.lyricsLoaded, p.lyricsErr = nil, nil, false, nil
 }
 
@@ -1615,12 +1622,25 @@ func (p *Player) loadLyrics(gen int, src music.Source, t music.Track) {
 			lines = lyrics.FromSource(source)
 		}
 		p.post(func() {
-			if gen == p.gen && p.playback == expected && revision == p.lyricsGeneration {
-				p.lyrics, p.lyricsSource = lines, source
-				p.lyricsLoaded, p.lyricsErr = true, err
+			current := func() bool { return gen == p.gen && p.playback == expected && revision == p.lyricsGeneration }
+			if !current() {
+				return
+			}
+			publish := func(raw *music.Lyrics, parsed []lyrics.Line, failure error) {
+				p.lyrics, p.lyricsSource = parsed, raw
+				p.lyricsLoaded, p.lyricsErr = true, failure
 				if p.Changed != nil {
 					p.Changed()
 				}
+			}
+			publish(source, lines, err)
+			// 空的覆盖也是用户选择（纯音乐）。同一首歌重载后，上一轮的网络结果也必须丢弃。
+			if override == nil && p.MatchLyrics != nil && current() {
+				p.lyricsCancel = p.MatchLyrics(t, lines, func(raw *music.Lyrics, parsed []lyrics.Line) {
+					if current() && len(parsed) > 0 {
+						publish(raw, parsed, nil)
+					}
+				})
 			}
 		})
 	}()

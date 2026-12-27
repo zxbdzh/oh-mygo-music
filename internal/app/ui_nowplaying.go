@@ -1607,9 +1607,7 @@ func (a *app) emptyLyricsLabel(tr *music.Track) string {
 	if a.pl.LyricsFailed() {
 		return T("Couldn't load lyrics")
 	}
-	_, version := playbackTitle(tr.Name)
-	switch strings.ToLower(version) {
-	case "instrumental", "\u4f34\u594f", "\u4f34\u594f\u7248", "\u7eaf\u97f3\u4e50", "\u7eaf\u97f3\u4e50\u7248":
+	if instrumentalVersion(tr.Name) {
 		return T("No lyrics. Enjoy the music.")
 	}
 	if a.pl.LyricsUnsupported() {
@@ -1992,12 +1990,18 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 						} else {
 							soften(ui.Text(l.Text).Lang(lang).Style(mygostyle.FontSize(st.size), mygostyle.FontWeight(mygostyle.Weight(st.weight)), mygostyle.LineHeight(st.lineHeight), mygostyle.LetterSpacing(-0.4), mygostyle.TextColor(a.readingInk())))
 						}
-						if l.Translation != "" {
-							translation := ui.Text(l.Translation).Style(mygostyle.FontSize(17), mygostyle.FontWeight(600), mygostyle.TextColor(a.readingInk().Alpha(0.7)))
+						secondary := func(value string, size float32) {
+							text := ui.Text(value).Style(mygostyle.FontSize(size), mygostyle.FontWeight(600), mygostyle.TextColor(a.readingInk().Alpha(0.7)))
 							if soft != nil {
-								// 译文字号小，跟随主句虚化时限制半径，避免远处的笔画糊成一片。
-								translation.Style(mygostyle.Blur(func() float32 { return min(1, soft.Get()*0.4) }))
+								// 辅助行字号小，限制虚化半径，避免远处的笔画糊成一片。
+								text.Style(mygostyle.Blur(func() float32 { return min(1, soft.Get()*0.4) }))
 							}
+						}
+						if st.lyricTiming && l.Romanization != "" && !a.settings.HideRomanization {
+							secondary(l.Romanization, 14)
+						}
+						if l.Translation != "" {
+							secondary(l.Translation, 17)
 						}
 					})
 					if st.lyricTiming && !a.inAudiobook() && !lyrics.IsCredit(l.Text) {
