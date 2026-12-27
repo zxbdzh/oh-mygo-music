@@ -61,9 +61,10 @@ func LocalSongKey(path string) SongKey {
 }
 
 type storedOverride struct {
-	SongKey   SongKey      `json:"songKey"`
-	Lyrics    music.Lyrics `json:"lyrics"`
-	UpdatedAt time.Time    `json:"updatedAt"`
+	SongKey      SongKey      `json:"songKey"`
+	Lyrics       music.Lyrics `json:"lyrics"`
+	Instrumental bool         `json:"instrumental,omitempty"`
+	UpdatedAt    time.Time    `json:"updatedAt"`
 }
 
 // 覆盖独立于来源文件保存，清缓存和重新扫描曲库不能删除用户的手动选择。
@@ -89,8 +90,7 @@ func NewOverrideStore(path string) (*OverrideStore, error) {
 		store.items = make(map[string]storedOverride)
 	}
 	for index, item := range store.items {
-		if !item.SongKey.valid() || index != item.SongKey.index() ||
-			!validLyrics(Lyrics{LRC: item.Lyrics.LRC, Translation: item.Lyrics.Translation, Lines: item.Lyrics.Lines}) {
+		if !item.SongKey.valid() || index != item.SongKey.index() || !item.valid() {
 			return nil, errors.New("invalid lyric override identity")
 		}
 	}
@@ -121,7 +121,36 @@ func (s *OverrideStore) Has(key SongKey) bool {
 	return ok
 }
 
+func (item storedOverride) valid() bool {
+	l := item.Lyrics
+	if item.Instrumental {
+		return l.LRC == "" && l.Translation == "" && len(l.Lines) == 0
+	}
+	return validLyrics(Lyrics{LRC: l.LRC, Translation: l.Translation, Lines: l.Lines})
+}
+
+func (s *OverrideStore) Instrumental(key SongKey) bool {
+	if s == nil || !key.valid() {
+		return false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.items[key.index()].Instrumental
+}
+
+// 明确标记才用空歌词阻止回退到音源，不能把搜索失败也记成纯音乐。
+func (s *OverrideStore) MarkInstrumental(key SongKey) error {
+	return s.put(key, storedOverride{Instrumental: true})
+}
+
 func (s *OverrideStore) Put(key SongKey, lyrics music.Lyrics) error {
+	return s.put(key, storedOverride{Lyrics: cloneSourceLyrics(lyrics)})
+}
+
+func (s *OverrideStore) put(key SongKey, item storedOverride) error {
+	if !item.valid() {
+		return errors.New("invalid lyric override")
+	}
 	if s == nil || !key.valid() {
 		return errors.New("a valid song key is required")
 	}
@@ -131,11 +160,9 @@ func (s *OverrideStore) Put(key SongKey, lyrics music.Lyrics) error {
 	for index, item := range s.items {
 		items[index] = item
 	}
-	items[key.index()] = storedOverride{
-		SongKey:   key,
-		Lyrics:    cloneSourceLyrics(lyrics),
-		UpdatedAt: time.Now().UTC(),
-	}
+	item.SongKey = key
+	item.UpdatedAt = time.Now().UTC()
+	items[key.index()] = item
 	return s.saveLocked(items)
 }
 
@@ -192,6 +219,11 @@ func cloneSourceLyrics(source music.Lyrics) music.Lyrics {
 	source.Lines = slices.Clone(source.Lines)
 	for index := range source.Lines {
 		source.Lines[index].Words = slices.Clone(source.Lines[index].Words)
+		bg := slices.Clone(source.Lines[index].BackgroundVocals)
+		for j := range bg {
+			bg[j].Words = slices.Clone(bg[j].Words)
+		}
+		source.Lines[index].BackgroundVocals = bg
 	}
 	return source
 }

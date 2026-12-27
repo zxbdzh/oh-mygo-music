@@ -199,6 +199,7 @@ func (a *app) mainView() {
 	a.mvDialogView()
 	a.playbackSwitchView()
 	a.alternativesView()
+	a.lyricMatchDialog()
 	a.mvLoginDialog()
 	a.deletePlaylistDialog()
 	a.stagePanel()

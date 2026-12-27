@@ -606,6 +606,8 @@ type app struct {
 	mvFromPlugin      bool // 复用了 B 站插件的登录，退出时不能删除插件数据
 	mvPluginAvailable bool // 检测到 B 站插件已登录，等用户确认是否复用
 	mvDialog          mvDialogState
+	lyricMatch        *lyricMatchState
+	lyricMatchOpen    *ui.Signal[bool]
 	mvLogin           mvLoginState
 	mvAccount         string
 	// mvAutoTried 记住哪些歌已经自动匹配过，失败也不每帧重搜。

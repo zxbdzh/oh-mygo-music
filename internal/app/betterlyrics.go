@@ -93,6 +93,12 @@ func (a *app) clearBetterLyricsOverride() {
 		a.say(T("Could not restore source lyrics"))
 		return
 	}
+	a.reloadMatchedLyrics()
+}
+
+func (a *app) reloadMatchedLyrics() {
+	a.lyricTrack = ""
+	a.lyricReading.Set(false)
 	if a.betterLyricsServer != nil {
 		a.betterLyricsServer.InvalidateLyrics()
 	}

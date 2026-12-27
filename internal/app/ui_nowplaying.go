@@ -925,6 +925,15 @@ func (a *app) nowPlayingMore(tr *music.Track, pane int, video bool, fg mygostyle
 		if pane == paneLyrics || pane == paneMV {
 			row(T("Lyrics Display"), func() { a.lyricDisplayButton(tr, ink) })
 		}
+		if tr != nil && tr.ShowID == "" && !a.inAudiobook() && (pane == paneLyrics || pane == paneMV || pane == paneStage) {
+			pressGlass(ui.ButtonBase(), 8).Key("change-lyrics").Label(T("Change Lyrics")).Style(mygostyle.Height(34), mygostyle.Padding(0, 10), mygostyle.Align(mygostyle.Center), mygostyle.TextColor(ink), mygostyle.Hover(mygostyle.Background(hover))).Children(func() {
+				ui.Text(T("Change Lyrics")).Style(mygostyle.FontSize(13), mygostyle.FontWeight(550), mygostyle.Grow(1))
+				ui.Icon(iconSearch).Style(mygostyle.Width(16), mygostyle.Height(16))
+			}).OnClick(func() {
+				open.Set(false)
+				a.openLyricMatch(tr)
+			})
+		}
 		switch pane {
 		case paneStage:
 			row(T("Stage Style"), func() { a.stageStyleButton(false, func() { open.Set(false) }) })
@@ -1018,6 +1027,7 @@ func (a *app) songPlayingView(pane int, tr *music.Track, art *artwork, accent my
 						ui.DynamicOn(a.ps.lyricsRev.Get, func(int) {
 							if _, loaded := a.pl.Lyrics(); loaded {
 								ui.Text(a.emptyLyricsLabel(tr)).Style(mygostyle.FontSize(14), mygostyle.TextColor(a.readingInk().Alpha(0.65)), mygostyle.Margin(12, 0, 0, 0))
+								a.findLyricsButton(tr, a.readingInk())
 							}
 						})
 					})
@@ -1591,6 +1601,9 @@ func (a *app) lyricsPane(tr *music.Track, h float32) {
 
 // 只有明确标出的版本才当作纯音乐，不能从空结果或「钢琴版」推断。
 func (a *app) emptyLyricsLabel(tr *music.Track) string {
+	if a.betterLyricsOverrides != nil && a.betterLyricsOverrides.Instrumental(a.betterLyricsSongKey(*tr)) {
+		return T("No lyrics. Enjoy the music.")
+	}
 	if a.pl.LyricsFailed() {
 		return T("Couldn't load lyrics")
 	}
@@ -1607,6 +1620,7 @@ func (a *app) emptyLyricsLabel(tr *music.Track) string {
 
 func (a *app) emptyLyricsView(tr *music.Track, ink mygostyle.Color) {
 	ui.Text(a.emptyLyricsLabel(tr)).Style(mygostyle.FontSize(24), mygostyle.FontWeight(700), mygostyle.TextColor(ink))
+	a.findLyricsButton(tr, ink)
 	if a.pl.LyricsFailed() {
 		ui.Text(T("You can keep listening and try again.")).Style(mygostyle.FontSize(13), mygostyle.TextColor(ink.Alpha(0.72)))
 		pillButton(nil, T("Retry"), ink.Alpha(0.14), ink).Key("retry-lyrics").Label(T("Retry")).Style(mygostyle.Margin(12, 0, 0, 0)).OnClick(a.pl.ReloadLyrics)
