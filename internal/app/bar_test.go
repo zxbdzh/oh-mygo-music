@@ -22,7 +22,7 @@ func TestBarSongContextMenu(t *testing.T) {
 	defer func() { copyText = real }()
 
 	volume := a.volumeSignal().Peek()
-	for _, label := range []string{"Open Now Playing", "Next", "Volume"} {
+	for _, label := range []string{tr.Name, "Next", "Volume"} {
 		copied = ""
 		if err := tt.RightClick(label); err != nil {
 			t.Fatal(err)
@@ -37,6 +37,86 @@ func TestBarSongContextMenu(t *testing.T) {
 		if copied != tr.Name || a.nowPlaying.Peek() || a.pl.Current().ID != tr.ID || a.volumeSignal().Peek() != volume {
 			t.Fatalf("%s: copied %q, open=%v, track=%v, volume=%v", label, copied, a.nowPlaying.Peek(), a.pl.Current(), a.volumeSignal().Peek())
 		}
+	}
+}
+
+// 来源记的是首行；换歌后从别页右键封面，或在同页筛选中用菜单，都要看到当前歌所在行。
+func TestBarLocatePlayingSong(t *testing.T) {
+	a, tracks := navigationApp()
+	origin := a.route
+	a.playSource = &playSource{r: origin, title: "长歌单"}
+	a.pl.Cue(tracks[64:])
+	a.pl.Hold(17 * time.Second)
+	entry := a.pl.QueueEntryID(0)
+	a.open(route{page: pageHome})
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	for _, menu := range []bool{false, true} {
+		if menu {
+			if err := tt.Click("Search Songs"); err != nil {
+				t.Fatal(err)
+			}
+			settled(tt)
+			tt.Type("00")
+			settled(tt)
+			if err := tt.RightClick("Next"); err != nil {
+				t.Fatal(err)
+			}
+			saveHoverFrame(t, tt, "bar-locate-menu")
+			if err := chooseMenuItem(tt, "Locate in Playlist"); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := tt.RightClick("Open Now Playing"); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
+		saveHoverFrame(t, tt, "bar-located")
+		// 歌名也出现在底栏，检查相邻两行才能证明列表真的滚到了中间。
+		for _, i := range []int{63, 65} {
+			if b, ok := tt.Find(tracks[i].Name); !ok || b.Y < 60 || b.Y+b.H > 580-playerBarHeight {
+				t.Fatalf("menu=%t: row %d at %+v, found=%v, route=%+v", menu, i, b, ok, a.route)
+			}
+		}
+		if a.route != origin || a.nowPlaying.Peek() || a.pl.QueueEntryID(0) != entry || a.pl.Position() != 17*time.Second {
+			t.Fatal("定位未返回来源或打断了播放")
+		}
+	}
+}
+
+// 没有来源、歌曲已移除或只剩其他音源的同号歌曲时，右键封面直接按歌名和歌手搜单曲。
+func TestBarCoverSearchFallback(t *testing.T) {
+	for _, origin := range []string{"none", "removed", "other-source"} {
+		a, pl := sourceApp(t)
+		tr := song("missing", "First", "Artist")
+		tr.Source = "fake"
+		if origin != "none" {
+			a.playSource = &playSource{r: a.route, title: pl.Name}
+		}
+		if origin == "other-source" {
+			pl.Tracks[0].ID, pl.Tracks[0].Source = tr.ID, "other"
+		}
+		a.pl.Cue([]music.Track{tr})
+		a.searched.kind = music.SearchAlbums
+		queries := make(chan string, 1)
+		fake(a).search = func(q string, kind music.SearchKind, offset int) (*music.SearchResult, error) {
+			queries <- q
+			return &music.SearchResult{Tracks: []music.Track{tr}}, nil
+		}
+		tt := ui.NewTester(a.view, 880, 580)
+		settled(tt)
+		ch := posts(a)
+		if err := tt.RightClick("Open Now Playing"); err != nil {
+			t.Fatal(err)
+		}
+		if a.route != (route{page: pageSearch, src: "fake", query: "First Artist", kind: music.SearchTracks}) || a.nowPlaying.Peek() {
+			t.Fatalf("%s: got %+v", origin, a.route)
+		}
+		if q := wait(t, queries, "search"); q != a.route.query {
+			t.Fatalf("search query=%q", q)
+		}
+		runPost(t, ch)
+		settled(tt)
+		saveHoverFrame(t, tt, "bar-search")
 	}
 }
 

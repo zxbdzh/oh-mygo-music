@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/local"
 	"mygo-music/internal/music"
 )
 
@@ -146,6 +147,74 @@ func (a *app) playSourceName() string {
 		}
 	}
 	return ""
+}
+
+// 播放来源记的是点歌时的位置；切歌、插播或编辑歌单后必须重新核对曲目。
+func (a *app) playingPlaylistRow(tr *music.Track) int {
+	src := a.playSource
+	if src == nil || tr == nil || tr.ID == "" {
+		return -1
+	}
+	lib := a.libOf(src.r.src)
+	if lib == nil {
+		return -1
+	}
+	var tracks []music.Track
+	switch src.r.page {
+	case pagePlaylist:
+		if pl := lib.playlists[src.r.id]; pl != nil {
+			tracks = pl.Tracks
+		}
+	case pageLiked:
+		if lib.likedPaged.loaded {
+			tracks = lib.likedList
+		}
+	}
+	for i := range tracks {
+		if sameTrack(&tracks[i], tr) {
+			return i
+		}
+	}
+	return -1
+}
+
+func (a *app) locatePlayingSong() {
+	tr := a.pl.Current()
+	if tr == nil {
+		return
+	}
+	row := a.playingPlaylistRow(tr)
+	if row < 0 {
+		q := strings.TrimSpace(tr.Name + " " + tr.ArtistNames())
+		if q == "" {
+			return
+		}
+		lib := a.trackLib(tr)
+		src := lib.id
+		if !canSearchKind(lib, music.SearchTracks) {
+			src = a.recognitionSearchSource()
+			if src == "" {
+				a.say(T("No source can search for songs. Add or enable one first."))
+				return
+			}
+		}
+		a.searchFor(route{page: pageSearch, src: src, kind: music.SearchTracks, query: q})
+		return
+	}
+	r := a.playSource.r
+	a.open(r)
+	if a.route != r {
+		return
+	}
+	// 全表行号不能用在筛选结果或本地唱片墙上。同页 open 不重建列表，也要消费定位。
+	if a.localSearch.key == a.localSearchKey() && a.localSearch.query != "" {
+		a.closeLocalSearch()
+	}
+	if r.src == local.ID && r.page == pagePlaylist && a.localRecords.mode != nil {
+		a.localRecords.mode.Set(0)
+	}
+	a.locate = &locateRequest{r: r, row: row}
+	bump(a.pageRev)
 }
 
 func (a *app) queueSourceLink(ink s.Color) {

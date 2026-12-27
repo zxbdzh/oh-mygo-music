@@ -1044,7 +1044,12 @@ func (a *app) content() {
 	if loc := a.locate; loc != nil && loc.r == a.route {
 		a.locate = nil
 		if a.trackList != nil {
-			a.trackList.ScrollTo(loc.row+1, s.Start)
+			if loc.r.orderedCollection() {
+				// 歌单在表头后还有一行固定工具栏，居中可避免它盖住目标行。
+				a.trackList.ScrollTo(loc.row+2, s.Center)
+			} else {
+				a.trackList.ScrollTo(loc.row+1, s.Start)
+			}
 		}
 	}
 }

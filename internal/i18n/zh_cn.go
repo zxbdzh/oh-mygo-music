@@ -1656,6 +1656,7 @@ var zhCN = map[string]string{
 	"Browse as Wall":                                                                    "以墙浏览",
 	"Playing from %s":                                                                   "播放自 %s",
 	"Locate":                                                                            "定位",
+	"Locate in Playlist":                                                                "定位到歌单",
 	"Type a command or song":                                                            "输入命令或歌曲",
 	"↑↓ to choose · ↵ to run · Esc to close":                                               "↑↓ 选择 · ↵ 执行 · Esc 关闭",
 	"Show the song playing as its cover, or as a record or a cassette turning as it plays": "播放页中歌曲的样子：封面，或随播放转动的黑胶唱片、磁带",

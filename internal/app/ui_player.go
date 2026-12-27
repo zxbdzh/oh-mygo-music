@@ -883,7 +883,12 @@ func (a *app) playerBar() {
 		stageControlFade(bar)
 	}
 	if tr != nil && !book {
-		bar.ContextMenu(a.songItems(tr, ""))
+		bar.ContextMenu(func(m *ui.Menu) {
+			if a.playingPlaylistRow(tr) >= 0 {
+				m.Item(T("Locate in Playlist")).Icon(menuIcon(iconTarget)).OnClick(a.locatePlayingSong)
+			}
+			a.songItems(tr, "")(m)
+		})
 	}
 	bar.Children(func() {
 		if glassy && !open {
@@ -934,6 +939,9 @@ func (a *app) playerBar() {
 			// 封面和歌名各自是打开播放页的按钮：失败态的恢复入口不能嵌在按钮里，否则读屏和键盘拿不到它们。
 			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Shrink(1), style.MinWidth(0)).Children(func() {
 				cover := ui.ButtonBase().Key("info").Style(style.NoShrink(true)).FocusRing(false).Label(label).Tooltip(tr.Name).OnHover(hovered.Set).OnClick(toggle)
+				if !book {
+					cover.ContextMenu(func(*ui.Menu) { a.locatePlayingSong() })
+				}
 				cover.Children(func() {
 					// 共用底栏盖在播放页上方，背后的封面动画不能替代这里的小封面。
 					mini := ui.Box().Key("mini-cover").Ref(&a.barCover).Style(style.Width(48), style.Height(48), style.NoShrink(true), style.Radius(npFromRadius), style.Overflow(style.Clip))
