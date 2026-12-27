@@ -3110,89 +3110,57 @@ func (c *agentCall) suggestPlaylist(args json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out suggestionOut
-	var bad error
+	// 代理只读本次请求所在行，不借用当前卡片，也不改变其他歌曲的自动收藏设置。
+	var row *collectionRow
 	var task *backgroundTask
-	var savedAutoAdd bool
-	var touchedAutoAdd bool
-	e := c.main(func() {
+	var bad error
+	if err := c.main(func() {
 		a := c.a
 		if !a.settings.AIEnabled || !a.settings.aiReady(a.settings.AICollectionModel) {
 			bad = errors.New("AI suggestions are off or not set up: the user turns them on in Settings, with their own model")
 			return
 		}
-		if a.aiBar.track.ID == tr.ID && a.aiBar.stage == aiBarDone {
-			out = suggestionOf(a, &tr)
-			return
+		row = a.collectionRow(lib, tr, music.Playlist{})
+		if row.bar == nil && row.task == nil {
+			a.requestCollection(lib, tr, false)
+			task = row.task
 		}
-		before := a.nextBackgroundTask
-		// 关闭自动写入，等这次结果落地再恢复；只写内存，不落盘。
-		savedAutoAdd, touchedAutoAdd = a.settings.AIAutoAdd, true
-		a.settings.AIAutoAdd = false
-		a.autoSuggestPlaylist(lib, tr)
-		for _, t := range a.backgroundTasks {
-			if t.kind == backgroundTaskAI && t.title == tr.Name && t.id > before {
-				task = t
-			}
-		}
-	})
-	if e != nil {
-		return nil, e
+	}); err != nil {
+		return nil, err
 	}
-	defer func() {
-		if touchedAutoAdd {
-			c.main(func() { c.a.settings.AIAutoAdd = savedAutoAdd })
-		}
-	}()
 	if bad != nil {
 		return nil, bad
 	}
-	if out.Playlist != "" || out.Reason != "" {
-		return out, nil
-	}
-	if task == nil {
-		return nil, errors.New("this song was asked about already: the suggestion on screen can be used, or another song asked about")
-	}
-	// 请求在后台跑，模型慢时要等；用户的会话可随时结束。
 	deadline := time.Now().Add(60 * time.Second)
 	for {
-		var done, failed bool
-		var toast string
-		if e := c.main(func() {
-			a := c.a
-			done = task.removed || a.aiBar.track.ID == tr.ID && a.aiBar.stage == aiBarDone
-			if a.aiToast != nil && strings.HasPrefix(a.aiToast.ID, "ai-suggest-failed-") {
-				failed, toast = true, a.aiToast.Title
-			}
-		}); e != nil {
-			return nil, e
-		}
-		if done || failed {
-			var suggested bool
-			c.main(func() {
-				if a := c.a; a.aiBar.track.ID == tr.ID && a.aiBar.stage == aiBarDone {
-					out = suggestionOf(a, &tr)
-					suggested = true
-				}
-			})
-			if suggested {
-				return out, nil
-			}
-			if failed {
-				return nil, fmt.Errorf("asking the model failed: %s", toast)
-			}
-			return nil, errors.New("no playlist fits well enough to suggest this song")
-		}
-		if time.Now().After(deadline) {
-			c.main(func() {
-				if task.removed {
-					return
-				}
-				if task.cancel != nil {
+		var out suggestionOut
+		var ready bool
+		if err := c.main(func() {
+			switch {
+			case !row.valid(c.a):
+				bad = errors.New("the account changed")
+			case row.bar != nil:
+				pick := row.bar.pick
+				out = suggestionOut{Song: tr.Name, Playlist: row.bar.name, PlaylistID: pick.PlaylistID, Confidence: pick.Confidence, Reason: pick.Reason, Note: T("The suggestion is on screen: adding it is the user's click")}
+				ready = true
+			case row.askFailed:
+				bad = errors.New("asking the model failed")
+			case row.task == nil:
+				bad = errors.New("no playlist fits well enough to suggest this song")
+			case time.Now().After(deadline):
+				if task != nil && row.task == task && task.cancel != nil {
 					task.cancel()
 				}
-			})
-			return nil, errors.New("the model took too long to answer")
+				bad = errors.New("the model took too long to answer")
+			}
+		}); err != nil {
+			return nil, err
+		}
+		if bad != nil {
+			return nil, bad
+		}
+		if ready {
+			return out, nil
 		}
 		select {
 		case <-c.ctx.Done():
@@ -3200,13 +3168,6 @@ func (c *agentCall) suggestPlaylist(args json.RawMessage) (any, error) {
 		case <-time.After(150 * time.Millisecond):
 		}
 	}
-}
-
-// suggestionOf reads the bar's suggestion for a song. Main thread.
-func suggestionOf(a *app, tr *music.Track) suggestionOut {
-	pick := a.aiBar.pick
-	return suggestionOut{Song: tr.Name, Playlist: a.aiBar.name, PlaylistID: pick.PlaylistID,
-		Confidence: pick.Confidence, Reason: pick.Reason, Note: T("The suggestion is on screen: adding it is the user's click")}
 }
 
 // captionsOut is how captions stand, with what was said lately.

@@ -87,6 +87,7 @@ func TestSuggestionBarCloseKeepsTheSongOutOfPlaylists(t *testing.T) {
 func TestSuggestionBarAdds(t *testing.T) {
 	var added []string
 	a := newTestApp()
+	a.account = &music.Account{ID: "listener"}
 	a.aiBar = aiBarState{open: ui.NewSignal(true), lib: a.library, track: song("1", "夜曲"), pick: ai.Suggestion{PlaylistID: "10"}, name: "通勤"}
 	f := fake(a)
 	f.addTo = func(id string, tracks []string) error {
@@ -232,6 +233,7 @@ func TestAdjustAdoptsAndLearns(t *testing.T) {
 // 加入歌单失败时，不能把失败的结果保存成已采纳偏好。
 func TestFailedRefinedAddDoesNotLearn(t *testing.T) {
 	a := newTestApp()
+	without(a, "signIn")
 	a.aiRefine = aiRefineState{
 		open: ui.NewSignal(true), lib: a.library, track: song("1", "夜曲"),
 		pick: ai.Suggestion{PlaylistID: "10"}, learned: "更安静",

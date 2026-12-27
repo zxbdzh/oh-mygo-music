@@ -2,6 +2,24 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"View suggestion": "查看推荐",
+
+	"Added to %d playlists": "已加入 %d 个歌单",
+	"Collection queue": "收藏队列",
+	"Collection queue: %d": "收藏队列：%d 项待处理",
+	"Open collection queue": "查看收藏队列",
+	"Close collection queue": "关闭收藏队列",
+	"Later": "稍后",
+	"Previous suggestion": "上一条推荐",
+	"Next suggestion": "下一条推荐",
+	"%d of %d added": "已添加 %d / %d",
+	"To review": "待处理",
+	"No items here": "暂无记录",
+	"Retry failed items": "重试失败项",
+	"Review %s": "查看推荐：%s",
+	"Retry %s": "重试：%s",
+	"Network paused": "等待网络",
+
 	"Right-click to manage playlists":                         "右键管理收藏歌单",
 	"In playlists: %d":                                        "已确认加入 %d 个歌单",
 	"Check playlists":                                         "检查收藏位置",

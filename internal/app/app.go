@@ -478,12 +478,13 @@ type app struct {
 	signInOver     *atomic.Pointer[mygo.Window]
 	naming         nameDialog // the name of a playlist asked for
 	aiRev          *ui.Signal[int]
-	aiSuggestion   aiSuggestionState            // the AI's pick for a song, asked
-	aiToast        *ui.Toast                    // the AI's pick after a like, shown once
-	aiAsked        map[string]bool              // songs already asked about after a like
-	aiBar          aiBarState                   // the suggestion after a like, kept until answered
-	aiRefine       aiRefineState                // talking the suggestion into another playlist
-	aiPrefs        *preferenceStore             // what the AI learned from adopted suggestions
+	aiSuggestion   aiSuggestionState // the AI's pick for a song, asked
+	aiToast        *ui.Toast         // the AI's pick after a like, shown once
+	aiAsked        map[string]bool   // songs already asked about after a like
+	aiBar          aiBarState        // the suggestion after a like, kept until answered
+	collections    collectionQueue
+	aiRefine       aiRefineState    // talking the suggestion into another playlist
+	aiPrefs        *preferenceStore // what the AI learned from adopted suggestions
 	aiProfiles     collectionEditor
 	deleting       deleteDialog                 // whether to delete a playlist, asked
 	toast          string                       // a message to show once
@@ -1057,6 +1058,7 @@ func Run() error {
 		// 插件状态可能立即返回；窗口就绪前 a.post 会丢弃身份确认，导致听书会话一直等候。
 		a.setupListening()
 		a.boot()
+		a.loadCollections(userDataDir("pending-collections.json"))
 		a.startAgents()
 		// The notch player is macOS's, over its menu bar: elsewhere it would
 		// hang at the top of the screen as a black box.
@@ -1114,6 +1116,7 @@ func Run() error {
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
 		a.assistant.stop()
+		a.saveCollections()
 		if a.book.writing != nil {
 			<-a.book.writing
 		}

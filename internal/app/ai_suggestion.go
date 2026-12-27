@@ -95,6 +95,8 @@ type collectionOffer struct {
 	result         suggestionResult
 	remember       bool
 	pending, added map[string]bool
+	verify         map[string]bool // 上次退出时尚未确认的写入，重新点选后先核实。
+	written        []*collectionWrite
 }
 
 func (a *app) collectionOffer(lib *library, req suggestionRequest, result suggestionResult) *collectionOffer {
@@ -139,27 +141,37 @@ func (o *collectionOffer) canChoose(id string) bool {
 }
 
 func (a *app) addChoice(o *collectionOffer, id string) {
+	if j := a.collectionJob(o.lib, o.track.ID, id); j != nil && (j.state == collectFailed || j.paused) {
+		a.retryCollection(j)
+		return
+	}
 	if !o.canAdd(id) {
 		return
 	}
 	name, remember := o.result.nameOf(id), o.remember
+	if j := a.collectionJob(o.lib, o.track.ID, id); j != nil && j.state != collectDone {
+		return
+	}
 	o.pending[id] = true
 	bump(a.aiRev)
-	a.addToThen(o.lib, id, &o.track, func(err error) {
+	a.enqueueSong(o.lib, id, &o.track, o.verify[id], func(err error) {
 		delete(o.pending, id)
 		bump(a.aiRev)
 		if err != nil || !o.valid() {
 			return
 		}
 		o.added[id] = true
+		if j := a.collectionJob(o.lib, o.track.ID, id); j != nil && !j.check {
+			o.written = append(o.written, j)
+		}
 		if remember {
 			a.rememberChoice(o.lib, o.track, id, name, false)
 		}
 		// 多选保留其余入口，最后一个完成才收起。
 		if len(o.added) == 1+len(o.result.pick.Alternatives) {
 			a.dismissOffer(o)
+			a.collectionReceipt(o, name)
 		}
-		a.showAddedSuggestion(o.track, name, nil)
 	})
 }
 
@@ -183,7 +195,17 @@ func (a *app) proposePlaylist(o *collectionOffer) {
 }
 
 func (a *app) dismissOffer(o *collectionOffer) {
-	if a.aiBar.offer == o {
+	if a.collections.hold && a.aiBar.offer == o {
+		a.finishCollection(a.aiBar.row, false)
+		return
+	}
+	for _, r := range a.collections.rows {
+		if r.bar != nil && r.bar.offer == o {
+			a.finishCollection(r, false)
+			break
+		}
+	}
+	if a.aiBar.offer == o && a.aiBar.row == nil {
 		a.closeAIBar(o.track.ID)
 	}
 	if a.aiSuggestion.offer == o {

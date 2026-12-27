@@ -57,6 +57,7 @@ func TestAISuggestionConfirmsBeforeWriting(t *testing.T) {
 	defer srv.Close()
 
 	a := newTestApp()
+	a.account = &music.Account{ID: "listener"}
 	a.settings.AIEnabled = true
 	a.settings.AIBaseURL = srv.URL
 	a.settings.AIModel = "m"
@@ -710,6 +711,7 @@ func TestManualSuggestionShowsStageQueryAndEvidence(t *testing.T) {
 	})
 
 	a := newTestApp()
+	a.account = &music.Account{ID: "listener"}
 	a.settings.AIEnabled = true
 	a.settings.AIBaseURL = srv.URL
 	a.settings.AIModel = "m"
@@ -794,6 +796,7 @@ func TestFoldingManualSuggestionRunsInTaskCenter(t *testing.T) {
 	})
 
 	a := newTestApp()
+	a.account = &music.Account{ID: "listener"}
 	a.settings.AIEnabled = true
 	a.settings.AIBaseURL = srv.URL
 	a.settings.AIModel = "m"

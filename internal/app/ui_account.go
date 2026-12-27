@@ -84,6 +84,7 @@ func (a *app) loadAccount(lib *library) {
 			was := lib.account
 			lib.account = acc
 			a.listeningAccount(lib, true)
+			defer a.restoreCollections()
 			bump(a.pageRev)
 			switch {
 			case first && was == nil && acc != nil && lib.homeErr == "" && !lib.needsSignIn:
@@ -108,6 +109,7 @@ func (a *app) loadAccount(lib *library) {
 
 // afterAccount loads anew what's personal to who listens to a source.
 func (a *app) afterAccount(lib *library) {
+	defer a.restoreCollections()
 	defer bump(a.pageRev)
 	defer bump(a.likesRev)
 	if a.library == lib && a.accountOpen != nil {

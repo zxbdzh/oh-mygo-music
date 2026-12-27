@@ -63,6 +63,7 @@ const (
 // aiBarState is the suggestion after a like, which stays until the listener
 // adds it, adjusts it, or closes it.
 type aiBarState struct {
+	row    *collectionRow
 	open   *ui.Signal[bool]
 	busy   bool
 	failed bool
@@ -285,8 +286,6 @@ func (a *app) dropAISuggestion() {
 		a.removeBackgroundTask(task)
 	}
 	a.aiSuggestion = aiSuggestionState{open: d.open}
-	ensureSignal(&a.aiBar.open).Set(false)
-	a.aiBar = aiBarState{open: a.aiBar.open}
 	ensureSignal(&a.aiRefine.open).Set(false)
 	a.aiRefine = aiRefineState{open: a.aiRefine.open}
 	ensureSignal(&a.aiSuggestion.open).Set(false)
@@ -708,8 +707,13 @@ func (a *app) aiBarMatches(id string) bool {
 // closeAIBar hides the bar for this song, leaving a newer song's bar alone.
 func (a *app) closeAIBar(id string) {
 	if a.aiBarMatches(id) {
-		ensureSignal(&a.aiBar.open).Set(false)
+		if a.aiBar.row != nil {
+			a.finishCollection(a.aiBar.row, false)
+			return
+		}
+		a.aiBar.open.Set(false)
 		a.aiBar = aiBarState{open: a.aiBar.open}
+		a.advanceCollection()
 		a.redraw()
 	}
 }
@@ -717,6 +721,10 @@ func (a *app) closeAIBar(id string) {
 // autoSuggestPlaylist asks for a suggestion after the source confirmed a like.
 // 搜索与判断只放在任务队列里，模型有把握才亮出推荐条，没把握就安静收走。
 func (a *app) autoSuggestPlaylist(lib *library, tr music.Track) {
+	a.requestCollection(lib, tr, a.settings.AIAutoAdd)
+}
+
+func (a *app) requestCollection(lib *library, tr music.Track, autoAdd bool) {
 	if !a.settings.AIEnabled || a.settings.AIAutoSuggestDisabled ||
 		!a.settings.aiReady(a.settings.AICollectionModel) {
 		return
@@ -737,40 +745,67 @@ func (a *app) autoSuggestPlaylist(lib *library, tr music.Track) {
 	}
 	task := a.newQuietBackgroundTask(tr.Name, summary)
 	task.kind, task.status = backgroundTaskAI, aiStageStatus(req.stage)
+	r := a.collectionRow(lib, tr, music.Playlist{})
+	r.task, r.askFailed = task, false
+	if a.collections.slots == nil {
+		a.collections.slots = make(chan struct{}, 2)
+	}
+	slots := a.collections.slots
+	bump(a.aiRev)
 	task.cancel = func() {
 		cancel()
 		task.state, task.status = backgroundTaskCanceled, T("Canceled")
 		task.cancel = nil
 		delete(a.aiAsked, key)
+		r.task = nil
+		a.advanceCollection()
+		bump(a.aiRev)
 		a.redraw()
 	}
 	a.redraw()
 	go func() {
 		defer cancel()
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+		case <-ctx.Done():
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
 		result, err := req.ask(ctx, func(_ []websearch.Result) {
 			a.post(func() {
 				if !task.removed && task.state == backgroundTaskRunning {
 					task.status = aiStageStatus(aiBarThinking)
+					bump(a.aiRev)
 					a.redraw()
 				}
 			})
 		})
 		a.post(func() {
+			if r.task != task {
+				return
+			}
+			r.task = nil
+			defer bump(a.aiRev)
+			defer a.advanceCollection()
 			if task.removed || task.state != backgroundTaskRunning {
 				return
 			}
 			a.dropAIBackgroundTask(task)
 			a.redraw()
-			if lib.listener() != req.account || !a.settings.AIEnabled || a.settings.AIAutoSuggestDisabled || req.pool.smart != a.settings.AISmartCollection {
+			if !r.valid(a) || !a.settings.AIEnabled || a.settings.AIAutoSuggestDisabled || req.pool.smart != a.settings.AISmartCollection {
 				delete(a.aiAsked, key)
 				return
 			}
 			if err != nil {
 				delete(a.aiAsked, key)
+				r.askFailed = true
 				a.aiToast = &ui.Toast{
 					ID: "ai-suggest-failed-" + key, Title: T("Couldn't suggest a playlist"), Action: T("Retry"),
 					OnAction: func() {
-						if lib.listener() == req.account {
+						if r.valid(a) && r.askFailed {
 							a.autoSuggestPlaylist(lib, tr)
 						}
 					}, Timeout: 10 * time.Second,
@@ -786,36 +821,44 @@ func (a *app) autoSuggestPlaylist(lib *library, tr music.Track) {
 			if pick.PlaylistID != "" && (pick.Confidence < 0.85 || !writableTarget(lib, pick.PlaylistID)) {
 				return
 			}
-			a.aiToast = nil
+			// 分析期间另一个入口可能已写入。保留普通推荐的调整入口，不对旧收藏提供自动撤销。
+			if id := pick.PlaylistID; id != "" {
+				job := a.collectionJob(lib, tr.ID, id)
+				if job != nil && job.state != collectDone || playlistHasTracks(lib, music.Playlist{ID: id}, []music.Track{tr}) {
+					autoAdd = false
+				}
+			}
 			offer := a.collectionOffer(lib, req, result)
 			if offer != nil && pick.PlaylistID != "" && !offer.canAdd(pick.PlaylistID) {
 				return
 			}
-			a.aiBar = aiBarState{
-				open: ensureSignal(&a.aiBar.open), track: tr, lib: lib, pick: pick, name: name, offer: offer,
-				stage: aiBarDone, sources: result.sources, query: req.query,
-			}
-			a.aiBar.open.Set(true)
-			bump(a.aiRev)
-			if !a.settings.AIAutoAdd || !lib.can("removeFromPlaylist") || pick.PlaylistID == "" ||
+			r.bar = &aiBarState{row: r, track: tr, lib: lib, pick: pick, name: name, offer: offer, stage: aiBarDone, sources: result.sources, query: req.query}
+			if !autoAdd || !a.settings.AIAutoAdd || !lib.can("removeFromPlaylist") || pick.PlaylistID == "" ||
 				offer != nil && (result.supported != pick.PlaylistID || len(pick.Alternatives) > 0) {
 				return
 			}
-			a.aiBar.busy = true
+			r.bar.busy = true
 			a.addToThen(lib, pick.PlaylistID, &tr, func(err error) {
-				if lib.listener() != req.account {
+				if !r.valid(a) {
 					return
 				}
-				if a.aiBar.lib == lib && a.aiBarMatches(tr.ID) && a.aiBar.offer == offer {
-					a.aiBar.busy = false
-					bump(a.aiRev)
-					if err == nil {
-						a.closeAIBar(tr.ID)
+				if err == nil {
+					a.finishCollection(r, false)
+				} else if r.bar != nil {
+					r.bar.busy = false
+					if a.aiBar.row == r {
+						a.aiBar.busy = false
 					}
+					bump(a.aiRev)
 				}
 				if err == nil {
+					job := a.collectionJob(lib, tr.ID, pick.PlaylistID)
+					if job == nil || job.check {
+						a.showAddedSuggestion(tr, name, nil)
+						return
+					}
 					a.showAddedSuggestion(tr, name, func() {
-						if lib.listener() != req.account {
+						if !r.valid(a) || a.collectionJob(lib, tr.ID, pick.PlaylistID) != job {
 							return
 						}
 						a.removeFromThen(lib, pick.PlaylistID, &tr, func() {
@@ -849,7 +892,9 @@ func (a *app) addSuggested(lib *library, tr music.Track, pick ai.Suggestion, nam
 	if task := a.aiSuggestion.task; task != nil {
 		a.dropAIBackgroundTask(task)
 	}
-	ensureSignal(&a.aiBar.open).Set(false)
+	if a.aiBar.lib == lib && a.aiBarMatches(tr.ID) {
+		a.closeAIBar(tr.ID)
+	}
 	ensureSignal(&a.aiSuggestion.open).Set(false)
 	ensureSignal(&a.aiRefine.open).Set(false)
 	a.addSuggestedTrack(lib, tr, pick.PlaylistID, name)
@@ -865,10 +910,14 @@ func (a *app) addSuggestedTrack(lib *library, tr music.Track, id, name string) {
 
 // 回执沿用提交时的歌曲和歌单，切歌、调整下一条推荐都不影响这次结果。
 func (a *app) showAddedSuggestion(tr music.Track, name string, undo func()) {
+	a.showCollectionReceipt(tr, Tf("Added to %s", name), undo, "ai-added")
+}
+
+func (a *app) showCollectionReceipt(tr music.Track, title string, undo func(), kind string) {
 	a.aiToast = &ui.Toast{
 		ID:          "ai-added-" + tr.Source + "-" + tr.ID,
-		Type:        "ai-added",
-		Title:       Tf("Added to %s", name),
+		Type:        kind,
+		Title:       title,
 		Description: suggestionSong(tr),
 	}
 	if undo != nil {
@@ -1274,7 +1323,9 @@ func (a *app) adoptRefined() {
 	if d.offer != nil {
 		a.dismissOffer(d.offer)
 	} else {
-		ensureSignal(&a.aiBar.open).Set(false)
+		if a.aiBar.lib == lib && a.aiBarMatches(tr.ID) {
+			a.closeAIBar(tr.ID)
+		}
 		ensureSignal(&a.aiSuggestion.open).Set(false)
 	}
 	ensureSignal(&a.aiRefine.open).Set(false)

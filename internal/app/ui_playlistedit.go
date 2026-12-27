@@ -68,6 +68,9 @@ func (a *app) toggleSaved(pl music.Playlist) {
 		return
 	}
 	id := pl.ID
+	if old := a.collectionJob(lib, "", id); old != nil && (old.state == collectChecking || old.state == collectWriting || old.state == collectWaiting && !old.paused) {
+		return
+	}
 	if lib.savingPl[id] {
 		return
 	}
@@ -80,24 +83,41 @@ func (a *app) toggleSaved(pl music.Playlist) {
 	save := !a.isSaved(&pl)
 	at := lib.setSaved(pl, save, 0)
 	bump(a.pageRev)
-	go func() {
-		err := lib.src.SavePlaylist(id, save)
-		a.post(func() {
-			if !a.libraryCurrent(lib, epoch) {
-				return
+	finish := func(err error) {
+		if !a.libraryCurrent(lib, epoch) {
+			return
+		}
+		lib.mineRev++
+		delete(lib.savingPl, id)
+		if err != nil {
+			lib.setSaved(pl, !save, max(at, 0))
+			bump(a.pageRev)
+			a.actionFailed(lib, err, T("That didn't work. Try again later."), "Save Playlist")
+			return
+		}
+		if !save {
+			if j := a.collectionJob(lib, "", id); j != nil {
+				j.row.jobs = nil
+				bump(a.aiRev)
 			}
-			lib.mineRev++
-			delete(lib.savingPl, id)
-			if err != nil {
-				lib.setSaved(pl, !save, max(at, 0))
-				bump(a.pageRev)
-				a.actionFailed(lib, err, T("That didn't work. Try again later."), "Save Playlist")
-				return
-			}
-			a.sourceResult(lib, "Save Playlist", nil)
-			// 成功只由按钮上的「已收藏」状态说明，不再弹提示。
-		})
-	}()
+		}
+		if save && !slices.ContainsFunc(lib.saved, func(item music.Playlist) bool { return item.ID == id }) {
+			lib.setSaved(pl, true, 0)
+			bump(a.pageRev)
+		}
+		a.sourceResult(lib, "Save Playlist", nil)
+	}
+	if save {
+		r := a.collectionRow(lib, music.Track{}, pl)
+		if old := a.collectionJob(lib, "", id); old != nil && (old.state == collectFailed || old.paused) {
+			old.finish = finish
+			a.retryCollection(old)
+			return
+		}
+		a.enqueueCollection(&collectionWrite{row: r, pid: id, name: pl.Name, perform: func() error { return lib.src.SavePlaylist(id, true) }, finish: finish})
+		return
+	}
+	go func() { err := lib.src.SavePlaylist(id, false); a.post(func() { finish(err) }) }()
 }
 
 // setSaved marks playlist pl saved or not, on its page and in the sidebar,
@@ -360,28 +380,54 @@ func (a *app) addToWithLearning(lib *library, pid string, tr *music.Track, remem
 
 // addToThen adds tr and lets done say how it went instead of the default toast.
 func (a *app) addToThen(lib *library, pid string, tr *music.Track, done func(error)) {
-	id, listener, epoch := tr.ID, lib.listener(), lib.pageEpoch
-	go func() {
-		err := lib.src.AddToPlaylist(pid, []string{id})
-		a.post(func() {
-			if done != nil {
-				done(err)
-			}
-			if err != nil {
-				a.actionFailed(lib, err, T("Couldn't add it to the playlist. Try again later."), "Add to Playlist")
-				return
-			}
-			a.sourceResult(lib, "Add to Playlist", err)
-			if listener == lib.listener() && a.libraryCurrent(lib, epoch) {
-				lib.setMember(pid, id, true)
-				a.rememberPlaylistAdd(lib, pid)
-			}
-			if done == nil {
-				a.say(T("Added to the playlist"))
-			}
+	a.enqueueSong(lib, pid, tr, false, done)
+}
+
+func (a *app) enqueueSong(lib *library, pid string, tr *music.Track, check bool, done func(error)) {
+	track := *tr
+	if !lib.can("addToPlaylist") || lib.signedOut() || track.Source != "" && track.Source != lib.id {
+		if done != nil {
+			done(music.ErrUnsupported)
+		}
+		return
+	}
+	if old := a.collectionJob(lib, track.ID, pid); old != nil && old.state != collectDone {
+		if old.state == collectFailed || old.paused {
+			a.retryCollection(old)
+		}
+		return
+	}
+	if playlistHasTracks(lib, music.Playlist{ID: pid}, []music.Track{track}) {
+		if done != nil {
+			done(nil)
+		}
+		return
+	}
+	name := pid
+	for _, pl := range lib.mine {
+		if pl.ID == pid {
+			name = pl.Name
+			break
+		}
+	}
+	r := a.collectionRow(lib, track, music.Playlist{})
+	j := &collectionWrite{row: r, check: check, pid: pid, name: name, perform: func() error { return lib.src.AddToPlaylist(pid, []string{track.ID}) }}
+	j.finish = func(err error) {
+		if err == nil {
+			a.sourceResult(lib, "Add to Playlist", nil)
+			lib.setMember(pid, track.ID, true)
+			a.rememberPlaylistAdd(lib, pid)
 			a.playlistChanged(lib, pid)
-		})
-	}()
+		} else {
+			a.actionFailed(lib, err, T("Couldn't add it to the playlist. Try again later."), "Add to Playlist")
+		}
+		if done != nil {
+			done(err)
+		} else if err == nil {
+			a.say(T("Added to the playlist"))
+		}
+	}
+	a.enqueueCollection(j)
 }
 
 // removeFrom takes tr out of the listener's playlist pid, at once in the
@@ -416,6 +462,10 @@ func (a *app) removeFromThen(lib *library, pid string, tr *music.Track, removed 
 			a.sourceResult(lib, "Remove from Playlist", err)
 			if a.libraryCurrent(lib, epoch) {
 				lib.setMember(pid, id, false)
+				if j := a.collectionJob(lib, id, pid); j != nil && j.state == collectDone {
+					j.row.jobs = slices.DeleteFunc(j.row.jobs, func(v *collectionWrite) bool { return v == j })
+					bump(a.aiRev)
+				}
 			}
 			if removed != nil {
 				removed()
@@ -466,6 +516,8 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 		}
 		if at == len(tracks) {
 			a.playlistBatchBusy = false
+			a.collections.batchLib = nil
+			defer a.pumpCollections()
 			if succeeded > 0 && current {
 				if remove {
 					// 只删除服务端确认成功的项，失败项保持原位，不用旧快照覆盖后来编辑。
@@ -503,6 +555,15 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 			a.say(message)
 			return
 		}
+		// 排队时可能已经由单曲入口成功添加。跳过已确认的项，不重复提交。
+		for !remove && at < len(tracks) && playlistHasTracks(lib, music.Playlist{ID: pid}, tracks[at:at+1]) {
+			at++
+			succeeded++
+		}
+		if at == len(tracks) {
+			next()
+			return
+		}
 		tr := tracks[at]
 		go func() {
 			var err error
@@ -535,7 +596,8 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 			})
 		}()
 	}
-	next()
+	a.collections.batchLib, a.collections.startBatch = lib, next
+	a.pumpCollections()
 }
 
 // moveTrack moves tr up or down the listener's playlist pid, at once in the
