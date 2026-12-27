@@ -2,6 +2,14 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"Right-click to manage playlists":                         "右键管理收藏歌单",
+	"In playlists: %d":                                        "已确认加入 %d 个歌单",
+	"Check playlists":                                         "检查收藏位置",
+	"Checking playlists…":                                     "正在检查…",
+	"Playlist check complete":                                 "已检查收藏位置",
+	"Could not check %d playlists":                            "有 %d 个歌单未能确认",
+	"Already added":                                           "已加入",
+
 	"Loop this line":                                          "循环播放这句",
 	"Start loop here…":                                        "从这句开始循环…",
 	"Loop through this line":                                  "循环到这句",

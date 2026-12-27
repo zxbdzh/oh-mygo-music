@@ -107,6 +107,7 @@ type library struct {
 	homePagers  map[int]*pagerState // where Home's pagers rest, by section
 
 	playlists map[string]*music.Playlist
+	plMembers map[string]map[string]bool // 已确认的添加和主动查询结果，按歌单存曲目 ID
 	loadingPl map[string]bool
 	queuingPl map[string]bool
 	plAt      map[string]time.Time // when each playlist loaded was asked for
@@ -176,6 +177,7 @@ func (l *library) forgetPages() {
 	l.savedAlbumsAt = time.Time{}
 	l.homeLoading = false
 	l.playlists = map[string]*music.Playlist{}
+	l.plMembers = map[string]map[string]bool{}
 	l.loadingPl = map[string]bool{}
 	l.queuingPl = map[string]bool{}
 	l.plAt = map[string]time.Time{}

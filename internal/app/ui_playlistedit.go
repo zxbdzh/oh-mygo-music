@@ -316,6 +316,7 @@ func (a *app) deleteChosen() {
 			}
 			a.sourceResult(lib, "Delete Playlist", err)
 			delete(lib.playlists, id)
+			delete(lib.plMembers, id)
 			a.say(T("Playlist deleted"))
 		})
 	}()
@@ -359,7 +360,7 @@ func (a *app) addToWithLearning(lib *library, pid string, tr *music.Track, remem
 
 // addToThen adds tr and lets done say how it went instead of the default toast.
 func (a *app) addToThen(lib *library, pid string, tr *music.Track, done func(error)) {
-	id, listener := tr.ID, lib.listener()
+	id, listener, epoch := tr.ID, lib.listener(), lib.pageEpoch
 	go func() {
 		err := lib.src.AddToPlaylist(pid, []string{id})
 		a.post(func() {
@@ -371,7 +372,8 @@ func (a *app) addToThen(lib *library, pid string, tr *music.Track, done func(err
 				return
 			}
 			a.sourceResult(lib, "Add to Playlist", err)
-			if listener == lib.listener() {
+			if listener == lib.listener() && a.libraryCurrent(lib, epoch) {
+				lib.setMember(pid, id, true)
 				a.rememberPlaylistAdd(lib, pid)
 			}
 			if done == nil {
@@ -389,7 +391,7 @@ func (a *app) removeFrom(lib *library, pid string, tr *music.Track) {
 }
 
 func (a *app) removeFromThen(lib *library, pid string, tr *music.Track, removed func()) {
-	id := tr.ID
+	id, epoch := tr.ID, lib.pageEpoch
 	pl := lib.playlists[pid]
 	var before []music.Track
 	var beforeCount int
@@ -412,6 +414,9 @@ func (a *app) removeFromThen(lib *library, pid string, tr *music.Track, removed 
 				return
 			}
 			a.sourceResult(lib, "Remove from Playlist", err)
+			if a.libraryCurrent(lib, epoch) {
+				lib.setMember(pid, id, false)
+			}
 			if removed != nil {
 				removed()
 			}
@@ -522,6 +527,9 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 				} else {
 					succeeded++
 					removed[tr.ID] = true
+					if a.libraryCurrent(lib, epoch) && lib.listener() == listener {
+						lib.setMember(pid, tr.ID, !remove)
+					}
 				}
 				next()
 			})

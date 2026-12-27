@@ -65,6 +65,9 @@ type playlistPickState struct {
 	offer     *collectionOffer
 	groupName string
 	valid     func() bool
+	heart     bool
+	epoch     uint64
+	listener  string
 }
 
 // openPlaylistPick asks which playlist to put tracks in.
@@ -73,7 +76,7 @@ func (a *app) openPlaylistPick(lib *library, pid string, tracks ...music.Track) 
 		return
 	}
 	open := ensureSignal(&a.playlistPick.open)
-	a.playlistPick = playlistPickState{open: open, lib: lib, pid: pid, tracks: slices.Clone(tracks)}
+	a.playlistPick = playlistPickState{open: open, lib: lib, epoch: lib.pageEpoch, listener: lib.listener(), pid: pid, tracks: slices.Clone(tracks)}
 	open.Set(true)
 }
 
@@ -128,20 +131,25 @@ func playlistPickChoices(lib *library, query string) []music.Playlist {
 	return choices
 }
 
-// playlistHasTracks reports whether pl is known to hold all of tracks. Only a
-// playlist loaded in this session knows: the source has no query for it, so
-// playlists not visited yet show no mark rather than a wrong one.
+func (d playlistPickState) current(a *app) bool {
+	return a.libraryCurrent(d.lib, d.epoch) && d.lib.listener() == d.listener && !d.lib.signedOut()
+}
+
+// 只信同音源的曲目和本账号已核实的添加；未加载不代表没有加入。
 func playlistHasTracks(lib *library, pl music.Playlist, tracks []music.Track) bool {
 	loaded := lib.playlists[pl.ID]
-	if loaded == nil || len(tracks) == 0 {
-		return false
-	}
 	for _, tr := range tracks {
-		if !slices.ContainsFunc(loaded.Tracks, func(t music.Track) bool { return t.ID == tr.ID }) {
+		if tr.Source != "" && tr.Source != lib.id {
+			return false
+		}
+		if lib.plMembers[pl.ID][tr.ID] {
+			continue
+		}
+		if loaded == nil || !slices.ContainsFunc(loaded.Tracks, func(t music.Track) bool { return t.ID == tr.ID && (t.Source == "" || t.Source == lib.id) }) {
 			return false
 		}
 	}
-	return true
+	return len(tracks) > 0
 }
 
 func (a *app) playlistPickView() {
@@ -151,7 +159,8 @@ func (a *app) playlistPickView() {
 	// 来源停用时关掉原弹窗，不能将已选择的曲目提交给其他来源。
 	ui.Watch(func() bool {
 		a.settingsRev.Get()
-		return lib != nil && a.pluginEnabled(lib)
+		a.pageRev.Get()
+		return lib != nil && a.pluginEnabled(lib) && d.current(a)
 	}, func(enabled, _ bool) {
 		if !enabled {
 			d.open.Set(false)
@@ -170,16 +179,29 @@ func (a *app) playlistPickView() {
 		}
 		panel.Style(s.Width(func() float32 { return min(520, max(1, c.Size().Get().Width-40)) }), s.Padding(18), s.Gap(12), s.Radius(18),
 			s.Background(surface), s.BorderWidth(1), s.BorderColor(p.hairline), s.Shadow(s.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, 0.4)}))
+		busy := ui.NewSignal(false)
 		ui.Row().Key("title").Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Text(T("Add to Playlist")).Style(s.FontSize(16), s.FontWeight(700), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
+			if d.heart && lib.can("playlist") {
+				ui.Dynamic(func() {
+					checking := busy.Get()
+					label := T("Check playlists")
+					if checking {
+						label = T("Checking playlists…")
+					}
+					capsuleButton(nil, label, p.hover, p.text).Key("check-playlists").Label(label).Disabled(checking).OnClick(func() { a.checkHeartPlaylists(busy) })
+				})
+			}
 			iconButton(iconX, 16, p.muted, T("Close")).Key("close").OnClick(func() { ensureSignal(&d.open).Set(false) })
 		})
 		input := ui.NewSignal(d.query)
 		a.filterField(p, 34).Children(func() {
 			filterInput(p, input, T("Search Playlists"), func() { d.query = input.Peek() }, nil).Key("search").Ref(&d.box)
 		})
-		ui.DynamicOn(input.Get, func(value string) {
-			query := strings.ToLower(strings.TrimSpace(value))
+		ui.Dynamic(func() {
+			a.pageRev.Get()
+			checking := busy.Get()
+			query := strings.ToLower(strings.TrimSpace(input.Get()))
 			shown := 0
 			ui.ScrollView().Key("playlists").Style(s.Height(func() float32 {
 				// 行高 56：高度取整行数，最后一行才不会被切成半截。
@@ -189,7 +211,7 @@ func (a *app) playlistPickView() {
 					(query == "" || playlistMatch(query, T("New Playlist…"))) {
 					shown++
 					a.playlistPickRow(p, "new", iconPlus, "", T("New Playlist…"), "", false).OnClick(func() {
-						if d.valid != nil && !d.valid() || d.offer != nil && !d.offer.valid() {
+						if !d.current(a) || d.valid != nil && !d.valid() || d.offer != nil && !d.offer.valid() {
 							return
 						}
 						tr := d.tracks[0]
@@ -203,36 +225,50 @@ func (a *app) playlistPickView() {
 					})
 				}
 				choices, recent := a.playlistTargets(lib, query)
+				var groups [3][]music.Playlist
 				for i, pl := range choices {
-					shown++
-					added := pl.ID == d.pid || playlistHasTracks(lib, pl, d.tracks)
-					if d.offer != nil {
-						added = added || d.offer.added[pl.ID] || d.offer.pending[pl.ID]
+					group := 2
+					if pl.ID == d.pid || playlistHasTracks(lib, pl, d.tracks) || d.offer != nil && (d.offer.added[pl.ID] || d.offer.pending[pl.ID]) {
+						group = 0
+					} else if i < recent {
+						group = 1
 					}
-					note := ""
-					if i < recent {
-						note = T("Recently used")
-					} else if pl.TrackCount > 0 {
-						note = Tf("%d songs", pl.TrackCount)
+					groups[group] = append(groups[group], pl)
+				}
+				for group, lists := range groups {
+					if len(lists) == 0 {
+						continue
 					}
-					a.playlistPickRow(p, pl.ID, iconPlaylist, pl.ImageURL, pl.Name, note, added).OnClick(func() {
-						if d.valid != nil && (!d.valid() || a.editable(pl.ID) == nil) {
-							d.open.Set(false)
-							a.say(T("The playlist changed. Open it again."))
-							return
+					if group != 2 || len(groups[0])+len(groups[1]) > 0 {
+						heading := []string{T("Already added"), T("Recently used"), T("Other playlists")}[group]
+						ui.Text(heading).Style(s.Padding(8, 12, 4, 12), s.FontSize(12), s.FontWeight(600), s.TextColor(p.muted))
+					}
+					for _, pl := range lists {
+						shown++
+						note := ""
+						if pl.TrackCount > 0 {
+							note = Tf("%d songs", pl.TrackCount)
 						}
-						pid := pl.ID
-						tracks := slices.Clone(d.tracks)
-						ensureSignal(&d.open).Set(false)
-						if len(tracks) == 1 {
-							if d.offer != nil && !d.offer.canChoose(pid) {
+						added := group == 0
+						a.playlistPickRow(p, pl.ID, iconPlaylist, pl.ImageURL, pl.Name, note, added).Disabled(added || checking).OnClick(func() {
+							if !d.current(a) || !writableTarget(lib, pl.ID) || playlistHasTracks(lib, pl, d.tracks) || d.valid != nil && (!d.valid() || a.editable(pl.ID) == nil) {
+								d.open.Set(false)
+								a.say(T("The playlist changed. Open it again."))
 								return
 							}
-							a.addToWithLearning(lib, pid, &tracks[0], d.offer == nil || d.offer.remember)
-						} else {
-							a.batchPlaylistTracks(lib, pid, tracks, false)
-						}
-					})
+							pid := pl.ID
+							tracks := slices.Clone(d.tracks)
+							ensureSignal(&d.open).Set(false)
+							if len(tracks) == 1 {
+								if d.offer != nil && !d.offer.canChoose(pid) {
+									return
+								}
+								a.addToWithLearning(lib, pid, &tracks[0], d.offer == nil || d.offer.remember)
+							} else {
+								a.batchPlaylistTracks(lib, pid, tracks, false)
+							}
+						})
+					}
 				}
 				if shown == 0 {
 					ui.Text(T("No playlists match")).Style(s.FontSize(13), s.TextColor(p.muted), s.Padding(8, 10))
