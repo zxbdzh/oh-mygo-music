@@ -522,6 +522,7 @@ type app struct {
 	suggestRev  *ui.Signal[int]
 	// cross 是“全部来源”这次搜索的分组结果；epoch 用来丢弃上一轮的迟到响应。
 	cross      *crossSearch
+	discovery  *songDiscovery
 	crossEpoch uint64
 
 	// recognition 是听歌识曲面板与它背后的一轮；识别与采集可注入假实现测试。
@@ -1095,6 +1096,9 @@ func Run() error {
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
 		a.assistant.stop()
+		if d := a.discovery; d != nil && d.cancel != nil {
+			d.cancel()
+		}
 		if p := a.videoPreview; p != nil {
 			p.close(a)
 		}

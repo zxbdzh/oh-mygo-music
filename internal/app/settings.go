@@ -34,6 +34,8 @@ type settings struct {
 	// 各任务只覆盖模型名，连接与系统凭据共用。空值沿用旧版默认模型。
 	AICollectionModel string `json:"aiCollectionModel,omitempty"`
 	AIChatModel       string `json:"aiChatModel,omitempty"`
+	AISearchModel     string `json:"aiSearchModel,omitempty"`
+	AIOrganizeModel   string `json:"aiOrganizeModel,omitempty"`
 	AICardModel       string `json:"aiCardModel,omitempty"`
 	AIPaletteModel    string `json:"aiPaletteModel,omitempty"`
 	// AIWebProvider 联网方式：off 不联网；native 用服务商自己的联网增强；

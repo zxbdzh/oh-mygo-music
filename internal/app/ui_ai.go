@@ -649,6 +649,8 @@ func (a *app) aiModelSettings(row settingsRow) {
 	}{
 		{T("Playlist suggestions and adjustments"), &s.AICollectionModel},
 		{T("Music assistant"), &s.AIChatModel},
+		{T("AI song search"), &s.AISearchModel},
+		{T("Playlist organization"), &s.AIOrganizeModel},
 		{T("Lyric card design"), &s.AICardModel},
 		{T("Stage colors"), &s.AIPaletteModel},
 	} {

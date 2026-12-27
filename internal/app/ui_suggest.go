@@ -244,6 +244,8 @@ func (a *app) searchField() {
 						switch {
 						case strings.HasPrefix(key, "history:"):
 							glyph = iconHistory
+						case key == "ai":
+							glyph = iconSparkles
 						case key == "clear":
 							glyph = iconTrash
 						}
@@ -285,6 +287,9 @@ func (a *app) searchField() {
 				// The query first, which Enter searches as typed.
 				first := Tf("Search for “%s”", q)
 				option("query", first, 500)
+				if canSearchKind(a.library, music.SearchTracks) || a.settings.SearchAll {
+					option("ai", T("Find songs with AI"), 500)
+				}
 				if s.query == q && len(s.items) > 0 {
 					ui.Box().Style(style.Height(0.5), style.Margin(4, 8), style.Background(pop.edge))
 					for _, item := range s.items {
@@ -296,6 +301,10 @@ func (a *app) searchField() {
 	})
 }
 func (a *app) choose(key, q string) {
+	if key == "ai" {
+		a.findSongs(q)
+		return
+	}
 	if key == "clear" {
 		a.clearSearchHistory()
 		return

@@ -78,7 +78,7 @@ func (a *app) searchFor(r route) {
 // loadSearch loads the first page of a search, unless it has, or again.
 func (a *app) loadSearch(r route, again bool) {
 	lib := a.libOf(r.src)
-	if lib == nil || lib.searches[r] != nil && !again {
+	if r.id == discoveryID || lib == nil || lib.searches[r] != nil && !again {
 		return
 	}
 	// 识曲可能先向另一个平台发起搜索，再切过去。联搜页会自行取数，不能重复请求。
@@ -171,6 +171,10 @@ func (a *app) clearSearchHistory() {
 
 func (a *app) searchPage() {
 	r := a.route
+	if r.id == discoveryID {
+		a.discoveryPage()
+		return
+	}
 	if a.settings.SearchAll {
 		a.crossSearchPage()
 		return

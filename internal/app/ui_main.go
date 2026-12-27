@@ -389,6 +389,10 @@ func (a *app) show(r route) {
 	}
 	a.activate(lib)
 	if r != a.route {
+		if a.discovery != nil && a.discovery.cancel != nil {
+			a.discovery.cancel()
+			a.discovery = nil
+		}
 		// 飞行途中又切到别的页面：放弃这次飞行，照常短切换。
 		a.flyLeave(r)
 		// 旧行会跟随页面卸载，只保留选中标记最后显示的矩形。
