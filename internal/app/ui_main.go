@@ -85,6 +85,7 @@ func (a *app) mainView() {
 	ui.Watch(a.nowPlaying.Get, func(open, _ bool) {
 		if open {
 			a.queueOpen.Set(false)
+			ensureSignal(&a.collections.open).Set(false)
 		}
 	})
 
@@ -182,6 +183,7 @@ func (a *app) mainView() {
 		})
 		ui.Dynamic(func() { a.barHintRev.Get(); a.barHintView() })
 		ui.Dynamic(func() { a.aiSuggestOverlay(npCovered.Get()) })
+		ui.Show(ensureSignal(&a.collections.open), a.libraryCollections)
 	})
 	a.backgroundTasksLayer()
 	// 评论写入可能要求登录，登录框须能接收点击，取消后仍回到原草稿。
@@ -245,6 +247,10 @@ func (a *app) shortcuts() {
 	if ensureSignal(&a.commandPalette.open).Get() {
 		ui.Shortcut(ui.Cmd, ui.KeyK, a.closeCommandPalette)
 		ui.Shortcut(0, ui.KeyEscape, a.closeCommandPalette)
+		return
+	}
+	if ensureSignal(&a.collections.open).Get() {
+		ui.Shortcut(0, ui.KeyEscape, a.closeCollections)
 		return
 	}
 	ui.Shortcut(ui.Cmd, ui.KeyK, a.openCommandPalette)

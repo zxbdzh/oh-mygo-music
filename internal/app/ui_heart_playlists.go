@@ -63,9 +63,13 @@ func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track) {
 				known = append(known, pl)
 			}
 		}
+		a.aiRev.Get()
 		p := a.pal
 		ui.AttachTo(b, ui.Placement{Side: ui.SideTop, Align: s.Center, Offset: 6}, func(panel ui.Element) {
 			panel.PassThrough(true).Style(s.Width(202), s.Direction(s.Vertical), s.Align(s.Stretch), s.Padding(12, 14), s.Gap(8), s.Radius(13), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Shadow(s.BoxShadow{Y: 6, Blur: 18, Color: s.RGBA(0, 0, 0, 0.18)}))
+			if n := a.collectionCount(); n > 0 {
+				ui.Text(Tf("Collection queue: %d", n)).Style(s.FontSize(12), s.TextColor(p.accent)).PassThrough(true)
+			}
 			if len(known) > 0 {
 				ui.Text(Tf("In playlists: %d", len(known))).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.muted)).PassThrough(true)
 				for _, pl := range known[:min(3, len(known))] {

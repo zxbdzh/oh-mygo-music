@@ -909,6 +909,7 @@ func (a *app) playerBar() {
 		a.lineLoopControl(p)
 		leftCluster := func() {
 			if tr == nil {
+				a.collectionBadge(p, false)
 				if a.local != nil && w >= 600 {
 					label := T("Add a music folder")
 					pillButton(iconFolder, label, style.Transparent, p.muted).Key("add-music-folder").Label(label).OnClick(a.addMusicFolder)
@@ -1010,7 +1011,16 @@ func (a *app) playerBar() {
 				if onReading {
 					heart = p.accent
 				}
-				barButton(a.likeButton(tr, 16, heart, heart)).Style(style.Width(26), style.NoShrink(true))
+				if a.trackLib(tr).canLike(tr) {
+					ui.Box().Key("bar-heart").Style(style.Width(26), style.Height(32), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						barButton(a.likeButton(tr, 16, heart, heart)).Style(style.Width(26), style.NoShrink(true))
+						a.collectionBadge(p, true)
+					})
+				} else {
+					a.collectionBadge(p, false)
+				}
+			} else {
+				a.collectionBadge(p, false)
 			}
 			ui.Show(func() bool {
 				return !onReading || tr.ShowID != "" || !playingCoverVisible(w, c.Size().Get().Height-playerBarHeight) || a.npDrawer.Get() != 0
@@ -1147,6 +1157,16 @@ func (a *app) playerOptions(tr *music.Track, p palette) {
 				a.speedButton("bar", p.muted, p.dark, false)
 			}
 			a.sleepTimerButton("bar", p.muted, p.dark, false)
+			ui.Dynamic(func() {
+				a.aiRev.Get()
+				a.pageRev.Get()
+				for _, r := range a.collections.rows {
+					if r.valid(a) && r.section() >= 0 {
+						iconButton(iconHistory, 16, p.muted, T("Open collection queue")).Key("show-collections").Tooltip(T("Collection queue")).OnClick(func() { open.Set(false); a.toggleCollections() })
+						break
+					}
+				}
+			})
 			if tr != nil && !a.inAudiobook() {
 				ui.Show(func() bool {
 					return ui.Current().Size().Get().Width < 720 || tr.Unavailable || a.pl.Feedback().Failure != ""

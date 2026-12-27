@@ -20,7 +20,7 @@ func (a *app) toastViewport() {
 		ink := p.bg
 		root := t.Root.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(8, 14), s.Radius(8), s.MaxWidth(480),
 			s.Background(p.text), s.TextColor(p.bg), s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: p.cardShade}))
-		saved := t.Type == "ai-added"
+		saved := t.Type == "ai-added" || t.Type == "ai-collection"
 		if saved {
 			// 让两行回执有独立底色，避免曲库里的深色操作透到歌单名下。
 			if a.npDarkSurface() {
@@ -48,6 +48,15 @@ func (a *app) toastViewport() {
 					if t.Description != "" {
 						ui.Text(t.Description).Style(s.Opacity(0.75))
 					}
+				})
+			}
+			if t.Type == "ai-collection" {
+				capsuleButton(nil, T("Show details"), p.hover, ink).Key("collection-details").Style(s.Height(27), s.PaddingX(8)).OnClick(func() {
+					if !ensureSignal(&a.collections.open).Peek() && (!a.nowPlaying.Peek() || a.npDrawer.Peek() != paneCollections) {
+						a.toggleCollections()
+					}
+					a.collections.tab = 2
+					bump(a.aiRev)
 				})
 			}
 			if t.Action != "" {

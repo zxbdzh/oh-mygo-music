@@ -53,7 +53,7 @@ func (a *app) collectionActions(p palette, o *collectionOffer, expanded *bool, m
 		if *expanded && hasReason {
 			// 让长理由和网页共用一个滚动区，始终给下方的收藏操作留出空间。
 			window := ui.Current().Size()
-			height := func() float32 { return min(238, max(72, window.Get().Height-292)) }
+			height := func() float32 { return min(238, max(72, window.Get().Height-328)) }
 			ui.ScrollView().Key("why").Style(style.MaxHeight(height), style.Gap(13), style.Padding(4, 15, 6, 0), style.Align(style.Stretch)).Children(func() {
 				for _, item := range choices {
 					if item.Reason != "" {
@@ -116,9 +116,6 @@ func (a *app) collectionActions(p palette, o *collectionOffer, expanded *bool, m
 			for i, item := range choices {
 				id := item.PlaylistID
 				name := o.result.nameOf(id)
-				if o.pending[id] {
-					name = T("Adding…")
-				}
 				a.collectionButton(p, name, id, i == 0, o.added[id], !o.canAdd(id),
 					func(o *collectionOffer) { a.addChoice(o, id) }, o)
 			}
@@ -147,11 +144,30 @@ func (a *app) collectionButton(p palette, name, id string, primary, added, disab
 	if added {
 		label = Tf("Added to %s", name)
 	}
-	pressGlass(ui.ButtonBase(), 12).Key(id).Label(label).Disabled(added || disabled).Checked(added).Tooltip(name).
+	j := a.collectionJob(o.lib, o.track.ID, id)
+	spinning := false
+	if j != nil && j.state != collectDone {
+		label = name + " · " + j.status()
+		disabled = true
+		switch {
+		case j.state == collectFailed || j.paused:
+			icon, disabled = iconRefresh, !o.valid()
+			action = func(*collectionOffer) { a.retryCollection(j) }
+		case j.state == collectWaiting:
+			icon = iconHistory
+		default:
+			spinning = true
+		}
+	}
+	pressGlass(ui.ButtonBase(), 12).Key(id).Label(label).Disabled(added || disabled).Checked(added).Tooltip(label).
 		Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(4), style.Justify(style.Center), style.Align(style.Center),
 			style.PaddingX(8), style.Radius(12), style.Background(fill), style.Disabled(style.Opacity(0.85)), style.Hover(style.Background(pillHoverColor(fill)))).
 		OnClick(func() { action(o) }).Children(func() {
-		ui.Icon(icon).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(ink))
+		if spinning {
+			ui.Spinner().Style(style.Width(14), style.Height(14), style.FontSize(13), style.TextColor(ink))
+		} else {
+			ui.Icon(icon).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(ink))
+		}
 		ui.Text(name).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(ink), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 	})
 }

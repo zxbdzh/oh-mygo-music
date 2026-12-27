@@ -323,6 +323,8 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 				return T("Close Comments")
 			case paneSimilar:
 				return T("Close Similar Songs")
+			case paneCollections:
+				return T("Close collection queue")
 			case paneAssistant:
 				return T("Close music assistant")
 			}
@@ -334,7 +336,13 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 		// 先为关闭键和间距留位，右栏拖窄时仍能点到最后一个页签。
 		const gap, closeSize = 8, 32
 		ui.Row().Style(s.Gap(gap), s.Align(s.Center), s.Padding(2, 0, 0, 0)).Children(func() {
-			a.playingTabs(ink, a.drawerTabs(tr), a.npDrawer, func() float32 { return width() - 2*12 - gap - closeSize })
+			ui.DynamicOn(func() bool { return pane() == paneCollections }, func(collection bool) {
+				if collection {
+					ui.Text(T("Collection queue")).Style(s.Grow(1), s.FontSize(16), s.FontWeight(600), s.TextColor(ink))
+					return
+				}
+				a.playingTabs(ink, a.drawerTabs(tr), a.npDrawer, func() float32 { return width() - 2*12 - gap - closeSize })
+			})
 			iconButton(iconX, closeSize-16, ink.Alpha(0.74), "").Label(label).Key("close-drawer").Style(s.NoShrink(true)).OnClick(func() {
 				a.closeNowPlayingDrawer()
 				a.queueButton.Focus()
@@ -346,6 +354,8 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 				switch p {
 				case paneSimilar:
 					a.similarPane(tr)
+				case paneCollections:
+					a.collectionPane(a.readingPal())
 				case paneAssistant:
 					a.assistantPane(tr)
 				case paneComments:

@@ -1166,6 +1166,7 @@ const (
 	paneWallGrid
 	paneSimilar
 	paneAssistant
+	paneCollections
 )
 
 // npTab is a tab of Now Playing: its pane, and what it says.

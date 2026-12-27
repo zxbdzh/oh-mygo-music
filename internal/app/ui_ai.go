@@ -936,13 +936,17 @@ func suggestionSong(tr music.Track) string {
 // closeSuggestion hides the suggestion for this song for the rest of the
 // session, as aiAsked already keeps it from being asked again.
 func (a *app) closeSuggestion() {
-	a.dropAISuggestion()
+	a.closeAIBar(a.aiBar.track.ID)
 }
 
 // 建议跟随点喜欢的那首歌。切到下一首后仍要看得出正要添加哪首。
 func (a *app) aiSuggestOverlay(onNowPlaying bool) {
 	a.aiRev.Get()
 	b := &a.aiBar
+	a.pageRev.Get()
+	if ensureSignal(&a.collections.open).Get() || onNowPlaying && a.npDrawer.Get() == paneCollections || b.row != nil && !b.row.valid(a) {
+		return
+	}
 	if !ensureSignal(&b.open).Get() {
 		return
 	}
@@ -963,11 +967,20 @@ func (a *app) aiSuggestOverlay(onNowPlaying bool) {
 		opacity = 0.96
 	}
 	g := shellGlass(p.dark, opacity, opacity)
+	if b.row != nil {
+		for layer := min(2, len(a.readyCollections())-1); layer > 0; layer-- {
+			d := float32(layer)
+			ui.Box().Key(layer).PassThrough(true).Style(style.Position(style.Absolute), style.Left(left+10*d), style.Bottom(bottom-5*d), style.Width(min(458, size.Width-left-18)-20*d), style.Height(30), style.Radius(14), style.Background(p.sidebar), style.BorderWidth(1), style.BorderColor(p.hairline))
+		}
+	}
 	card := ui.Column().Key("ai-suggestion-bar").Style(style.Position(style.Absolute), style.Left(left), style.Bottom(bottom),
 		style.Width(min(458, size.Width-left-18)), style.Radius(18), style.BorderWidth(1), style.BorderColor(g.border), style.TextColor(p.text),
 		style.Shadow(style.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: g.shade}))
 	a.aiGlass(card, g.tint)
 	card.Children(func() {
+		if b.row != nil {
+			a.collectionStack(p, card, b.row)
+		}
 		if b.offer != nil && !b.busy {
 			ui.Column().Style(style.Padding(12), style.Align(style.Stretch)).Children(func() {
 				a.collectionActions(p, b.offer, &b.evidenceOpen, false)

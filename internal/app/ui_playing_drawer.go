@@ -9,7 +9,7 @@ import (
 )
 
 func drawerPane(pane int) bool {
-	return pane == paneQueue || pane == paneComments || pane == paneSimilar || pane == paneAssistant
+	return pane == paneQueue || pane == paneComments || pane == paneSimilar || pane == paneAssistant || pane == paneCollections
 }
 
 func (a *app) drawerAvailable(tr *music.Track, pane int) bool {
