@@ -857,6 +857,14 @@ func (a *app) nowPlayingTools(tr *music.Track, pane int, video bool) ui.Element 
 		}
 		ui.Spacer()
 		a.playingViewTabs(fg)
+		if a.drawerAvailable(tr, paneAssistant) {
+			label := T("Music assistant")
+			iconButtonWith(func() {
+				ui.Text(T("AI")).Style(mygostyle.FontSize(13), mygostyle.FontWeight(700))
+			}, 18, fg.Alpha(0.86), label).Key("assistant").Tooltip(label).Checked(func() bool {
+				return a.npDrawer.Get() == paneAssistant
+			}).OnClick(func() { a.choosePane(paneAssistant) })
+		}
 		a.nowPlayingMore(tr, pane, video, fg, full)
 	})
 	return row
@@ -889,6 +897,9 @@ func (a *app) nowPlayingMore(tr *music.Track, pane int, video bool, fg mygostyle
 		// 右栏已经打开时页签就在眼前，这里不再重复。
 		if a.npDrawer.Peek() == 0 {
 			for _, tab := range a.drawerTabs(tr) {
+				if tab.pane == paneAssistant {
+					continue // 顶栏有直接入口。
+				}
 				pressGlass(ui.ButtonBase(), 8).Key(tab.pane).Label(tab.label).Style(mygostyle.Height(34), mygostyle.Padding(0, 10), mygostyle.Radius(8), mygostyle.Align(mygostyle.Center), mygostyle.Gap(8), mygostyle.TextColor(ink), mygostyle.Hover(mygostyle.Background(hover))).Children(func() {
 					ui.Icon(drawerIcon(tab.pane)).Style(mygostyle.Width(16), mygostyle.Height(16))
 					ui.Text(tab.label).Style(mygostyle.FontSize(13), mygostyle.FontWeight(600), mygostyle.Grow(1), mygostyle.SingleLine(true))
@@ -1158,6 +1169,7 @@ const (
 	paneMV
 	paneWallGrid
 	paneSimilar
+	paneAssistant
 )
 
 // npTab is a tab of Now Playing: its pane, and what it says.

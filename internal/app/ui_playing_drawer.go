@@ -9,11 +9,13 @@ import (
 )
 
 func drawerPane(pane int) bool {
-	return pane == paneQueue || pane == paneComments || pane == paneSimilar
+	return pane == paneQueue || pane == paneComments || pane == paneSimilar || pane == paneAssistant
 }
 
 func (a *app) drawerAvailable(tr *music.Track, pane int) bool {
 	switch pane {
+	case paneAssistant:
+		return tr != nil && tr.ShowID == ""
 	case paneComments:
 		return tr != nil && a.trackLib(tr).can("comments")
 	case paneSimilar:
@@ -39,6 +41,9 @@ func (a *app) drawerTabs(tr *music.Track) []npTab {
 	}
 	if a.drawerAvailable(tr, paneSimilar) {
 		tabs = append(tabs, npTab{paneSimilar, T("Similar Songs")})
+	}
+	if a.drawerAvailable(tr, paneAssistant) {
+		tabs = append(tabs, npTab{paneAssistant, T("AI")})
 	}
 	return tabs
 }
@@ -207,7 +212,7 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int], room f
 					s.Align(s.Center), s.Justify(s.Center), s.Radius(15), s.NoShrink(true), s.TextColor(ink),
 					s.Hover(s.TextColor(fg), s.Background(fg.Alpha(0.07))), s.Pressed(s.Scale(0.97)), roundBtnTransition).Children(func() {
 					ui.DynamicOn(compact, func(small bool) {
-						if small {
+						if small && tab.pane != paneAssistant {
 							ui.Icon(drawerIcon(tab.pane)).Style(s.Width(18), s.Height(18))
 						} else {
 							ui.Text(tab.label).Style(face, s.SingleLine(true))

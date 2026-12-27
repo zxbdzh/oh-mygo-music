@@ -323,6 +323,8 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 				return T("Close Comments")
 			case paneSimilar:
 				return T("Close Similar Songs")
+			case paneAssistant:
+				return T("Close music assistant")
 			}
 			if a.inAudiobook() {
 				return T("Close chapters")
@@ -344,6 +346,8 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 				switch p {
 				case paneSimilar:
 					a.similarPane(tr)
+				case paneAssistant:
+					a.assistantPane(tr)
 				case paneComments:
 					a.commentsPane(tr)
 				case paneQueue:

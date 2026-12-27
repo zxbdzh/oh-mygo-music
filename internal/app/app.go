@@ -196,6 +196,7 @@ func (a *app) initViewState() {
 	a.comments.rev = ui.NewSignal(0)
 	a.captions.rev = ui.NewSignal(0)
 	a.aiRev = ui.NewSignal(0)
+	a.assistant.rev = ui.NewSignal(0)
 	a.resourceCommentsOpen = ui.NewSignal(false)
 	a.signIn.open = ui.NewSignal(false)
 	a.nowPlaying = ui.NewSignal(false)
@@ -237,6 +238,9 @@ func (a *app) syncPlayer() {
 	if !sameTrack(prevTrack, tr) {
 		a.lyricReading.Set(false)
 		a.swapBarCover(prevTrack, tr)
+		if c := a.assistant.active; c != nil {
+			a.stopAssistant(c)
+		}
 	}
 	if p := a.videoPreview; p != nil && p.active() && !p.samePlayback(pl) {
 		// 用户在底栏切歌、定位或重新开播后，迟到的试听也不能接管播放器。
@@ -692,6 +696,7 @@ type app struct {
 	updates         bool  // the update plugin is used (useUpdater)
 	shareTokenDraft string
 	aiKeyDraft      *ui.Signal[string]
+	assistant       musicAssistant
 	aiStatus        string
 	aiTesting       bool
 	aiModelsOpen    bool
@@ -945,6 +950,7 @@ func Run() error {
 		a.loadMVLogin()
 		if path, err := preferencesPath(); err == nil {
 			a.aiPrefs = newPreferenceStore(path)
+			a.assistant.load(filepath.Join(filepath.Dir(path), "ai-chats.json"))
 		}
 		if overrides, err := betterlyrics.NewOverrideStore(userDataDir("betterlyrics-lyrics.json")); err != nil {
 			log.Printf("loading BetterLyrics lyric overrides: %v", err)
@@ -1088,6 +1094,7 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		a.assistant.stop()
 		if p := a.videoPreview; p != nil {
 			p.close(a)
 		}

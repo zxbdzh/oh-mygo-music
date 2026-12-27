@@ -60,6 +60,14 @@ func (a *app) shareDialog() {
 				expanded: ui.NewSignal(false), zoom: ui.NewSignal(false), links: ui.NewSignal(false), edit: ui.NewSignal[*shareInlineEdit](nil),
 				lines: ui.NewScrollState(), grid: ui.NewScrollState(), ai: ui.NewScrollState(),
 			}
+			// 助理只切换本次打开的页面，保留尚未确认的编辑或试排。
+			if draft.openAdvisor {
+				draft.openAdvisor = false
+				if !sheet.locked(draft) {
+					sheet.page = shareAIPage
+					sheet.zoom = ui.NewSignal(false)
+				}
+			}
 			size := fitWindowDialog(backdrop, panel, func() ui.Size {
 				sz := c.Size().Get()
 				margin := float32(18)

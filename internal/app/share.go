@@ -31,6 +31,7 @@ type shareDraft struct {
 	track                   music.Track
 	position                time.Duration
 	current                 bool
+	openAdvisor             bool
 	loading                 bool
 	loadError               error
 	lines                   []lyrics.Line
