@@ -7,25 +7,72 @@ import (
 	"mygo-music/internal/ai"
 )
 
+// 歌单封面跟随推荐时的音源。理由允许换行，标题和添加状态保持在同一行。
+func (a *app) collectionReason(p palette, lib *library, pick ai.Suggestion, name string, added bool) {
+	var cover string
+	if lib != nil {
+		for _, pl := range lib.mine {
+			if pl.ID == pick.PlaylistID {
+				cover = pl.ImageURL
+				break
+			}
+		}
+	}
+	ui.Row().Key(pick.PlaylistID).Style(style.Gap(10), style.Align(style.Start)).Children(func() {
+		if cover != "" {
+			a.coverWith(cover, 96, 38, 8, iconPlaylist).Style(style.NoShrink(true))
+		} else {
+			ui.Box().Style(style.Width(38), style.Height(38), style.NoShrink(true), style.Radius(8), style.Background(p.hover), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Icon(iconPlaylist).Style(style.Width(17), style.Height(17), style.TextColor(p.muted))
+			})
+		}
+		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2), style.Align(style.Stretch)).Children(func() {
+			ui.Row().Style(style.Align(style.Center), style.Gap(5)).Children(func() {
+				ui.Text(name).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.MinWidth(0), style.Shrink(1)).TooltipTruncated()
+				if added {
+					ui.Icon(iconCheck).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(p.accent))
+					ui.Text(T("Added")).Style(style.FontSize(12), style.TextColor(p.accent), style.NoShrink(true))
+				}
+			})
+			if pick.Reason != "" {
+				ui.Text(pick.Reason).Style(style.LineHeight(1.5), style.FontSize(13), style.TextColor(p.muted))
+			}
+		})
+	})
+}
+
 // 播放页和手动弹窗共享操作区。理由向上展开，已加歌单保留原位和宽度。
 func (a *app) collectionActions(p palette, o *collectionOffer, expanded *bool, manual bool) {
 	pick := o.result.pick
+	choices := append([]ai.Suggestion{pick}, pick.Alternatives...)
+	hasReason := len(o.result.sources) > 0
+	for _, item := range choices {
+		hasReason = hasReason || item.Reason != ""
+	}
 	ui.Column().Key("collection-actions").Style(style.Gap(8), style.Align(style.Stretch)).Children(func() {
-		if *expanded {
-			ui.ScrollView().Key("why").Style(style.MaxHeight(118), style.Gap(6), style.Padding(4, 2)).Children(func() {
-				for _, item := range append([]ai.Suggestion{pick}, pick.Alternatives...) {
+		if *expanded && hasReason {
+			// 让长理由和网页共用一个滚动区，始终给下方的收藏操作留出空间。
+			window := ui.Current().Size()
+			height := func() float32 { return min(238, max(72, window.Get().Height-292)) }
+			ui.ScrollView().Key("why").Style(style.MaxHeight(height), style.Gap(13), style.Padding(4, 15, 6, 0), style.Align(style.Stretch)).Children(func() {
+				for _, item := range choices {
 					if item.Reason != "" {
-						ui.Text(o.result.nameOf(item.PlaylistID)+"  "+item.Reason).Key(item.PlaylistID).Style(style.LineHeight(1.4), style.FontSize(12), style.TextColor(p.muted))
+						name := o.result.nameOf(item.PlaylistID)
+						if item.NewName != "" {
+							name = Tf("New playlist: %s", item.NewName)
+						}
+						a.collectionReason(p, o.lib, item, name, o.added[item.PlaylistID])
 					}
 				}
 				if len(o.result.sources) > 0 {
+					query := a.aiBar.query
 					if manual {
-						a.aiSuggestionEvidence(p)
-					} else {
-						a.evidencePanel(p, 100)
+						query = a.aiSuggestion.query
 					}
+					suggestionSources(p, query, o.result.sources)
 				}
 			})
+			ui.Box().Style(style.Height(1), style.Background(p.hairline))
 		}
 		ui.Row().Style(style.Height(38), style.Gap(8), style.Align(style.Center)).Children(func() {
 			if o.track.Album.ImageURL != "" {
@@ -37,14 +84,18 @@ func (a *app) collectionActions(p palette, o *collectionOffer, expanded *bool, m
 					ui.Text(artists).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
 				}
 			})
-			if pick.PlaylistID != "" {
-				if pick.Reason != "" || len(o.result.sources) > 0 || len(pick.Alternatives) > 0 {
-					capsuleButton(iconSparkles, T("Why these?"), p.hover, p.text).Key("why-toggle").Checked(*expanded).
-						Style(style.Height(28), style.PaddingX(9), style.Gap(4)).OnClick(func() {
-						*expanded = !*expanded
-						bump(a.aiRev)
-					})
+			if hasReason {
+				icon, tint := iconSparkles, p.text
+				if *expanded {
+					icon, tint = iconDown, p.accent
 				}
+				capsuleButton(icon, T("Why these?"), p.hover, tint).Key("why-toggle").Checked(*expanded).
+					Style(style.Height(28), style.PaddingX(9), style.Gap(4)).OnClick(func() {
+					*expanded = !*expanded
+					bump(a.aiRev)
+				})
+			}
+			if pick.PlaylistID != "" {
 				capsuleButton(nil, T("Adjust"), style.Transparent, p.muted).Key("adjust").
 					Style(style.Height(28), style.PaddingX(6)).OnClick(func() {
 					a.openAIRefineFrom(o.track, o.lib, pick, o.result.name, o)
@@ -62,7 +113,7 @@ func (a *app) collectionActions(p palette, o *collectionOffer, expanded *bool, m
 			if pick.PlaylistID == "" {
 				return
 			}
-			for i, item := range append([]ai.Suggestion{pick}, pick.Alternatives...) {
+			for i, item := range choices {
 				id := item.PlaylistID
 				name := o.result.nameOf(id)
 				if o.pending[id] {

@@ -11,6 +11,7 @@ import (
 	"mygo-music/internal/ai"
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/music"
+	"mygo-music/internal/websearch"
 )
 
 func smartApp(t *testing.T, reply string) (*app, chan func()) {
@@ -56,7 +57,11 @@ func TestSmartMultiAdd(t *testing.T) {
 		}
 		settled(tt)
 	}
+	before := find(t, tt, Tf("Add to %s", "Road"))
 	click(T("Why these?"))
+	if after := find(t, tt, Tf("Add to %s", "Road")); before != after {
+		t.Fatalf("reasons moved the add button: %v -> %v", before, after)
+	}
 	click(Tf("Add to %s", "Road"))
 	a.addChoice(o, "a")
 	until(t, ch, func() bool { return o.added["a"] })
@@ -264,8 +269,15 @@ func TestSmartFrames(t *testing.T) {
 	tracks[0].Name = "看得见的风"
 	a.pl.Cue(tracks[1:])
 	a.nowPlaying.Set(true)
-	a.mine = []music.Playlist{{ID: "a", Name: "下班路上", Mine: true, Tracks: tracks[1:]}, {ID: "b", Name: "独立流行", Mine: true}, {ID: "c", Name: "木吉他与城市民谣精选", Mine: true}}
-	result := suggestionResult{pick: ai.Suggestion{PlaylistID: "a", Reason: "轻快的鼓点和你最近加入的几首歌很搭。", Alternatives: []ai.Suggestion{{PlaylistID: "b", Reason: "有熟悉的吉他音色。"}, {PlaylistID: "c", Reason: "木吉他和人声很柔和。"}}}, name: "下班路上"}
+	a.mine = []music.Playlist{
+		{ID: "a", Name: "下班路上", ImageURL: tracks[1].Album.ImageURL, Mine: true, Tracks: tracks[1:]},
+		{ID: "b", Name: "独立流行", ImageURL: tracks[2].Album.ImageURL, Mine: true},
+		{ID: "c", Name: "木吉他与城市民谣精选", Mine: true},
+	}
+	result := suggestionResult{pick: ai.Suggestion{PlaylistID: "a", Reason: "鼓点轻快，和你最近加进来的几首歌节奏很接近。", Alternatives: []ai.Suggestion{
+		{PlaylistID: "b", Reason: "主歌里清亮的电吉他和副歌叠起的和声，和这张歌单里的几首独立流行很搭。"},
+		{PlaylistID: "c", Reason: "前奏用木吉他托着人声，听起来很柔和。"},
+	}}, name: "下班路上"}
 	for _, pl := range a.mine {
 		result.candidates = append(result.candidates, ai.Candidate{ID: pl.ID, Name: pl.Name})
 	}
@@ -275,11 +287,15 @@ func TestSmartFrames(t *testing.T) {
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled(tt)
 	saveFrame(t, dir, "smart-player.png", tt.Image())
+	if err := tt.Click(T("Why these?")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	saveFrame(t, dir, "smart-reasons.png", tt.Image())
 	a.nowPlaying.Set(false)
 	a.settings.Appearance = "light"
 	tt.SetDark(false)
 	tt.Resize(760, 580)
-	a.aiBar.evidenceOpen = true
 	o.added["a"] = true
 	bump(a.aiRev)
 	bump(a.settingsRev)
@@ -291,6 +307,18 @@ func TestSmartFrames(t *testing.T) {
 	bump(a.aiRev)
 	settled(tt)
 	saveFrame(t, dir, "smart-manual.png", tt.Image())
+	o.result.sources = []websearch.Result{{Title: "看得见的风 · 专辑介绍", URL: "https://example.com/album"}}
+	a.aiSuggestion.query = "看得见的风"
+	bump(a.aiRev)
+	settled(tt)
+	if err := tt.Click(T("Why these?")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	saveFrame(t, dir, "smart-manual-reasons.png", tt.Image())
+	tt.Resize(760, 460)
+	settled(tt)
+	saveFrame(t, dir, "smart-manual-short.png", tt.Image())
 	a.aiSuggestion.open.Set(false)
 	profile := a.aiPrefs.profile(a.library, "a")
 	profile.Genre, profile.Mood, profile.Notes = "独立流行、摇滚", "轻快", "只收录录音室版本"

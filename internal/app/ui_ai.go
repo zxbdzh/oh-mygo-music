@@ -852,7 +852,12 @@ func (a *app) aiSuggestOverlay(onNowPlaying bool) {
 	if a.npDarkSurface() {
 		p = darkPalette
 	}
-	g := shellGlass(p.dark, 0.82, 0.82)
+	// 展开后文字覆盖的区域更大，压低底下专辑和歌名的透出。
+	opacity := float32(0.82)
+	if b.evidenceOpen {
+		opacity = 0.96
+	}
+	g := shellGlass(p.dark, opacity, opacity)
 	card := ui.Column().Key("ai-suggestion-bar").Style(style.Position(style.Absolute), style.Left(left), style.Bottom(bottom),
 		style.Width(min(458, size.Width-left-18)), style.Radius(18), style.BorderWidth(1), style.BorderColor(g.border), style.TextColor(p.text),
 		style.Shadow(style.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: g.shade}))
@@ -934,23 +939,39 @@ func (a *app) suggestionInfo(p palette) {
 
 func (a *app) evidencePanel(p palette, height float32) {
 	b := &a.aiBar
-	ui.ScrollView().Key("ai-evidence").Style(style.MaxHeight(height), style.Padding(14, 18, 8, 18), style.Gap(7)).Children(func() {
-		if b.offer == nil && b.pick.Reason != "" {
-			ui.Text(b.pick.Reason).Style(style.FontSize(13), style.LineHeight(1.45), style.TextColor(p.text))
+	ui.ScrollView().Key("ai-evidence").Style(style.MaxHeight(height), style.Padding(15, 17, 11, 15), style.Gap(12), style.Align(style.Stretch)).Children(func() {
+		if b.pick.Reason != "" {
+			a.collectionReason(p, b.lib, b.pick, b.name, false)
 		}
-		if b.query != "" {
-			ui.Text(Tf("Search: %s", b.query)).Style(style.FontSize(11.5), style.TextColor(p.muted))
+		if b.query != "" || len(b.sources) > 0 {
+			suggestionSources(p, b.query, b.sources)
 		}
-		if len(b.sources) > 0 {
-			ui.Text(Tf("Searched %s", i18n.Pages(len(b.sources)))).Style(style.FontSize(11.5), style.TextColor(p.muted))
-		}
-		for i, src := range b.sources {
+	})
+	ui.Box().Style(style.Height(1), style.Background(p.hairline))
+}
+
+// 搜索词和网页单独排在理由末尾，长标题悬停看全。
+func suggestionSources(p palette, query string, sources []websearch.Result) {
+	ui.Column().Key("sources").Style(style.Gap(3), style.Align(style.Stretch)).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			summary := T("No web results")
+			if len(sources) > 0 {
+				summary = Tf("Searched %s", i18n.Pages(len(sources)))
+			}
+			ui.Text(summary).Style(style.FontSize(12), style.TextColor(p.muted), style.NoShrink(true))
+			if query != "" {
+				ui.Text(Tf("Search: %s", query)).Style(style.FontSize(12), style.TextColor(p.faint), style.SingleLine(true), style.Shrink(1), style.MinWidth(0)).TooltipTruncated()
+			}
+		})
+		for i, src := range sources {
 			if src.Title == "" || src.URL == "" {
 				continue
 			}
-			ui.ButtonBase().Key(i).Role(ui.RoleLink).Label(src.Title).Style(style.Height(22), style.Justify(style.Start)).
+			ui.ButtonBase().Key(i).Role(ui.RoleLink).Label(src.Title).
+				Style(style.Height(25), style.Gap(6), style.Align(style.Center), style.Justify(style.Start), style.Radius(6), style.Hover(style.Background(p.hover))).
 				OnClick(func() { mygo.Shell.OpenExternal(src.URL) }).Children(func() {
-				ui.Text(src.Title).Style(style.FontSize(12), style.TextColor(p.accent), style.SingleLine(true), style.Shrink(1), style.MinWidth(0)).TooltipTruncated()
+				ui.Icon(iconLink).Style(style.Width(13), style.Height(13), style.TextColor(p.accent), style.NoShrink(true))
+				ui.Text(src.Title).Style(style.FontSize(12.5), style.TextColor(p.accent), style.SingleLine(true), style.Shrink(1), style.MinWidth(0)).TooltipTruncated()
 			})
 		}
 	})
@@ -1012,8 +1033,9 @@ func (a *app) aiSuggestionDialog() {
 							ui.Text(Tf("Search: %s", d.query)).Style(style.FontSize(12), style.TextColor(p.faint))
 						}
 					default:
-						ui.Text(d.name).Style(style.FontSize(15), style.FontWeight(600))
-						ui.Text(d.pick.Reason).Style(style.FontSize(13), style.TextColor(p.muted))
+						ui.ScrollView().Key("reason").Style(style.MaxHeight(132), style.Padding(0, 14, 0, 0)).Children(func() {
+							a.collectionReason(p, d.lib, d.pick, d.name, false)
+						})
 						ui.Text(Tf("%d percent confident", int(d.pick.Confidence*100))).Style(style.FontSize(11), style.TextColor(p.faint))
 						if d.query != "" || len(d.sources) > 0 {
 							pillButton(nil,
@@ -1022,7 +1044,9 @@ func (a *app) aiSuggestionDialog() {
 								bump(a.aiRev)
 							})
 							if d.evidenceOpen {
-								a.aiSuggestionEvidence(p)
+								ui.ScrollView().Key("evidence").Style(style.MaxHeight(148), style.Padding(0, 14, 0, 0)).Children(func() {
+									suggestionSources(p, d.query, d.sources)
+								})
 							}
 						}
 					}
@@ -1058,34 +1082,6 @@ func (a *app) aiSuggestionDialog() {
 		})
 	})
 
-}
-
-// aiSuggestionEvidence lists the actual query and the pages the model read,
-// inside the dialog, so the listener can check the suggestion without leaving.
-func (a *app) aiSuggestionEvidence(p palette) {
-	d := &a.aiSuggestion
-	ui.Column().Style(style.Padding(12, 14), style.Gap(6), style.Radius(12), style.Background(p.hover), style.BorderWidth(1), style.BorderColor(p.hairline)).Children(func() {
-		if d.query != "" {
-			ui.Text(Tf("Search: %s", d.query)).Style(style.FontSize(11.5), style.TextColor(p.muted))
-		}
-		if len(d.sources) == 0 {
-			ui.Text(T("No web results")).Style(style.FontSize(11.5), style.TextColor(p.muted))
-			return
-		}
-		for index, src := range d.sources {
-			if src.Title == "" || src.URL == "" {
-				continue
-			}
-			link := ui.ButtonBase().Key(fmt.Sprint("ai-dialog-source-", index)).
-				Style(style.Height(22), style.Justify(style.Start)).Role(ui.RoleLink).Label(src.Title)
-			link.OnClick(func() {
-				mygo.Shell.OpenExternal(src.URL)
-			})
-			link.Children(func() {
-				ui.Text(src.Title).Style(style.FontSize(11.5), style.TextColor(p.accent), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
-			})
-		}
-	})
 }
 
 // openAIRefine starts the conversation about the suggestion on screen.
@@ -1287,10 +1283,9 @@ func (a *app) aiRefineDialog() {
 					// 当前建议收进一张浅底卡片：歌曲、歌单与理由聚在一起，先看清再改。
 					ui.Column().Key("ai-refine-now").Style(style.Width(style.Fill), style.Padding(12, 14), style.Gap(4), style.Radius(12), style.Background(p.hover.Over(p.bg))).Children(func() {
 						ui.Text(d.track.Name).Style(style.FontSize(13), style.FontWeight(600), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
-						ui.Text(Tf("Now: %s", d.name)).Style(style.FontSize(12.5), style.SingleLine(true), style.Shrink(1), style.MinWidth(0), style.TextColor(p.text))
-						if d.pick.Reason != "" {
-							ui.Text(d.pick.Reason).Style(style.FontSize(11.5), style.TextColor(p.muted), style.LineHeight(1.4))
-						}
+						ui.ScrollView().Key("reason").Style(style.MaxHeight(138), style.Padding(0, 14, 0, 0)).Children(func() {
+							a.collectionReason(p, d.lib, d.pick, d.name, false)
+						})
 					})
 					if d.failed {
 						// 失败不清对话，用户可以直接换种说法重试。
