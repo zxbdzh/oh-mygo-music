@@ -694,6 +694,7 @@ type app struct {
 	aiKeyDraft      *ui.Signal[string]
 	aiStatus        string
 	aiTesting       bool
+	aiModelsOpen    bool
 	// aiPrefDraft is the text of a preference being added by hand in the
 	// settings, and aiPrefOpen whether its input row shows.
 	aiPrefDraft         *ui.Signal[string]

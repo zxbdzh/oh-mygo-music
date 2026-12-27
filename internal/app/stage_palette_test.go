@@ -142,11 +142,16 @@ func TestStageSongChoicesSurviveTrackChangesAndColors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Model string }
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "colors" {
+			t.Errorf("stage model = %q, err = %v", req.Model, err)
+		}
 		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": ai.Message{Content: string(theme)}}}})
 	}))
 	defer service.Close()
 	a.settings.AIBaseURL, a.settings.AIModel = service.URL, "fixture"
+	a.settings.AIPaletteModel = "colors"
 	a.generateStagePalette(a.pl.Current())
 	apply("fume", "latent")
 	until(t, posted, func() bool { return len(a.stagePalette.jobs) == 0 })

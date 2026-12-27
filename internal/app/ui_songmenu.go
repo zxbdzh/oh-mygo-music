@@ -145,7 +145,7 @@ func (a *app) playingSongMenu(tr *music.Track, p palette) {
 		if lib.can("addToPlaylist") && !lib.signedOut() {
 			row(T("Playlist"), func() {
 				item(T("Add to Playlist…"), T("Add to Playlist…"), func() { a.openPlaylistPick(lib, "", *tr) })
-				if a.settings.AIEnabled && a.settings.AIBaseURL != "" && a.settings.AIModel != "" {
+				if a.settings.AIEnabled && a.settings.aiReady(a.settings.AICollectionModel) {
 					item(T("AI Add to Playlist…"), T("AI Add to Playlist…"), func() { a.openAISuggestion(tr) })
 				}
 			})
@@ -258,7 +258,7 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 				a.openPage(route{page: pageAlbum, src: lib.id, id: tr.Album.ID})
 			})
 		}
-		if a.settings.AIEnabled && a.settings.AIBaseURL != "" && a.settings.AIModel != "" && lib.can("addToPlaylist") {
+		if a.settings.AIEnabled && a.settings.aiReady(a.settings.AICollectionModel) && lib.can("addToPlaylist") {
 			m.Separator()
 			m.Item(T("AI Add to Playlist…")).Icon(menuIcon(iconSparkles)).OnClick(func() {
 				a.openAISuggestion(tr)

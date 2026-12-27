@@ -31,7 +31,7 @@ func (a *app) newSuggestionRequest(lib *library, tr music.Track, auto bool) sugg
 			Song:        ai.Song{Name: tr.Name, Artists: tr.ArtistNames(), Album: tr.Album.Name},
 			Preferences: prefs, Smart: a.settings.AISmartCollection,
 		},
-		config: a.aiConfig(!learned), stage: aiBarThinking,
+		config: a.aiConfig(a.settings.AICollectionModel, !learned), stage: aiBarThinking,
 		samples: aiSampleCount(a.settings.AIManualSamples), timeout: 120 * time.Second,
 	}
 	if !learned {

@@ -293,7 +293,18 @@ func (a *app) dropAISuggestion() {
 	a.redraw()
 }
 
-func (a *app) aiConfig(web bool) ai.Config {
+func (s *settings) aiModel(override string) string {
+	if model := strings.TrimSpace(override); model != "" {
+		return model
+	}
+	return strings.TrimSpace(s.AIModel)
+}
+
+func (s *settings) aiReady(override string) bool {
+	return strings.TrimSpace(s.AIBaseURL) != "" && s.aiModel(override) != ""
+}
+
+func (a *app) aiConfig(override string, web bool) ai.Config {
 	key := ""
 	if b, err := getAISecret(aiSecretKey); err == nil {
 		key = string(b)
@@ -303,7 +314,7 @@ func (a *app) aiConfig(web bool) ai.Config {
 		tool = "deepseek_web_search"
 	}
 	return ai.Config{
-		BaseURL: a.settings.AIBaseURL, APIKey: key, Model: a.settings.AIModel,
+		BaseURL: strings.TrimSpace(a.settings.AIBaseURL), APIKey: key, Model: a.settings.aiModel(override),
 		// 仅 native 模式由服务商在服务端联网；其他模式不带工具字段。
 		WebSearch: web && a.settings.AIWebProvider == "native", WebSearchTool: tool,
 	}
@@ -360,7 +371,7 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 				bump(a.settingEditsRev)
 			})
 		})
-		row(T("Model"), "", func() {
+		row(T("Model"), T("Default for all tasks."), func() {
 			in := draftInput(&s.AIModel)
 			in.Key("ai-model").Label(T("Model")).Style(style.Width(320), style.MaxWidth(style.Percent(60)), style.FontSize(13))
 			in.OnChange(func() {
@@ -384,12 +395,13 @@ func (a *app) aiSettings(p palette, s *settings, row settingsRow, block settings
 			actionButton(T("Test Connection")).Key("ai-test").
 				Disabled(func() bool {
 					a.settingEditsRev.Get()
-					return a.aiTesting || s.AIBaseURL == "" || s.AIModel == ""
+					return a.aiTesting || !s.aiReady("")
 				}).OnClick(func() {
-				a.testAIConnection()
+				a.testAIConnection("")
 			})
 		})
 	})
+	a.aiModelSettings(row)
 	settingsHeading(block, T("AI Playlist Suggestions"), iconSparkles)
 	block(T("AI Playlist Suggestions"), func() {
 		row(T("Enable AI Suggestions"), T("Let a chat completion service choose one of your own playlists for a song."), func() {
@@ -616,11 +628,52 @@ func (a *app) saveAIWebKey() {
 	bump(a.settingsRev)
 }
 
-func (a *app) testAIConnection() {
+func (a *app) aiModelSettings(row settingsRow) {
+	s := &a.settings
+	row(T("Models by task"), T("All tasks share the same connection. Leave a model blank to use the default."), func() {
+		label := T("Customize")
+		if a.aiModelsOpen {
+			label = T("Collapse")
+		}
+		actionButton(label).Key("ai-models").OnClick(func() {
+			a.aiModelsOpen = !a.aiModelsOpen
+			bump(a.settingsRev)
+		})
+	})
+	if !a.aiModelsOpen {
+		return
+	}
+	for _, task := range []struct {
+		label string
+		model *string
+	}{
+		{T("Playlist suggestions and adjustments"), &s.AICollectionModel},
+		{T("Music assistant"), &s.AIChatModel},
+		{T("Lyric card design"), &s.AICardModel},
+		{T("Stage colors"), &s.AIPaletteModel},
+	} {
+		row(task.label, "", func() {
+			ui.Row().Key(task.label).Style(style.Width(320), style.MaxWidth(style.Percent(86)), style.Gap(6), style.Align(style.Center)).Children(func() {
+				in := draftInput(task.model)
+				in.Placeholder(T("Default model")).Label(task.label).Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.FontSize(13))
+				in.OnChange(func() {
+					a.settings.save()
+					bump(a.settingEditsRev)
+				})
+				actionButton(T("Test")).Label(Tf("Test %s", task.label)).Disabled(func() bool {
+					a.settingEditsRev.Get()
+					return a.aiTesting || !s.aiReady(*task.model)
+				}).OnClick(func() { a.testAIConnection(*task.model) })
+			})
+		})
+	}
+}
+
+func (a *app) testAIConnection(override string) {
 	a.aiTesting = true
 	a.aiStatus = T("Testing…")
 	bump(a.settingsRev)
-	cfg := a.aiConfig(false)
+	cfg := a.aiConfig(override, false)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
@@ -628,9 +681,9 @@ func (a *app) testAIConnection() {
 		a.post(func() {
 			a.aiTesting = false
 			if err != nil {
-				a.aiStatus = Tf("Connection failed: %s", err)
+				a.aiStatus = cfg.Model + " · " + Tf("Connection failed: %s", err)
 			} else {
-				a.aiStatus = T("Connection works")
+				a.aiStatus = cfg.Model + " · " + T("Connection works")
 			}
 			bump(a.settingsRev)
 		})
@@ -662,7 +715,7 @@ func (a *app) closeAIBar(id string) {
 // 搜索与判断只放在任务队列里，模型有把握才亮出推荐条，没把握就安静收走。
 func (a *app) autoSuggestPlaylist(lib *library, tr music.Track) {
 	if !a.settings.AIEnabled || a.settings.AIAutoSuggestDisabled ||
-		a.settings.AIBaseURL == "" || a.settings.AIModel == "" {
+		!a.settings.aiReady(a.settings.AICollectionModel) {
 		return
 	}
 	if a.aiAsked == nil {
@@ -1149,7 +1202,7 @@ func (a *app) refineSuggestion() {
 	d.history = append(d.history, ai.Message{Role: "user", Content: text})
 	draft.Set("")
 	bump(a.aiRev)
-	cfg := a.aiConfig(false)
+	cfg := a.aiConfig(a.settings.AICollectionModel, false)
 	prefs := d.prefs
 	history := slices.Clone(d.history)
 	track, candidates := d.track, d.candidates

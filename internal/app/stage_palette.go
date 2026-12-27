@@ -189,7 +189,7 @@ func (a *app) stagePaletteMenu(menu *ui.Menu) {
 		})
 	})
 	menu.Separator()
-	if strings.TrimSpace(a.settings.AIBaseURL) == "" || strings.TrimSpace(a.settings.AIModel) == "" {
+	if !a.settings.aiReady(a.settings.AIPaletteModel) {
 		menu.Item(T("Configure AI Connection")).OnClick(func() {
 			a.settingsPage, a.settingsQuery = "ai", ""
 			a.stagePanelOpen.Set(false)
@@ -248,7 +248,7 @@ func (a *app) generateStagePalette(tr *music.Track) {
 		excerpt = stageExcerpt(lines)
 		a.stagePalette.excerptFor = stageSong{} // 歌词授权只对这次生成有效。
 	}
-	cfg := a.aiConfig(false)
+	cfg := a.aiConfig(a.settings.AIPaletteModel, false)
 	if a.stagePalette.jobs == nil {
 		a.stagePalette.jobs = make(map[stageSong]*stagePaletteJob)
 	}

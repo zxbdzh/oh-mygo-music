@@ -189,6 +189,52 @@ func TestAISettingsPageExists(t *testing.T) {
 	}
 }
 
+// 旧配置只需要默认模型；为助理单独填模型并测试时，不能改动收藏用的模型。
+func TestAITaskModelSettings(t *testing.T) {
+	models := make(chan string, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Model string }
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		models <- req.Model
+		io.WriteString(w, `{"choices":[{"message":{"content":"OK"}}]}`)
+	}))
+	defer srv.Close()
+	a := newTestApp()
+	ch := posts(a)
+	a.settingsPage = "ai"
+	a.settings.AIBaseURL, a.settings.AIModel = srv.URL, "base"
+	if !a.settings.aiReady(" ") || a.settings.aiModel(" ") != "base" {
+		t.Fatal("missing default fallback")
+	}
+	tt := ui.NewTester(a.settingsView, 1040, 960)
+	settled(tt)
+	if err := tt.Click(T("Customize")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	chat, ok := tt.AccessByRole(ui.RoleTextField, T("Music assistant"))
+	if !ok {
+		t.Fatal("missing task input")
+	}
+	r := chat.Bounds
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	tt.Type("chat")
+	if err := tt.Click(Tf("Test %s", T("Music assistant"))); err != nil {
+		t.Fatal(err)
+	}
+	until(t, ch, func() bool { return !a.aiTesting })
+	if got := wait(t, models, "test connection"); got != "chat" {
+		t.Fatalf("tested model = %q", got)
+	}
+	var restored settings
+	data, err := json.Marshal(a.settings)
+	if err != nil || json.Unmarshal(data, &restored) != nil || restored.AIChatModel != "chat" || restored.aiModel(restored.AICollectionModel) != "base" {
+		t.Fatal("task override did not survive settings round-trip")
+	}
+}
+
 // The API key goes to the credential store, never into settings.json.
 func TestAISettingsSavesKeyOutsideSettings(t *testing.T) {
 	a := newTestApp()
@@ -1070,6 +1116,7 @@ func TestAISampleCountsReachTheModel(t *testing.T) {
 	a.settings.AIEnabled = true
 	a.settings.AIBaseURL = srv.URL
 	a.settings.AIModel = "m"
+	a.settings.AICollectionModel = "sort"
 	a.settings.AIManualSamples, a.settings.AIAutoSamples = 2, 1
 	a.mine = []music.Playlist{{ID: "10", Name: "通勤", Mine: true}}
 	tr := song("1", "夜曲", "周杰伦")
@@ -1086,7 +1133,7 @@ func TestAISampleCountsReachTheModel(t *testing.T) {
 	a.openAISuggestion(&tr)
 	until(t, ch, func() bool { return !a.aiSuggestion.busy })
 	manual := <-bodies
-	if !strings.Contains(manual, "第一首") || !strings.Contains(manual, "第二首") || strings.Contains(manual, "第三首") {
+	if !strings.Contains(manual, `"model":"sort"`) || !strings.Contains(manual, "第一首") || !strings.Contains(manual, "第二首") || strings.Contains(manual, "第三首") {
 		t.Fatalf("manual samples = %q", manual)
 	}
 
@@ -1096,7 +1143,7 @@ func TestAISampleCountsReachTheModel(t *testing.T) {
 	a.likeCurrent()
 	until(t, ch, func() bool { return ensureSignal(&a.aiBar.open).Peek() })
 	auto := <-bodies
-	if !strings.Contains(auto, "第一首") || strings.Contains(auto, "第二首") {
+	if !strings.Contains(auto, `"model":"sort"`) || !strings.Contains(auto, "第一首") || strings.Contains(auto, "第二首") {
 		t.Fatalf("auto samples = %q", auto)
 	}
 }

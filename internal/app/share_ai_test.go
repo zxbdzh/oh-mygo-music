@@ -96,9 +96,10 @@ func TestShareCardRequestPrivacy(t *testing.T) {
 	calls := make(chan string, 3)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
+			Model    string       `json:"model"`
 			Messages []ai.Message `json:"messages"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Messages) != 2 {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Messages) != 2 || body.Model != "designer" {
 			t.Error("unexpected request", err)
 			w.WriteHeader(400)
 			return
@@ -108,6 +109,7 @@ func TestShareCardRequestPrivacy(t *testing.T) {
 	}))
 	defer server.Close()
 	a.settings.AIBaseURL, a.settings.AIModel = server.URL, "test"
+	a.settings.AICardModel = "designer"
 	a.settings.AIEnabled = false
 	a.requestCardIdeas(d)
 	if s.request != nil || len(calls) != 0 {

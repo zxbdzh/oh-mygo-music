@@ -31,6 +31,11 @@ type settings struct {
 	AIEnabled bool   `json:"aiEnabled"`
 	AIBaseURL string `json:"aiBaseUrl,omitempty"`
 	AIModel   string `json:"aiModel,omitempty"`
+	// 各任务只覆盖模型名，连接与系统凭据共用。空值沿用旧版默认模型。
+	AICollectionModel string `json:"aiCollectionModel,omitempty"`
+	AIChatModel       string `json:"aiChatModel,omitempty"`
+	AICardModel       string `json:"aiCardModel,omitempty"`
+	AIPaletteModel    string `json:"aiPaletteModel,omitempty"`
 	// AIWebProvider 联网方式：off 不联网；native 用服务商自己的联网增强；
 	// tavily / anysearch 由应用先搜索再拼进提示词。空值兼容旧配置。
 	AIWebProvider string `json:"aiWebProvider,omitempty"`

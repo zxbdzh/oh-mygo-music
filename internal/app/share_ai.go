@@ -231,11 +231,11 @@ func (a *app) requestCardIdeas(d *shareDraft) {
 		s.notice = err.Error()
 		return
 	}
-	if !a.settings.AIEnabled || a.settings.AIBaseURL == "" || a.settings.AIModel == "" {
+	if !a.settings.AIEnabled || !a.settings.aiReady(a.settings.AICardModel) {
 		s.notice = T("Enable AI and choose a model in Settings.")
 		return
 	}
-	cfg := a.aiConfig(false)
+	cfg := a.aiConfig(a.settings.AICardModel, false)
 	if s.cancel != nil {
 		s.cancel()
 	}

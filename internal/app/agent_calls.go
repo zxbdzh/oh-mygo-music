@@ -3117,7 +3117,7 @@ func (c *agentCall) suggestPlaylist(args json.RawMessage) (any, error) {
 	var touchedAutoAdd bool
 	e := c.main(func() {
 		a := c.a
-		if !a.settings.AIEnabled || a.settings.AIBaseURL == "" || a.settings.AIModel == "" {
+		if !a.settings.AIEnabled || !a.settings.aiReady(a.settings.AICollectionModel) {
 			bad = errors.New("AI suggestions are off or not set up: the user turns them on in Settings, with their own model")
 			return
 		}
