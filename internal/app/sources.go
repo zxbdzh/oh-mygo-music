@@ -56,6 +56,7 @@ func probeCaps(src music.Source) map[string]bool {
 // so an answer that comes after the listener switched to another source lands
 // where it belongs, and shows when they come back.
 type library struct {
+	lyricBatch                              lyricBatch
 	localRecords, savedRecords              recordView
 	playlistFilter, albumFilter, showFilter *ui.Signal[string]
 	playlistGroup                           *ui.Signal[int]
@@ -171,6 +172,8 @@ func (l *library) forget() {
 
 func (l *library) forgetPages() {
 	l.pageEpoch++
+	l.lyricBatch.stop()
+	l.lyricBatch = lyricBatch{rev: l.lyricBatch.rev}
 	l.wantLikes = nil
 	l.savingPl = nil
 	l.mineLoaded = false

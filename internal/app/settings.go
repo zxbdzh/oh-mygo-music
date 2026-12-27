@@ -146,6 +146,7 @@ type settings struct {
 	HideRomanization        bool                   `json:"hideRomanization,omitempty"`
 	PlaybackLayers          lyricLayers            `json:"playbackLayers,omitzero"`
 	SongLyricLayers         map[string]lyricLayers `json:"songLyricLayers,omitempty"`
+	LyricBindings           map[string]string      `json:"lyricBindings,omitempty"`
 	HideCardTranslation     bool                   `json:"hideCardTranslation,omitempty"`
 	LyricsScript            string                 `json:"lyricsScript,omitempty"`
 	ChineseLyrics           map[string]bool        `json:"chineseLyrics,omitempty"`

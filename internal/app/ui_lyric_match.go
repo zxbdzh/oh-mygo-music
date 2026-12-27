@@ -127,9 +127,15 @@ func (a *app) lyricMatchContent(d *lyricMatchState, p palette) {
 				}
 			}
 			ui.Text(T("Lyrics preview")+" · "+timing).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.muted))
-			current := ui.NewMemo(func() int { a.ps.pos.Get(); return lyrics.Index(lines, a.lyricPosition()) })
+			current := ui.NewMemo(func() int {
+				if d.center != nil {
+					return -1
+				}
+				a.ps.pos.Get()
+				return lyrics.Index(lines, a.lyricPosition())
+			})
 			ui.ScrollView().Key("lyrics-preview").Style(s.MinHeight(0), s.Grow(1), s.Gap(12)).Children(func() {
-				initial := lyrics.Index(lines, a.lyricPosition())
+				initial := current.Get()
 				for i, line := range lines {
 					row := ui.Row().Key(i).Style(s.Gap(10), s.Align(s.Start))
 					if i == initial {

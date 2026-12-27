@@ -399,6 +399,12 @@ func (a *app) show(r route) {
 		r = route{page: pageHome, src: a.library.id}
 		lib = a.library
 	}
+	if a.route.page == pageLyricCenter && r != a.route {
+		a.lyricBatch.stop()
+		if a.lyricMatch != nil && a.lyricMatch.center != nil {
+			a.lyricMatchOpen.Set(false)
+		}
+	}
 	a.activate(lib)
 	if r != a.route {
 		if a.discovery != nil && a.discovery.cancel != nil {
@@ -650,6 +656,9 @@ func (a *app) sidebar() {
 				}
 			}
 			a.navItem(iconLyrics, T("Saved lyrics"), route{page: pageLyricBook})
+			if a.id != local.ID && !isBooks(a.library) {
+				a.navItem(iconQueue, T("Lyrics manager"), route{page: pageLyricCenter})
+			}
 			if a.can("playlists") {
 				a.myPlaylists(T("My Playlists"), a.mine, true, &a.mineCollapsed, &a.mineFilter)
 				a.myPlaylists(T("Saved Playlists"), a.saved, false, &a.savedCollapsed, &a.savedFilter)
@@ -997,6 +1006,8 @@ func (a *app) content() {
 		a.recentPage()
 	case pageLyricBook:
 		a.lyricBookPage()
+	case pageLyricCenter:
+		a.lyricCenterPage()
 	case pagePlaylists:
 		ui.Dynamic(a.allPlaylistsPage)
 	case pagePlaylist:

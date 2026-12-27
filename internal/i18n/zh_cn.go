@@ -2,6 +2,25 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"Instrumental": "纯音乐",
+	"Missing metadata": "信息不全",
+	"Linked": "已关联",
+	"Group by": "分组方式",
+	"Change lyrics: %s": "换歌词：%s",
+	"Unlink: %s": "取消关联：%s",
+	"Not linked": "未关联",
+	"Check manually": "需手选",
+	"Lyrics manager": "歌词管理",
+	"Previous page": "上一页",
+	"Next page": "下一页",
+	"Song, artist or album": "歌名、歌手或专辑",
+	"Unlink": "取消关联",
+	"Recently played, liked songs, loaded playlists and saved lyrics from this source.": "当前音源的最近播放、喜欢、已载入歌单和收藏歌词，已按歌曲去重。",
+	"Checked %d/%d · Linked %d": "已检查 %d/%d · 已关联 %d 首",
+	"Link this page (%d)": "批量补全本页（%d）",
+	"Send titles and artists to AMLL. Only online IDs are saved.": "批量补全会向 AMLL 查询歌名和歌手，只保存在线编号。",
+	"Enable automatic lyric matching in Settings to link songs.": "请先在设置中开启自动匹配歌词，再批量补全。",
+
 	"Languages and style": "语言与样式",
 	"Manual selection": "手动选择",
 	"Translation: %s": "翻译：%s",

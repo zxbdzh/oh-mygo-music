@@ -17,26 +17,33 @@ import (
 )
 
 type lyricMatchState struct {
-	track    *music.Track
-	key      betterlyrics.SongKey
-	attempt  int
-	query    *ui.Signal[string]
-	lib      *library // nil 代表 AMLL，不改变浏览音源或队列。
-	epoch    uint64
-	cancel   context.CancelFunc
-	rev      *ui.Signal[int]
-	tracks   []music.Track
-	selected int
-	preview  *music.Lyrics
-	lines    []lyrics.Line
-	status   string
-	saving   bool
+	track       *music.Track
+	key         betterlyrics.SongKey
+	attempt     int
+	center      *library
+	centerEpoch uint64
+	listener    string
+	query       *ui.Signal[string]
+	lib         *library // nil 代表 AMLL，不改变浏览音源或队列。
+	epoch       uint64
+	cancel      context.CancelFunc
+	rev         *ui.Signal[int]
+	tracks      []music.Track
+	selected    int
+	preview     *music.Lyrics
+	lines       []lyrics.Line
+	status      string
+	saving      bool
 }
 
 func (a *app) openLyricMatch(tr *music.Track) {
 	if tr == nil || tr != a.pl.Current() || a.inAudiobook() {
 		return
 	}
+	a.beginLyricMatch(tr, nil)
+}
+
+func (a *app) beginLyricMatch(tr *music.Track, center *library) {
 	key := a.betterLyricsSongKey(*tr)
 	if a.betterLyricsOverrides == nil || key.StableID == "" || key.Source == "" {
 		a.say(T("Cannot save lyrics for this song"))
@@ -44,11 +51,22 @@ func (a *app) openLyricMatch(tr *music.Track) {
 	}
 	query := strings.TrimSpace(tr.Name + " " + tr.ArtistNames())
 	a.lyricMatch = &lyricMatchState{track: tr, key: key, attempt: a.pl.Feedback().Attempt, query: ui.NewSignal(query), rev: ui.NewSignal(0), selected: -1}
+	if center != nil {
+		a.lyricMatch.center = center
+		a.lyricMatch.centerEpoch = center.pageEpoch
+		a.lyricMatch.listener = center.listener()
+	}
 	ensureSignal(&a.lyricMatchOpen).Set(true)
 }
 
 func (a *app) lyricMatchCurrent(d *lyricMatchState) bool {
-	return a.lyricMatch == d && a.lyricMatchOpen.Peek() && a.pl.Current() == d.track && a.pl.Feedback().Attempt == d.attempt && a.betterLyricsSongKey(*d.track) == d.key
+	if a.lyricMatch != d || !a.lyricMatchOpen.Peek() || a.betterLyricsSongKey(*d.track) != d.key {
+		return false
+	}
+	if d.center != nil {
+		return a.route.page == pageLyricCenter && a.library == d.center && a.libraryCurrent(d.center, d.centerEpoch) && d.center.listener() == d.listener
+	}
+	return a.pl.Current() == d.track && a.pl.Feedback().Attempt == d.attempt
 }
 
 func (d *lyricMatchState) reset(lib *library) {
@@ -253,6 +271,7 @@ func (a *app) saveLyricMatch(d *lyricMatchState, choice lyricChoice) {
 				}
 				return
 			}
+			bump(ensureSignal(&a.lyricBatch.rev))
 			if a.lyricMatch == d {
 				a.lyricMatchOpen.Set(false)
 			}

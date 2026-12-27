@@ -71,13 +71,21 @@ func (a *app) autoMatchLyrics(tr music.Track, original []lyrics.Line, apply func
 	} else {
 		lib = nil
 	}
-	baseName, extraName := a.trackLib(&tr).name(), ""
+	owner := a.trackLib(&tr)
+	ownerEpoch, listener := owner.pageEpoch, owner.listener()
+	binding := a.settings.LyricBindings[owner.bindingKey(tr.ID)]
+	baseName, extraName := owner.name(), ""
 	if lib != nil {
 		extraName = lib.name()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
-		primary := lookupLyricMatch(ctx, nil, tr)
+		var primary *music.Lyrics
+		if binding != "" {
+			primary, _ = candidateLyrics(ctx, nil, binding)
+		} else {
+			primary = lookupLyricMatch(ctx, nil, tr)
+		}
 		var extra *music.Lyrics
 		if lib != nil {
 			extra = lookupLyricMatch(ctx, lib, tr)
@@ -92,6 +100,9 @@ func (a *app) autoMatchLyrics(tr music.Track, original []lyrics.Line, apply func
 		parsed := lyrics.FromSource(result)
 		a.post(func() {
 			// 切账号、手动换词及纯音乐标记都优先于已发出的查询。自动结果永不写进覆盖库。
+			if binding != "" && (!a.libraryCurrent(owner, ownerEpoch) || owner.listener() != listener || a.settings.LyricBindings[owner.bindingKey(tr.ID)] != binding) {
+				return
+			}
 			if ctx.Err() != nil || !a.settings.AutoMatchLyrics || a.betterLyricsOverrides.Has(key) || lib != nil && !a.libraryCurrent(lib, epoch) {
 				return
 			}

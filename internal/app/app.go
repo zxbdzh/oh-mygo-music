@@ -357,6 +357,7 @@ const (
 	pageVideoPublish
 	pageDiscover
 	pageLyricBook
+	pageLyricCenter
 )
 
 type route struct {
