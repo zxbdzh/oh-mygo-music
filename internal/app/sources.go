@@ -94,6 +94,7 @@ type library struct {
 	wantLikes    []string      // the tracks a heart showed for, to ask about
 	likedList    []music.Track // the liked songs' page
 	likedListRev uint64
+	djSkipped    []music.Track // 本次会话短听的曲目，不另建持久记录。
 	likedPaged   paged
 	likedAt      time.Time // when the liked songs' first page was asked for
 	likedFresh   bool      // it's being asked for anew
@@ -158,6 +159,7 @@ func newLibrary(src music.Source) *library {
 func (l *library) forget() {
 	l.forgetPages()
 	l.liked = nil
+	l.djSkipped = nil
 	l.likesPending = map[string]bool{}
 	l.likesFailed = map[string]bool{}
 	l.likeChecked = map[string]time.Time{}

@@ -36,8 +36,9 @@ func (a *app) assistantPane(tr *music.Track) {
 		}
 		c := state.chat(song)
 		history := ui.NewSignal(false)
+		ui.Show(a.djOpen.Get, func() { a.djPane(p) })
 		ui.Show(history.Get, func() { a.assistantHistory(c, p, history) })
-		ui.Show(func() bool { return !history.Get() }, func() {
+		ui.Show(func() bool { return !history.Get() && !a.djOpen.Get() }, func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(4), s.NoShrink(true)).Children(func() {
 				model := a.settings.aiModel(a.settings.AIChatModel)
 				if model == "" {
@@ -45,6 +46,7 @@ func (a *app) assistantPane(tr *music.Track) {
 				}
 				ui.Icon(iconSparkles).Style(s.Width(15), s.Height(15), s.TextColor(p.accent))
 				ui.Text(model).Style(s.FontSize(12.5), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0), s.SingleLine(true)).TooltipTruncated()
+				pillButton(nil, T("Personal DJ"), p.hover, p.text).Key("dj").Style(s.Height(28), s.PaddingX(10), s.NoShrink(true)).OnClick(a.openDJ)
 				iconButton(iconHistory, 15, p.muted, T("Chat history")).Key("past").Tooltip(T("Chat history")).OnClick(func() { history.Set(true) })
 				iconButton(iconSettings, 15, p.muted, T("AI settings")).Key("config").Tooltip(T("AI settings")).OnClick(a.assistantSettings)
 			})

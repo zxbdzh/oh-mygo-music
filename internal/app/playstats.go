@@ -99,6 +99,12 @@ func (a *app) setupPlayStats() {
 		if a.settings.PlayStatsOff || end.Heard <= 0 {
 			return
 		}
+		// 短听不是明确的“不喜欢”；只在本次 DJ 选歌时临时避开。
+		if !end.Finished && end.Heard < 20*time.Second && end.Duration > 40*time.Second && end.Track.ShowID == "" {
+			if lib := a.libOf(end.Track.Source); lib != nil {
+				lib.djSkipped = append([]music.Track{end.Track}, lib.djSkipped[:min(5, len(lib.djSkipped))]...)
+			}
+		}
 		ev := playStatsEvent{
 			At:       time.Now().Add(-end.Heard),
 			Source:   end.Track.Source,

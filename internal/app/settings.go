@@ -36,6 +36,7 @@ type settings struct {
 	AIChatModel       string `json:"aiChatModel,omitempty"`
 	AISearchModel     string `json:"aiSearchModel,omitempty"`
 	AIOrganizeModel   string `json:"aiOrganizeModel,omitempty"`
+	AIDJModel         string `json:"aiDJModel,omitempty"`
 	AICardModel       string `json:"aiCardModel,omitempty"`
 	AIPaletteModel    string `json:"aiPaletteModel,omitempty"`
 	// AIWebProvider 联网方式：off 不联网；native 用服务商自己的联网增强；

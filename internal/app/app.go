@@ -197,6 +197,7 @@ func (a *app) initViewState() {
 	a.captions.rev = ui.NewSignal(0)
 	a.aiRev = ui.NewSignal(0)
 	a.assistant.rev = ui.NewSignal(0)
+	a.djOpen = ui.NewSignal(false)
 	a.resourceCommentsOpen = ui.NewSignal(false)
 	a.signIn.open = ui.NewSignal(false)
 	a.nowPlaying = ui.NewSignal(false)
@@ -299,6 +300,7 @@ func (a *app) syncPlayer() {
 		ps.lastQueueLen, ps.lastOrderLen, ps.lastAt = len(q), len(order), at
 		ps.lastQueuePtr, ps.lastOrderPtr, ps.lastShuffle = qptr, optr, pl.Shuffle()
 		bump(ps.queueRev)
+		a.syncDJ(ids, at)
 	}
 	bump(ps.rev)
 }
@@ -700,6 +702,8 @@ type app struct {
 	shareTokenDraft string
 	aiKeyDraft      *ui.Signal[string]
 	assistant       musicAssistant
+	dj              *personalDJ
+	djOpen          *ui.Signal[bool]
 	aiStatus        string
 	aiTesting       bool
 	aiModelsOpen    bool
@@ -1098,6 +1102,7 @@ func Run() error {
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
 		a.assistant.stop()
+		a.stopDJ()
 		a.organizer.stop()
 		if d := a.discovery; d != nil && d.cancel != nil {
 			d.cancel()
