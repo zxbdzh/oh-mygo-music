@@ -41,28 +41,35 @@ func TestPlayingRowPauseButtonOnlyUnderPointer(t *testing.T) {
 		t.Fatal("no row for the track playing")
 	}
 	pause, resume := Tf("Pause: %s", "甲"), Tf("Resume: %s", "甲")
-	if _, ok := tt.Find(pause); ok {
+	// 底栏也有同名的暂停键，这里只看落在这一行里的那个。
+	inRow := func(name string) (ui.Rect, bool) {
+		for _, n := range tt.AccessAll() {
+			b := n.Bounds
+			if n.Name == name && b.X >= row.X && b.X+b.W <= row.X+row.W && b.Y >= row.Y && b.Y+b.H <= row.Y+row.H {
+				return b, true
+			}
+		}
+		return ui.Rect{}, false
+	}
+	if _, ok := inRow(pause); ok {
 		t.Fatal("the pause button shows before the pointer is on the bars")
 	}
-	// 行首标记的左边距会随列表版式变化，沿行首一小段范围找悬停位置。
-	findLead := func() (ui.Point, bool) {
+	findLead := func() (ui.Point, ui.Rect, bool) {
 		for dx := float32(8); dx <= 56; dx += 6 {
 			at := ui.Point{X: row.X + dx, Y: row.Y + row.H/2}
 			tt.MoveTo(at)
 			settled(tt)
-			if btn, ok := tt.Find(pause); ok && btn.X >= row.X && btn.X+btn.W <= row.X+row.W {
-				return at, true
+			if btn, ok := inRow(pause); ok {
+				return at, btn, true
 			}
 		}
-		return ui.Point{}, false
+		return ui.Point{}, ui.Rect{}, false
 	}
-	lead, ok := findLead()
+	lead, btn, ok := findLead()
 	if !ok {
 		t.Fatalf("no pause button in the row under the pointer: %q", tt.Texts())
 	}
-	if err := tt.Click(pause); err != nil {
-		t.Fatal(err)
-	}
+	tt.ClickAt(btn.Center())
 	settled(tt)
 	if a.pl.Playing() || a.pl.Current().ID != "1" {
 		t.Fatalf("the pause button did not pause this track: playing=%v, current=%q", a.pl.Playing(), a.pl.Current().ID)
@@ -70,18 +77,20 @@ func TestPlayingRowPauseButtonOnlyUnderPointer(t *testing.T) {
 
 	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	settled(tt)
-	if _, ok := tt.Find(pause); ok {
+	if _, ok := inRow(pause); ok {
 		t.Fatal("the pause button stayed after the pointer left")
 	}
-	if _, ok := tt.Find(resume); ok {
+	if _, ok := inRow(resume); ok {
 		t.Fatal("the resume button shows without the pointer")
 	}
 
 	tt.MoveTo(lead)
 	settled(tt)
-	if err := tt.Click(resume); err != nil {
-		t.Fatal(err)
+	rb, ok := inRow(resume)
+	if !ok {
+		t.Fatal("no resume button in the row under the pointer")
 	}
+	tt.ClickAt(rb.Center())
 	settled(tt)
 	if !a.pl.Playing() {
 		t.Fatal("the resume button did not resume")
