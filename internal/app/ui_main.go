@@ -1217,7 +1217,7 @@ func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 			}
 			a.sourceResult(lib, "Playlist", err)
 			lib.playlists[id], lib.plAt[id] = pl, at
-			lib.reconcileMembers(pl)
+			a.indexPlaylistDetail(lib, pl)
 			if thenPlay {
 				a.playQueueFromRoute(route{page: pagePlaylist, src: lib.id, id: id}, pl.Name, pl.Tracks, firstPlayable(pl.Tracks))
 			}
@@ -1261,7 +1261,7 @@ func (a *app) freshenPlaylist(lib *library, id string) {
 				return
 			}
 			lib.playlists[id] = pl
-			lib.reconcileMembers(pl)
+			a.indexPlaylistDetail(lib, pl)
 			bump(a.pageRev)
 		})
 	}()

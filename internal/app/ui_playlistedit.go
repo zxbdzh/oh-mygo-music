@@ -180,6 +180,7 @@ func (a *app) loadMine(lib *library) {
 			}
 			lib.mineLoaded = true
 			lib.mine, lib.saved = mine, saved
+			a.syncPlaylistIndex(lib)
 			// 首页和歌单独立返回，不能依赖首页恰好最后刷新侧栏。
 			if lib == a.library {
 				bump(a.pageRev)
@@ -325,9 +326,13 @@ func (a *app) deleteChosen() {
 		}
 		a.show(r)
 	}
+	epoch, listener := lib.pageEpoch, lib.listener()
 	go func() {
 		err := lib.src.DeletePlaylist(id)
 		a.post(func() {
+			if !a.libraryCurrent(lib, epoch) || lib.listener() != listener {
+				return
+			}
 			if err != nil {
 				lib.mine = slices.Insert(slices.Clone(lib.mine), min(i, len(lib.mine)), pl)
 				bump(a.pageRev)
@@ -337,6 +342,9 @@ func (a *app) deleteChosen() {
 			a.sourceResult(lib, "Delete Playlist", err)
 			delete(lib.playlists, id)
 			delete(lib.plMembers, id)
+			if lib.locations != nil && lib.locations.listener == lib.listener() {
+				a.saveMembership(lib, id, nil)
+			}
 			a.say(T("Playlist deleted"))
 		})
 	}()
@@ -415,7 +423,7 @@ func (a *app) enqueueSong(lib *library, pid string, tr *music.Track, check bool,
 	j.finish = func(err error) {
 		if err == nil {
 			a.sourceResult(lib, "Add to Playlist", nil)
-			lib.setMember(pid, track.ID, true)
+			a.confirmPlaylistMember(lib, pid, track.ID, true)
 			a.rememberPlaylistAdd(lib, pid)
 			a.playlistChanged(lib, pid)
 		} else if j.unconfirmed {
@@ -463,7 +471,7 @@ func (a *app) removeFromThen(lib *library, pid string, tr *music.Track, removed 
 			}
 			a.sourceResult(lib, "Remove from Playlist", err)
 			if a.libraryCurrent(lib, epoch) {
-				lib.setMember(pid, id, false)
+				a.confirmPlaylistMember(lib, pid, id, false)
 				if j := a.collectionJob(lib, id, pid); j != nil && j.state == collectDone {
 					j.row.jobs = slices.DeleteFunc(j.row.jobs, func(v *collectionWrite) bool { return v == j })
 					bump(a.aiRev)
@@ -505,7 +513,7 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 	tracks = slices.Clone(tracks)
 	epoch, listener := lib.pageEpoch, lib.listener()
 	at, succeeded, failed := 0, 0, 0
-	removed := map[string]bool{}
+	changed := map[string]bool{}
 	var firstErr error
 	var retry []music.Track
 	var next func()
@@ -521,11 +529,12 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 			a.collections.batchLib = nil
 			defer a.pumpCollections()
 			if succeeded > 0 && current {
+				a.confirmPlaylistMembers(lib, pid, changed, !remove)
 				if remove {
 					// 只删除服务端确认成功的项，失败项保持原位，不用旧快照覆盖后来编辑。
 					if pl := lib.playlists[pid]; pl != nil {
 						before := len(pl.Tracks)
-						pl.Tracks = slices.DeleteFunc(slices.Clone(pl.Tracks), func(tr music.Track) bool { return removed[tr.ID] })
+						pl.Tracks = slices.DeleteFunc(slices.Clone(pl.Tracks), func(tr music.Track) bool { return changed[tr.ID] })
 						pl.TrackCount = max(pl.TrackCount, before) - (before - len(pl.Tracks))
 						bump(a.pageRev)
 					}
@@ -589,7 +598,7 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 					}
 				} else {
 					succeeded++
-					removed[tr.ID] = true
+					changed[tr.ID] = true
 					if a.libraryCurrent(lib, epoch) && lib.listener() == listener {
 						lib.setMember(pid, tr.ID, !remove)
 					}

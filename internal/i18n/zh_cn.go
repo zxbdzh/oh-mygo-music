@@ -293,9 +293,9 @@ var zhCN = map[string]string{
 
 	"Right-click to manage playlists":                         "右键管理收藏歌单",
 	"In playlists: %d":                                        "已确认加入 %d 个歌单",
-	"Check playlists":                                         "检查收藏位置",
+	"Refresh playlist locations":                              "刷新收藏位置",
+	"Retry %d playlists":                                      "重试 %d 个歌单",
 	"Checking playlists…":                                     "正在检查…",
-	"Playlist check complete":                                 "已检查收藏位置",
 	"Could not check %d playlists":                            "有 %d 个歌单未能确认",
 	"Already added":                                           "已加入",
 

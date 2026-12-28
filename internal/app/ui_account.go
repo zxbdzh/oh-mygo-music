@@ -96,6 +96,7 @@ func (a *app) loadAccount(lib *library) {
 				clear(lib.likesPending)
 				clear(lib.likesFailed)
 				bump(a.likesRev)
+				a.syncPlaylistIndex(lib)
 			case (was == nil) != (acc == nil), was != nil && acc != nil && was.ID != acc.ID:
 				// 同一插件可能切换两个均已登录的平台，不能继续显示上一账号的个人列表。
 				a.afterAccount(lib)

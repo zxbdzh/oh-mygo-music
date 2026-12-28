@@ -640,6 +640,7 @@ type app struct {
 	playlistBatchBusy bool
 	playlistRetry     *ui.Toast
 	playlistPick      playlistPickState
+	playlistWriting   chan struct{}
 	// capabilitiesOpen 记录设置页中展开的来源，避免停用来源点击后状态随重绘丢失。
 	capabilitiesOpen       map[string]bool
 	sourceDiagnosis        *library
@@ -1139,6 +1140,9 @@ func Run() error {
 		a.device.stop()
 		a.assistant.stop()
 		a.saveCollections()
+		if a.playlistWriting != nil {
+			<-a.playlistWriting
+		}
 		if a.book.writing != nil {
 			<-a.book.writing
 		}

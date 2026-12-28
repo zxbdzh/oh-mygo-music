@@ -392,6 +392,7 @@ func (a *app) loadMorePlaylistTracks(pl *music.Playlist, s *localSearchState) {
 			// 只有明确的末页才能校正总数。重复页触发的防循环停止不代表已读完。
 			if !page.More {
 				pl.TrackCount = len(pl.Tracks)
+				a.indexPlaylistDetail(lib, pl)
 			}
 			a.searchMoreIfNeeded(pl, s)
 		})

@@ -65,7 +65,6 @@ type playlistPickState struct {
 	offer     *collectionOffer
 	groupName string
 	valid     func() bool
-	heart     bool
 	epoch     uint64
 	listener  string
 }
@@ -78,6 +77,14 @@ func (a *app) openPlaylistPick(lib *library, pid string, tracks ...music.Track) 
 	open := ensureSignal(&a.playlistPick.open)
 	a.playlistPick = playlistPickState{open: open, lib: lib, epoch: lib.pageEpoch, listener: lib.listener(), pid: pid, tracks: slices.Clone(tracks)}
 	open.Set(true)
+	if len(tracks) == 1 && lib.can("playlist") && a.playlistPick.current(a) {
+		lib.indexWanted = true
+		if !lib.mineLoaded && len(lib.mine) == 0 {
+			a.loadMine(lib)
+		} else {
+			a.syncPlaylistIndex(lib)
+		}
+	}
 }
 
 func (a *app) rememberPlaylistAdd(lib *library, id string) {
@@ -138,11 +145,19 @@ func (d playlistPickState) current(a *app) bool {
 // 只信同音源的曲目和本账号已核实的添加；未加载不代表没有加入。
 func playlistHasTracks(lib *library, pl music.Playlist, tracks []music.Track) bool {
 	loaded := lib.playlists[pl.ID]
+	row := lib.membership(pl.ID)
 	for _, tr := range tracks {
 		if tr.Source != "" && tr.Source != lib.id {
 			return false
 		}
 		if lib.plMembers[pl.ID][tr.ID] {
+			continue
+		}
+		if row != nil {
+			// 新检查结果优先于可能已过时的详情；未读完不推断后续页。
+			if !row.IDs[tr.ID] {
+				return false
+			}
 			continue
 		}
 		if loaded == nil || !slices.ContainsFunc(loaded.Tracks, func(t music.Track) bool { return t.ID == tr.ID && (t.Source == "" || t.Source == lib.id) }) {
@@ -179,17 +194,30 @@ func (a *app) playlistPickView() {
 		}
 		panel.Style(s.Width(func() float32 { return min(520, max(1, c.Size().Get().Width-40)) }), s.Padding(18), s.Gap(12), s.Radius(18),
 			s.Background(surface), s.BorderWidth(1), s.BorderColor(p.hairline), s.Shadow(s.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, 0.4)}))
-		busy := ui.NewSignal(false)
 		ui.Row().Key("title").Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Text(T("Add to Playlist")).Style(s.FontSize(16), s.FontWeight(700), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
-			if d.heart && lib.can("playlist") {
+			if len(d.tracks) == 1 && lib.can("playlist") {
 				ui.Dynamic(func() {
-					checking := busy.Get()
-					label := T("Check playlists")
+					a.pageRev.Get()
+					lib.membersRev.Get()
+					idx := lib.locations
+					checking := idx != nil && (idx.loading || idx.busy)
+					label := T("Refresh playlist locations")
 					if checking {
 						label = T("Checking playlists…")
+					} else if idx != nil && len(idx.failed) > 0 {
+						label = Tf("Retry %d playlists", len(idx.failed))
 					}
-					capsuleButton(nil, label, p.hover, p.text).Key("check-playlists").Label(label).Disabled(checking).OnClick(func() { a.checkHeartPlaylists(busy) })
+					capsuleButton(nil, label, p.hover, p.text).Key("check-playlists").Label(label).Disabled(checking).OnClick(func() {
+						if !d.current(a) {
+							return
+						}
+						if len(lib.mine) == 0 {
+							a.loadMine(lib)
+						} else {
+							a.checkPlaylistIndex(lib, idx == nil || len(idx.failed) == 0)
+						}
+					})
 				})
 			}
 			iconButton(iconX, 16, p.muted, T("Close")).Key("close").OnClick(func() { ensureSignal(&d.open).Set(false) })
@@ -200,7 +228,7 @@ func (a *app) playlistPickView() {
 		})
 		ui.Dynamic(func() {
 			a.pageRev.Get()
-			checking := busy.Get()
+			lib.membersRev.Get()
 			query := strings.ToLower(strings.TrimSpace(input.Get()))
 			shown := 0
 			ui.ScrollView().Key("playlists").Style(s.Height(func() float32 {
@@ -250,7 +278,7 @@ func (a *app) playlistPickView() {
 							note = Tf("%d songs", pl.TrackCount)
 						}
 						added := group == 0
-						a.playlistPickRow(p, pl.ID, iconPlaylist, pl.ImageURL, pl.Name, note, added).Disabled(added || checking).OnClick(func() {
+						a.playlistPickRow(p, pl.ID, iconPlaylist, pl.ImageURL, pl.Name, note, added).OnClick(func() {
 							if !d.current(a) || !writableTarget(lib, pl.ID) || playlistHasTracks(lib, pl, d.tracks) || d.valid != nil && (!d.valid() || a.editable(pl.ID) == nil) {
 								d.open.Set(false)
 								a.say(T("The playlist changed. Open it again."))
