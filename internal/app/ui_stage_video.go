@@ -61,6 +61,11 @@ func (a *app) stageVideoDraftFor(tr music.Track, followStage bool) stageVideoDra
 	if current := a.pl.Current(); tr.PlaybackID == "" && sameTrack(current, &tr) {
 		tr.PlaybackID = current.PlaybackID
 	}
+	return a.stageVideoDraftForRecording(tr, followStage)
+}
+
+// 分享任务已确定录音，即使没有版本号也不能改用后来播放的同曲版本。
+func (a *app) stageVideoDraftForRecording(tr music.Track, followStage bool) stageVideoDraft {
 	track := a.stageVideoTrack(&tr)
 	look := a.stageLookFor(track)
 	if !followStage && !a.tryingStage(a.stageSong(track)) {

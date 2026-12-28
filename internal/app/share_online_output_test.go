@@ -582,7 +582,7 @@ func awaitShareSucceeded(t *testing.T, a *app, tester *ui.Tester, posted chan fu
 // clickTaskMenu 打开任务卡右侧的“…”菜单，再选一个次级动作。
 func clickTaskMenu(t *testing.T, tester *ui.Tester, title, action string) {
 	t.Helper()
-	if err := tester.Click("More actions: " + title); err != nil {
+	if err := tester.Click(Tf("More actions: %s", title)); err != nil {
 		t.Fatal(err)
 	}
 	if err := chooseMenuItem(tester, action); err != nil {
@@ -672,7 +672,108 @@ func TestBackgroundShareResultRechecksRevocationBeforeCopy(t *testing.T) {
 	awaitShareFailed(t, a, tester, posted)
 }
 
+// 同曲的整曲分享不会套用其他任务的切点，作品移除后按该任务原来的录音重建。
+func TestShareVideoProjectRecovery(t *testing.T) {
+	a := newTestApp()
+	track := stageVideoTestTrack()
+	current := track
+	current.PlaybackID = "other"
+	a.pl.Cue([]music.Track{current})
+	clip := &backgroundTask{}
+	m := &shareMetadata{Mode: "clip", ClipEndMs: 3200, FadeOutMs: 500}
+	a.openShareVideoPublish(clip, track, m)
+	first := a.route.id
+	a.openShareVideoPublish(&backgroundTask{}, track, &shareMetadata{Mode: "full"})
+	full := a.findVideoWork(a.route.id)
+	if full == nil || full.id() == first || full.Versions[0].Clip || full.Versions[0].ClipEnd != track.Length() {
+		t.Fatal("full song shared a project or a range with the clip")
+	}
+	a.videoWorks = []*videoWork{full}
+	a.openShareVideoPublish(clip, track, m)
+	w := a.findVideoWork(a.route.id)
+	if w == nil || w == full || w.id() == first || w.Track.PlaybackID != track.PlaybackID {
+		t.Fatal("missing project did not reopen with the original recording")
+	}
+	o := stageVideoOptionsOf(w.draft(true))
+	if o.clipStart != 0 || o.clipEnd != 3200*time.Millisecond || o.fadeOutMs != 500 {
+		t.Fatal("recreated vertical export lost its zero-start clip or fade")
+	}
+}
+
+// 切歌后从分享任务进投稿预览，横竖版都沿用已发布片段，再次进入不覆盖改稿。
+func TestShareTaskVideoPublish(t *testing.T) {
+	dir := os.Getenv("MM_FRAMES")
+	if dir != "" {
+		previous := i18n.Language()
+		i18n.SetLanguage(i18n.Chinese)
+		defer i18n.SetLanguage(previous)
+	}
+	a, posted, uploads := onlineShareTestApp(t)
+	d := a.sharing
+	until(t, posted, func() bool { return !d.loading && len(d.png) > 0 })
+	d.onlineMode, d.timingReliable = "clip", true
+	d.lines = []lyrics.Line{{Text: "Slow Tide", At: 2 * time.Second, AtSource: true, End: 6 * time.Second, EndSource: true}}
+	d.selected = map[int]bool{0: true}
+	d.clipStart, d.clipEnd = 1234*time.Millisecond, 8123*time.Millisecond
+	d.fadeInMs, d.fadeOutMs = 250, 500
+	a.publishOnlineShare(d)
+	a.pl.Cue(framesTracks(a))
+	a.nowPlaying.Set(true)
+	tt := ui.NewTester(a.view, 1080, 840)
+	tt.SetDark(true)
+	awaitShareSucceeded(t, a, tt, posted)
+	settled(tt)
+	if err := tt.Click(Tf("More actions: %s", d.track.Name)); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if dir != "" {
+		saveFrame(t, dir, "share-video-menu.png", tt.Image())
+	}
+	if err := chooseMenuItem(tt, T("Export to Stage Video")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	w := a.findVideoWork(a.route.id)
+	if a.route.page != pageVideoPublish || a.nowPlaying.Peek() || a.backgroundTasksOpen || w == nil || !sameTrack(&w.Track, &d.track) {
+		t.Fatalf("share did not open its own post preview: %+v", a.route)
+	}
+	if dir != "" {
+		saveFrame(t, dir, "share-video-publish.png", tt.Image())
+	}
+	for _, v := range w.Versions {
+		if !v.Clip || v.ClipStart != d.clipStart || v.ClipEnd != d.clipEnd || v.FadeInMs != 250 || v.FadeOutMs != 500 {
+			t.Fatalf("shared clip changed: %+v", v)
+		}
+	}
+	w.Versions[1].ClipEnd = 7 * time.Second
+	w.Posts["douyin"].Title = "Edited"
+	a.back()
+	a.toggleBackgroundTasks()
+	settled(tt)
+	clickTaskMenu(t, tt, d.track.Name, T("Export to Stage Video"))
+	if a.route.page != pageVideoPublish || a.route.id != w.id() || len(a.videoWorks) != 1 || w.Versions[1].ClipEnd != 7*time.Second || w.Posts["douyin"].Title != "Edited" {
+		t.Fatal("reopening the task replaced the edited project")
+	}
+	if uploads.Load() != 1 || a.stageVideo != nil || len(a.uploadQueue) != 0 || w.busy() {
+		t.Fatal("opening a draft started an export or upload")
+	}
+}
+
 func onlineCardOutputApp(t *testing.T, intercept ...func(http.ResponseWriter, *http.Request) bool) (*app, *ui.Tester, chan func(), *atomic.Int32) {
+	t.Helper()
+	a, posted, uploads := onlineShareTestApp(t, intercept...)
+	tester := ui.NewTester(func() {
+		context := ui.Current()
+		a.pal = paletteFor(context.Theme())
+		a.shareDialog()
+		a.backgroundTasksLayer()
+	}, 1200, 850)
+	tester.Frame()
+	return a, tester, posted, uploads
+}
+
+func onlineShareTestApp(t *testing.T, intercept ...func(http.ResponseWriter, *http.Request) bool) (*app, chan func(), *atomic.Int32) {
 	t.Helper()
 	var uploads atomic.Int32
 	var serviceMu sync.Mutex
@@ -726,14 +827,7 @@ func onlineCardOutputApp(t *testing.T, intercept ...func(http.ResponseWriter, *h
 	}
 	posted := posts(a)
 	a.openShare(music.Track{ID: "card-song", Source: "fake", Name: "Online card", Duration: 12000, URL: "https://catalog.example/song/old"})
-	tester := ui.NewTester(func() {
-		context := ui.Current()
-		a.pal = paletteFor(context.Theme())
-		a.shareDialog()
-		a.backgroundTasksLayer()
-	}, 1200, 850)
-	tester.Frame()
-	return a, tester, posted, &uploads
+	return a, posted, &uploads
 }
 
 func assertCardListeningQR(t *testing.T, data []byte, expected string) {

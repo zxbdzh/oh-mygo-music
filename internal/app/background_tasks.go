@@ -47,6 +47,7 @@ type backgroundTask struct {
 	kind             backgroundTaskKind
 	shareSteps       []backgroundTaskStep
 	shareDetailsOpen bool
+	shareVideoID     string
 	hidden           bool
 	progress         *float64
 	waiting          bool // 排队仍可取消，但尚未占用传输资源。

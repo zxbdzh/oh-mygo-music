@@ -101,6 +101,11 @@ func (a *app) newVideoWork(d stageVideoDraft) *videoWork {
 	w := &videoWork{ID: a.nextVideoWork, Track: d.track, Linked: true, Posts: map[string]*videoWorkPost{}, Results: map[string]*uploadResult{}}
 	for i := range w.Versions {
 		w.Versions[i] = videoWorkVersion{Snapshot: &d.snapshot, Style: d.style, Background: d.bg, Height: d.height, Intensity: d.intensity, Language: d.language, Beats: d.beats, Lyrics: d.lyrics, ClipEnd: d.track.Length(), State: videoDraft}
+		if d.clip {
+			v := &w.Versions[i]
+			v.Clip, v.ClipStart, v.ClipEnd = true, d.clipStart, d.clipEnd
+			v.FadeInMs, v.FadeOutMs = d.fadeInMs, d.fadeOutMs
+		}
 	}
 	for _, p := range uploadPlatforms {
 		fields := a.uploadFieldsFor(p.id, d.track)
@@ -364,6 +369,30 @@ func (w *videoWork) publishTarget() (target uploadPlatform, review bool) {
 		}
 	}
 	return target, review
+}
+
+// 每个分享任务只在首次进入时带入已发布片段，之后保留作品里各画幅的独立修改。
+func (a *app) openShareVideoPublish(task *backgroundTask, track music.Track, metadata *shareMetadata) {
+	resume := func() { a.openShareVideoPublish(task, track, metadata) }
+	if a.leaveShareClip(resume) || a.leaveVideoClip(resume) {
+		return
+	}
+	if a.sharing != nil && ensureSignal(&a.sharing.open).Peek() {
+		a.sharing.closeSheet()
+	}
+	w := a.findVideoWork(task.shareVideoID)
+	if w == nil {
+		d := a.stageVideoDraftForRecording(track, false)
+		if metadata.Mode == "clip" {
+			d.clip = true
+			d.clipStart = time.Duration(metadata.ClipStartMs) * time.Millisecond
+			d.clipEnd = time.Duration(metadata.ClipEndMs) * time.Millisecond
+			d.fadeInMs, d.fadeOutMs = metadata.FadeInMs, metadata.FadeOutMs
+		}
+		w = a.newVideoWork(d)
+		task.shareVideoID = w.id()
+	}
+	a.openVideoPublish(w)
 }
 
 func (a *app) openVideoPublish(w *videoWork) {

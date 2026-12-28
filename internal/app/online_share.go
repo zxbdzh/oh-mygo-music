@@ -169,6 +169,9 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		{label: T("Save PNG"), icon: iconDownload, run: func() { a.deliverBackgroundShare(draft, shareOutputSaveImage) }, disabled: func() bool {
 			return draft.exporting || !a.shareImageReady(draft)
 		}},
+		{label: T("Export to Stage Video"), icon: iconVideo, run: func() {
+			a.openShareVideoPublish(task, track, &metadata)
+		}},
 	}
 	draft.closeSheet()
 	go a.trackBackgroundShareElapsed(ctx, task, generation)
