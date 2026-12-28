@@ -761,6 +761,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			})
 		}
 	})
+	add("layout", T("Interface layout"), iconLaptop, 0, a.layoutSettings)
 	add("playback", T("Playback"), iconVolume, 0, func(row settingsRow, block settingsBlock) {
 		settingsHeading(block, T("Sound and Quality"), iconVolume)
 		playback(row)

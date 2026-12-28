@@ -293,8 +293,9 @@ type settings struct {
 	// 只换后面，墙不会一直是同一批封面。
 	WallReshuffle bool `json:"wallReshuffle,omitempty"`
 
-	// SidebarWidth 和 RailWidth 是拖出来的侧栏和播放页右栏宽度；0 表示没拖过，
-	// 仍按原来的断点和窗口算，所以旧配置读进来宽度不变。
+	Layout   desktopLayout `json:"layout,omitzero"`
+	LastPage string        `json:"lastPage,omitempty"`
+	// 0 表示没拖过，仍按原来的断点和窗口计算。
 	SidebarWidth float64 `json:"sidebarWidth,omitempty"`
 	RailWidth    float64 `json:"railWidth,omitempty"`
 

@@ -2,6 +2,21 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"Show: %s": "显示：%s",
+	"More pages": "更多页面",
+	"Startup page": "启动页面",
+	"Unavailable pages open Home instead.": "没有可恢复的内容时进入首页。",
+	"Last main page": "上次停留的主页面",
+	"Cover wall": "封面墙",
+	"Sidebar and playback bar": "侧栏与底栏",
+	"Sidebar": "侧栏",
+	"Playback bar": "播放栏",
+	"Reset layout": "恢复默认布局",
+	"Hidden pages move to More pages. Each source shows only what it supports.": "隐藏的入口收进「更多页面」。各音源只显示支持的页面。",
+	"Arrange music controls on the right. More options stays available.": "调整音乐播放栏右侧的按钮。「更多播放选项」始终保留。",
+	"Main pages": "常用入口",
+	"Source pages": "音源与歌词",
+	"Interface layout": "界面布局",
 	"Instrumental": "纯音乐",
 	"Missing metadata": "信息不全",
 	"Linked": "已关联",

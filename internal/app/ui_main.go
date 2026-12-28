@@ -622,16 +622,9 @@ func (a *app) sidebar() {
 			return true
 		})
 		list.Children(func() {
-			a.navItem(iconHome, a.builtinTitle("home"), route{page: pageHome})
-			items := a.sidebarItems()
-			for _, n := range items {
-				if n.route.page == pageDiscover {
-					a.navItem(n.icon, n.label, n.route)
-				}
-			}
-			a.navItem(iconHistory, T("Recently Played"), route{page: pageRecent})
-			if len(a.roamSources()) > 0 {
-				a.navItem(iconGlobe, T("Mixed Radio"), route{page: pageRoam})
+			topItems, sourceItems, hidden := a.layoutNavigation()
+			for _, n := range topItems {
+				a.navItem(n.icon, n.label, n.route)
 			}
 			// 常用入口随歌单滚走，只有当前音源停在品牌下方。
 			ui.Column().Style(s.Position(s.Sticky), s.Top(0), s.NoShrink(true), s.Background(func() s.Color { return sidebarSurface(c.Theme()) }),
@@ -650,14 +643,17 @@ func (a *app) sidebar() {
 					}}, 0)
 				})
 			})
-			for _, n := range items {
-				if n.route.page != pageHome && n.route.page != pageDiscover {
-					a.navItem(n.icon, n.label, n.route)
-				}
+			for _, n := range sourceItems {
+				a.navItem(n.icon, n.label, n.route)
 			}
-			a.navItem(iconLyrics, T("Saved lyrics"), route{page: pageLyricBook})
-			if a.id != local.ID && !isBooks(a.library) {
-				a.navItem(iconQueue, T("Lyrics manager"), route{page: pageLyricCenter})
+			if len(hidden) > 0 {
+				more := ui.NewSignal(false)
+				a.navButton(iconMore, T("More pages"), false).OnClick(func() { more.Set(!more.Peek()) })
+				ui.Show(more.Get, func() {
+					for _, n := range hidden {
+						a.navItem(n.icon, n.label, n.route)
+					}
+				})
 			}
 			if a.can("playlists") {
 				a.myPlaylists(T("My Playlists"), a.mine, true, &a.mineCollapsed, &a.mineFilter)

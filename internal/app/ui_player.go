@@ -1088,23 +1088,36 @@ func (a *app) playerBar() {
 			}
 			if book {
 				a.speedButton("book-bar", p.muted, p.dark, false)
-			} else {
-				readingButton()
 			}
-			if showComments {
-				a.barCommentsButton(tr, p, wide)
-			}
-			a.queueDrawerButton(p)
-			if tag && volumeWidth >= 48 {
-				vol := p.text
-				if onReading {
-					vol = p.accent
+			for _, key := range a.settings.Layout.order(barKeys) {
+				if !book && a.settings.Layout.Hidden[key] && key != "options" {
+					continue
 				}
-				a.volumeSlider(vol, p.press, volumeWidth)
-			} else {
-				a.volumeButton(p.text)
+				switch key {
+				case "lyrics":
+					if !book {
+						readingButton()
+					}
+				case "comments":
+					if showComments {
+						a.barCommentsButton(tr, p, wide)
+					}
+				case "queue":
+					a.queueDrawerButton(p)
+				case "volume":
+					if tag && volumeWidth >= 48 {
+						vol := p.text
+						if onReading {
+							vol = p.accent
+						}
+						a.volumeSlider(vol, p.press, volumeWidth)
+					} else {
+						a.volumeButton(p.text)
+					}
+				case "options":
+					a.playerOptions(tr, p)
+				}
 			}
-			a.playerOptions(tr, p)
 		}
 		ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Justify(style.End), style.Align(style.Center)).Children(func() {
 			capsule(15, 8, 15, 8, 0, rightCluster)

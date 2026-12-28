@@ -166,6 +166,14 @@ func lyricLayerGrip(p palette, n int, name string, v lyricLayers, draft *ui.Sign
 		}
 		draft.Set(d)
 	}
+	reorderGrip(p, n, name, layerRowHeight, move, func() {
+		if draft.Peek() != v {
+			save()
+		}
+	})
+}
+
+func reorderGrip(p palette, n int, name string, height float64, move func(int), save func()) {
 	var start float32
 	iconButton(layerGrip, 16, p.muted, Tf("Reorder: %s", name)).Tooltip(T("Drag or use the arrow keys to reorder")).OnPointer(func(ev ui.PointerEvent) {
 		if ev.Button != 0 {
@@ -175,13 +183,11 @@ func lyricLayerGrip(p palette, n int, name string, v lyricLayers, draft *ui.Sign
 		case ui.PointerPress:
 			start = ev.Window.Y
 		case ui.PointerMove:
-			move(n + int(math.Round(float64(ev.Window.Y-start)/layerRowHeight)))
+			move(n + int(math.Round(float64(ev.Window.Y-start)/height)))
 		case ui.PointerCancel:
-			draft.Set(v)
+			move(n)
 		case ui.PointerRelease:
-			if draft.Peek() != v {
-				save()
-			}
+			save()
 		}
 	}).OnKey(func(ev ui.KeyEvent) bool {
 		switch ev.Key {
@@ -192,9 +198,7 @@ func lyricLayerGrip(p palette, n int, name string, v lyricLayers, draft *ui.Sign
 		default:
 			return false
 		}
-		if draft.Peek() != v {
-			save()
-		}
+		save()
 		return true
 	})
 }

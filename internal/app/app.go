@@ -514,6 +514,7 @@ type app struct {
 	pluginQuery           *ui.Signal[string]
 	settingsPage          string // the settings' page that shows
 	settingsQuery         string // what's searched for in the settings
+	layoutTab              int
 	settingsSearchFocus   bool
 	settingsSearchBox     ui.Element
 	playbackSettingsError string
@@ -1151,6 +1152,9 @@ func Run() error {
 		}
 		a.settings.Volume = a.volume
 		a.settings.MutedFrom = a.mutedFrom
+		if a.settings.Layout.Start == "last" {
+			a.settings.LastPage = a.lastDesktopPage()
+		}
 		a.settings.save()
 		a.saveSession()
 	})

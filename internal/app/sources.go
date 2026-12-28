@@ -259,6 +259,7 @@ func (a *app) boot() {
 	// 上次开着「切歌时重排」就接着用；恢复的队列会在手动切歌时重排待播。
 	a.pl.SetReshuffleOnSwitch(a.settings.WallReshuffle)
 	a.restoreSession()
+	a.openStartupPage()
 	if a.local != nil {
 		a.local.Rescan()
 	}
