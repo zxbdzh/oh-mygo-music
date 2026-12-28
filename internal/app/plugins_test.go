@@ -162,6 +162,51 @@ func TestCommunityRetries(t *testing.T) {
 	settled(tt)
 }
 
+// 离线可浏览上次加载的公开页面，重试恢复后要用新列表替换缓存。
+func TestCommunityOfflineRetry(t *testing.T) {
+	dir := t.TempDir()
+	item := func(name string) plugin.Listing {
+		return plugin.Listing{Repo: "x/" + name, Name: name, URL: "https://github.com/x/" + name}
+	}
+	private := item("private")
+	private.Private = true
+	cachedCommunity(dir, "", 1, &plugin.CommunityPage{Listings: []plugin.Listing{item("radio"), private}, More: true})
+	cachedCommunity(dir, "", 2, &plugin.CommunityPage{Listings: []plugin.Listing{item("podcasts")}})
+	cachedCommunity(dir, "radio", 1, &plugin.CommunityPage{Listings: []plugin.Listing{item("radio")}})
+	if cachedCommunity(dir, "other", 1, nil) != nil {
+		t.Fatal("different search shared a cache entry")
+	}
+	offline := true
+	asked := fakeCommunity(t, func(q string, page int) (*plugin.CommunityPage, error) {
+		if offline {
+			return cachedCommunity(dir, q, page, nil), errors.New("offline")
+		}
+		return listings(item("fresh"))(q, page)
+	})
+	a := newTestApp()
+	ch := posts(a)
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	openCommunity(t, tt)
+	runPost(t, ch)
+	settled(tt)
+	if got := a.community.list; len(got) != 2 || got[0].Name != "radio" || got[1].Name != "podcasts" || !a.community.at.IsZero() {
+		t.Fatalf("offline list: %+v", got)
+	}
+	if dir := os.Getenv("MM_FRAMES"); dir != "" {
+		saveFrame(t, dir, "community-offline.png", tt.Image())
+	}
+	offline = false
+	if err := tt.Click("Retry"); err != nil {
+		t.Fatal(err)
+	}
+	runPost(t, ch)
+	tt.Frame()
+	if len(*asked) != 2 || (*asked)[1].page != 1 || len(a.community.list) != 1 || a.community.list[0].Name != "fresh" {
+		t.Fatalf("retry: %v, %+v", *asked, a.community.list)
+	}
+}
+
 // 社区安装成功后进入音源列表并标记新插件，打开详情后清除标记。
 func TestInstallShowsThePlugin(t *testing.T) {
 	fakeCommunity(t, listings(plugin.Listing{Repo: "x/radio", Name: "radio"}))

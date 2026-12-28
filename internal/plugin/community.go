@@ -22,6 +22,7 @@ type Listing struct {
 	Description string
 	URL         string // its page on GitHub
 	Stars       int
+	Private     bool `json:"-"`
 }
 
 // CommunityPerPage is how many plugins a page of Community has.
@@ -117,6 +118,7 @@ func community(query string, page, perPage int) (*CommunityPage, error) {
 			Description: r.Description,
 			URL:         r.HTMLURL,
 			Stars:       r.Stars,
+			Private:     r.Private,
 		})
 	}
 	seen := max(page, 1) * perPage

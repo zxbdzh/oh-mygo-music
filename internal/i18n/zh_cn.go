@@ -1654,6 +1654,7 @@ var zhCN = map[string]string{
 	"Installed":                 "已安装",
 	"No plugins yet":            "暂无插件",
 	"Couldn't load the plugins": "无法加载插件",
+	"Couldn’t refresh plugins. Showing saved results.": "刷新失败，正在显示上次加载的插件。",
 	"Plugins made by others bring music from more places. Install only those you trust.": "由其他人制作的插件，可以带来更多地方的音乐。请只安装你信任的插件。",
 	"Download…":                                      "下载…",
 	"Downloaded %s":                                  "已下载《%s》",

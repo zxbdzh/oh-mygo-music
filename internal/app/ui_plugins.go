@@ -24,7 +24,7 @@ const (
 )
 
 // fetchCommunity lists a page of the plugins on GitHub; tests replace it.
-var fetchCommunity = plugin.Community
+var fetchCommunity = fetchCommunityPage
 
 // communityFresh is how long a list stays good. GitHub's search allows few
 // requests a minute without the listener's token.
@@ -82,12 +82,16 @@ func (a *app) moreCommunity() {
 			}
 			defer bump(d.rev)
 			d.paged.loading = false
-			if err != nil {
+			if err != nil && got == nil {
 				log.Printf("listing plugins: %v", err)
 				d.paged.err = T("Couldn't load the plugins")
 				return
 			}
-			if page == 1 {
+			if err != nil {
+				// 缓存只供浏览，不延长在线数据的有效期。重试从第一页重新取。
+				d.paged.err = T("Couldn’t refresh plugins. Showing saved results.")
+				d.at = time.Time{}
+			} else if page == 1 {
 				d.at = time.Now()
 			}
 			// The stars, which order the list, may have moved one already listed
@@ -97,7 +101,9 @@ func (a *app) moreCommunity() {
 					d.list = append(d.list, l)
 				}
 			}
-			d.pages = page
+			if err == nil {
+				d.pages = page
+			}
 			d.paged.loaded, d.paged.more = true, got.More && len(got.Listings) > 0
 		})
 	}()
@@ -239,6 +245,11 @@ func (a *app) communityResults(p palette) {
 	case len(d.list) == 0:
 		a.empty(T("No plugins yet"))
 	default:
+		// 已缓存的多页可能超出一屏，把离线提示和重试放在列表前。
+		cached := d.paged.err != "" && d.at.IsZero()
+		if cached {
+			a.pageFoot(func() paged { return d.paged }, func() { a.searchCommunity(d.searched) })
+		}
 		installed := a.installedRepos()
 		ui.Box().Key(d.gen).Style(a.cardGrid(0, 260), style.GapX(16), style.GapY(16)).Children(func() {
 			for i := range d.list {
@@ -246,7 +257,9 @@ func (a *app) communityResults(p palette) {
 				a.listingCard(l, installed[strings.ToLower(l.Repo)])
 			}
 		})
-		a.pageFoot(func() paged { return d.paged }, a.moreCommunity)
+		if !cached {
+			a.pageFoot(func() paged { return d.paged }, a.moreCommunity)
+		}
 	}
 }
 
