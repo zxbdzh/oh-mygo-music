@@ -311,21 +311,19 @@ func (a *app) scrubPreview(p *ui.Painter, r ui.Rect, st *scrubState, aim, shown 
 	at := secs(float64(aim) * a.pl.Duration().Seconds())
 	lines, _ := a.pl.Lyrics()
 	text := previewLyric(a.displayedLyrics(tr, lines), at-a.lyricOffset(tr))
-	const pad, gap, h = 9, 8, scrubPreviewH
-	face := style.FontSize(12.5)
-	clockLay := p.ShapeText(clock(at), style.Of(style.FontSize(11), style.FontWeight(600), style.FontFeatures("tnum")), 0)
+	const pad, gap, h = 10, 9, scrubPreviewH
+	face := style.FontSize(13)
+	clockLay := p.ShapeText(clock(at), style.Of(style.FontSize(12), style.FontWeight(600), style.FontFeatures("tnum")), 0)
 	lay := p.ShapeText("", face, 0)
 	w := pad*2 + clockLay.Width
 	// 气泡不宽过进度条：一句太长只留第一行，句尾加省略号，放不下就只留时间。
 	if room := min(r.W-w-gap, 260); room >= 48 && text != "" {
 		lay = p.ShapeText(text, face, room)
 		if len(lay.Lines) > 1 {
-			// 只留第一行，句尾加省略号；省略号放不下就不加。
-			first := strings.TrimRight(string(lay.Runes[:lay.Lines[0].End]), " ")
-			lay = p.ShapeText(first+"…", face, room)
-			if len(lay.Lines) > 1 {
-				lay = p.ShapeText(first, face, room)
-			}
+			// 先为省略号留宽，避免窄进度条把半句歌词当作整句显示。
+			cut := p.ShapeText(text, face, room-p.ShapeText("…", face, 0).Width)
+			first := strings.TrimSpace(string(cut.Runes[:cut.Lines[0].End]))
+			lay = p.ShapeText(first+"…", face, 0)
 		}
 		w += gap + lay.Width
 	}
@@ -336,12 +334,12 @@ func (a *app) scrubPreview(p *ui.Painter, r ui.Rect, st *scrubState, aim, shown 
 	}
 	box := ui.Rect{X: x, Y: top - scrubPreviewLift - h, W: w, H: h}
 	c := popoverColors(true)
-	p.Shadow(box, 8, 0, 3, 12, 0, style.RGBA(0, 0, 0, 0.3*shown))
+	p.Shadow(box, 8, 0, 2, 8, -2, style.RGBA(0, 0, 0, 0.18*shown))
 	p.Fill(box, c.fill.Alpha(shown), 8)
 	p.Border(box, c.edge.Alpha(shown), 1, 8)
-	p.Text(clockLay, box.X+pad, box.Y+(h-clockLay.Height)/2, white.Alpha(0.6*shown))
+	p.Text(clockLay, box.X+pad, box.Y+(h-clockLay.Height)/2, darkPalette.text.Alpha(shown))
 	if w > pad*2+clockLay.Width {
-		p.Text(lay, box.X+pad+clockLay.Width+gap, box.Y+(h-lay.Height)/2, white.Alpha(shown))
+		p.Text(lay, box.X+pad+clockLay.Width+gap, box.Y+(h-lay.Height)/2, darkPalette.text.Alpha(0.86*shown))
 	}
 }
 
@@ -449,7 +447,10 @@ func popoverColors(dark bool) popover {
 func (a *app) volumeInput(slider ui.Element) {
 	var start ui.Point
 	var twice bool
-	slider.OnScroll(a.scrollVolume).Tooltip(T("Double-click to reset volume")).ObserveInput(func(e ui.InputEvent) {
+	v := a.volumeSignal()
+	slider.OnScroll(a.scrollVolume).Tooltip(func() string {
+		return fmt.Sprintf("%.0f%%  ·  %s", v.Get()*100, T("Double-click to reset volume"))
+	}).ObserveInput(func(e ui.InputEvent) {
 		if e.Button != 0 {
 			return
 		}
@@ -938,7 +939,7 @@ func (a *app) playerBar() {
 			}
 			// 封面和歌名各自是打开播放页的按钮：失败态的恢复入口不能嵌在按钮里，否则读屏和键盘拿不到它们。
 			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Shrink(1), style.MinWidth(0)).Children(func() {
-				cover := ui.ButtonBase().Key("info").Style(style.NoShrink(true)).FocusRing(false).Label(label).Tooltip(tr.Name).OnHover(hovered.Set).OnClick(toggle)
+				cover := ui.ButtonBase().Key("info").Style(style.NoShrink(true)).FocusRing(false).Label(label).Tooltip(label).OnHover(hovered.Set).OnClick(toggle)
 				if !book {
 					cover.ContextMenu(func(*ui.Menu) { a.locatePlayingSong() })
 				}
@@ -963,7 +964,7 @@ func (a *app) playerBar() {
 					})
 				})
 				ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-					title := ui.ButtonBase().Key("info-title").Style(style.Grow(1), style.Shrink(1), style.MinWidth(0)).FocusRing(false).Label(label).Tooltip(tr.Name).OnHover(hovered.Set).OnClick(toggle)
+					title := ui.ButtonBase().Key("info-title").Style(style.Grow(1), style.Shrink(1), style.MinWidth(0)).FocusRing(false).Label(label).OnHover(hovered.Set).OnClick(toggle)
 					title.Children(func() {
 						playbackTitleRow(tr.Name, 14, 1, p.text, p, tag)
 					})
@@ -973,7 +974,7 @@ func (a *app) playerBar() {
 							if isErr {
 								ink = p.accent
 							}
-							ui.Text(sub).Tooltip(sub).Style(style.FontSize(12), style.TextColor(ink), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+							ui.Text(sub).TooltipTruncated().Style(style.FontSize(12), style.TextColor(ink), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 						} else if book && tr.Album.Name != "" {
 							ui.Text(tr.Album.Name).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0)).TooltipTruncated()
 						} else if !recovery {
@@ -996,7 +997,7 @@ func (a *app) playerBar() {
 								ui.Text("·").Style(style.FontSize(12), style.TextColor(p.muted))
 							}
 							// 窄窗先让位给歌手：来源名跟着缩并截断，不再锁死 124 的宽度。
-							ui.Text(source).Tooltip(source).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(func() float32 {
+							ui.Text(source).TooltipTruncated().Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(func() float32 {
 								if w < 1000 {
 									return 84
 								}
@@ -1234,7 +1235,7 @@ func playbackTitleRow(title string, size float32, lines int, ink style.Color, p 
 			label.Style(style.Font(titleFont))
 		}
 		if version != "" {
-			ui.Text(version).Tooltip(version).Style(style.FontSize(11), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(68), style.NoShrink(true), style.Padding(0, 3), style.BorderWidth(1), style.BorderColor(p.hairline), style.Radius(3))
+			ui.Text(version).TooltipTruncated().Style(style.FontSize(11), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(68), style.NoShrink(true), style.Padding(0, 3), style.BorderWidth(1), style.BorderColor(p.hairline), style.Radius(3))
 		}
 	})
 }

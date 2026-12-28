@@ -33,7 +33,7 @@ func (a *app) localRecordSwitch(pl *music.Playlist) {
 		ui.Row().Style(s.Margin(4, 0, 12, 0), s.Gap(10), s.Align(s.Center)).Children(func() {
 			a.recordSwitcher(&a.localRecords, T("Songs"))
 			if query := strings.TrimSpace(a.localSearch.query); a.localRecords.mode.Peek() != 0 && query != "" {
-				ui.Text(query).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.TextColor(a.pal.muted)).Tooltip(query)
+				ui.Text(query).Style(s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.TextColor(a.pal.muted)).TooltipTruncated()
 				iconButton(iconX, 14, a.pal.muted, T("Clear Search")).OnClick(a.closeLocalSearch)
 			}
 		})

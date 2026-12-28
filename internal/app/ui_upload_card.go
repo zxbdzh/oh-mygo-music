@@ -153,7 +153,7 @@ func (a *app) uploadReviewDialog(ask *uploadAsk, open *ui.Signal[bool]) {
 		if title == "" {
 			title = stageVideoUploadTitle(ask.track)
 		}
-		ui.Text(title).Style(s.FontSize(14), s.FontWeight(600), s.MaxLines(3)).Tooltip(title)
+		ui.Text(title).Style(s.FontSize(14), s.FontWeight(600), s.MaxLines(3)).TooltipTruncated()
 		ui.Text(T("Check published and pending posts before retrying. Stopping the wait cannot withdraw a submission.")).Style(s.FontSize(13), s.LineHeight(1.45), s.TextColor(p.muted))
 		actionButton(T("Open Creator Center")).Key("creator").OnClick(func() {
 			a.openCreatorPage(platform, platform.manageURL)

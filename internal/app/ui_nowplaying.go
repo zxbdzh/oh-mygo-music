@@ -1632,7 +1632,7 @@ func (a *app) emptyLyricsView(tr *music.Track, ink mygostyle.Color) {
 		pillButton(nil, T("Retry"), ink.Alpha(0.14), ink).Key("retry-lyrics").Label(T("Retry")).Style(mygostyle.Margin(12, 0, 0, 0)).OnClick(a.pl.ReloadLyrics)
 		return
 	}
-	ui.Text(tr.Name).Tooltip(tr.Name).Style(mygostyle.FontSize(13), mygostyle.TextColor(ink.Alpha(0.65)), mygostyle.SingleLine(true))
+	ui.Text(tr.Name).TooltipTruncated().Style(mygostyle.FontSize(13), mygostyle.TextColor(ink.Alpha(0.65)), mygostyle.SingleLine(true))
 }
 
 // lyricsPaneView 画出歌词栏；每次重建都会为下一句或下一条热评预约重建。

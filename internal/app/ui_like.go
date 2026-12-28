@@ -358,7 +358,7 @@ func (a *app) likeButton(tr *music.Track, size float32, color s.Color, likedInk 
 		return T("Like")
 	}
 	b := iconButtonDyn(icon, size, ink, label)
-	a.heartPlaylists(b, lib, tr)
+	a.heartPlaylists(b, lib, tr, label)
 	scale := ui.NewAnimated(1, ui.Animation{Spring: ui.SpringOptions{Duration: 550 * time.Millisecond, Bounce: 0.55}})
 	b.Style(s.Scale(scale.Get))
 	var asked uint64 // the like this heart waits for its source to confirm

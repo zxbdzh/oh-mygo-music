@@ -77,11 +77,12 @@ func (a *app) lyricLineActions(row ui.Element, hot, paneMenuOpen *ui.Signal[bool
 	menuOpen := ui.NewSignal(false)
 	ui.Show(func() bool { return menuOpen.Get() || hot.Get() || row.FocusWithin() }, func() {
 		// 原文和译文共用一组操作。占用行间留白，长句不会为图标重新换行。
-		ui.Row().Key("lyric-actions").Style(s.Position(s.Absolute), s.Right(4), s.Top(-13), s.Radius(13), s.PaddingX(3),
-			s.Background(s.RGBA(0, 0, 0, 0.55)), s.Align(s.Center), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)),
-			ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Snappy})).Children(func() {
+		tools := ui.Row().Key("lyric-actions").Style(s.Position(s.Absolute), s.Right(4), s.Top(-14), s.PaddingX(2),
+			s.Align(s.Center), hintSurface(14))
+		a.npDarkGlass(tools)
+		tools.Children(func() {
 			button := func(b ui.Element, label string) ui.Element {
-				return b.Style(s.Width(29), s.Height(25), s.Radius(12), s.Hover(s.Background(white.Alpha(0.16)))).Tooltip(label)
+				return b.Style(s.Width(29), s.Height(26), s.Radius(12), s.Hover(s.Background(white.Alpha(0.16)))).Tooltip(label)
 			}
 			ui.Dynamic(func() {
 				ensureSignal(&a.book.rev).Get()
@@ -123,16 +124,18 @@ func (a *app) lyricLineActions(row ui.Element, hot, paneMenuOpen *ui.Signal[bool
 }
 
 // 悬停只展示已渲染的成品，预览层不拦截鼠标，也不触发上传。
-func quickCardPreview(button ui.Element, d *shareDraft) {
-	hot, rest := rowRest()
-	button.OnHover(rest)
-	ui.Show(hot.Get, func() {
-		ui.AttachTo(button, ui.Placement{Side: ui.SideTop, Align: s.Center, Offset: 8}, func(panel ui.Element) {
-			w, h := d.preview.Size()
-			scale := min(218/float32(w), 268/float32(h))
-			panel.PassThrough(true).Style(s.Radius(10), s.Padding(4), s.Background(s.RGBA(0, 0, 0, 0.78)))
-			ui.Image(d.preview).Fit(ui.Contain).Style(s.Width(float32(w)*scale), s.Height(float32(h)*scale), s.Radius(7)).Label(T("Card Preview")).PassThrough(true)
-		})
+func (a *app) quickCardPreview(button ui.Element, d *shareDraft) {
+	ui.TooltipBase(button, T("Copy lyric card"), func(panel ui.Element) {
+		w, h := d.preview.Size()
+		if w <= 0 || h <= 0 {
+			return
+		}
+		// 窄窗给操作区留出空间，保持原画幅，二维码和正文都不裁边。
+		size := ui.Current().Size().Peek()
+		scale := min(min(218, size.Width*0.32)/float32(w), min(268, size.Height*0.38)/float32(h))
+		a.previewPanel(panel)
+		panel.Style(s.Padding(6))
+		ui.Image(d.preview).Fit(ui.Contain).Style(s.Width(float32(w)*scale), s.Height(float32(h)*scale), s.Radius(7)).Label(T("Card Preview"))
 	})
 }
 
@@ -189,7 +192,7 @@ func (a *app) quickShareButton(tr *music.Track, p palette, compact bool) {
 		if compact {
 			b := barButton(iconButton(icon, 16, p.text, label)).Key("bar-share").Style(s.Width(26), s.NoShrink(true)).Disabled(busy).OnClick(run)
 			if ready && !busy && !failed && d.preview != nil {
-				quickCardPreview(b, d)
+				a.quickCardPreview(b, d)
 			} else {
 				b.Tooltip(hint)
 			}
@@ -210,7 +213,7 @@ func (a *app) quickShareButton(tr *music.Track, p palette, compact bool) {
 				main.Style(s.MinWidth(125))
 			}
 			if ready && !busy && !failed && d.preview != nil {
-				quickCardPreview(main, d)
+				a.quickCardPreview(main, d)
 			} else if small || online || failed {
 				main.Tooltip(hint)
 			}

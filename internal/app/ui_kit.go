@@ -103,6 +103,7 @@ func switchSetting(v *bool, label string, save func()) ui.Element {
 
 // 原生输入框、弹窗与自绘区域使用相同的底色、边线和焦点色。
 func applyPalette(t *ui.Theme, p palette) {
+	t.TooltipDelay = hintDelay
 	black, white := style.Hex("#000000"), style.Hex("#ffffff")
 	t.Background, t.Text, t.TextMuted = p.bg, p.text, p.muted
 	t.Surface, t.Border, t.Focus = p.subtle, p.hairline, p.accent
@@ -310,6 +311,7 @@ func newAccentPair(a *app, dark bool) *accentPair {
 // followAccent 让窗口主题跟着在播封面走：强调色和字色平滑滑到新颜色，
 // 整个窗口随每一帧重画，没有任何一处突然变色。返回把当前颜色写进主题的函数。
 func (a *app) followAccent(c *ui.Context) func() {
+	c.SetTooltipStyle(style.Of(hintSurface(8), style.MaxWidth(336), style.Padding(6, 10), style.FontSize(13), style.FontWeight(500)))
 	light, dark := newAccentPair(a, false), newAccentPair(a, true)
 	// 底色跟着强调色染的程度：有封面在播时升到 1，停播或封面取不出颜色时落回 0。
 	tint := ui.AnimateTo(func() float32 {
@@ -368,6 +370,13 @@ func iconButtonWith(icon func(), size float32, color style.Color, label string) 
 	return b
 }
 
+// 自动聚焦时不能弹提示，否则第一次 Esc 只会关提示，关不掉抽屉。指针移入图标仍可查看。
+func autoFocusClose(size float32, color style.Color, label string) ui.Element {
+	return iconButtonWith(func() {
+		ui.Icon(iconX).Style(style.Width(size), style.Height(size)).Tooltip(label)
+	}, size, color, "").Label(label).AutoFocus()
+}
+
 // iconButtonDyn is an iconButton whose icon, color, and label follow functions.
 func iconButtonDyn(icon func() *ui.SVG, size float32, color func() style.Color, label func() string) ui.Element {
 	b := pressGlass(ui.ButtonBase(), 999).Style(
@@ -379,7 +388,7 @@ func iconButtonDyn(icon func() *ui.SVG, size float32, color func() style.Color, 
 		style.Hover(style.Background(style.RGBA(128, 128, 128, 0.14))),
 		style.Pressed(style.Scale(0.88)),
 		roundBtnTransition,
-	).Label(label)
+	).Label(label).Tooltip(label)
 	b.Children(func() { ui.Icon(icon).Style(style.Width(size), style.Height(size)) })
 	return b
 }
@@ -395,7 +404,12 @@ func sleeveRecord(size, out float32) {
 // playButton is the icon button that plays and pauses, its icon turning
 // from one into the other.
 func playButton(playing func() bool, size float32, color style.Color) ui.Element {
-	b := roundButton(size, color, T("Play/Pause"))
+	b := roundButton(size, color, T("Play/Pause")).Tooltip(func() string {
+		if playing() {
+			return T("Pause")
+		}
+		return T("Play")
+	})
 	b.Children(func() { playPause(playing, size) })
 	return b
 }
@@ -455,7 +469,7 @@ func roundButton(size float32, color style.Color, label string) ui.Element {
 		style.Hover(style.Background(style.RGBA(128, 128, 128, 0.14))),
 		style.Pressed(style.Scale(0.88)),
 		roundBtnTransition,
-	).Label(label)
+	).Label(label).Tooltip(label)
 }
 
 func pillHoverColor(bg style.Color) style.Color {

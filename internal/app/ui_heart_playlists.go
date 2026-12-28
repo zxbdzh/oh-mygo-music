@@ -26,12 +26,11 @@ func (lib *library) reconcileMembers(pl *music.Playlist) {
 	}
 }
 
-func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track) {
+func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track, label func() string) {
 	if tr.ShowID != "" || !lib.can("addToPlaylist") || tr.Source != "" && tr.Source != lib.id {
 		return
 	}
-	hot, rest := rowRest()
-	b.OnHover(rest).ContextMenu(func(_ *ui.Menu) {
+	b.ContextMenu(func(_ *ui.Menu) {
 		if lib.signedOut() {
 			a.promptSignIn(lib)
 			return
@@ -40,45 +39,49 @@ func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track) {
 			return
 		}
 		// 右键直接进入选择器，空菜单不会再显示一层弹出项。
-		hot.Set(false)
 		a.openPlaylistPick(lib, "", *tr)
 	})
-	ui.Dynamic(func() {
-		if !hot.Get() || ensureSignal(&a.playlistPick.open).Get() {
+	ui.TooltipBase(b, label, func(panel ui.Element) {
+		if lib.signedOut() || lib != a.libOf(lib.id) || ensureSignal(&a.playlistPick.open).Peek() {
 			return
 		}
-		a.pageRev.Get()
-		lib.membersRev.Get()
-		if lib.signedOut() {
-			return
-		}
-		var known []music.Playlist
-		for _, pl := range lib.mine {
-			if !pl.Fixed && playlistHasTracks(lib, pl, []music.Track{*tr}) {
-				known = append(known, pl)
+		a.previewPanel(panel)
+		p := darkPalette
+		ui.Text(label).Style(s.FontSize(13), s.FontWeight(600))
+		ui.Dynamic(func() {
+			a.pageRev.Get()
+			lib.membersRev.Get()
+			a.aiRev.Get()
+			// 只查已知归属，长列表也只保留前三张封面。
+			var shown []music.Playlist
+			count := 0
+			for _, pl := range lib.mine {
+				if !pl.Fixed && playlistHasTracks(lib, pl, []music.Track{*tr}) {
+					count++
+					if count <= 3 {
+						shown = append(shown, pl)
+					}
+				}
 			}
-		}
-		a.aiRev.Get()
-		p := a.pal
-		ui.AttachTo(b, ui.Placement{Side: ui.SideTop, Align: s.Center, Offset: 6}, func(panel ui.Element) {
-			panel.PassThrough(true).Style(s.Width(202), s.Direction(s.Vertical), s.Align(s.Stretch), s.Padding(12, 14), s.Gap(8), s.Radius(13), s.Background(p.sidebar), s.BorderWidth(1), s.BorderColor(p.hairline), s.Shadow(s.BoxShadow{Y: 6, Blur: 18, Color: s.RGBA(0, 0, 0, 0.18)}))
 			if n := a.collectionCount(); n > 0 {
-				ui.Text(Tf("Collection queue: %d", n)).Style(s.FontSize(12), s.TextColor(p.accent)).PassThrough(true)
+				ui.Text(Tf("Collection queue: %d", n)).Style(s.FontSize(12), s.TextColor(p.accent))
 			}
-			if len(known) > 0 {
-				ui.Text(Tf("In playlists: %d", len(known))).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.muted)).PassThrough(true)
-				for _, pl := range known[:min(3, len(known))] {
-					ui.Row().Style(s.Gap(9), s.Align(s.Center)).PassThrough(true).Children(func() {
+			if count > 0 {
+				ui.Text(Tf("In playlists: %d", count)).Style(s.FontSize(12), s.TextColor(p.muted))
+				for _, pl := range shown {
+					ui.Row().Style(s.Width(196), s.Gap(8), s.Align(s.Center)).Children(func() {
 						if pl.ImageURL != "" {
-							a.cover(pl.ImageURL, 64, 28, 6).PassThrough(true)
+							a.cover(pl.ImageURL, 64, 26, 5)
 						} else {
-							ui.Icon(iconPlaylist).Style(s.Width(20), s.Height(20), s.TextColor(p.muted)).PassThrough(true)
+							ui.Box().Style(s.Width(26), s.Height(26), s.Radius(5), s.Background(p.hover), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+								ui.Icon(iconPlaylist).Style(s.Width(16), s.Height(16), s.TextColor(p.muted))
+							})
 						}
-						ui.Text(pl.Name).Style(s.FontSize(13), s.TextColor(p.text), s.SingleLine(true), s.MinWidth(0), s.Shrink(1)).PassThrough(true)
+						ui.Text(pl.Name).Style(s.FontSize(13), s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
 					})
 				}
 			}
-			ui.Text(T("Right-click to manage playlists")).Style(s.FontSize(12), s.TextColor(p.muted)).PassThrough(true)
 		})
+		ui.Text(T("Right-click to manage playlists")).Style(s.FontSize(12), s.TextColor(p.muted))
 	})
 }

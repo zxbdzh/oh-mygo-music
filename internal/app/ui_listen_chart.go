@@ -88,7 +88,7 @@ func (a *app) reportChart(bars []music.Bar, shown bool) {
 					text = strconv.FormatFloat(bar.Value, 'f', -1, 64)
 				}
 				label := Tf("%s, %s", bar.Label, text)
-				cell := ui.ButtonBase().Key(i).Label(label).Tooltip(label).Style(s.Direction(s.Vertical), s.Padding(0), s.Gap(5), s.Basis(0), s.Grow(1), s.MinWidth(0), s.Align(s.Stretch), s.Radius(4))
+				cell := ui.ButtonBase().Key(i).Label(label).Style(s.Direction(s.Vertical), s.Padding(0), s.Gap(5), s.Basis(0), s.Grow(1), s.MinWidth(0), s.Align(s.Stretch), s.Radius(4))
 				cell.OnClick(func() {
 					selected.Set(i)
 				})

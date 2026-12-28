@@ -9,7 +9,61 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"mygo-music/internal/lyrics"
 )
+
+// 快速扫过红心不展开歌单，停留后可用 Esc 单独收起，切到相邻播控不残留预览。
+func TestHoverPreviewDismissal(t *testing.T) {
+	a := heartTestPlayer()
+	posts(a)
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	heart := find(t, tt, T("Unlike")).Center()
+	tt.MoveTo(heart)
+	tt.Advance(150 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+		t.Fatal("扫过时过早展开歌单")
+	}
+	tt.Advance(300 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("停稳后没有显示歌单预览")
+	}
+	tt.Key(0, ui.KeyEscape)
+	settled(tt)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok || !a.liked["2"] {
+		t.Fatal("Esc 未收起预览或改变了喜欢状态")
+	}
+	tt.MoveTo(find(t, tt, T("Next")).Center())
+	settled(tt)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("切到下一首按钮后没有操作提示")
+	}
+	saveHoverFrame(t, tt, "hover-next")
+	tt.MoveTo(heart)
+	settled(tt)
+	saveHoverFrame(t, tt, "hover-heart-light")
+}
+
+// 窄窗检查首页长标题、底栏音量读数与进度预览是否贴边或遮挡操作。
+func TestHoverPlayerFrames(t *testing.T) {
+	dir := framesDir(t)
+	a := heartTestPlayer()
+	posts(a)
+	tr := a.pl.Current()
+	tr.Name = "穿过山谷的列车与沿途没有名字的车站 · Live at the Winter Music Festival"
+	a.pl.SetLyrics(lyrics.Build("[00:00.00]穿过山谷的列车", ""))
+	tt := ui.NewTester(a.view, 880, 580)
+	tt.SetDark(true)
+	settled(tt)
+	for _, item := range []struct{ label, file string }{
+		{tr.Name, "title"}, {T("Volume"), "volume"}, {T("Progress"), "progress"},
+	} {
+		tt.MoveTo(find(t, tt, item.label).Center())
+		settled(tt)
+		saveFrame(t, dir, "hover-"+item.file+".png", tt.Image())
+	}
+}
 
 // 悬停进入和离开必须更新常驻叠层，不能停在首次构建时的透明度。
 func TestFadeLayerFollowsHover(t *testing.T) {

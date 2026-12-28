@@ -141,7 +141,7 @@ func (a *app) queueDrawerButton(p palette) {
 			ui.Text(title).Style(s.FontSize(18), s.FontWeight(600), s.NoShrink(true), s.SingleLine(true))
 			ui.Spacer()
 			a.queueSourceLink(p.muted)
-			close := iconButton(iconX, 16, p.muted, closeLabel).Key("close-queue").AutoFocus()
+			close := autoFocusClose(16, p.muted, closeLabel).Key("close-queue")
 			close.OnClick(func() {
 				a.queueOpen.Set(false)
 				a.queueButton.Focus()

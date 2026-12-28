@@ -224,10 +224,18 @@ func TestQuickShareFrame(t *testing.T) {
 	until(t, posted, func() bool { tt.Frame(); return a.quickShare != nil && a.shareImageReady(a.quickShare) })
 	settled(tt)
 	saveFrame(t, dir, "quick-ready.png", tt.Image())
-	if err := tt.Hover(T("Copy lyric card")); err != nil {
-		t.Fatal(err)
+	// 指针还停在刚才点击的位置，先移开，再对准按钮而非同名提示。
+	tt.MoveTo(ui.Point{X: 20, Y: 300})
+	button, ok := tt.AccessByRole(ui.RoleButton, T("Copy lyric card"))
+	if !ok {
+		t.Fatal("missing copy action")
 	}
-	tt.Advance(350 * time.Millisecond)
+	tt.MoveTo(button.Bounds.Center())
+	settled(tt)
+	preview, ok := tt.Find(T("Card Preview"))
+	if !ok || preview.H <= 0 || preview.Y < 0 || preview.Y+preview.H > button.Bounds.Y {
+		t.Fatalf("preview %v must fit above copy button %v", preview, button.Bounds)
+	}
 	saveFrame(t, dir, "quick-preview.png", tt.Image())
 	tt.MoveTo(ui.Point{X: 20, Y: 300})
 	a.setNowPlayingDrawer(paneQueue)

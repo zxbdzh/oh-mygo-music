@@ -173,6 +173,16 @@ func TestBarCommentToggle(t *testing.T) {
 	}
 }
 
+// Find 会优先命中同名的悬停提示；尺寸、按压和取色都要针对按钮本身。
+func barButtonBounds(t *testing.T, tt *ui.Tester, label string) ui.Rect {
+	t.Helper()
+	button, ok := tt.AccessByRole(ui.RoleButton, label)
+	if !ok {
+		t.Fatalf("no %s button", label)
+	}
+	return button.Bounds
+}
+
 // The player bar's buttons swell under the pointer, give as they are pressed,
 // and still take the click that follows.
 func TestBarButtonsSwellAndGive(t *testing.T) {
@@ -189,23 +199,20 @@ func TestBarButtonsSwellAndGive(t *testing.T) {
 		}
 	}
 	for _, label := range []string{T("Shuffle"), T("Previous"), T("Play/Pause"), T("Next"), T("Repeat"), T("Queue"), T("More playback options")} {
-		idle, ok := tt.Find(label)
-		if !ok {
-			t.Fatalf("no %s button", label)
-		}
+		idle := barButtonBounds(t, tt, label)
 		tt.MoveTo(ui.Point{X: 5, Y: 5})
 		run(20)
 		if err := tt.Hover(label); err != nil {
 			t.Fatal(err)
 		}
 		run(12)
-		hover, _ := tt.Find(label)
+		hover := barButtonBounds(t, tt, label)
 		if hover.W <= idle.W {
 			t.Errorf("%s: hovering did not swell it: %v then %v", label, idle, hover)
 		}
 		tt.PressButton(hover.Center(), 0, 1)
 		run(12)
-		press, _ := tt.Find(label)
+		press := barButtonBounds(t, tt, label)
 		if press.W >= hover.W {
 			t.Errorf("%s: pressing did not give: %v then %v", label, hover, press)
 		}
@@ -237,10 +244,7 @@ func TestPlayButtonKeepsAccentWhenHoveredOnNowPlaying(t *testing.T) {
 			tt.Advance(16 * time.Millisecond)
 			tt.Frame()
 		}
-		r, ok := tt.Find(T("Play/Pause"))
-		if !ok {
-			t.Fatal("no play button")
-		}
+		r := barButtonBounds(t, tt, T("Play/Pause"))
 		cr, cg, cb, _ := tt.Image().At(int(r.X+r.W/2), int(r.Y+5)).RGBA()
 		// 播放页的播放键底色取主题强调色，没有封面时是所选主题的深色；悬停取主题自己的悬停色，不会变成主题灰。
 		want := a.settings.accentPreset().dark.MixOklab(white, 0.15)

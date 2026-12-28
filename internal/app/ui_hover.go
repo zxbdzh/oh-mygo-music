@@ -7,6 +7,24 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// 扫过行时只亮操作，停稳才展开提示。连续浏览工具栏与键盘聚焦沿用 MyGo 的即时切换。
+const hintDelay = 280 * time.Millisecond
+
+// 固定深色读数面，浅色曲库切进深色播放页时不闪白。只淡入，换目标时旧提示立即让位。
+func hintSurface(radius float32) s.Attr {
+	pop := popoverColors(true)
+	return s.Of(s.Background(pop.fill), s.TextColor(darkPalette.text), s.Radius(radius),
+		s.BorderWidth(1), s.BorderColor(pop.edge),
+		s.Shadow(s.BoxShadow{Y: 2, Blur: 8, Spread: -2, Color: s.RGBA(0, 0, 0, 0.18)}),
+		s.Enter(s.Opacity(0)), ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 90 * time.Millisecond}}))
+}
+
+// 富提示也走 TooltipBase 的无输入图层，避免与普通提示重叠或抢走滚轮。
+func (a *app) previewPanel(panel ui.Element) {
+	a.npDarkGlass(panel)
+	panel.Style(hintSurface(12), s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(8), s.Padding(12))
+}
+
 // 常驻叠层只绑定透明度，悬停变化不重建整行，也不遮挡子控件的命中区。
 func fadeLayer(color s.Color, shown func() bool, radius float32) {
 	ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),

@@ -172,7 +172,7 @@ func (a *app) clipHelp(t *clipTimeline) {
 			s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline))
 		ui.Row().Style(s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			ui.Text(T("Clip shortcuts")).Style(s.Grow(1), s.FontWeight(700), s.FontSize(17))
-			iconButton(iconX, 14, p.text, T("Close Shortcut Help")).AutoFocus().OnClick(func() { t.help.Set(false) })
+			autoFocusClose(14, p.text, T("Close Shortcut Help")).OnClick(func() { t.help.Set(false) })
 		})
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Gap(5), s.Padding(0, 10, 0, 0)).Children(func() {
 			section := func(title string) {

@@ -1093,7 +1093,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 		if a.route.page == pageSearch && a.settings.SearchAll {
 			lib := a.trackLib(tr)
 			source := lib.name()
-			ui.Row().Style(style.Width(102), style.Align(style.Center), style.Gap(6)).Tooltip(source).Children(func() {
+			ui.Row().Style(style.Width(102), style.Align(style.Center), style.Gap(6)).TooltipTruncated().Children(func() {
 				if pluginOf(lib) != nil || lib.id == local.ID {
 					a.sourceIcon(lib, p.muted)
 				}

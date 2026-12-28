@@ -307,7 +307,7 @@ func (a *app) roamStage(width float32, horizontal, short bool) {
 			})
 			if note := a.roamErrorNote(); note != "" {
 				ui.Row().Style(s.Align(s.Center), s.Gap(6), s.Width(s.Fill)).Children(func() {
-					ui.Text(note).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(amber(p)), s.MaxLines(2)).Tooltip(note)
+					ui.Text(note).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12), s.TextColor(amber(p)), s.MaxLines(2)).TooltipTruncated()
 					actionButton(T("Retry")).Key("roam-retry").OnClick(a.retryRoam)
 				})
 			}
@@ -716,6 +716,6 @@ func (a *app) roamStationRow(pick roamPick, name, description string, checked bo
 		})
 	})
 	if msg := a.roam.errs[key]; checked && msg != "" {
-		ui.Text(msg).Style(s.PaddingLeft(44), s.FontSize(12), s.TextColor(amber(p)), s.MaxLines(2)).Tooltip(msg)
+		ui.Text(msg).Style(s.PaddingLeft(44), s.FontSize(12), s.TextColor(amber(p)), s.MaxLines(2)).TooltipTruncated()
 	}
 }
