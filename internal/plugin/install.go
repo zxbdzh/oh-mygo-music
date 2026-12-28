@@ -2,7 +2,10 @@ package plugin
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +13,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"mygo-music/internal/ghmirror"
 	"mygo-music/internal/local"
 	"mygo-music/internal/music"
 )
@@ -53,6 +58,8 @@ type Release struct {
 	Repo    string
 	Version string // the tag, or the commit
 	url     string // of the archive
+	digest  string // SHA-256 supplied by GitHub for a release asset
+	direct  bool   // 未确认公开，下载也不能交给镜像
 }
 
 // Pending is a plugin downloaded and checked, waiting for the listener to say
@@ -170,13 +177,13 @@ func withToken() bool { return !tokenRefused.Load() && githubToken() != "" }
 // githubSend gets url, as the listener when it's GitHub's API and they have a
 // token, which goes nowhere else. One GitHub refuses is dropped, and the request
 // sent again without it.
-func githubSend(url, accept string) (*http.Response, error) {
+func githubSend(ctx context.Context, url, accept string) (*http.Response, error) {
 	token := ""
 	if strings.HasPrefix(url, githubAPI+"/") && withToken() {
 		token = githubToken()
 	}
 	for {
-		req, err := http.NewRequest("GET", url, nil)
+		req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -198,65 +205,121 @@ func githubSend(url, accept string) (*http.Response, error) {
 	}
 }
 
-func githubGet(path string, out any) (status int, err error) {
-	res, err := githubSend(githubAPI+path, "application/vnd.github+json")
-	if err != nil {
-		return 0, err
+func githubGet[T any](path string, directOnly bool, valid func(T, bool) bool) (T, error) {
+	direct := githubAPI + path
+	urls := ghmirror.API.URLs(direct)
+	if directOnly {
+		urls = urls[:1]
 	}
-	defer res.Body.Close()
-	switch res.StatusCode {
-	case http.StatusOK:
-		return res.StatusCode, json.NewDecoder(res.Body).Decode(out)
-	case http.StatusNotFound:
-		return res.StatusCode, nil
-	case http.StatusForbidden, http.StatusTooManyRequests:
-		return res.StatusCode, errors.New("GitHub says to slow down; try again in a while")
+	var missing atomic.Bool
+	answer, err := ghmirror.First(context.Background(), urls, func(ctx context.Context, u string) (T, error) {
+		var answer T
+		res, err := githubSend(ctx, u, "application/vnd.github+json")
+		if err != nil {
+			return answer, err
+		}
+		defer res.Body.Close()
+		switch res.StatusCode {
+		case http.StatusOK:
+			const limit = 4 << 20
+			data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+			if err != nil {
+				return answer, err
+			}
+			if len(data) > limit || json.Unmarshal(data, &answer) != nil || !valid(answer, u != direct) {
+				return answer, errors.New("invalid GitHub response")
+			}
+			return answer, nil
+		case http.StatusNotFound:
+			// 文件代理也会返回 404 HTML。只有 GitHub 的未找到响应才触发按提交安装。
+			var msg struct {
+				Message string `json:"message"`
+			}
+			if u == direct || (json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&msg) == nil && msg.Message == "Not Found") {
+				missing.Store(true)
+			}
+			return answer, ErrNoRepo
+		case http.StatusForbidden, http.StatusTooManyRequests:
+			return answer, errors.New("GitHub says to slow down; try again in a while")
+		}
+		return answer, fmt.Errorf("GitHub answered %s", res.Status)
+	})
+	if err != nil && missing.Load() {
+		return answer, ErrNoRepo
 	}
-	return res.StatusCode, fmt.Errorf("GitHub answered %s", res.Status)
+	return answer, err
 }
 
 // Latest finds what a repository offers now.
 func Latest(repo string) (*Release, error) {
-	var rel struct {
+	if !repoName.MatchString(repo) || strings.Contains(repo, "..") {
+		return nil, ErrNoRepo
+	}
+	type release struct {
 		Tag    string `json:"tag_name"`
 		Zip    string `json:"zipball_url"`
 		Assets []struct {
-			Name string `json:"name"`
-			URL  string `json:"browser_download_url"`
-			API  string `json:"url"`
+			Name   string `json:"name"`
+			URL    string `json:"browser_download_url"`
+			API    string `json:"url"`
+			Digest string `json:"digest"`
 		} `json:"assets"`
 	}
-	status, err := githubGet("/repos/"+repo+"/releases/latest", &rel)
-	if err != nil {
-		return nil, err
-	}
-	if status == http.StatusOK {
-		names := make([]string, len(rel.Assets))
-		for i, a := range rel.Assets {
-			names[i] = a.Name
+	directOnly := withToken() && (!strings.HasPrefix(githubAPI, "https://") || !publicPlugin(repo))
+	rel, err := githubGet("/repos/"+repo+"/releases/latest", directOnly, func(r release, mirror bool) bool {
+		if r.Tag == "" || (r.Zip == "" && len(r.Assets) == 0) {
+			return false
 		}
-		url := rel.Zip
-		if at := pickAsset(names, runtime.GOOS, runtime.GOARCH); at >= 0 {
-			url = rel.Assets[at].URL
-			// A private repository's assets download from the API alone.
-			if withToken() && rel.Assets[at].API != "" {
-				url = rel.Assets[at].API
+		if !mirror {
+			return true
+		}
+		// 镜像不能指定另一个仓库、任意主机或带路径跳转的下载地址。
+		tag := url.PathEscape(r.Tag)
+		if tag == "." || tag == ".." || (r.Zip != "" && r.Zip != githubAPI+"/repos/"+repo+"/zipball/"+tag) {
+			return false
+		}
+		for _, a := range r.Assets {
+			if a.Name == "" || a.Name == "." || a.Name == ".." ||
+				a.URL != "https://github.com/"+repo+"/releases/download/"+tag+"/"+url.PathEscape(a.Name) {
+				return false
 			}
 		}
-		return &Release{Repo: repo, Version: rel.Tag, url: url}, nil
+		return true
+	})
+	if errors.Is(err, ErrNoRepo) {
+		// No release: the latest commit of its default branch.
+		type commit struct {
+			SHA string `json:"sha"`
+		}
+		c, err := githubGet("/repos/"+repo+"/commits/HEAD", directOnly, func(c commit, _ bool) bool {
+			_, err := hex.DecodeString(c.SHA)
+			return len(c.SHA) >= 12 && err == nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &Release{Repo: repo, Version: c.SHA[:12], url: githubAPI + "/repos/" + repo + "/zipball/" + c.SHA, direct: directOnly}, nil
 	}
-	// No release: the latest commit of its default branch.
-	var commit struct {
-		SHA string `json:"sha"`
-	}
-	status, err = githubGet("/repos/"+repo+"/commits/HEAD", &commit)
 	if err != nil {
 		return nil, err
 	}
-	if status != http.StatusOK || commit.SHA == "" {
-		return nil, ErrNoRepo
+	names := make([]string, len(rel.Assets))
+	for i, a := range rel.Assets {
+		names[i] = a.Name
 	}
-	return &Release{Repo: repo, Version: commit.SHA[:min(len(commit.SHA), 12)], url: githubAPI + "/repos/" + repo + "/zipball/" + commit.SHA}, nil
+	result := &Release{Repo: repo, Version: rel.Tag, url: rel.Zip, direct: directOnly}
+	if at := pickAsset(names, runtime.GOOS, runtime.GOARCH); at >= 0 {
+		a := rel.Assets[at]
+		result.url, result.digest = a.URL, a.Digest
+		// A private repository's assets download from the API alone.
+		if directOnly && withToken() && a.API != "" {
+			result.url = a.API
+		}
+	}
+	if result.url == "" {
+		return nil, errors.New("missing plugin archive URL")
+	}
+	return result, nil
 }
 
 // pickAsset chooses the zip for a platform: the one named for it, or else one
@@ -323,7 +386,7 @@ func pending(dir string, into func(tmp string) (*Pending, error)) (*Pending, err
 
 func fetchInto(rel *Release, tmp string) (*Pending, error) {
 	archive := filepath.Join(tmp, "archive.zip")
-	if err := download(rel.url, archive); err != nil {
+	if err := download(rel, archive); err != nil {
 		return nil, err
 	}
 	unpacked := filepath.Join(tmp, "unpacked")
@@ -452,34 +515,91 @@ func copyFile(from, to string, perm os.FileMode, limit int64) (int64, error) {
 	return n, out.Close()
 }
 
-func download(url, path string) error {
+func download(rel *Release, path string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	raw := rel.url
+	urls := []string{raw}
+	if strings.HasPrefix(raw, "https://") && !rel.direct {
+		// zipball 是 API 地址，文件镜像只支持 github.com 的归档路径。
+		if ref, ok := strings.CutPrefix(raw, githubAPI+"/repos/"+rel.Repo+"/zipball/"); ok {
+			raw = "https://github.com/" + rel.Repo + "/archive/" + ref + ".zip"
+		}
+		urls = ghmirror.Files.URLs(raw)
+		urls[0] = rel.url // 直连保留 GitHub 提供的原始 zipball 地址。
+		urls = ghmirror.OrderByThroughput(ctx, installClient, urls)
+	}
+	var last error
+	var firstHash string
+	for _, u := range urls {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		sum, err := downloadFrom(ctx, u, path)
+		if err != nil {
+			last = err
+			continue
+		}
+		if rel.digest != "" && !strings.EqualFold(rel.digest, sum) {
+			last = errors.New("plugin archive checksum mismatch")
+			continue
+		}
+		// 源码包没有官方摘要。直连内容可信，否则要求两个独立文件镜像内容一致。
+		if u == rel.url || rel.digest != "" || sum == firstHash {
+			return nil
+		}
+		firstHash = sum
+		last = errors.New("could not verify mirrored plugin archive")
+	}
+	return last
+}
+
+func downloadFrom(ctx context.Context, url, path string) (string, error) {
 	// An asset from the API comes as itself with this, and as its description
 	// without; a zipball refuses it.
 	accept := ""
 	if strings.Contains(url, "/releases/assets/") {
 		accept = "application/octet-stream"
 	}
-	res, err := githubSend(url, accept)
+	// 防止测速成功后下载却连不上，耗尽全部线路共用的超时。
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	timer := time.AfterFunc(10*time.Second, cancel)
+	defer timer.Stop()
+	res, err := githubSend(ctx, url, accept)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("downloading the plugin: %s", res.Status)
+		return "", fmt.Errorf("downloading the plugin: %s", res.Status)
+	}
+	var header [4]byte
+	if _, err := io.ReadFull(res.Body, header[:]); err != nil {
+		return "", err
+	}
+	timer.Stop()
+	if string(header[:]) != "PK\x03\x04" {
+		return "", zip.ErrFormat
 	}
 	f, err := os.Create(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer f.Close()
-	n, err := io.Copy(f, io.LimitReader(res.Body, maxArchive+1))
+	hash := sha256.New()
+	body := io.MultiReader(bytes.NewReader(header[:]), res.Body)
+	n, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(body, maxArchive+1))
 	if err != nil {
-		return err
+		return "", err
 	}
 	if n > maxArchive {
-		return errors.New("the plugin's archive is too large")
+		return "", errors.New("the plugin's archive is too large")
 	}
-	return f.Close()
+	if err := f.Close(); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("sha256:%x", hash.Sum(nil)), nil
 }
 
 // unzip unpacks an archive into dir, refusing anything that would land outside

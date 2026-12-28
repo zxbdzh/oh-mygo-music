@@ -2,10 +2,10 @@ package plugin
 
 import (
 	"fmt"
-	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // Topic is the topic on GitHub that the README asks plugins to have, which is
@@ -41,9 +41,38 @@ type CommunityPage struct {
 // first, as the website does, CommunityPerPage at a time from page 1. GitHub's
 // search allows few requests without the listener's token.
 func Community(query string, page int) (*CommunityPage, error) {
-	var answer struct {
+	return community(query, page, CommunityPerPage)
+}
+
+// 登录过 gh 也要为公开插件加速。启动检查可能早于打开市场，按需补查公开目录，
+// 只在本地匹配仓库名，未收录的仓库仍走带凭据的官方 API。
+var publicRepos = new(sync.Map)
+var loadCatalog = sync.OnceFunc(loadPublicRepos)
+
+func loadPublicRepos() {
+	const perPage = 100
+	for page := 1; ; page++ {
+		result, err := community("", page, perPage)
+		if err != nil || !result.More {
+			return
+		}
+	}
+}
+
+func publicPlugin(repo string) bool {
+	key := strings.ToLower(repo)
+	if _, ok := publicRepos.Load(key); !ok {
+		loadCatalog()
+	}
+	_, ok := publicRepos.Load(key)
+	return ok
+}
+
+func community(query string, page, perPage int) (*CommunityPage, error) {
+	type search struct {
 		Total int `json:"total_count"`
 		Items []struct {
+			Private     bool   `json:"private"`
 			FullName    string `json:"full_name"`
 			Name        string `json:"name"`
 			Description string `json:"description"`
@@ -56,16 +85,30 @@ func Community(query string, page int) (*CommunityPage, error) {
 		} `json:"items"`
 	}
 	q := strings.TrimSpace(strings.TrimSpace(query) + " topic:" + Topic + " archived:false")
-	path := fmt.Sprintf("/search/repositories?q=%s&sort=stars&per_page=%d&page=%d", url.QueryEscape(q), CommunityPerPage, max(page, 1))
-	status, err := githubGet(path, &answer)
+	path := fmt.Sprintf("/search/repositories?q=%s&sort=stars&per_page=%d&page=%d", url.QueryEscape(q), perPage, max(page, 1))
+	answer, err := githubGet(path, false, func(a search, mirror bool) bool {
+		if a.Items == nil {
+			return false
+		}
+		for _, r := range a.Items {
+			if !repoName.MatchString(r.FullName) || strings.Contains(r.FullName, "..") {
+				return false
+			}
+			if mirror && (r.HTMLURL != "https://github.com/"+r.FullName ||
+				(r.Owner.Avatar != "" && !strings.HasPrefix(r.Owner.Avatar, "https://avatars.githubusercontent.com/"))) {
+				return false
+			}
+		}
+		return true
+	})
 	if err != nil {
 		return nil, err
 	}
-	if status != http.StatusOK {
-		return nil, fmt.Errorf("GitHub answered %d", status)
-	}
 	list := make([]Listing, 0, len(answer.Items))
 	for _, r := range answer.Items {
+		if !r.Private {
+			publicRepos.Store(strings.ToLower(r.FullName), true)
+		}
 		list = append(list, Listing{
 			Repo:        r.FullName,
 			Name:        ShortName(r.Name),
@@ -76,8 +119,8 @@ func Community(query string, page int) (*CommunityPage, error) {
 			Stars:       r.Stars,
 		})
 	}
-	seen := max(page, 1) * CommunityPerPage
-	more := len(list) == CommunityPerPage && seen < min(answer.Total, communityLimit)
+	seen := max(page, 1) * perPage
+	more := len(list) == perPage && seen < min(answer.Total, communityLimit)
 	return &CommunityPage{Listings: list, More: more}, nil
 }
 
