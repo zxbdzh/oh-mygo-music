@@ -50,6 +50,7 @@ type devicePlan struct {
 	tag                     string
 	dav                     syncRemote
 	diffs                   []ds.Difference
+	reviewSteps             [][]deviceReviewStep
 }
 
 func (p *devicePlan) read(ctx context.Context) error {
@@ -100,6 +101,7 @@ func (p *devicePlan) read(ctx context.Context) error {
 }
 
 func (p *devicePlan) compare() {
+	p.reviewSteps = nil
 	p.local = maps.Clone(p.original)
 	p.remote = maps.Clone(p.cloud.Items)
 	maps.DeleteFunc(p.remote, func(k, v string) bool { return !p.groups.includes(k) })
