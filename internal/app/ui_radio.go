@@ -345,7 +345,9 @@ func (a *app) radioCard(lib *library, compact bool) {
 				play.OnClick(func() {
 					pl.TogglePlay()
 				})
-				iconButton(iconNext, 20, p.text, T("Next")).Key("next").OnClick(func() {
+				next := iconButton(iconNext, 20, p.text, T("Next")).Key("next")
+				a.skipHint(next, false, T("Next"))
+				next.OnClick(func() {
 					pl.Next()
 				})
 			})

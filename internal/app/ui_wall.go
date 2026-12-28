@@ -2246,7 +2246,7 @@ func (a *app) wallBigPlaying(tr *music.Track, pos int, entry uint64, r wallRect,
 			})
 		}
 		ui.Row().Style(style.Gap(max(4, min(20, (r.W-2*pad-3*side-main)/3))), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			a.wallRoundButton("wall-card-prev", iconPrev, side, false, pl.Prev)
+			a.wallRoundButton("wall-card-prev", iconPrev, side, true, pl.Prev)
 			a.wallPlayPause(main, pl)
 			a.wallRoundButton("wall-card-next", iconNext, side, false, pl.Next)
 			more := pressGlass(ui.ButtonBase(), side/2).Key("wall-card-more").Style(style.Width(side), style.Height(side), style.Radius(side/2), style.Background(pal.chip.Alpha(0.9)), style.Align(style.Center), style.Justify(style.Center)).Label(T("More")).FocusRing(false)
@@ -2282,9 +2282,14 @@ func (a *app) wallPlayPause(size float32, pl *player.Player) {
 }
 
 // wallRoundButton 是当前卡两侧的深色圆形按钮。
-func (a *app) wallRoundButton(key string, icon *ui.SVG, size float32, _ bool, act func()) {
+func (a *app) wallRoundButton(key string, icon *ui.SVG, size float32, previous bool, act func()) {
 	pal := a.wallState.pal
 	b := pressGlass(ui.ButtonBase(), size/2).Key(key).Style(style.Width(size), style.Height(size), style.Radius(size/2), style.Background(pal.chip.Alpha(0.9)), style.Align(style.Center), style.Justify(style.Center)).Label(key).FocusRing(false)
+	label := T("Next")
+	if previous {
+		label = T("Previous")
+	}
+	a.skipHint(b, previous, label)
 	wallButtonFace(b, pal.chip.Alpha(0.9))
 	b.Children(func() {
 		ico := float32(20)

@@ -12,6 +12,7 @@ import (
 
 	"mygo-music/internal/local"
 	"mygo-music/internal/music"
+	"mygo-music/internal/player"
 )
 
 const (
@@ -174,8 +175,16 @@ func (a *app) mainView() {
 		ui.Show(a.usesPlayerBar, func() {
 			// 玻璃开关同时影响底栏背景和音量透镜，其他设置变化不应打断拖动。
 			barGlass := ui.NewMemo(func() bool { a.settingsRev.Get(); return a.glassOn(c) })
+			// 插队只更新预览和队列，不能卸载指针下的播控。章节按钮的首尾可用性还依赖队列。
+			feedback := ui.NewMemo(func() player.PlaybackFeedback { a.ps.rev.Get(); return a.pl.Feedback() })
 			ui.Dynamic(func() {
-				a.ps.rev.Get()
+				a.ps.track.Get()
+				a.ps.stream.Get()
+				a.ps.radio.Get()
+				feedback.Get()
+				if a.inAudiobook() {
+					a.ps.queueRev.Get()
+				}
 				a.pageRev.Get() // 音源能力变了，底栏的心形也跟着来去
 				barGlass.Get()
 				a.playerBar()

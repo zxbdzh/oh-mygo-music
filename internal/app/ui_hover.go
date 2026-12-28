@@ -25,6 +25,48 @@ func (a *app) previewPanel(panel ui.Element) {
 	panel.Style(hintSurface(12), s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(8), s.Padding(12))
 }
 
+// 内容在提示真正展开时才取，扫过按钮不加载封面。手动切歌的目标与自然连播不一定相同。
+func (a *app) skipHint(button ui.Element, previous bool, label string) {
+	ui.TooltipBase(button, label, func(panel ui.Element) {
+		a.previewPanel(panel)
+		panel.Style(s.Padding(9, 12, 9, 9))
+		ui.Dynamic(func() {
+			a.ps.queueRev.Get()
+			a.ps.track.Get()
+			a.settingsRev.Get()
+			tr, random := a.pl.SkipPreview(previous)
+			if tr == nil || tr.Unavailable || tr.Name == "" {
+				hint := label
+				if random {
+					hint = Tf("%s · %s", label, T("Reshuffle on Song Change"))
+				}
+				ui.Text(hint).Style(s.FontSize(13))
+				return
+			}
+			ui.Row().Style(s.Width(244), s.Align(s.Center), s.Gap(11)).Children(func() {
+				a.cover(tr.Album.ImageURL, 120, 56, 8).Style(s.NoShrink(true))
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					ui.Row().Style(s.Align(s.Center), s.FontSize(11), s.TextColor(darkPalette.muted)).Children(func() {
+						ui.Text(label)
+						ui.Spacer()
+						if tr.Duration > 0 {
+							ui.Text(clock(tr.Length())).Style(s.FontFeatures("tnum"))
+						}
+					})
+					ui.Text(tr.Name).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(2))
+					by := tr.ArtistNames()
+					if by == "" || a.inAudiobook() {
+						by = tr.Album.Name
+					}
+					if by != "" {
+						ui.Text(by).Style(s.FontSize(12), s.TextColor(darkPalette.muted), s.SingleLine(true))
+					}
+				})
+			})
+		})
+	})
+}
+
 // 常驻叠层只绑定透明度，悬停变化不重建整行，也不遮挡子控件的命中区。
 func fadeLayer(color s.Color, shown func() bool, radius float32) {
 	ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),

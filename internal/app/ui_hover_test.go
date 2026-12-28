@@ -10,8 +10,47 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"mygo-music/internal/i18n"
 	"mygo-music/internal/lyrics"
 )
+
+// 指针停在下一首期间插队，预览要换成插入的歌，点击时才切歌。
+func TestSkipHintFollowsQueue(t *testing.T) {
+	prev := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	t.Cleanup(func() { i18n.SetLanguage(prev) })
+	a := newTestApp()
+	posts(a)
+	tracks := framesTracks(a)
+	// Cue 直接保留切片；限制容量，避免原地插队把测试对照用的第二首也覆盖掉。
+	a.pl.Cue(tracks[:3:3])
+	a.pl.SetLyrics(nil)
+	tt := ui.NewTester(a.view, 880, 580)
+	tt.SetDark(true)
+	settled(tt)
+	point := barButtonBounds(t, tt, T("Next")).Center()
+	tt.MoveTo(point)
+	settled(tt)
+	if !tt.HasText(tracks[1].Name) || a.pl.Current().ID != tracks[0].ID {
+		t.Fatal("preview missing or started playback")
+	}
+	saveHoverFrame(t, tt, "skip-next")
+	a.pl.PlayNext(tracks[5])
+	settled(tt)
+	if !tt.HasText(tracks[5].Name) || tt.HasText(tracks[1].Name) || a.pl.Current().ID != tracks[0].ID {
+		t.Fatalf("inserted track not reflected: current=%s texts=%q", a.pl.Current().ID, tt.Texts())
+	}
+	tt.ClickAt(point)
+	if a.pl.Current().ID != tracks[5].ID {
+		t.Fatal("click did not play the previewed track")
+	}
+	tt.MoveTo(barButtonBounds(t, tt, T("Previous")).Center())
+	settled(tt)
+	if !tt.HasText(tracks[0].Name) {
+		t.Fatal("previous did not preview the original song")
+	}
+	saveHoverFrame(t, tt, "skip-previous")
+}
 
 // 快速扫过红心不展开歌单，停留后可用 Esc 单独收起，切到相邻播控不残留预览。
 func TestHoverPreviewDismissal(t *testing.T) {

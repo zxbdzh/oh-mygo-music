@@ -1758,6 +1758,8 @@ var zhCN = map[string]string{
 	"Rename Playlist":                        "重命名歌单",
 	"Rename…":                                "重命名…",
 	"Repeat":                                 "循环",
+	"Repeat all":                             "列表循环",
+	"Repeat one":                             "单曲循环",
 	"Rescan":                                 "重新扫描",
 	"Rest the pointer here to pause or skip": "指针停在这里，即可暂停、切歌",
 	"Resume":                                 "继续播放",

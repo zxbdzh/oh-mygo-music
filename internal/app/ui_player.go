@@ -696,15 +696,17 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 				a.bookSkip(-15, dim)
 				return
 			}
-			shuffle := dim
+			shuffle, status := dim, T("Off")
 			if enabled {
-				shuffle = on
+				shuffle, status = on, T("On")
 			}
-			barButton(iconButton(iconShuffle, modeSize, shuffle, T("Shuffle"))).Key("shuffle").Disabled(empty).OnClick(func() {
+			barButton(iconButton(iconShuffle, modeSize, shuffle, T("Shuffle"))).Key("shuffle").Tooltip(Tf("%s · %s", T("Shuffle"), status)).Disabled(empty).OnClick(func() {
 				pl.ToggleShuffle()
 			})
 		})
-		barButton(iconButton(iconPrev, skip, color, prev)).Key("prev").Disabled(empty || book && at <= 0).OnClick(func() {
+		back := barButton(iconButton(iconPrev, skip, color, prev)).Key("prev").Disabled(empty || book && at <= 0)
+		a.skipHint(back, true, prev)
+		back.OnClick(func() {
 			a.skipBarCover(-1, pl.Prev)
 		})
 		barButton(playButton(a.ps.playing.Get, size, face)).Key("play").Disabled(empty).Style(
@@ -713,7 +715,9 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 		).OnClick(func() {
 			pl.TogglePlay()
 		})
-		barButton(iconButton(iconNext, skip, color, next)).Key("next").Disabled(empty || book && at+1 >= len(order)).OnClick(func() {
+		forward := barButton(iconButton(iconNext, skip, color, next)).Key("next").Disabled(empty || book && at+1 >= len(order))
+		a.skipHint(forward, false, next)
+		forward.OnClick(func() {
 			a.skipBarCover(1, pl.Next)
 		})
 		ui.DynamicOn(a.ps.repeat.Get, func(mode player.RepeatMode) {
@@ -721,14 +725,14 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 				a.bookSkip(15, dim)
 				return
 			}
-			repeat, ricon := dim, iconRepeat
+			repeat, ricon, hint := dim, iconRepeat, Tf("%s · %s", T("Repeat"), T("Off"))
 			switch mode {
 			case player.RepeatAll:
-				repeat = on
+				repeat, hint = on, T("Repeat all")
 			case player.RepeatOne:
-				repeat, ricon = on, iconRepeat1
+				repeat, ricon, hint = on, iconRepeat1, T("Repeat one")
 			}
-			barButton(iconButton(ricon, modeSize, repeat, T("Repeat"))).Key("repeat").Disabled(empty).OnClick(func() {
+			barButton(iconButton(ricon, modeSize, repeat, T("Repeat"))).Key("repeat").Tooltip(hint).Disabled(empty).OnClick(func() {
 				pl.CycleRepeat()
 			})
 		})
