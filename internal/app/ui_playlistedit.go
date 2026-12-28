@@ -190,9 +190,24 @@ func (a *app) loadMine(lib *library) {
 	}()
 }
 
+// 已保存完整曲目时只更新本地视图，未知详情沿用原来的回源路径。
+func (a *app) finishPlaylistEdit(lib *library, id string, added bool) {
+	if row := lib.membership(id); row.complete() && row.hasTracks() {
+		bump(a.pageRev)
+	} else if added {
+		a.playlistChanged(lib, id)
+	} else {
+		a.loadMine(lib)
+	}
+}
+
 // playlistChanged forgets what was loaded of playlist id, which its source
 // changed: loaded anew if shown, and the sidebar's covers with it.
 func (a *app) playlistChanged(lib *library, id string) {
+	// 未知曲目集合的外部写入不能再从旧详情恢复。
+	if lib.membership(id) != nil {
+		a.saveMembership(lib, id, &playlistMembership{Total: -1})
+	}
 	delete(lib.playlists, id)
 	if a.route.page == pagePlaylist && a.route.src == lib.id && a.route.id == id {
 		a.loadPlaylist(lib, id, false)
@@ -424,9 +439,9 @@ func (a *app) enqueueSong(lib *library, pid string, tr *music.Track, check bool,
 	j.finish = func(err error) {
 		if err == nil {
 			a.sourceResult(lib, "Add to Playlist", nil)
-			a.confirmPlaylistMember(lib, pid, track.ID, true)
+			a.confirmPlaylistMembers(lib, pid, map[string]bool{track.ID: true}, true, track)
 			a.rememberPlaylistAdd(lib, pid)
-			a.playlistChanged(lib, pid)
+			a.finishPlaylistEdit(lib, pid, true)
 		} else if j.unconfirmed {
 			a.actionFailed(lib, err, T("Couldn't verify the playlist. Check the collection queue."), "Check Playlist")
 		} else {
@@ -481,9 +496,7 @@ func (a *app) removeFromThen(lib *library, pid string, tr *music.Track, removed 
 			if removed != nil {
 				removed()
 			}
-			// The songs listed are right: only the sidebar's covers may
-			// have changed.
-			a.loadMine(lib)
+			a.finishPlaylistEdit(lib, pid, false)
 		})
 	}()
 }
@@ -530,7 +543,7 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 			a.collections.batchLib = nil
 			defer a.pumpCollections()
 			if succeeded > 0 && current {
-				a.confirmPlaylistMembers(lib, pid, changed, !remove)
+				a.confirmPlaylistMembers(lib, pid, changed, !remove, tracks...)
 				if remove {
 					// 只删除服务端确认成功的项，失败项保持原位，不用旧快照覆盖后来编辑。
 					if pl := lib.playlists[pid]; pl != nil {
@@ -539,11 +552,10 @@ func (a *app) batchPlaylistTracks(lib *library, pid string, tracks []music.Track
 						pl.TrackCount = max(pl.TrackCount, before) - (before - len(pl.Tracks))
 						bump(a.pageRev)
 					}
-					a.loadMine(lib)
 				} else {
 					a.rememberPlaylistAdd(lib, pid)
-					a.playlistChanged(lib, pid)
 				}
+				a.finishPlaylistEdit(lib, pid, !remove)
 			}
 			message := Tf("Added to playlist: %d succeeded, %d failed", succeeded, failed)
 			if remove {
@@ -640,6 +652,9 @@ func (a *app) moveTrack(lib *library, pid string, tr *music.Track, by int) {
 				a.actionFailed(lib, err, T("Couldn't move the song. Try again later."), "Move Playlist Track")
 			} else {
 				a.sourceResult(lib, "Move Playlist Track", nil)
+				if lib.playlists[pid] == pl && sameList(pl.Tracks, moved) {
+					a.indexPlaylistDetail(lib, pl)
+				}
 			}
 		})
 	}()

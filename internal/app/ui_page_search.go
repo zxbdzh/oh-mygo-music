@@ -341,6 +341,9 @@ func (a *app) searchMoreIfNeeded(pl *music.Playlist, s *localSearchState) {
 // loadMorePlaylistTracks 拉歌单的下一批歌，追加进歌单缓存，查找栏这一帧
 // 的过滤会自然带上它们。重复的 ID 丢掉，防音源 offset 不准时反复追加。
 func (a *app) loadMorePlaylistTracks(pl *music.Playlist, s *localSearchState) {
+	if idx := a.library.locations; idx != nil && idx.fetching == pl.ID {
+		return
+	}
 	if s.loadingMore {
 		return
 	}

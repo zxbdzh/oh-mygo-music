@@ -217,6 +217,9 @@ func TestPlaylistFrame(t *testing.T) {
 	tt.SetDark(false)
 	settled(tt)
 	saveFrame(t, dir, "playlist-compact.png", tt.Image())
+	// 窄窗的侧栏只能露出第一张歌单，先滚到第二行再打开菜单。
+	tt.Scroll(ui.Point{X: 80, Y: 300}, 0, 120)
+	settled(tt)
 	if err := tt.RightClick("Focus"); err != nil {
 		t.Fatal(err)
 	}

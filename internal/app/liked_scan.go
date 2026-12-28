@@ -339,12 +339,19 @@ func (a *app) loadLikedRefreshPage(lib *library) {
 				c.refreshTotal = page.Total
 			}
 			more := page.More && len(page.Tracks) > 0
+			// 仅自动增量刷新可以提前结束；顺序、总数或账号不匹配就沿用原来的完整扫描。
+			if more && c.growthTotal > 0 && (total == 0 || total == c.growthTotal) && len(c.refreshOverrides) == 0 {
+				if merged := mergePlaylistGrowth(lib.likedList, tracks, c.growthTotal); merged != nil {
+					c.refreshTracks, more = merged, false
+				}
+			}
 			if more {
 				a.saveLikedCache(lib)
 				a.finishLikedPage(lib, true)
 				return
 			}
 			a.endRefresh("liked:" + lib.id)
+			c.growthTotal = 0
 			old := lib.likedList
 			lib.likedList = applyLikedOverrides(old, c.refreshTracks, c.refreshOverrides)
 			lib.likedPaged = paged{loaded: true, total: len(lib.likedList)}

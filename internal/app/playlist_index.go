@@ -19,6 +19,7 @@ import (
 // Offset 是音源已返回的行数，不是去重后的 ID 数。只在读完后才能确认某首歌不在歌单里。
 type playlistMembership struct {
 	Pending       *playlistMembership `json:"pending,omitempty"`
+	Tracks        []music.Track       `json:"tracks,omitempty"`
 	IDs           map[string]bool
 	Offset, Total int
 	Summary       int // 上次侧栏给出的数量；有些音源不给或与详情统计口径不同。
@@ -33,6 +34,10 @@ type playlistIndex struct {
 	busy     bool
 	failed   map[string]bool
 	refresh  map[string]bool
+	opened   map[string]bool // 用户打开过的歌单才主动补齐详情，包括收藏的歌单。
+	full     map[string]bool // 手动刷新不能提前拼接旧页。
+	deferred map[string]bool // 正在读盘的歌单：是否需要在读取完成后播放。
+	fetching string
 	pending  []playlistCheck
 	err      error
 }
@@ -64,7 +69,19 @@ func (a *app) saveMembership(lib *library, pid string, row *playlistMembership) 
 	if dir == "" {
 		return
 	}
-	a.writePlaylistCache(membershipPath(dir, pid), func() ([]byte, error) { return json.Marshal(row) })
+	a.writePlaylistCache(membershipPath(dir, pid), func() ([]byte, error) {
+		if row == nil {
+			return json.Marshal(nil)
+		}
+		snapshot := *row
+		snapshot.Tracks = cachedTracks(row.Tracks)
+		if row.Pending != nil {
+			pending := *row.Pending
+			pending.Tracks = cachedTracks(pending.Tracks)
+			snapshot.Pending = &pending
+		}
+		return json.Marshal(snapshot)
+	})
 }
 
 func (a *app) writePlaylistCache(path string, encode func() ([]byte, error)) {
@@ -90,14 +107,18 @@ func (a *app) preparePlaylistIndex(lib *library) *playlistIndex {
 	if idx := lib.locations; idx != nil && idx.listener == lib.listener() {
 		return idx
 	}
-	idx := &playlistIndex{listener: lib.listener(), rows: make(map[string]*playlistMembership)}
+	idx := &playlistIndex{
+		listener: lib.listener(), rows: make(map[string]*playlistMembership),
+		opened: make(map[string]bool), full: make(map[string]bool), deferred: make(map[string]bool),
+		refresh: make(map[string]bool),
+	}
 	lib.locations = idx
 	dir := a.playlistIndexDir(lib)
-	if dir == "" || len(lib.mine) == 0 {
+	if dir == "" || len(lib.mine)+len(lib.saved) == 0 {
 		return idx
 	}
 	var ids []string
-	for _, pl := range lib.mine {
+	for _, pl := range slices.Concat(lib.mine, lib.saved) {
 		if !pl.Fixed {
 			ids = append(ids, pl.ID)
 		}
@@ -130,6 +151,13 @@ func (a *app) preparePlaylistIndex(lib *library) *playlistIndex {
 					idx.rows[pid] = row
 				}
 			}
+			for pid, play := range idx.deferred {
+				delete(idx.deferred, pid)
+				delete(lib.loadingPl, pid)
+				if lib.playlistSummary(pid) != nil {
+					a.loadPlaylist(lib, pid, play)
+				}
+			}
 			a.syncPlaylistIndex(lib)
 			bump(lib.membersRev)
 		})
@@ -138,12 +166,15 @@ func (a *app) preparePlaylistIndex(lib *library) *playlistIndex {
 }
 
 func (a *app) syncPlaylistIndex(lib *library) {
-	if !lib.can("playlist") || !lib.can("addToPlaylist") || lib.signedOut() || lib.accountUnknown() || !lib.mineLoaded && len(lib.mine) == 0 {
+	if !lib.can("playlist") || lib.signedOut() || lib.accountUnknown() || !lib.mineLoaded && len(lib.mine)+len(lib.saved) == 0 {
 		return
 	}
 	idx := a.preparePlaylistIndex(lib)
-	for _, pl := range lib.mine {
+	for _, pl := range slices.Concat(lib.mine, lib.saved) {
 		row := idx.rows[pl.ID]
+		if pl.Fixed {
+			continue
+		}
 		if row != nil && row.Total == pl.TrackCount && row.Summary != pl.TrackCount {
 			updated := *row
 			updated.Summary = pl.TrackCount
@@ -151,15 +182,12 @@ func (a *app) syncPlaylistIndex(lib *library) {
 		}
 		if row != nil && row.Total >= 0 && row.Summary != pl.TrackCount && row.Total != pl.TrackCount {
 			// 数量变化先标记过期，完整旧版继续展示，新一轮从首屏开始。
-			if idx.refresh == nil {
-				idx.refresh = make(map[string]bool)
-			}
 			if row.Pending == nil || row.Pending.Summary != pl.TrackCount {
 				idx.refresh[pl.ID] = true
 			}
 		}
 	}
-	if lib.indexWanted && !idx.loading && !idx.busy && idx.err == nil {
+	if (lib.indexWanted || len(idx.opened) > 0) && !idx.loading && !idx.busy && idx.err == nil {
 		a.checkPlaylistIndex(lib, false)
 	}
 }
@@ -169,7 +197,7 @@ func (a *app) confirmPlaylistMember(lib *library, pid, id string, added bool) {
 }
 
 // 一批只复制和写入一次，避免每成功一首就重写整个大歌单。
-func (a *app) confirmPlaylistMembers(lib *library, pid string, ids map[string]bool, added bool) {
+func (a *app) confirmPlaylistMembers(lib *library, pid string, ids map[string]bool, added bool, tracks ...music.Track) {
 	if len(ids) == 0 {
 		return
 	}
@@ -187,9 +215,6 @@ func (a *app) confirmPlaylistMembers(lib *library, pid string, ids map[string]bo
 	next := *row
 	if row.Pending != nil || lib.locations.refresh[pid] {
 		// 本机操作使暂存偏移失效，禁止旧页覆盖新写入。
-		if lib.locations.refresh == nil {
-			lib.locations.refresh = make(map[string]bool)
-		}
 		lib.locations.refresh[pid] = true
 	}
 	next.Pending = nil
@@ -203,8 +228,30 @@ func (a *app) confirmPlaylistMembers(lib *library, pid string, ids map[string]bo
 			next.Total--
 		}
 	}
+	if row.hasTracks() {
+		next.Tracks = slices.Clone(row.Tracks)
+		if added {
+			seen := maps.Clone(row.IDs)
+			for _, tr := range tracks {
+				if ids[tr.ID] && !seen[tr.ID] {
+					next.Tracks = append(next.Tracks, tr)
+					seen[tr.ID] = true
+				}
+			}
+		} else {
+			next.Tracks = slices.DeleteFunc(next.Tracks, func(tr music.Track) bool { return ids[tr.ID] })
+		}
+	}
+	// 侧栏可能尚未返回本次写入；Total 是预期值，Summary 保留上次云端值直至回执追上。
+	if item := lib.playlistSummary(pid); item != nil && item.TrackCount == row.Total {
+		item.TrackCount = next.Total
+	}
 	next.Offset = next.Total
 	a.saveMembership(lib, pid, &next)
+	if added && lib.playlists[pid] != nil && next.hasTracks() {
+		lib.locations.opened[pid] = true
+		a.showIndexedPlaylist(lib, pid, &next)
+	}
 }
 
 // 已发布给磁盘线程的行不再修改；翻页和本机增删都创建下一份快照。
@@ -212,11 +259,15 @@ func membershipPage(lib *library, before *playlistMembership, tracks []music.Tra
 	row := &playlistMembership{IDs: make(map[string]bool, len(tracks)), Total: total, Summary: summary}
 	if before != nil {
 		row.IDs = maps.Clone(before.IDs)
+		row.Tracks = slices.Clone(before.Tracks)
 		row.Offset = before.Offset
 	}
 	row.Offset += len(tracks)
 	for _, tr := range tracks {
 		if tr.ID != "" && (tr.Source == "" || tr.Source == lib.id) {
+			if !row.IDs[tr.ID] {
+				row.Tracks = append(row.Tracks, tr)
+			}
 			row.IDs[tr.ID] = true
 		}
 	}
@@ -226,14 +277,14 @@ func membershipPage(lib *library, before *playlistMembership, tracks []music.Tra
 // 看过的歌单详情也可直接供选择器使用，不能用一张旧首屏盖掉已读完的后续页。
 func (a *app) indexPlaylistDetail(lib *library, pl *music.Playlist) {
 	lib.reconcileMembers(pl)
-	for _, item := range lib.mine {
+	for _, item := range slices.Concat(lib.mine, lib.saved) {
 		if item.ID != pl.ID || item.Fixed {
 			continue
 		}
 		a.preparePlaylistIndex(lib)
 		total := max(len(pl.Tracks), pl.TrackCount)
 		old := lib.membership(pl.ID)
-		if len(pl.Tracks) < total && old != nil && old.Total == total && old.Offset >= len(pl.Tracks) {
+		if len(pl.Tracks) < total && old.hasTracks() && old.Total == total && old.Offset >= len(pl.Tracks) {
 			match := true
 			for _, tr := range pl.Tracks {
 				if !old.IDs[tr.ID] {
@@ -322,7 +373,7 @@ func (a *app) playlistScanStatus(lib *library) {
 		return
 	}
 	done, total := 0, 0
-	for _, pl := range lib.mine {
+	for _, pl := range idx.targets(lib) {
 		if !pl.Fixed {
 			total++
 			if row := idx.rows[pl.ID]; row.complete() && row.Pending == nil && !idx.failed[pl.ID] && !idx.refresh[pl.ID] {
@@ -344,23 +395,21 @@ func (a *app) checkPlaylistIndex(lib *library, force bool) {
 		return
 	}
 	if force {
-		idx.refresh = make(map[string]bool)
+		lib.indexWanted = true
 		lib.scans[scanPlaylists].retried = false
 	}
-	for _, pl := range lib.mine {
+	for _, pl := range idx.targets(lib) {
 		if pl.Fixed || pl.ID == "" {
 			continue
 		}
 		if force {
 			idx.refresh[pl.ID] = true
+			idx.full[pl.ID] = true
 		} else if idx.rows[pl.ID] == nil {
 			if detail := lib.playlists[pl.ID]; detail != nil && (pl.TrackCount == 0 || pl.TrackCount == max(detail.TrackCount, len(detail.Tracks))) {
 				a.indexPlaylistDetail(lib, detail)
 			}
 		}
-	}
-	if idx.refresh == nil {
-		idx.refresh = make(map[string]bool)
 	}
 	idx.busy = true
 	idx.failed, idx.err = make(map[string]bool), nil
@@ -371,7 +420,7 @@ func (a *app) nextPlaylistCheck(lib *library) {
 	idx := lib.locations
 	var target *music.Playlist
 	for _, q := range slices.Clone(idx.pending) {
-		if idx.failed[q.pid] {
+		if idx.failed[q.pid] || lib.loadingPl[q.pid] {
 			continue
 		}
 		if !writableTarget(lib, q.pid) {
@@ -394,16 +443,18 @@ func (a *app) nextPlaylistCheck(lib *library) {
 		}
 	}
 	if target == nil && !a.scanPaused(lib, scanPlaylists) {
-		for i := range lib.mine {
-			pl := &lib.mine[i]
+		for _, item := range idx.targets(lib) {
+			pl := &item
 			row := idx.rows[pl.ID]
-			if !pl.Fixed && pl.ID != "" && !idx.failed[pl.ID] && (idx.refresh[pl.ID] || !row.complete() || row.Pending != nil) {
+			if !lib.loadingPl[pl.ID] && !idx.failed[pl.ID] && (idx.refresh[pl.ID] || !row.complete() || row.Pending != nil) {
 				target = pl
 				break
 			}
 		}
 	}
+
 	idx.busy = target != nil
+	idx.fetching = ""
 	// 信号可能同步重建选择器，必须先结算 busy 才能恢复刷新按钮。
 	bump(lib.membersRev)
 	a.playlistScanStatus(lib)
@@ -411,6 +462,8 @@ func (a *app) nextPlaylistCheck(lib *library) {
 		return
 	}
 	pid, summary, epoch := target.ID, target.TrackCount, lib.pageEpoch
+	idx.fetching = pid
+	automatic := !idx.full[pid]
 	previous := idx.rows[pid]
 	before := previous
 	if idx.refresh[pid] || before != nil && before.Total < 0 {
@@ -442,6 +495,16 @@ func (a *app) nextPlaylistCheck(lib *library) {
 		if row != nil && before != nil && len(row.IDs) == len(before.IDs) {
 			row = nil // 音源重复返回同一页时不能越过未检查的偏移。
 		}
+		if automatic && previous.complete() && previous.hasTracks() && row != nil && !row.complete() && row.Total == summary && row.Total > previous.Total && row.Offset == len(row.Tracks) && more {
+			merged := mergePlaylistGrowth(previous.Tracks, row.Tracks, summary)
+			if merged == nil && before == nil && paged {
+				merged = playlistTailGrowth(pager, pid, previous.Tracks, row.Tracks, summary)
+			}
+			if merged != nil {
+				row = membershipPage(lib, nil, merged, summary, summary)
+				more = false
+			}
+		}
 		if before != nil && row.complete() && more {
 			// 总数比实际分页小，不能用冲突的结果证明未收藏。
 			row = nil
@@ -456,7 +519,7 @@ func (a *app) nextPlaylistCheck(lib *library) {
 				idx.busy = false
 				return
 			}
-			if writableTarget(lib, pid) && previous == idx.rows[pid] {
+			if lib.playlistSummary(pid) != nil && previous == idx.rows[pid] && !(automatic && idx.full[pid]) {
 				if row != nil {
 					delete(idx.refresh, pid)
 					if previous.complete() && !row.complete() {
@@ -466,12 +529,20 @@ func (a *app) nextPlaylistCheck(lib *library) {
 						a.saveMembership(lib, pid, &old)
 					} else {
 						a.saveMembership(lib, pid, row)
+						a.showIndexedPlaylist(lib, pid, row)
 					}
 				}
 				if row.complete() {
+					delete(idx.full, pid)
 					delete(lib.plMembers, pid)
 				}
 				if err != nil {
+					if _, waiting := idx.deferred[pid]; waiting {
+						delete(idx.deferred, pid)
+						delete(lib.loadingPl, pid)
+						lib.plErr[pid] = T("Couldn't load this playlist")
+						bump(a.pageRev)
+					}
 					idx.failed[pid] = true
 					if idx.err == nil || collectionOffline(err) {
 						idx.err = err
@@ -483,6 +554,7 @@ func (a *app) nextPlaylistCheck(lib *library) {
 					}
 					if collectionOffline(err) {
 						idx.busy = false
+						idx.fetching = ""
 						bump(lib.membersRev)
 						a.playlistScanStatus(lib)
 						return

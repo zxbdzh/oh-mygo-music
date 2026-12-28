@@ -42,7 +42,9 @@ func (a *app) setScanPaused(lib *library, kind collectionScanKind, paused bool) 
 
 func (a *app) controlCollectionScan(lib *library, kind collectionScanKind, paused bool) {
 	if kind == scanPlaylists {
-		lib.indexWanted = true
+		if lib.locations == nil || len(lib.locations.opened) == 0 {
+			lib.indexWanted = true
+		}
 		if paused {
 			a.playlistScanStatus(lib)
 		} else {

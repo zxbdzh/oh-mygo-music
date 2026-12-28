@@ -664,6 +664,7 @@ func (a *app) likedPage() {
 					}
 					if !lib.likedFresh && !lib.likedPaged.loading && a.beginRefresh(key) {
 						lib.likedAt = time.Time{}
+						lib.likedCache.growthTotal = 0
 						a.freshenLiked(lib)
 					}
 				})

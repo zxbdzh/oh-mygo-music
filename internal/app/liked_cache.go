@@ -36,6 +36,7 @@ type likedCache struct {
 	tried, reading, requested bool
 	ready, stale              bool
 	fixed                     map[string]int
+	growthTotal               int // 自动检测到的新增总数；手动刷新始终完整读取。
 	waiting                   []string
 	scanActive                bool
 	scanPaused                bool
@@ -79,6 +80,21 @@ func (a *app) checkLikedCounts(lib *library) {
 		c.fixed = counts
 		a.saveLikedCache(lib)
 	} else if !maps.Equal(c.fixed, counts) {
+		c.growthTotal = 0
+		if len(counts) == 1 && len(c.fixed) == 1 && !lib.likedPaged.more && !c.refreshPending {
+			for id, total := range counts {
+				previous, same := c.fixed[id]
+				if same && total == len(lib.likedList) && lib.likedPaged.total == total {
+					// 本机确认的红心已经改变了缓存长度，摘要追上时只推进基线。
+					c.fixed, c.stale = counts, false
+					a.saveLikedCache(lib)
+					return
+				}
+				if same && total > len(lib.likedList) && previous <= len(lib.likedList) {
+					c.growthTotal = total
+				}
+			}
+		}
 		c.stale = true
 		if a.library == lib && a.route.page == pageLiked && c.scanErr == nil {
 			a.freshenLiked(lib)
@@ -92,6 +108,21 @@ func likedPublicURL(raw string) string {
 		return ""
 	}
 	return sharecard.PageURL(raw)
+}
+
+func cachedTracks(tracks []music.Track) []music.Track {
+	tracks = slices.Clone(tracks)
+	for i := range tracks {
+		tr := &tracks[i]
+		tr.URL, tr.Album.ImageURL = likedPublicURL(tr.URL), likedPublicURL(tr.Album.ImageURL)
+		tr.Artists, tr.Album.Artists = slices.Clone(tr.Artists), slices.Clone(tr.Album.Artists)
+		for _, artists := range [][]music.Artist{tr.Artists, tr.Album.Artists} {
+			for j := range artists {
+				artists[j].ImageURL = likedPublicURL(artists[j].ImageURL)
+			}
+		}
+	}
+	return tracks
 }
 
 func (a *app) saveLikedCache(lib *library) {
@@ -121,27 +152,13 @@ func (a *app) saveLikedCache(lib *library) {
 		RefreshOverrides: maps.Clone(c.refreshOverrides),
 	}
 	a.writePlaylistCache(filepath.Join(dir, "liked.json"), func() ([]byte, error) {
-		sanitize := func(tracks []music.Track) []music.Track {
-			tracks = slices.Clone(tracks)
-			for i := range tracks {
-				tr := &tracks[i]
-				tr.URL, tr.Album.ImageURL = likedPublicURL(tr.URL), likedPublicURL(tr.Album.ImageURL)
-				tr.Artists, tr.Album.Artists = slices.Clone(tr.Artists), slices.Clone(tr.Album.Artists)
-				for _, artists := range [][]music.Artist{tr.Artists, tr.Album.Artists} {
-					for j := range artists {
-						artists[j].ImageURL = likedPublicURL(artists[j].ImageURL)
-					}
-				}
-			}
-			return tracks
-		}
-		snapshot.Tracks = sanitize(snapshot.Tracks)
+		snapshot.Tracks = cachedTracks(snapshot.Tracks)
 		if snapshot.Tracks == nil {
 			snapshot.Tracks = []music.Track{}
 		}
-		snapshot.RefreshTracks = sanitize(snapshot.RefreshTracks)
+		snapshot.RefreshTracks = cachedTracks(snapshot.RefreshTracks)
 		for id, override := range snapshot.RefreshOverrides {
-			clean := sanitize([]music.Track{override.Track})
+			clean := cachedTracks([]music.Track{override.Track})
 			if len(clean) > 0 {
 				override.Track = clean[0]
 				snapshot.RefreshOverrides[id] = override

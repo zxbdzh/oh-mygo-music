@@ -287,6 +287,7 @@ func (a *app) sendLike(lib *library, id string, write *likeWrite) {
 // likedChanged shows on the liked songs' page what was liked or unliked.
 func (a *app) likedChanged(lib *library, tr music.Track, like bool) {
 	lib.likeChecked[tr.ID] = time.Now()
+	lib.likedCache.growthTotal = 0
 	if lib.likedCache.refreshPending || lib.likedPaged.more {
 		lib.likedCache.refreshPending = true
 		if lib.likedCache.refreshOverrides == nil {

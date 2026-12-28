@@ -585,6 +585,18 @@ func (a *app) queuePlaylistItem(m *ui.Menu, lib *library, id string) {
 func (a *app) playlistMenu(m *ui.Menu, pl *music.Playlist) {
 	id := pl.ID
 	a.queuePlaylistItem(m, a.library, id)
+	lib := a.library
+	if lib.playlistSummary(id) != nil && lib.listener() != "" && lib.can("playlist") {
+		epoch, who := lib.pageEpoch, lib.listener()
+		m.Item(T("Refresh")).Icon(menuIcon(iconRefresh)).OnClick(func() {
+			if lib != a.library || !a.libraryCurrent(lib, epoch) || lib.listener() != who || lib.playlistSummary(id) == nil {
+				return
+			}
+			idx := a.preparePlaylistIndex(lib)
+			idx.opened[id], idx.refresh[id], idx.full[id] = true, true, true
+			a.checkPlaylistIndex(lib, false)
+		})
+	}
 	if loaded := a.playlists[id]; a.extendedAI && loaded != nil && len(loaded.Tracks) > 0 && !isBooks(a.library) {
 		m.Item(T("Organize with AI…")).Icon(menuIcon(iconSparkles)).OnClick(func() { a.openOrganizer(loaded) })
 	}

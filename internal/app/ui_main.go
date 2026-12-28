@@ -1208,6 +1208,9 @@ const listsFresh = 30 * time.Second
 // loadPlaylist loads a playlist's page, and plays it once it has, if thenPlay.
 // Loaded a while ago, it shows as it was while it's asked for anew.
 func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
+	if a.openIndexedPlaylist(lib, id, thenPlay) {
+		return
+	}
 	if pl := lib.playlists[id]; pl != nil {
 		if thenPlay {
 			a.playQueueFromRoute(route{page: pagePlaylist, src: lib.id, id: id}, pl.Name, pl.Tracks, firstPlayable(pl.Tracks))
@@ -1233,13 +1236,20 @@ func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 			}
 			defer bump(a.pageRev)
 			delete(lib.loadingPl, id)
+			if err == nil && pl.ID != "" && pl.ID != id {
+				err = errNoAnswer
+			}
 			if err != nil {
 				lib.plErr[id] = a.problem(lib, err, T("Couldn't load this playlist"), "Playlist")
 				return
 			}
 			a.sourceResult(lib, "Playlist", err)
+			pl.ID = id
 			lib.playlists[id], lib.plAt[id] = pl, at
 			a.indexPlaylistDetail(lib, pl)
+			if idx := lib.locations; idx != nil && idx.opened[id] && !idx.busy && (len(pl.Tracks) < pl.TrackCount || len(idx.pending) > 0) {
+				a.checkPlaylistIndex(lib, false)
+			}
 			if thenPlay {
 				a.playQueueFromRoute(route{page: pagePlaylist, src: lib.id, id: id}, pl.Name, pl.Tracks, firstPlayable(pl.Tracks))
 			}
