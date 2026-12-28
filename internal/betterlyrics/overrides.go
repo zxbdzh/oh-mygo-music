@@ -215,7 +215,12 @@ func (items PortableOverrides) Valid() bool {
 
 // MergePortable 与手动换词共用写锁。设置落盘失败时，在释放锁之前恢复原覆盖库。
 func (s *OverrideStore) MergePortable(items PortableOverrides, replace bool, save func() error) error {
-	if len(items) == 0 {
+	return s.SyncPortable(items, replace, nil, save)
+}
+
+// SyncPortable 只删除明确参与此次合并的在线覆盖，本地歌词不参与同步。
+func (s *OverrideStore) SyncPortable(items PortableOverrides, replace bool, removed []string, save func() error) error {
+	if len(items) == 0 && len(removed) == 0 {
 		return save()
 	}
 	if s == nil || !items.Valid() {
@@ -226,6 +231,12 @@ func (s *OverrideStore) MergePortable(items PortableOverrides, replace bool, sav
 	before := s.items
 	next := maps.Clone(before)
 	changed := false
+	for _, k := range removed {
+		if old, ok := next[k]; ok && old.SongKey.Source != "local" {
+			delete(next, k)
+			changed = true
+		}
+	}
 	for k, item := range items {
 		if _, exists := before[k]; !exists || replace {
 			item.Lyrics = cloneSourceLyrics(item.Lyrics)

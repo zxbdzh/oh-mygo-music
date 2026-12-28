@@ -514,7 +514,7 @@ type app struct {
 	pluginQuery           *ui.Signal[string]
 	settingsPage          string // the settings' page that shows
 	settingsQuery         string // what's searched for in the settings
-	layoutTab              int
+	layoutTab             int
 	backup                backupState
 	settingsSearchFocus   bool
 	settingsSearchBox     ui.Element
@@ -614,6 +614,7 @@ type app struct {
 	lyricLayersOpen   *ui.Signal[bool]
 	mvLogin           mvLoginState
 	mvAccount         string
+	mvID              int64
 	// mvAutoTried 记住哪些歌已经自动匹配过，失败也不每帧重搜。
 	mvAutoTried map[string]bool
 	// mvAutoNone 记住哪些歌自动匹配试过但没搜到，MV 页据此说明原因。
@@ -851,6 +852,13 @@ func (a *app) enabledChanged() {
 			continue
 		}
 		a.libs = append(a.libs, lib)
+	}
+	if len(a.settings.SourceOrder) > 0 {
+		rank := map[string]int{}
+		for i, id := range a.settings.SourceOrder {
+			rank[id] = i - len(a.settings.SourceOrder)
+		}
+		slices.SortStableFunc(a.libs, func(x, y *library) int { return rank[x.id] - rank[y.id] })
 	}
 	if len(a.libs) == 0 && len(a.allLibs) > 0 {
 		a.libs = a.allLibs[:1]

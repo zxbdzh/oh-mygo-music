@@ -74,6 +74,7 @@ func (a *app) refreshMVAccount() {
 		a.post(func() {
 			if a.mvCredential == cookie {
 				a.mvAccount = account.Name
+				a.mvID = account.MID
 				a.mvLogin.account = account.Name
 				bump(a.settingsRev)
 			}
@@ -206,6 +207,11 @@ func (a *app) finishMVLogin(cookie string) {
 func (a *app) saveMVLogin(cookie string, account mv.Account) {
 	a.mvCredential = cookie
 	a.mvAccount = account.Name
+	a.mvID = account.MID
+	if a.settings.MVSyncSignedOut {
+		a.settings.MVSyncSignedOut = false
+		a.settings.save()
+	}
 	a.mvFromPlugin = false
 	ensureSignal(&a.mvLogin.open).Set(false)
 	bump(a.settingsRev)
@@ -230,6 +236,9 @@ func (a *app) mvSignOutLabel() string {
 }
 
 func (a *app) signOutMV() {
+	a.mvID = 0
+	a.settings.MVSyncSignedOut = true
+	a.settings.save()
 	if a.mvLogin.cancel != nil {
 		a.mvLogin.cancel()
 	}

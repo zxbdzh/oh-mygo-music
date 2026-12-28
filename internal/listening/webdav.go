@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"mygo-music/internal/i18n"
 	"mygo-music/internal/credential"
+	"mygo-music/internal/i18n"
 )
 
 const Source = "fanqie-novel"
@@ -108,6 +108,19 @@ func (c Config) Binding() string {
 }
 
 func (c Config) target() string { return "OhMyGoMusic/listening/" + c.Binding() }
+
+// SavedPassword 只复用本机已保存的连接，不改变听书目录或同步开关。
+func (c Config) SavedPassword() (string, error) {
+	safe, err := c.Normalize()
+	if err != nil || safe != c {
+		return "", errors.New("请先保存听书 WebDAV 连接")
+	}
+	pass, ok, err := credential.Get(c.target())
+	if err != nil || !ok || pass == "" {
+		return "", errors.New("请重新输入 WebDAV 密码")
+	}
+	return pass, nil
+}
 
 func (c Config) Store(password string) error {
 	if password == "" {

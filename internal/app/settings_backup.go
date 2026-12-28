@@ -305,7 +305,10 @@ func mergeSongSettings[T any](current, incoming map[string]T, replace bool) map[
 
 // 从确认时的设置合并，预览期间修改的其它分组和设备配置不回退。
 func (a *app) restoreBackup(b settingsBackup, replace bool) error {
-	next := a.settings
+	return a.applyBackup(b, replace, a.settings, nil)
+}
+
+func (a *app) applyBackup(b settingsBackup, replace bool, next settings, removed []string) error {
 	if p := b.Preferences; p != nil {
 		// 偏好字段与 settings 共用 JSON 名，显式 false 和零值也须覆盖。
 		data, err := json.Marshal(p)
@@ -327,7 +330,7 @@ func (a *app) restoreBackup(b settingsBackup, replace bool) error {
 		next.SongLyricsOffsets = mergeSongSettings(next.SongLyricsOffsets, songs.Offsets, replace)
 		overrides = songs.Overrides
 	}
-	save := func() error { return a.betterLyricsOverrides.MergePortable(overrides, replace, next.save) }
+	save := func() error { return a.betterLyricsOverrides.SyncPortable(overrides, replace, removed, next.save) }
 	var err error
 	if b.Preferences != nil && a.globalShortcuts != nil && a.globalShortcuts.registrar != nil {
 		err = a.globalShortcuts.apply(*next.Shortcuts, false, func(cfg shortcutConfig) error { next.Shortcuts = &cfg; return save() })
@@ -355,7 +358,7 @@ func (a *app) restoreBackup(b settingsBackup, replace bool) error {
 	if b.Preferences != nil || b.Songs != nil {
 		bump(a.ps.lyricsRev)
 		bump(ensureSignal(&a.lyricBatch.rev))
-		if a.pl.Current() != nil && (len(overrides) > 0 || old.AutoMatchLyrics != next.AutoMatchLyrics) {
+		if a.pl != nil && a.pl.Current() != nil && (len(overrides)+len(removed) > 0 || old.AutoMatchLyrics != next.AutoMatchLyrics) {
 			a.reloadMatchedLyrics()
 		}
 	}
