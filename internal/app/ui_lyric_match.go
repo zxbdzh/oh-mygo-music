@@ -105,9 +105,10 @@ func (a *app) lyricMatchContent(d *lyricMatchState, p palette) {
 	if len(d.lines) == 0 && len(d.tracks) == 0 && status == "" {
 		status = T("Choose a source and search to preview lyrics.")
 	}
-	container := ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Gap(14))
+	// Row 默认垂直居中，长列表会按内容高度越过搜索栏和操作栏。
+	container := ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch), s.Gap(14))
 	if d.center != nil {
-		container.Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(10))
+		container.Style(s.Direction(s.Vertical), s.Gap(10))
 	}
 	container.Children(func() {
 		if len(d.tracks) > 0 {

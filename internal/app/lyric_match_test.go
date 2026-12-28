@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -145,6 +146,44 @@ func TestLyricMatchRejectsLateResults(t *testing.T) {
 	}
 }
 
+// 长候选和双语预览曾撑出弹窗，滚轮应只移动指针所在一栏。
+func TestLyricMatchLongLists(t *testing.T) {
+	a, _ := lyricMatchApp(t)
+	a.openLyricMatch(a.pl.Current())
+	d := a.lyricMatch
+	d.reset(a.library)
+	d.selected = 0
+	d.preview = &music.Lyrics{}
+	for i := range 30 {
+		d.tracks = append(d.tracks, song(fmt.Sprint(i), fmt.Sprintf("长街的雨 (Live %d)", i), "小满"))
+		d.preview.Lines = append(d.preview.Lines, music.LyricLine{Start: int64(i * 3000), Text: fmt.Sprintf("预览第 %d 行", i), Translation: "Translation"})
+	}
+	d.lines = lyrics.FromSource(d.preview)
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	locate := func(label string) ui.Point {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %q", label)
+		}
+		return r.Center()
+	}
+	track, line := d.tracks[2].Name, d.lines[2].Text
+	left, right := locate(track), locate(line)
+	tt.Wheel(left, 0, 80, true, 0)
+	settled(tt)
+	if locate(track).Y >= left.Y || locate(line) != right {
+		t.Fatal("candidate list did not scroll independently")
+	}
+	left = locate(track)
+	tt.Wheel(right, 0, 80, true, 0)
+	settled(tt)
+	if locate(line).Y >= right.Y || locate(track) != left {
+		t.Fatal("lyrics preview did not scroll independently")
+	}
+}
+
 // 在最小桌面尺寸检查候选、逐字预览和底部操作是否都在弹窗内。
 func TestLyricMatchFrame(t *testing.T) {
 	dir := framesDir(t)
@@ -158,9 +197,17 @@ func TestLyricMatchFrame(t *testing.T) {
 	d.tracks[0].Album.Name = "夏日来信"
 	d.selected = 0
 	d.preview = &music.Lyrics{Lines: []music.LyricLine{{Start: 500, Text: "暮色穿过屋檐"}, {Start: 2500, End: 4800, Words: []music.LyricWord{{Start: 2500, End: 3200, Text: "小巷里"}, {Start: 3400, End: 4800, Text: "落下了雨"}}, Translation: "Rain falls in the alley"}, {Start: 5400, Text: "路灯映着脚印", Translation: "Footsteps under the streetlights"}, {Start: 8200, Text: "我们并肩慢慢走"}, {Start: 12000, Text: "纸船停靠在街角"}, {Start: 16000, Text: "明天会是个晴天"}}}
+	for i := 1; i <= 18; i++ {
+		d.tracks = append(d.tracks, song(fmt.Sprint(i), fmt.Sprintf("长街的雨 (现场版 %d)", i), "小满"))
+		d.preview.Lines = append(d.preview.Lines, music.LyricLine{Start: 16000 + int64(i)*3000, Text: "微风吹过街角的花店", Translation: "A breeze passes the flower shop"})
+	}
 	d.lines = lyrics.FromSource(d.preview)
 	tt := ui.NewTester(a.view, 880, 580)
 	tt.SetDark(true)
 	settled(tt)
 	saveFrame(t, dir, "lyric-match.png", tt.Image())
+	tt.Resize(1872, 1189)
+	tt.SetDark(false)
+	settled(tt)
+	saveFrame(t, dir, "lyric-match-wide.png", tt.Image())
 }
