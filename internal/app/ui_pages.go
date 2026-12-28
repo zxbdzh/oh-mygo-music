@@ -177,6 +177,7 @@ func (a *app) playlistCard(pl *music.Playlist) {
 	r := route{page: pagePlaylist, id: id}
 	var art ui.Element
 	card := a.coverCard(pl.Name, pl.ImageURL, lib.playlistLine(pl), func() { a.loadPlaylist(lib, id, true) }, func(got ui.Element) { art = got; a.flyCard(got, r, pl.ImageURL) })
+	a.playlistHint(art, lib, pl)
 	card.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
 	card.OnClick(func() {
 		a.flyFrom(art, pl.ImageURL, r, a.playlists[id] != nil)
@@ -460,6 +461,7 @@ func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, split boo
 	ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.PaddingY(pad), style.Margin(0, 12, margin, 12)).Children(func() {
 		cover := a.cover(pl.ImageURL, 600, size, 8)
 		a.flyHeader(cover, pl.ImageURL, 8)
+		a.playlistHint(cover, a.library, pl)
 		cover.Style(style.NoShrink(true), a.coverShadow(pl.ImageURL)).ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
 			ui.Text(pl.Name).Style(style.Font(titleFont), style.FontSize(title), style.FontWeight(600), style.LetterSpacing(-0.4), style.SingleLine(true)).TooltipTruncated()

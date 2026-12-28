@@ -554,6 +554,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 					}
 					// InView 在首帧画完才更新。切页重建时先用已有封面；未缓存的仍只在视口附近加载。
 					slot := ui.Box().Style(style.Width(26), style.Height(26), style.NoShrink(true))
+					a.playlistHint(slot, a.library, pl)
 					slot.Children(func() {
 						cover := func() { a.cover(pl.ImageURL, 80, 26, 5) }
 						if pl.ImageURL == "" || a.art.art[sized(pl.ImageURL, 80)] != nil {

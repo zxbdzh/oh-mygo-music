@@ -1,0 +1,191 @@
+package app
+
+import (
+	"strings"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"mygo-music/internal/i18n"
+	"mygo-music/internal/music"
+)
+
+// 每个音源只留最近一次预览，账号换代由 forgetPages 清空。与正式页面的请求隔离，
+// 避免悬停失败弹出登录框，或预览占用 loadingPl 让随后点击播放被忽略。
+type catalogHint struct {
+	page     pageKind
+	id       string
+	artist   *music.ArtistPage
+	playlist *music.Playlist
+	ready    *ui.Signal[bool]
+	until    time.Time
+}
+
+func (a *app) catalogPreview(panel ui.Element, lib *library, key route, draw func(*catalogHint)) {
+	a.previewPanel(panel)
+	panel.Style(s.Width(278))
+	epoch := lib.pageEpoch
+	current := func() bool { return a.libraryCurrent(lib, epoch) }
+	cached := func() *catalogHint {
+		if key.page == pageArtist {
+			if d := lib.artists[key.id]; d != nil && (d.page != nil || d.loading) {
+				return &catalogHint{artist: d.page}
+			}
+		} else if pl := lib.playlists[key.id]; pl != nil || lib.loadingPl[key.id] {
+			return &catalogHint{playlist: pl}
+		}
+		if h := lib.hover; h != nil && h.page == key.page && h.id == key.id && (!h.ready.Peek() || ui.Current().Now().Before(h.until)) {
+			return h
+		}
+		return nil
+	}
+	result := ui.NewSignal(cached())
+	ui.Dynamic(func() {
+		a.pageRev.Get()
+		if !current() {
+			return
+		}
+		h := result.Get()
+		if fresh := cached(); fresh != nil {
+			h = fresh
+		}
+		// 同一音源只查一项。前一项结束时，仅仍停留在新目标上的提示才预约首屏请求。
+		if h == nil && key.id != "" && (lib.hover == nil || lib.hover.ready.Get()) {
+			// 游客也能浏览公开歌手；只有音源明确要求登录或配置时才停止查询。
+			ui.OnCleanup(ui.Current().After(220*time.Millisecond, func() {
+				if !current() || lib.needsSignIn || lib.needsSetup {
+					return
+				}
+				if h := cached(); h != nil {
+					result.Set(h)
+					return
+				}
+				if lib.hover != nil && !lib.hover.ready.Peek() {
+					return
+				}
+				src := lib.src
+				h := &catalogHint{page: key.page, id: key.id, ready: ui.NewSignal(false), until: ui.Current().Now().Add(time.Minute)}
+				lib.hover = h
+				result.Set(h)
+				go func() {
+					var artist *music.ArtistPage
+					var playlist *music.Playlist
+					if key.page == pageArtist {
+						if d, err := src.Artist(key.id); err == nil && d != nil && (d.Artist.ID == "" || d.Artist.ID == key.id) {
+							artist = d
+						}
+					} else if d, err := src.Playlist(key.id); err == nil && d != nil && (d.ID == "" || d.ID == key.id) {
+						playlist = d
+					}
+					a.post(func() {
+						if current() && lib.hover == h {
+							h.artist, h.playlist = artist, playlist
+							h.ready.Set(true)
+						}
+					})
+				}()
+			}))
+		}
+		if h == nil || h.ready != nil && !h.ready.Get() {
+			h = &catalogHint{}
+		}
+		draw(h)
+	})
+}
+
+func (a *app) hintHeading(name, url, note string, artist bool) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+		if artist {
+			a.coverWith(url, 96, 44, 22, iconUser).Style(s.NoShrink(true))
+		} else {
+			a.coverWith(url, 96, 44, 7, iconPlaylist).Style(s.NoShrink(true))
+		}
+		ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(3)).Children(func() {
+			ui.Text(name).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(2))
+			if note != "" {
+				ui.Text(note).Style(s.FontSize(12), s.TextColor(darkPalette.muted), s.MaxLines(2))
+			}
+		})
+	})
+}
+
+func (a *app) playlistHint(anchor ui.Element, lib *library, pl *music.Playlist) {
+	if pl == nil || lib == nil {
+		return
+	}
+	key := route{page: pagePlaylist, id: pl.ID}
+	if !lib.can("playlist") || len(pl.Tracks) > 0 {
+		key.id = ""
+	}
+	ui.TooltipBase(anchor, pl.Name, func(panel ui.Element) {
+		a.catalogPreview(panel, lib, key, func(h *catalogHint) {
+			detail := pl
+			if h.playlist != nil {
+				detail = h.playlist
+			}
+			count := max(pl.TrackCount, detail.TrackCount, len(detail.Tracks))
+			note := pl.Owner
+			if count > 0 {
+				note = i18n.Songs(count)
+				if total := detailDuration(count, detail.Tracks); total != "" {
+					note = Tf("%s · %s", note, total)
+				} else if len(detail.Tracks) > 0 && len(detail.Tracks) < count {
+					note = Tf("Loaded %d / %d songs", len(detail.Tracks), count)
+				}
+			}
+			url := detail.ImageURL
+			if url == "" {
+				url = pl.ImageURL
+			}
+			a.hintHeading(pl.Name, url, note, false)
+			for i := range min(3, len(detail.Tracks)) {
+				a.hintTrack(&detail.Tracks[i], false)
+			}
+		})
+	})
+}
+
+func (a *app) artistHint(anchor ui.Element, lib *library, ar music.Artist) {
+	if lib == nil || ar.ID == "" && ar.Description == "" && ar.ImageURL == "" {
+		return
+	}
+	ui.TooltipBase(anchor, ar.Name, func(panel ui.Element) {
+		key := route{page: pageArtist, id: ar.ID}
+		if !lib.can("artist") {
+			key.id = ""
+		}
+		a.catalogPreview(panel, lib, key, func(h *catalogHint) {
+			url, bio := ar.ImageURL, ar.Description
+			var songs []music.Track
+			if d := h.artist; d != nil {
+				if d.Artist.ImageURL != "" {
+					url = d.Artist.ImageURL
+				}
+				if d.Description != "" {
+					bio = d.Description
+				} else if d.Artist.Description != "" {
+					bio = d.Artist.Description
+				}
+				songs = d.HotTracks
+				if len(songs) == 0 {
+					songs = d.Tracks
+				}
+			}
+			a.hintHeading(ar.Name, url, Tf("%s · %s", lib.name(), T("Artist")), true)
+			if bio = strings.TrimSpace(bio); bio != "" {
+				ui.Text(bio).Style(s.FontSize(12), s.MaxLines(3), s.TextColor(darkPalette.muted))
+			}
+			if len(songs) > 0 {
+				label := T("Songs")
+				if len(h.artist.HotTracks) > 0 {
+					label = T("Top songs")
+				}
+				ui.Text(label).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(darkPalette.muted))
+				for i := range min(3, len(songs)) {
+					a.hintTrack(&songs[i], true)
+				}
+			}
+		})
+	})
+}

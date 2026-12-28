@@ -122,6 +122,7 @@ type library struct {
 	plAt      map[string]time.Time // when each playlist loaded was asked for
 	freshPl   map[string]bool      // the loaded playlists being asked for anew
 	plErr     map[string]string
+	hover     *catalogHint
 	artists   map[string]*artistData
 	albums    map[string]*albumData
 	shows     map[string]*showData
@@ -180,6 +181,7 @@ func (l *library) forget() {
 
 func (l *library) forgetPages() {
 	l.pageEpoch++
+	l.hover = nil
 	l.lyricBatch.stop()
 	l.lyricBatch = lyricBatch{rev: l.lyricBatch.rev}
 	l.wantLikes = nil

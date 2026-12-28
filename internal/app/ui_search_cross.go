@@ -189,14 +189,16 @@ func (a *app) crossSearchPage() {
 			lib := g.lib
 			ui.Box().Style(a.cardGrid(g.res.Len(), 240), s.Gap(8), s.Margin(0, 12, 12, 12)).Children(func() {
 				for _, ar := range g.res.Artists {
-					a.searchLink(lib, pageArtist, ar.ID, ar.Name, ar.ImageURL, lib.name(), iconUser)
+					card := a.searchLink(lib, pageArtist, ar.ID, ar.Name, ar.ImageURL, lib.name(), iconUser)
+					a.artistHint(card, lib, ar)
 				}
 				for _, al := range g.res.Albums {
 					a.searchLink(lib, pageAlbum, al.ID, al.Name, al.ImageURL, lib.name(), iconAlbum)
 				}
 				for _, pl := range g.res.Playlists {
-					a.searchLink(lib, pagePlaylist, pl.ID, pl.Name, pl.ImageURL, lib.name(), iconPlaylist).
-						ContextMenu(func(m *ui.Menu) { a.queuePlaylistItem(m, lib, pl.ID) })
+					card := a.searchLink(lib, pagePlaylist, pl.ID, pl.Name, pl.ImageURL, lib.name(), iconPlaylist)
+					a.playlistHint(card, lib, &pl)
+					card.ContextMenu(func(m *ui.Menu) { a.queuePlaylistItem(m, lib, pl.ID) })
 				}
 				for _, show := range g.res.Shows {
 					a.searchLink(lib, pageShow, show.ID, show.Name, show.ImageURL, lib.name(), iconPodcast)

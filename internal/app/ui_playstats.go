@@ -911,6 +911,9 @@ func (a *app) statsRankRow(i int, kind music.SearchKind, item playStatsTop) {
 			label = Tf("Play %s", item.Name)
 		}
 		statsRankHover(row, p.hover)
+		if kind == music.SearchArtists {
+			a.artistHint(row, lib, music.Artist{ID: item.ID, Name: item.Name, ImageURL: item.Cover})
+		}
 		row.Focusable().Role(ui.RoleButton).Label(label).Style(style.Pressed(style.Background(p.press))).OnClick(func() {
 			a.openStatsItem(lib, kind, item)
 		})

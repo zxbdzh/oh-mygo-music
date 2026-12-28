@@ -33,9 +33,13 @@ func (a *app) artistCredits(tr *music.Track, color, hover style.Color, words []s
 			case links:
 				a.link(ar.Name, color, hover, show, words)
 			case interactive && ar.ID != "" && lib.can("artist"):
-				a.link(ar.Name, color, hover, route{page: pageArtist, src: lib.id, id: ar.ID}, words)
+				link := a.link(ar.Name, color, hover, route{page: pageArtist, src: lib.id, id: ar.ID}, words)
+				a.artistHint(link, lib, ar)
 			default:
-				a.markedText(ar.Name, words)
+				name := a.markedText(ar.Name, words)
+				if interactive && tr.ShowID == "" {
+					a.artistHint(name, lib, ar)
+				}
 			}
 		}
 		if len(album) > 0 && album[0] && tr.Album.Name != "" {
@@ -55,17 +59,15 @@ func (a *app) artistCredits(tr *music.Track, color, hover style.Color, words []s
 }
 
 // link is text in a RichText that opens a page.
-func (a *app) link(text string, color, hover style.Color, r route, words []string) {
+func (a *app) link(text string, color, hover style.Color, r route, words []string) ui.Element {
+	var link ui.Element
 	if runs := markRuns(text, words, a.pal.accent.Alpha(0.22)); runs != nil {
 		// 命中的片段带着标记仍是链接，键盘和读屏照常能到达。
-		ui.Spans(runs).Style(style.TextColor(color), style.Hover(style.TextColor(hover))).Focusable().Role(ui.RoleLink).
-			OnClick(func() { a.openPage(r) })
-		return
+		link = ui.Spans(runs).Focusable().Role(ui.RoleLink)
+	} else {
+		link = ui.Link(text, "")
 	}
-	link := ui.Link(text, "").Style(style.TextColor(color))
-	link.Style(style.Hover(style.TextColor(hover)))
-	// Once built: a song's row is in a list, which a new page resets.
-	link.OnClick(func() { a.openPage(r) })
+	return link.Style(style.TextColor(color), style.Hover(style.TextColor(hover))).OnClick(func() { a.openPage(r) })
 }
 
 // openPage opens a page in the main window, from wherever a link to it

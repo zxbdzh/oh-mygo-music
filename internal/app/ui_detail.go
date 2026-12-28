@@ -150,6 +150,7 @@ func (a *app) detailPanel(url, kind, title string, info, actions func()) {
 			}
 			if a.route.page == pagePlaylist {
 				pl := a.playlists[a.route.id]
+				a.playlistHint(artBox, a.library, pl)
 				artBox.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
 			}
 			artBox.Children(func() {

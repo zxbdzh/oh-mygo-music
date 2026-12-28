@@ -87,7 +87,8 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 						ui.Text(", ")
 					}
 					if ar.ID != "" && a.can("artist") {
-						a.link(ar.Name, p.text, p.muted, route{page: pageArtist, id: ar.ID}, nil)
+						link := a.link(ar.Name, p.text, p.muted, route{page: pageArtist, id: ar.ID}, nil)
+						a.artistHint(link, a.library, ar)
 					} else {
 						ui.Text(ar.Name)
 					}

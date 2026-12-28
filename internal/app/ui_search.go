@@ -348,7 +348,8 @@ func (a *app) relatedResults(tr *music.Track) {
 	}
 	ui.Row().Style(style.Margin(0, 12, 10, 12), style.Gap(12)).Children(func() {
 		if artist != nil {
-			a.searchLink(lib, pageArtist, artist.ID, artist.Name, artist.ImageURL, T("Related artist"), iconUser)
+			card := a.searchLink(lib, pageArtist, artist.ID, artist.Name, artist.ImageURL, T("Related artist"), iconUser)
+			a.artistHint(card, lib, *artist)
 		}
 		if album {
 			a.searchLink(lib, pageAlbum, tr.Album.ID, tr.Album.Name, tr.Album.ImageURL, T("Related album"), iconAlbum)
@@ -365,6 +366,7 @@ func (a *app) searchLink(lib *library, page pageKind, id, name, cover, note stri
 // artistCard is an artist's round photo over their name, opening their page.
 func (a *app) artistCard(ar *music.Artist) {
 	card := a.coverTile(ar.ImageURL, iconUser, 999, nil).Label(ar.Name)
+	a.artistHint(card, a.library, *ar)
 	card.Children(func() {
 		ui.Text(ar.Name).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.AlignSelf(style.Center)).TooltipTruncated()
 	})
