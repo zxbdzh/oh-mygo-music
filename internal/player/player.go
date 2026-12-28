@@ -779,10 +779,43 @@ func (p *Player) reshufflesOnNext() bool {
 	return p.reshuffleSwitch && (p.track == nil || p.track.ShowID == "")
 }
 
-func (p *Player) next() {
-	if len(p.order) == 0 {
-		return
+// SkipPreview 只读手动切歌的目标，不预取音频或抽签。单曲循环和播完停止只约束自然连播。
+// 返回 nil 时，random 区分点击时才抽取的歌曲和暂时没有目标的情况。
+func (p *Player) SkipPreview(previous bool) (track *music.Track, random bool) {
+	if p.track == nil || p.at < 0 || p.at >= len(p.order) {
+		return nil, false
 	}
+	var at int
+	if previous {
+		if p.chapters && p.at == 0 {
+			return nil, false
+		}
+		at = p.previousPosition()
+	} else {
+		if p.chapters && p.at+1 >= len(p.order) {
+			return nil, false
+		}
+		// 插队项优先，或只剩一项可选时，重排也不会改变这一次切歌。
+		if p.reshufflesOnNext() && p.at+2 < len(p.order) && !p.Inserted(p.QueueEntryID(p.order[p.at+1])) {
+			return nil, true
+		}
+		at = p.nextPosition()
+	}
+	if at < 0 || at == p.at {
+		return nil, false
+	}
+	return &p.queue[p.order[at]], false
+}
+
+func (p *Player) previousPosition() int {
+	if p.at <= 0 {
+		return len(p.order) - 1
+	}
+	return p.at - 1
+}
+
+// 队尾电台要等新一批节目；预览不应提前触发补歌。
+func (p *Player) nextPosition() int {
 	at := p.at + 1
 	// 预加载失败时当前曲还是刚播完的歌。手动下一首接在失败段之后，插队则以新顺序为准。
 	if n := p.feedback.PausedAfter; n > 0 && p.feedback.FailedAhead() && len(p.order) > n && !p.reshufflesOnNext() {
@@ -793,11 +826,22 @@ func (p *Player) next() {
 	}
 	if at >= len(p.order) {
 		if p.feed != nil {
-			p.stopForFeed()
-			p.awaitFeed()
-			return
+			return -1
 		}
 		at = 0
+	}
+	return at
+}
+
+func (p *Player) next() {
+	if len(p.order) == 0 {
+		return
+	}
+	at := p.nextPosition()
+	if at < 0 {
+		p.stopForFeed()
+		p.awaitFeed()
+		return
 	}
 	p.loadSkipping(at, 0, forward, true, 0)
 }
@@ -813,12 +857,8 @@ func (p *Player) Prev() {
 	if len(p.order) == 0 {
 		return
 	}
-	at := p.at - 1
-	if at < 0 {
-		at = len(p.order) - 1
-	}
 	// One that can't play is passed going back, as going forward.
-	p.loadSkipping(at, 0, back, true, 0)
+	p.loadSkipping(p.previousPosition(), 0, back, true, 0)
 }
 
 // Jump plays the queue's track i, the listener's pick: one that can't play

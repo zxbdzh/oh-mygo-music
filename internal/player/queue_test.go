@@ -9,6 +9,39 @@ import (
 	"mygo-music/internal/music"
 )
 
+// 手动预览遵循播放顺序而非自然连播；章节、电台边界和临时随机不能假报下一首。
+func TestSkipPreview(t *testing.T) {
+	p := New(func(func()) {})
+	p.Cue([]music.Track{{ID: "a"}, {ID: "b"}, {ID: "c"}})
+	p.order, p.at, p.repeat = []int{0, 2, 1}, 0, RepeatOne
+	check := func(previous bool, want string, random bool) {
+		t.Helper()
+		tr, shuffle := p.SkipPreview(previous)
+		if shuffle != random || (tr == nil) != (want == "") || tr != nil && tr.ID != want {
+			t.Fatalf("previous=%v: got %v random=%v, want %q random=%v", previous, tr, shuffle, want, random)
+		}
+	}
+	check(true, "b", false)
+	check(false, "c", false)
+	p.chapters = true
+	check(true, "", false)
+	p.at = 2
+	check(false, "", false)
+	p.chapters = false
+	check(false, "a", false)
+	p.feed = func(func([]music.Track)) { t.Fatal("preview requested radio tracks") }
+	check(false, "", false)
+	p.feed, p.at = nil, 0
+	p.SetReshuffleOnSwitch(true)
+	before := append([]int(nil), p.order...)
+	check(false, "", true)
+	if !reflect.DeepEqual(before, p.order) || p.at != 0 {
+		t.Fatal("preview changed the play order")
+	}
+	p.PlayNext(music.Track{ID: "pinned"})
+	check(false, "pinned", false)
+}
+
 // 重复歌曲的队列位置独立，移除一项不重启当前输出或改变其余实际顺序。
 func TestRemoveQueuedKeepsCurrentAndDuplicatePositions(t *testing.T) {
 	p := &Player{at: -1}
