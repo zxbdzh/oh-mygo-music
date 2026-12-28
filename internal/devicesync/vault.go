@@ -1,0 +1,150 @@
+// Package devicesync exchanges only explicitly selected settings between desktops.
+package devicesync
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"strings"
+)
+
+var (
+	ErrUnlock  = errors.New("无法解锁或数据已损坏，请检查同步密码或恢复码")
+	ErrVersion = errors.New("同步数据版本不兼容或发生回退，已暂停写入")
+	ErrSize    = errors.New("同步数据超出大小限制")
+)
+
+const maxSize = 48 << 20
+
+type Values map[string]string
+
+type Snapshot struct {
+	Revision uint64
+	Items    Values
+}
+
+type Header struct {
+	Version              int
+	Salt, Pass, Recovery []byte
+}
+
+type Vault struct {
+	Header
+	Key []byte
+}
+
+type envelope struct {
+	Header
+	Body []byte
+}
+
+func aead(key []byte) cipher.AEAD {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		panic(err)
+	}
+	g, err := cipher.NewGCMWithRandomNonce(block)
+	if err != nil {
+		panic(err)
+	}
+	return g
+}
+
+func derive(secret string, salt []byte) []byte {
+	key, err := pbkdf2.Key(sha256.New, secret, salt, 600000, 32)
+	if err != nil {
+		panic(err)
+	}
+	return key
+}
+
+func New(secret string) (Vault, string, error) {
+	if len(strings.TrimSpace(secret)) < 10 || strings.HasPrefix(secret, "OMG1-") {
+		return Vault{}, "", errors.New("请设置单独的同步密码，至少 10 个字节，不能使用恢复码")
+	}
+	v := Vault{Header: Header{Version: 1, Salt: make([]byte, 16)}, Key: make([]byte, 32)}
+	rand.Read(v.Salt)
+	rand.Read(v.Key)
+	recovery := make([]byte, 32)
+	rand.Read(recovery)
+	v.Pass = aead(derive(secret, v.Salt)).Seal(nil, nil, v.Key, []byte("unlock/v1"))
+	v.Recovery = aead(recovery).Seal(nil, nil, v.Key, []byte("recovery/v1"))
+	return v, "OMG1-" + base64.RawURLEncoding.EncodeToString(recovery), nil
+}
+
+func (v Vault) Seal(s Snapshot) ([]byte, error) {
+	if len(v.Key) != 32 || s.Items == nil || s.Revision == 0 {
+		return nil, ErrVersion
+	}
+	plain, err := json.Marshal(s)
+	if err != nil {
+		return nil, err
+	}
+	aad, _ := json.Marshal(v.Header)
+	data, err := json.Marshal(envelope{v.Header, aead(v.Key).Seal(nil, nil, plain, aad)})
+	if len(data) > maxSize {
+		return nil, ErrSize
+	}
+	return data, err
+}
+
+// 头部也参与认证，任何解锁途径都不能接受被替换的另一份密钥封装。
+func Open(data, key []byte, secret string, minRevision uint64) (Vault, Snapshot, error) {
+	var e envelope
+	var s Snapshot
+	if len(data) > maxSize {
+		return Vault{}, s, ErrSize
+	}
+	if json.Unmarshal(data, &e) != nil || len(e.Salt) != 16 {
+		return Vault{}, s, ErrUnlock
+	}
+	if e.Version != 1 {
+		return Vault{}, s, ErrVersion
+	}
+	if len(key) == 0 {
+		if code, ok := strings.CutPrefix(secret, "OMG1-"); ok {
+			raw, err := base64.RawURLEncoding.DecodeString(code)
+			if err != nil || len(raw) != 32 {
+				return Vault{}, s, ErrUnlock
+			}
+			key, _ = aead(raw).Open(nil, nil, e.Recovery, []byte("recovery/v1"))
+		} else if secret != "" {
+			key, _ = aead(derive(secret, e.Salt)).Open(nil, nil, e.Pass, []byte("unlock/v1"))
+		}
+	}
+	if len(key) != 32 {
+		return Vault{}, s, ErrUnlock
+	}
+	aad, _ := json.Marshal(e.Header)
+	plain, err := aead(key).Open(nil, nil, e.Body, aad)
+	if err != nil || json.Unmarshal(plain, &s) != nil || s.Items == nil {
+		return Vault{}, Snapshot{}, ErrUnlock
+	}
+	if s.Revision == 0 || s.Revision < minRevision {
+		return Vault{}, Snapshot{}, ErrVersion
+	}
+	return Vault{e.Header, key}, s, nil
+}
+
+// 本机共同状态独立认证，不能被网盘文件替换。
+func Protect(key, plain []byte, binding string) ([]byte, error) {
+	if len(key) != 32 {
+		return nil, ErrUnlock
+	}
+	return aead(key).Seal(nil, nil, plain, []byte("local/v1/"+binding)), nil
+}
+func Unprotect(key, data []byte, binding string) ([]byte, error) {
+	if len(key) != 32 {
+		return nil, ErrUnlock
+	}
+	plain, err := aead(key).Open(nil, nil, data, []byte("local/v1/"+binding))
+	if err != nil {
+		return nil, ErrUnlock
+	}
+	return plain, nil
+}
