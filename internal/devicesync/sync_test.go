@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"fmt"
 	"maps"
-	"mygo-music/internal/listening"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
+
+	"golang.org/x/net/webdav"
+	"mygo-music/internal/listening"
 )
 
 // Two desktops can unlock the same snapshot, but old keys and corrupted data cannot restore it.
@@ -117,5 +119,92 @@ func TestSyncConditional(t *testing.T) {
 	}
 	if got, _, _ := d.Read(ctx); string(got) != "two" {
 		t.Fatal("overwrite")
+	}
+}
+
+// Go WebDAV 接受 PUT 却忽略 HTTP 条件头；独占锁应保护创建和更新，不能让旧预览覆盖新版本。
+func TestSyncDAVLockedWrites(t *testing.T) {
+	for _, mode := range []string{"strong", "weak", "missing"} {
+		t.Run(mode, func(t *testing.T) {
+			h := &webdav.Handler{FileSystem: webdav.NewMemFS(), LockSystem: webdav.NewMemLS()}
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if mode != "strong" && r.Method == "GET" {
+					rec := httptest.NewRecorder()
+					h.ServeHTTP(rec, r)
+					if mode == "weak" {
+						w.Header().Set("ETag", `W/"same"`)
+					}
+					w.WriteHeader(rec.Code)
+					w.Write(rec.Body.Bytes())
+					return
+				}
+				h.ServeHTTP(w, r)
+			}))
+			defer srv.Close()
+			d, err := Connect(listening.Config{Server: srv.URL, Username: "user"}, "pass")
+			if err != nil {
+				t.Fatal(err)
+			}
+			d.client.Transport = srv.Client().Transport
+			ctx := t.Context()
+			if err := d.Write(ctx, "", []byte("first")); err != nil {
+				t.Fatal("create:", err)
+			}
+			if err := d.Write(ctx, "", []byte("duplicate")); err != ErrChanged {
+				t.Fatal("second create:", err)
+			}
+			_, base, err := d.Read(ctx)
+			if err != nil || base == "" {
+				t.Fatal("missing version", err)
+			}
+			if err := d.Write(ctx, base, []byte("second")); err != nil {
+				t.Fatal("update:", err)
+			}
+			if err := d.Write(ctx, base, []byte("stale")); err != ErrChanged {
+				t.Fatal("stale preview:", err)
+			}
+			if got, _, err := d.Read(ctx); err != nil || string(got) != "second" {
+				t.Fatal("lost winning version", err)
+			}
+		})
+	}
+}
+
+// 有的网盘表面上给出锁令牌，却仍允许无锁 PUT；此时只能操作探测文件，不能提交配置。
+func TestSyncDAVIgnoredLock(t *testing.T) {
+	var writes, unlocks int
+	var mu sync.Mutex
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch r.Method {
+		case "LOCK":
+			w.Header().Set("Lock-Token", "<urn:test>")
+			w.WriteHeader(200)
+		case "UNLOCK":
+			unlocks++
+			w.WriteHeader(204)
+		case "PUT":
+			if r.URL.Path == "/myMusic/"+object {
+				writes++
+			}
+			w.WriteHeader(201)
+		default:
+			w.WriteHeader(201)
+		}
+	}))
+	defer srv.Close()
+	d, err := Connect(listening.Config{Server: srv.URL, Username: "user"}, "pass")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.client.Transport = srv.Client().Transport
+	if err := d.Write(t.Context(), "", []byte("new")); err != ErrUnsafe {
+		t.Fatal("accepted ineffective lock", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if writes != 0 || unlocks != 1 {
+		t.Fatal("unexpected publish or missing cleanup", writes, unlocks)
 	}
 }

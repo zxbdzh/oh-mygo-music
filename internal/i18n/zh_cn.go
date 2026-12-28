@@ -182,7 +182,7 @@ var zhCN = map[string]string{
 	"%d ms": "%d 毫秒",
 	"Settings not found. Check the folder or create a new space separately.": "找不到配置文件，请核对目录。新空间需单独创建",
 	"Drive data changed. Sync again.": "网盘版本已改变，请重新同步",
-	"Drive does not support safe conditional writes. Sync paused.": "网盘不支持安全的条件写入，已暂停同步",
+	"Drive could not enforce conditional writes or an exclusive WebDAV lock. Sync paused.": "网盘未通过条件写入和独占锁检查。为防止覆盖其他设备的配置，已暂停写入。请检查 WebDAV 是否允许 LOCK 和 UNLOCK。",
 	"Can't access WebDAV. Check network, address and permissions.": "无法访问 WebDAV，请检查网络、地址与读写权限",
 	"Unable to unlock or damaged data. Check your sync password or recovery code.": "无法解锁或数据已损坏，请检查同步密码或恢复码",
 	"Incompatible or older sync data. Writes paused.": "同步数据版本不兼容或发生回退，已暂停写入",

@@ -338,6 +338,11 @@ func (a *app) confirmDevice() {
 			if a.quitting {
 				return
 			}
+			// 安全检查未通过时还没写配置。保留已确认的选项与恢复码，避免重试时换成另一套密钥。
+			if errors.Is(err, ds.ErrUnsafe) && p.mode != syncAuto {
+				a.deviceDone(err)
+				return
+			}
 			d.plan, d.review = nil, deviceReviewUI{}
 			defer func() { a.deviceDone(err) }()
 			if err != nil {

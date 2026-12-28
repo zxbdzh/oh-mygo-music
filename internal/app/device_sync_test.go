@@ -22,6 +22,7 @@ type deviceCloud struct {
 	tag     string
 	writes  int
 	offline bool
+	unsafe  bool
 }
 
 func (c *deviceCloud) Read(context.Context) ([]byte, string, error) {
@@ -34,6 +35,9 @@ func (c *deviceCloud) Read(context.Context) ([]byte, string, error) {
 	return c.b, c.tag, nil
 }
 func (c *deviceCloud) Write(_ context.Context, tag string, b []byte) error {
+	if c.unsafe {
+		return ds.ErrUnsafe
+	}
 	if c.tag != tag {
 		return ds.ErrChanged
 	}
@@ -295,6 +299,27 @@ func TestDeviceSyncUnlockRetry(t *testing.T) {
 	settled(tt)
 	if b.device.secret != "" {
 		t.Fatal("sync password retained after leaving settings")
+	}
+}
+
+// 网盘拒绝安全写入后保留待确认的恢复码；重试必须仍能用原来保存的恢复码解锁。
+func TestDeviceSyncUnsafeRetry(t *testing.T) {
+	a, _, cloud := deviceFixture(t)
+	deviceRun(t, a, func() { a.beginDevice(syncCreate) })
+	p := a.device.plan
+	p.savingCode = true
+	code := p.code
+	cloud.unsafe = true
+	ch := posts(a)
+	a.confirmDevice()
+	until(t, ch, func() bool { return !a.device.busy })
+	if a.device.plan != p || !p.savingCode || p.code != code || a.device.enabled() || cloud.writes != 0 || a.device.message == "" {
+		t.Fatal("unsafe drive consumed preview or enabled sync")
+	}
+	cloud.unsafe = false
+	deviceRun(t, a, a.confirmDevice)
+	if _, _, err := ds.Open(cloud.b, nil, code, 0); err != nil || cloud.writes != 1 {
+		t.Fatal("retry replaced the saved recovery code", err)
 	}
 }
 
