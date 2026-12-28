@@ -271,6 +271,8 @@ type settings struct {
 	PlaylistPins map[string][]string `json:"playlistPins,omitempty"`
 	// 只记成功加入过的三个目标，按音源和账号隔离。
 	RecentPlaylistAdds map[string][]string `json:"recentPlaylistAdds,omitempty"`
+	// 每个音源账号分别记住喜欢列表和歌单归属的手动暂停。
+	PausedCollectionScans map[string]bool `json:"pausedCollectionScans,omitempty"`
 
 	// 墙的显示设置，只存在本机，不写到音源。
 	// WallScale 是墙的视角倍率：0.5 / 0.75 / 1 / 1.25，四档吸附；0 表示默认 1。

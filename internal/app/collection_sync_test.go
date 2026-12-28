@@ -32,29 +32,36 @@ func TestCollectionSyncLikedPageWinsOverPendingCheck(t *testing.T) {
 	}
 }
 
-// 首批曲目未变时，后续页的增减也要反映到标题总数。
+// 全量后台扫描和刷新都要沿用最后一页的总数。
 func TestCollectionSyncLikedTotal(t *testing.T) {
 	a := editTestApp()
 	ch := posts(a)
-	total := 55
-	fake(a).liked = func(int) (*music.Page, error) {
-		return &music.Page{Tracks: []music.Track{song("1", "一")}, More: true, Total: total}, nil
+	total := 2
+	fake(a).liked = func(offset int) (*music.Page, error) {
+		if offset == 0 {
+			return &music.Page{Tracks: []music.Track{song("1", "一")}, More: true, Total: total}, nil
+		}
+		tracks := []music.Track{song("2", "二")}
+		if total == 3 {
+			tracks = append(tracks, song("3", "三"))
+		}
+		return &music.Page{Tracks: tracks, Total: total}, nil
 	}
 	a.loadLikedPage(a.library)
-	runPost(t, ch)
-	if a.likedPaged.total != 55 || len(a.likedList) != 1 {
-		t.Fatal("first page lost total")
+	until(t, ch, func() bool { return len(a.likedList) == 2 && !a.likedPaged.more && !a.likedPaged.loading })
+	if a.likedPaged.total != 2 {
+		t.Fatal("last page lost total")
 	}
-	total = 60
+	total = 3
 	a.likedAt = time.Time{}
 	a.freshenLiked(a.library)
-	runPost(t, ch)
-	if a.likedPaged.total != 60 {
-		t.Fatal("unchanged first page hid a new total")
+	until(t, ch, func() bool { return !a.likedFresh && !a.library.likedCache.refreshPending })
+	if a.likedPaged.total != 3 {
+		t.Fatal("multi-page refresh hid a changed total")
 	}
 	a.likedChanged(a.library, song("2", "二"), false)
-	if a.likedPaged.total != 59 {
-		t.Fatal("unlike outside the first page kept the old total")
+	if a.likedPaged.total != 2 {
+		t.Fatal("completed list did not update its exact total after unlike")
 	}
 	a.library.forget()
 	if a.likedPaged.total != 0 {

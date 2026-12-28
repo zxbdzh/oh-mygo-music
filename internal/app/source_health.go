@@ -48,6 +48,9 @@ func (h *sourceHealth) record(operation string, err error, at time.Time) {
 
 func (a *app) sourceResult(lib *library, operation string, err error) {
 	lib.health.record(operation, err, a.currentTime())
+	if err == nil && operation != "Sign Out" && operation != "Account" {
+		a.resumeCollectionScans(lib)
+	}
 }
 
 // sourceOperation 让旧的三参数调用仍能编译，诊断里统一显示为一次请求。

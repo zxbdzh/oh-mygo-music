@@ -79,6 +79,7 @@ func TestOrganizerQueue(t *testing.T) {
 // 分组勾选后只把选中的歌曲写到确认的歌单，不能改动原列表。
 func TestOrganizerSelection(t *testing.T) {
 	a, tt, ch, _ := organizerTestApp(t)
+	a.playlists["11"] = &music.Playlist{ID: "11", Mine: true}
 	writes := make(chan string, 3)
 	fake(a).addTo = func(id string, ids []string) error { writes <- id + ":" + ids[0]; return nil }
 	previewOrganization(t, a, tt, ch)

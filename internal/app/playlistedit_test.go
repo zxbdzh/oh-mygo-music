@@ -115,6 +115,7 @@ func TestAddSongToPlaylist(t *testing.T) {
 	type add struct{ pid, song string }
 	calls := make(chan add, 1)
 	a := editTestApp()
+	a.playlists["11"] = &music.Playlist{ID: "11", Mine: true}
 	fake(a).addTo = func(pid string, songs []string) error { calls <- add{pid, songs[0]}; return nil }
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()

@@ -48,6 +48,8 @@ type backgroundTask struct {
 	shareSteps       []backgroundTaskStep
 	shareDetailsOpen bool
 	shareVideoID     string
+	scanAction       *backgroundTaskAction
+	scanValid        func() bool
 	hidden           bool
 	progress         *float64
 	waiting          bool // 排队仍可取消，但尚未占用传输资源。
@@ -245,6 +247,10 @@ type backgroundTaskGroup struct {
 
 // 快捷制卡在播放页原位领取。切歌、退出播放页或隐藏制卡入口后，仍能从任务列表找回。
 func (a *app) showBackgroundTask(task *backgroundTask) bool {
+	// 自动检查成功后静默收起，不能让完成胶囊常驻遮住列表。
+	if task.scanValid != nil && (task.state == backgroundTaskSucceeded || !task.scanValid()) {
+		return false
+	}
 	if task.kind == backgroundTaskDownload {
 		return false
 	}
@@ -658,6 +664,10 @@ func (a *app) backgroundTaskShareDetails(task *backgroundTask) {
 }
 
 func (a *app) backgroundTaskCardActions(task *backgroundTask) {
+	if action := task.scanAction; action != nil {
+		actionButton(action.label).Key("scan-action").Style(s.FontSize(12), s.Padding(4, 10)).OnClick(action.run)
+		return
+	}
 	primary := (*backgroundTaskAction)(nil)
 	primaryLabel := ""
 	var more []backgroundTaskAction

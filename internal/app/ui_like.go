@@ -112,6 +112,7 @@ func (a *app) askLiked(lib *library, ids []string) {
 					lib.liked[id] = liked[id]
 				}
 				a.resolveShortcutLike(lib, id, err == nil)
+				a.finishHeartClick(lib, id, err == nil)
 			}
 		})
 	}()
@@ -141,6 +142,7 @@ func (a *app) syncLikedPage(lib *library, tracks, previous []music.Track) {
 		delete(lib.likesPending, id)
 		delete(lib.likesFailed, id)
 		a.resolveShortcutLike(lib, id, true)
+		a.finishHeartClick(lib, id, true)
 	}
 	var recheck []string
 	for _, tr := range previous {
@@ -196,7 +198,7 @@ func (a *app) toggleLike(tr *music.Track) {
 		a.promptSignIn(lib)
 		return
 	}
-	if !lib.canLike(tr) {
+	if !lib.canLike(tr) || a.deferHeartClick(lib, tr) {
 		return
 	}
 	if lib.liked == nil {
@@ -285,6 +287,16 @@ func (a *app) sendLike(lib *library, id string, write *likeWrite) {
 // likedChanged shows on the liked songs' page what was liked or unliked.
 func (a *app) likedChanged(lib *library, tr music.Track, like bool) {
 	lib.likeChecked[tr.ID] = time.Now()
+	if lib.likedCache.refreshPending || lib.likedPaged.more {
+		lib.likedCache.refreshPending = true
+		if lib.likedCache.refreshOverrides == nil {
+			lib.likedCache.refreshOverrides = make(map[string]likedOverride)
+		}
+		lib.likedCache.refreshOverrides[tr.ID] = likedOverride{Track: tr, Liked: like}
+		// 成功增删会移动所有后续偏移，重查第一页并保留本机修改。
+		lib.likedCache.refreshTracks = nil
+		lib.likedCache.refreshOffset, lib.likedCache.refreshTotal = 0, 0
+	}
 	// 未打开喜欢页时，取消喜欢前后列表可能都为空，无法通过切片判断写入。
 	lib.likedListRev++
 	// A new list: the player may be playing the old one.
@@ -327,7 +339,7 @@ func (a *app) likeCurrent() {
 		return
 	}
 	lib := a.trackLib(tr)
-	if !lib.canLike(tr) {
+	if !lib.canLike(tr) || a.deferHeartClick(lib, tr) {
 		return
 	}
 	a.toggleLike(tr)
@@ -361,7 +373,14 @@ func (a *app) likeButton(tr *music.Track, size float32, color s.Color, likedInk 
 	}
 	a.wantLike(tr)
 	liked := ui.NewMemo(func() bool { return a.isLiked(tr) })
+	checking := ui.NewMemo(func() bool {
+		a.likesRev.Get()
+		return a.heartUnconfirmed(lib, tr)
+	})
 	icon := func() *ui.SVG {
+		if checking.Get() {
+			return iconHeartChecking
+		}
 		if liked.Get() {
 			return iconHeartFill
 		}
@@ -377,6 +396,9 @@ func (a *app) likeButton(tr *music.Track, size float32, color s.Color, likedInk 
 		return color
 	}
 	label := func() string {
+		if checking.Get() {
+			return T("Checking like status…")
+		}
 		if liked.Get() {
 			return T("Unlike")
 		}

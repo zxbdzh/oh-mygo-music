@@ -500,8 +500,21 @@ func (a *app) load(r route) {
 			a.loadStations(source)
 		}
 	case pageLiked:
+		// 进入页面不是手动重试，也不能解除上次手动暂停。
+		if lib.likedCache.scanErr != nil {
+			return
+		}
+		if a.scanPaused(lib, scanLikes) {
+			a.restoreLikedCache(lib)
+			a.pauseLikedScan(lib)
+			return
+		}
 		if !lib.likedPaged.loaded {
 			a.loadLikedPage(lib)
+		} else if lib.likedCache.refreshPending {
+			a.freshenLiked(lib)
+		} else if lib.likedPaged.more {
+			a.startLikedScan(lib)
 		} else if !lib.likedCache.ready || lib.likedCache.stale {
 			a.freshenLiked(lib)
 		}

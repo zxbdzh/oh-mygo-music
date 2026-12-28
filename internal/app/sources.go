@@ -111,9 +111,11 @@ type library struct {
 	playlists map[string]*music.Playlist
 	plMembers map[string]map[string]bool // 已确认的添加和主动查询结果，按歌单存曲目 ID
 
-	locations   *playlistIndex
-	indexWanted bool
-	membersRev  *ui.Signal[int]
+	locations    *playlistIndex
+	indexWanted  bool
+	scans        [2]collectionScan
+	pendingHeart *music.Track
+	membersRev   *ui.Signal[int]
 
 	loadingPl map[string]bool
 	queuingPl map[string]bool
@@ -188,6 +190,7 @@ func (l *library) forgetPages() {
 	l.playlists = map[string]*music.Playlist{}
 	l.plMembers = map[string]map[string]bool{}
 	l.locations, l.indexWanted = nil, false
+	l.scans, l.pendingHeart = [2]collectionScan{}, nil
 	l.membersRev = ui.NewSignal(0)
 	l.loadingPl = map[string]bool{}
 	l.queuingPl = map[string]bool{}

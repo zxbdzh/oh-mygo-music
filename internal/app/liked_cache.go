@@ -15,10 +15,21 @@ import (
 
 // 喜欢页要保留顺序和展示资料，不能只用普通歌单的 ID 集合。
 type likedSnapshot struct {
-	Tracks []music.Track
-	More   bool
-	Total  int
-	Fixed  map[string]int
+	Tracks           []music.Track            `json:"tracks"`
+	More             bool                     `json:"more"`
+	Total            int                      `json:"total"`
+	Fixed            map[string]int           `json:"fixed,omitempty"`
+	NextOffset       int                      `json:"nextOffset,omitempty"`
+	RefreshPending   bool                     `json:"refreshPending,omitempty"`
+	RefreshTracks    []music.Track            `json:"refreshTracks,omitempty"`
+	RefreshOffset    int                      `json:"refreshOffset,omitempty"`
+	RefreshTotal     int                      `json:"refreshTotal,omitempty"`
+	RefreshOverrides map[string]likedOverride `json:"refreshOverrides,omitempty"`
+}
+
+type likedOverride struct {
+	Track music.Track `json:"track"`
+	Liked bool        `json:"liked"`
 }
 
 type likedCache struct {
@@ -26,6 +37,17 @@ type likedCache struct {
 	ready, stale              bool
 	fixed                     map[string]int
 	waiting                   []string
+	scanActive                bool
+	scanPaused                bool
+	scanPauseRequested        bool
+	scanOffset                int
+	scanErr                   error
+	refreshPending            bool
+	refreshTracks             []music.Track
+	refreshOffset             int
+	refreshTotal              int
+	refreshOverrides          map[string]likedOverride
+	refreshRequested          bool
 }
 
 func (lib *library) likedComplete() bool {
@@ -58,7 +80,7 @@ func (a *app) checkLikedCounts(lib *library) {
 		a.saveLikedCache(lib)
 	} else if !maps.Equal(c.fixed, counts) {
 		c.stale = true
-		if a.library == lib && a.route.page == pageLiked {
+		if a.library == lib && a.route.page == pageLiked && c.scanErr == nil {
 			a.freshenLiked(lib)
 		}
 	}
@@ -85,20 +107,44 @@ func (a *app) saveLikedCache(lib *library) {
 		return
 	}
 	// 列表增删会换切片，翻页只在末尾追加。后台只复制本次长度以内的记录。
-	snapshot := likedSnapshot{lib.likedList, lib.likedPaged.more, lib.likedPaged.total, lib.likedCache.fixed}
+	c := &lib.likedCache
+	snapshot := likedSnapshot{
+		Tracks:           lib.likedList,
+		More:             lib.likedPaged.more,
+		Total:            lib.likedPaged.total,
+		Fixed:            maps.Clone(c.fixed),
+		NextOffset:       c.scanOffset,
+		RefreshPending:   c.refreshPending,
+		RefreshTracks:    c.refreshTracks,
+		RefreshOffset:    c.refreshOffset,
+		RefreshTotal:     c.refreshTotal,
+		RefreshOverrides: maps.Clone(c.refreshOverrides),
+	}
 	a.writePlaylistCache(filepath.Join(dir, "liked.json"), func() ([]byte, error) {
-		snapshot.Tracks = slices.Clone(snapshot.Tracks)
+		sanitize := func(tracks []music.Track) []music.Track {
+			tracks = slices.Clone(tracks)
+			for i := range tracks {
+				tr := &tracks[i]
+				tr.URL, tr.Album.ImageURL = likedPublicURL(tr.URL), likedPublicURL(tr.Album.ImageURL)
+				tr.Artists, tr.Album.Artists = slices.Clone(tr.Artists), slices.Clone(tr.Album.Artists)
+				for _, artists := range [][]music.Artist{tr.Artists, tr.Album.Artists} {
+					for j := range artists {
+						artists[j].ImageURL = likedPublicURL(artists[j].ImageURL)
+					}
+				}
+			}
+			return tracks
+		}
+		snapshot.Tracks = sanitize(snapshot.Tracks)
 		if snapshot.Tracks == nil {
 			snapshot.Tracks = []music.Track{}
 		}
-		for i := range snapshot.Tracks {
-			tr := &snapshot.Tracks[i]
-			tr.URL, tr.Album.ImageURL = likedPublicURL(tr.URL), likedPublicURL(tr.Album.ImageURL)
-			tr.Artists, tr.Album.Artists = slices.Clone(tr.Artists), slices.Clone(tr.Album.Artists)
-			for _, artists := range [][]music.Artist{tr.Artists, tr.Album.Artists} {
-				for j := range artists {
-					artists[j].ImageURL = likedPublicURL(artists[j].ImageURL)
-				}
+		snapshot.RefreshTracks = sanitize(snapshot.RefreshTracks)
+		for id, override := range snapshot.RefreshOverrides {
+			clean := sanitize([]music.Track{override.Track})
+			if len(clean) > 0 {
+				override.Track = clean[0]
+				snapshot.RefreshOverrides[id] = override
 			}
 		}
 		return json.Marshal(snapshot)
@@ -110,7 +156,7 @@ func (a *app) rememberLikedPage(lib *library, first bool) {
 		return
 	}
 	if first {
-		lib.likedCache.ready, lib.likedCache.stale = true, false
+		lib.likedCache.ready = true
 		lib.likedCache.fixed = lib.fixedCounts()
 	}
 	a.saveLikedCache(lib)
@@ -119,7 +165,7 @@ func (a *app) rememberLikedPage(lib *library, first bool) {
 // 登录后预读一次；页面和播放栏共用同一份本地结果。
 func (a *app) restoreLikedCache(lib *library) {
 	c := &lib.likedCache
-	if c.tried || lib.likedPaged.loaded || !lib.can("liked") {
+	if c.tried || lib.likedPaged.loaded || !lib.can("liked") || lib.can("account") && (!lib.accountAsked || lib.accountBusy || lib.accountFailed || lib.account == nil) {
 		return
 	}
 	dir := a.playlistIndexDir(lib)
@@ -135,9 +181,18 @@ func (a *app) restoreLikedCache(lib *library) {
 		}
 		var saved likedSnapshot
 		data, err := os.ReadFile(filepath.Join(dir, "liked.json"))
-		ok := err == nil && json.Unmarshal(data, &saved) == nil && saved.Tracks != nil && saved.Total >= 0 && (!saved.More || len(saved.Tracks) > 0)
-		for _, tr := range saved.Tracks {
-			if tr.ID == "" || tr.Source != "" && tr.Source != lib.id {
+		ok := err == nil && json.Unmarshal(data, &saved) == nil && saved.Tracks != nil && saved.Total >= 0 && saved.NextOffset >= 0 && saved.RefreshOffset >= 0 && (!saved.More || len(saved.Tracks) > 0)
+		validTracks := func(tracks []music.Track) bool {
+			for _, tr := range tracks {
+				if tr.ID == "" || tr.Source != "" && tr.Source != lib.id {
+					return false
+				}
+			}
+			return true
+		}
+		ok = ok && validTracks(saved.Tracks) && validTracks(saved.RefreshTracks)
+		for id, override := range saved.RefreshOverrides {
+			if id == "" || override.Track.ID != id || !validTracks([]music.Track{override.Track}) {
 				ok = false
 				break
 			}
@@ -147,14 +202,32 @@ func (a *app) restoreLikedCache(lib *library) {
 				return
 			}
 			c.reading = false
+			if a.scanPaused(lib, scanLikes) {
+				c.scanPaused = true
+			}
 			if ok && lib.likedListRev == rev && !lib.likedPaged.loaded {
 				lib.likedList = saved.Tracks
 				lib.likedPaged = paged{loaded: true, more: saved.More, total: saved.Total}
 				lib.likedAt = time.Now()
 				c.ready, c.fixed = true, saved.Fixed
+				c.scanOffset = saved.NextOffset
+				if c.scanOffset == 0 && saved.More {
+					c.scanOffset = len(saved.Tracks) // 兼容没有 offset 的旧缓存。
+				}
+				c.refreshPending = saved.RefreshPending
+				c.refreshTracks = saved.RefreshTracks
+				c.refreshOffset = saved.RefreshOffset
+				if c.refreshOffset == 0 && len(saved.RefreshTracks) > 0 {
+					c.refreshOffset = len(saved.RefreshTracks)
+				}
+				c.refreshTotal = saved.RefreshTotal
+				c.refreshOverrides = saved.RefreshOverrides
 				a.syncLikedPage(lib, saved.Tracks, nil)
 				a.checkLikedCounts(lib)
 				bump(a.pageRev)
+			}
+			if c.scanPaused {
+				a.publishLikedScanProgress(lib)
 			}
 			a.resumeLikedRequests(lib)
 		})
@@ -168,9 +241,21 @@ func (a *app) resumeLikedRequests(lib *library) {
 	}
 	if c.requested {
 		c.requested = false
-		if !lib.likedPaged.loaded {
-			a.loadLikedPage(lib)
+		if c.refreshPending {
+			a.freshenLiked(lib)
+		} else if !lib.likedPaged.loaded || lib.likedPaged.more {
+			a.startLikedScan(lib)
 		}
+	}
+	if pending := lib.pendingHeart; pending != nil {
+		if lib.likedComplete() {
+			a.finishHeartClick(lib, pending.ID, true)
+		} else {
+			a.askLiked(lib, []string{pending.ID})
+		}
+	}
+	if tr := a.pl.Current(); tr != nil && a.trackLib(tr) == lib && a.heartUnconfirmed(lib, tr) {
+		a.askLiked(lib, []string{tr.ID})
 	}
 	if len(c.waiting) > 0 && !lib.likedComplete() && !lib.signedOut() {
 		a.askLiked(lib, c.waiting)

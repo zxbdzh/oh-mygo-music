@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"reflect"
 	"strings"
 	"time"
 
@@ -632,6 +631,10 @@ func (a *app) trackSelectionBar(tracks []music.Track) {
 func (a *app) likedPage() {
 	lib := a.library
 	if !lib.likedPaged.loaded {
+		if lib.likedCache.scanPaused {
+			a.centered(T("Paused"), func() { a.setScanPaused(lib, scanLikes, false) })
+			return
+		}
 		if lib.likedPaged.err != "" {
 			a.centered(lib.likedPaged.err, func() { a.loadLikedPage(lib) })
 			return
@@ -653,6 +656,10 @@ func (a *app) likedPage() {
 				key, title := "liked:"+lib.id, T("Refresh Liked Songs")
 				busy := a.refreshing(key)
 				iconButtonWith(func() { refreshIcon(15, busy) }, 15, a.pal.muted, title).Tooltip(title).Disabled(busy).OnClick(func() {
+					if a.scanPaused(lib, scanLikes) {
+						a.setScanPaused(lib, scanLikes, false)
+						return
+					}
 					if !lib.likedFresh && !lib.likedPaged.loading && a.beginRefresh(key) {
 						lib.likedAt = time.Time{}
 						a.freshenLiked(lib)
@@ -674,7 +681,16 @@ func (a *app) likedPage() {
 			})
 		})
 	}, func() {
-		a.pageFoot(func() paged { return lib.likedPaged }, func() { a.loadLikedPage(lib) })
+		if lib.likedCache.scanPaused && lib.likedPaged.more && !lib.likedCache.refreshPending {
+			// 暂停时允许用户主动取一页，不让滚动检测自动恢复后台扫描。
+			actionButton(T("Load More")).OnClick(func() {
+				lib.likedCache.scanPaused = false
+				a.loadLikedPage(lib)
+				a.pauseLikedScan(lib)
+			})
+		} else if !lib.likedCache.refreshPending {
+			a.pageFoot(func() paged { return lib.likedPaged }, func() { a.loadLikedPage(lib) })
+		}
 		if len(lib.likedList) == 0 {
 			a.empty(T("Songs you like will show here"), a.emptySearch("liked-empty-search"))
 		}
@@ -683,101 +699,16 @@ func (a *app) likedPage() {
 
 // loadLikedPage loads the next page of the songs the listener likes.
 func (a *app) loadLikedPage(lib *library) {
-	if lib.likedPaged.loading || lib.likedFresh || lib.likedPaged.loaded && !lib.likedPaged.more {
+	if lib.likedCache.scanErr != nil {
+		a.retryLikedScan(lib)
 		return
 	}
-	if !lib.likedPaged.loaded {
-		a.restoreLikedCache(lib)
-		if lib.likedCache.reading || lib.accountBusy && lib.listener() == "" {
-			lib.likedCache.requested = true
-			return
-		}
-	}
-	lib.likedPaged.loading, lib.likedPaged.err = true, ""
-	was, rev := lib.likedList, lib.likedListRev
-	offset := len(was)
-	if !lib.likedPaged.loaded {
-		offset = 0
-		lib.likedAt = time.Now()
-	}
-	epoch := lib.pageEpoch
-	go func() {
-		page, err := answered(lib.src.Liked(offset))
-		a.post(func() {
-			if !a.libraryCurrent(lib, epoch) {
-				return
-			}
-			defer bump(a.pageRev)
-			lib.likedPaged.loading = false
-			// 点赞回执改变了分页偏移，重新按当前列表取这一页。
-			if lib.likedListRev != rev {
-				a.loadLikedPage(lib)
-				return
-			}
-			if err != nil {
-				lib.likedPaged.err = a.problem(lib, err, T("Couldn't load your liked songs"), "Liked Songs")
-				return
-			}
-			a.sourceResult(lib, "Liked Songs", nil)
-			if offset == 0 {
-				lib.likedList = page.Tracks
-				a.syncLikedPage(lib, page.Tracks, was)
-			} else {
-				lib.likedList = append(lib.likedList, page.Tracks...)
-				a.syncLikedPage(lib, page.Tracks, nil)
-			}
-			lib.likedPaged.loaded, lib.likedPaged.more = true, page.More && len(page.Tracks) > 0
-			lib.likedPaged.total = page.Total
-			a.rememberLikedPage(lib, offset == 0)
-		})
-	}()
+	a.loadLikedPageRequest(lib)
 }
 
-// freshenLiked asks for the first page of the liked songs anew, a while after
-// it was: it takes the place of what's listed, which shows until it comes.
-// Songs listed before and not now are asked about again as their hearts show.
+// freshenLiked asks for a complete replacement snapshot while the old one stays visible.
 func (a *app) freshenLiked(lib *library) {
-	if lib.likedFresh || lib.likedPaged.loading || !lib.likedCache.stale && time.Since(lib.likedAt) <= listsFresh {
-		return
-	}
-	wasAt := lib.likedAt
-	lib.likedFresh, lib.likedAt = true, time.Now()
-	was, rev := lib.likedList, lib.likedListRev
-	who := lib.listener()
-	epoch := lib.pageEpoch
-	go func() {
-		page, err := answered(lib.src.Liked(0))
-		a.post(func() {
-			a.endRefresh("liked:" + lib.id)
-			if !a.libraryCurrent(lib, epoch) {
-				return
-			}
-			lib.likedFresh = false
-			if err != nil {
-				// 旧内容留着，提示里给重试入口；把询问时间退回，重试不必等冷却。
-				lib.likedAt = wasAt
-				a.refreshFailed(route{page: pageLiked, src: lib.id}, T("Couldn't refresh your liked songs"), func() { a.freshenLiked(lib) })
-				return
-			}
-			// Liked or not in the app meanwhile, or more of it loaded, or
-			// forgotten: what's there is newer than what was asked for.
-			if lib.likedListRev != rev || !sameList(lib.likedList, was) || lib.likedPaged.loading || lib.listener() != who {
-				return
-			}
-			a.syncLikedPage(lib, page.Tracks, was)
-			// 音源说的和眼前的一样：页面不动。
-			more := page.More && len(page.Tracks) > 0
-			if more == lib.likedPaged.more && page.Total == lib.likedPaged.total && reflect.DeepEqual(page.Tracks, lib.likedList) {
-				a.rememberLikedPage(lib, true)
-				return
-			}
-			defer bump(a.pageRev)
-			lib.likedList = page.Tracks
-			lib.likedPaged.more = more
-			lib.likedPaged.total = page.Total
-			a.rememberLikedPage(lib, true)
-		})
-	}()
+	a.startLikedRefresh(lib)
 }
 
 // trackRows lists tracks under a header, which scrolls with them; a click

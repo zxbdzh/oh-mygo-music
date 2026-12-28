@@ -203,8 +203,11 @@ func (a *app) playlistPickView() {
 					idx := lib.locations
 					checking := idx != nil && (idx.loading || idx.busy)
 					label := T("Refresh playlist locations")
+					paused := a.scanPaused(lib, scanPlaylists)
 					if checking {
 						label = T("Checking playlists…")
+					} else if paused {
+						label = T("Continue")
 					} else if idx != nil && len(idx.failed) > 0 {
 						label = Tf("Retry %d playlists", len(idx.failed))
 					}
@@ -214,7 +217,10 @@ func (a *app) playlistPickView() {
 						}
 						if len(lib.mine) == 0 {
 							a.loadMine(lib)
+						} else if paused {
+							a.setScanPaused(lib, scanPlaylists, false)
 						} else {
+							lib.scans[scanPlaylists].retried = false
 							a.checkPlaylistIndex(lib, idx == nil || len(idx.failed) == 0)
 						}
 					})
@@ -291,7 +297,7 @@ func (a *app) playlistPickView() {
 								if d.offer != nil && !d.offer.canChoose(pid) {
 									return
 								}
-								a.addToWithLearning(lib, pid, &tracks[0], d.offer == nil || d.offer.remember)
+								a.pickCheckedPlaylist(*d, pid)
 							} else {
 								a.batchPlaylistTracks(lib, pid, tracks, false)
 							}

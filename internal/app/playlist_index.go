@@ -8,12 +8,17 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
 )
 
 // Offset 是音源已返回的行数，不是去重后的 ID 数。只在读完后才能确认某首歌不在歌单里。
 type playlistMembership struct {
+	Pending       *playlistMembership `json:"pending,omitempty"`
 	IDs           map[string]bool
 	Offset, Total int
 	Summary       int // 上次侧栏给出的数量；有些音源不给或与详情统计口径不同。
@@ -27,6 +32,9 @@ type playlistIndex struct {
 	loading  bool
 	busy     bool
 	failed   map[string]bool
+	refresh  map[string]bool
+	pending  []playlistCheck
+	err      error
 }
 
 func (lib *library) membership(pid string) *playlistMembership {
@@ -105,6 +113,9 @@ func (a *app) preparePlaylistIndex(lib *library) *playlistIndex {
 			data, err := os.ReadFile(membershipPath(dir, pid))
 			var row playlistMembership
 			if err == nil && json.Unmarshal(data, &row) == nil && row.IDs != nil && row.Offset >= len(row.IDs) && row.Total >= row.Offset {
+				if p := row.Pending; p != nil && (p.Pending != nil || p.IDs == nil || p.Offset < len(p.IDs) || p.Offset >= p.Total || !row.complete()) {
+					continue
+				}
 				rows[pid] = &row
 			}
 		}
@@ -139,12 +150,16 @@ func (a *app) syncPlaylistIndex(lib *library) {
 			a.saveMembership(lib, pl.ID, &updated)
 		}
 		if row != nil && row.Total >= 0 && row.Summary != pl.TrackCount && row.Total != pl.TrackCount {
-			// 摘要变化后旧偏移和旧详情都不再可信，只重查这一张。
-			a.saveMembership(lib, pl.ID, &playlistMembership{Total: -1})
-			delete(lib.plMembers, pl.ID)
+			// 数量变化先标记过期，完整旧版继续展示，新一轮从首屏开始。
+			if idx.refresh == nil {
+				idx.refresh = make(map[string]bool)
+			}
+			if row.Pending == nil || row.Pending.Summary != pl.TrackCount {
+				idx.refresh[pl.ID] = true
+			}
 		}
 	}
-	if lib.indexWanted && !idx.loading && !idx.busy {
+	if lib.indexWanted && !idx.loading && !idx.busy && idx.err == nil {
 		a.checkPlaylistIndex(lib, false)
 	}
 }
@@ -170,6 +185,14 @@ func (a *app) confirmPlaylistMembers(lib *library, pid string, ids map[string]bo
 		return
 	}
 	next := *row
+	if row.Pending != nil || lib.locations.refresh[pid] {
+		// 本机操作使暂存偏移失效，禁止旧页覆盖新写入。
+		if lib.locations.refresh == nil {
+			lib.locations.refresh = make(map[string]bool)
+		}
+		lib.locations.refresh[pid] = true
+	}
+	next.Pending = nil
 	next.IDs = maps.Clone(row.IDs)
 	for id := range ids {
 		if added && !next.IDs[id] {
@@ -227,109 +250,246 @@ func (a *app) indexPlaylistDetail(lib *library, pl *music.Playlist) {
 	}
 }
 
-// 一次只向同一音源取一页。任务属于账号，不属于某次弹窗；换歌和关窗不重启它。
-func (a *app) checkPlaylistIndex(lib *library, force bool) {
-	idx := a.preparePlaylistIndex(lib)
-	if idx.loading || idx.busy || lib.signedOut() || !lib.can("playlist") {
+// 歌单选择器关掉后只保留这次点击需要的数据，不保存元素或自动写入意图到磁盘。
+type playlistCheck struct {
+	pid         string
+	track       music.Track
+	remember    bool
+	valid       func() bool
+	interrupted bool
+}
+
+func (a *app) pickCheckedPlaylist(d playlistPickState, pid string) {
+	lib, tr := d.lib, d.tracks[0]
+	remember := d.offer == nil || d.offer.remember
+	if !lib.can("playlist") {
+		a.addToWithLearning(lib, pid, &tr, remember)
 		return
 	}
-	failed := make(map[string]bool)
-	var lists []music.Playlist
+	idx := a.preparePlaylistIndex(lib)
+	for _, q := range idx.pending {
+		if q.pid == pid && q.track.ID == tr.ID {
+			return
+		}
+	}
+	valid, offer := d.valid, d.offer
+	listener, epoch := d.listener, d.epoch
+	idx.pending = append(idx.pending, playlistCheck{pid: pid, track: tr, remember: remember, valid: func() bool {
+		return !a.quitting && a.libraryCurrent(lib, epoch) && lib.listener() == listener && !lib.signedOut() && !lib.accountUnknown() && writableTarget(lib, pid) && (valid == nil || valid()) && (offer == nil || offer.canChoose(pid))
+	}})
+	if idx.loading || idx.busy {
+		return
+	}
+	a.checkPlaylistIndex(lib, false)
+}
+
+func (a *app) finishPlaylistChecks(lib *library, pid string) {
+	idx := lib.locations
+	row := idx.rows[pid]
+	var ready []playlistCheck
+	idx.pending = slices.DeleteFunc(idx.pending, func(q playlistCheck) bool {
+		if q.pid != pid {
+			return false
+		}
+		if row.complete() && row.Pending == nil || row != nil && row.IDs[q.track.ID] {
+			ready = append(ready, q)
+			return true
+		}
+		return false
+	})
+	for _, q := range ready {
+		if row.IDs[q.track.ID] || lib.plMembers[pid][q.track.ID] {
+			a.say(T("Already added"))
+			continue
+		}
+		add := func() {
+			if q.valid() && idx.rows[pid].complete() && !playlistHasTracks(lib, music.Playlist{ID: pid}, []music.Track{q.track}) {
+				a.addToWithLearning(lib, pid, &q.track, q.remember)
+			}
+		}
+		if q.interrupted {
+			a.playlistRetry = &ui.Toast{Title: Tf("Not yet added: %s", q.track.Name), Action: T("Add"), Timeout: 10 * time.Second, OnAction: add}
+			bump(a.toastRev)
+		} else {
+			add()
+		}
+	}
+}
+
+func (a *app) playlistScanStatus(lib *library) {
+	idx := lib.locations
+	if idx == nil {
+		return
+	}
+	done, total := 0, 0
+	for _, pl := range lib.mine {
+		if !pl.Fixed {
+			total++
+			if row := idx.rows[pl.ID]; row.complete() && row.Pending == nil && !idx.failed[pl.ID] && !idx.refresh[pl.ID] {
+				done++
+			}
+		}
+	}
+	err := idx.err
+	if idx.busy {
+		err = nil
+	}
+	a.scanStatus(lib, scanPlaylists, done, total, !idx.busy && len(idx.failed) == 0, err)
+}
+
+// 一次只取一页；每页完成都重新选择目标，因此用户点击可以插队而不重复请求。
+func (a *app) checkPlaylistIndex(lib *library, force bool) {
+	idx := a.preparePlaylistIndex(lib)
+	if idx.loading || idx.busy || lib.signedOut() || lib.accountUnknown() || !lib.can("playlist") {
+		return
+	}
+	if force {
+		idx.refresh = make(map[string]bool)
+		lib.scans[scanPlaylists].retried = false
+	}
 	for _, pl := range lib.mine {
 		if pl.Fixed || pl.ID == "" {
 			continue
 		}
-		if !force && idx.rows[pl.ID] == nil {
+		if force {
+			idx.refresh[pl.ID] = true
+		} else if idx.rows[pl.ID] == nil {
 			if detail := lib.playlists[pl.ID]; detail != nil && (pl.TrackCount == 0 || pl.TrackCount == max(detail.TrackCount, len(detail.Tracks))) {
 				a.indexPlaylistDetail(lib, detail)
 			}
 		}
-		if force || idx.failed[pl.ID] || !idx.rows[pl.ID].complete() {
-			lists = append(lists, pl)
-		}
 	}
-	if len(lists) == 0 {
-		idx.failed = nil
-		return
+	if idx.refresh == nil {
+		idx.refresh = make(map[string]bool)
 	}
 	idx.busy = true
+	idx.failed, idx.err = make(map[string]bool), nil
+	a.nextPlaylistCheck(lib)
+}
+
+func (a *app) nextPlaylistCheck(lib *library) {
+	idx := lib.locations
+	var target *music.Playlist
+	for _, q := range slices.Clone(idx.pending) {
+		if idx.failed[q.pid] {
+			continue
+		}
+		if !writableTarget(lib, q.pid) {
+			idx.pending = slices.DeleteFunc(idx.pending, func(p playlistCheck) bool { return p.pid == q.pid })
+			continue
+		}
+		row := idx.rows[q.pid]
+		if !idx.refresh[q.pid] && (row.complete() && row.Pending == nil || row != nil && row.IDs[q.track.ID]) {
+			a.finishPlaylistChecks(lib, q.pid)
+			continue
+		}
+		for i := range lib.mine {
+			if lib.mine[i].ID == q.pid {
+				target = &lib.mine[i]
+				break
+			}
+		}
+		if target != nil {
+			break
+		}
+	}
+	if target == nil && !a.scanPaused(lib, scanPlaylists) {
+		for i := range lib.mine {
+			pl := &lib.mine[i]
+			row := idx.rows[pl.ID]
+			if !pl.Fixed && pl.ID != "" && !idx.failed[pl.ID] && (idx.refresh[pl.ID] || !row.complete() || row.Pending != nil) {
+				target = pl
+				break
+			}
+		}
+	}
+	idx.busy = target != nil
+	// 信号可能同步重建选择器，必须先结算 busy 才能恢复刷新按钮。
 	bump(lib.membersRev)
+	a.playlistScanStatus(lib)
+	if target == nil {
+		return
+	}
+	pid, summary, epoch := target.ID, target.TrackCount, lib.pageEpoch
+	previous := idx.rows[pid]
+	before := previous
+	if idx.refresh[pid] || before != nil && before.Total < 0 {
+		before = nil
+	} else if before != nil && before.Pending != nil {
+		before = before.Pending
+	}
 	pager, paged := lib.src.(music.PlaylistPager)
 	paged = paged && lib.can("playlistTracks")
-	epoch := lib.pageEpoch
-	active := func() bool {
-		return !a.quitting && lib.locations == idx && a.libraryCurrent(lib, epoch) && lib.listener() == idx.listener && !lib.signedOut()
-	}
-	var next func(first bool)
-	next = func(first bool) {
-		if !active() {
-			idx.busy = false
-			return
-		}
-		if len(lists) == 0 {
-			idx.busy = false
-			idx.failed = failed
-			bump(lib.membersRev)
-			if force && len(failed) > 0 {
-				a.say(Tf("Could not check %d playlists", len(failed)))
+	go func() {
+		var row *playlistMembership
+		var err error
+		more := true
+		switch {
+		case before == nil:
+			var detail *music.Playlist
+			detail, err = answered(lib.src.Playlist(pid))
+			if err == nil && (detail.ID == "" || detail.ID == pid) {
+				row = membershipPage(lib, nil, detail.Tracks, max(detail.TrackCount, len(detail.Tracks)), summary)
 			}
-			return
-		}
-		pl := lists[0]
-		pid := pl.ID
-		previous := idx.rows[pid]
-		before := previous
-		// 强制刷新失败后仍显示旧版，重试须从首屏开始。
-		restart := force || idx.failed[pid] && before.complete()
-		if first && restart || before != nil && before.Total < 0 {
-			before = nil
-		}
-		if !writableTarget(lib, pid) || before.complete() || before != nil && !paged {
-			if before != nil && !before.complete() && !paged {
-				failed[pid] = true
+		case paged:
+			var page *music.Page
+			page, err = answered(pager.PlaylistTracks(pid, before.Offset))
+			if err == nil && len(page.Tracks) > 0 && before.Offset+len(page.Tracks) <= before.Total {
+				row = membershipPage(lib, before, page.Tracks, before.Total, summary)
+				more = page.More
 			}
-			lists = lists[1:]
-			next(true)
-			return
 		}
-		go func() {
-			var row *playlistMembership
-			more := true
-			if before == nil {
-				detail, err := answered(lib.src.Playlist(pid))
-				if err == nil && (detail.ID == "" || detail.ID == pid) {
-					total := max(detail.TrackCount, len(detail.Tracks))
-					row = membershipPage(lib, nil, detail.Tracks, total, pl.TrackCount)
-				}
-			} else {
-				page, err := answered(pager.PlaylistTracks(pid, before.Offset))
-				if err == nil && len(page.Tracks) > 0 && before.Offset+len(page.Tracks) <= before.Total {
-					row = membershipPage(lib, before, page.Tracks, before.Total, pl.TrackCount)
-					more = page.More
-				}
+		if row != nil && before != nil && len(row.IDs) == len(before.IDs) {
+			row = nil // 音源重复返回同一页时不能越过未检查的偏移。
+		}
+		if before != nil && row.complete() && more {
+			// 总数比实际分页小，不能用冲突的结果证明未收藏。
+			row = nil
+		}
+		if row == nil || !row.complete() && (!more || !paged) {
+			if err == nil {
+				err = errNoAnswer
 			}
-			a.post(func() {
-				// 请求在途时发生了写入、刷新或换号，不能让旧的一页恢复旧归属。
-				if active() && writableTarget(lib, pid) && previous == idx.rows[pid] {
-					if row != nil {
+		}
+		a.post(func() {
+			if a.quitting || lib.locations != idx || !a.libraryCurrent(lib, epoch) || lib.listener() != idx.listener || lib.signedOut() || lib.accountUnknown() {
+				idx.busy = false
+				return
+			}
+			if writableTarget(lib, pid) && previous == idx.rows[pid] {
+				if row != nil {
+					delete(idx.refresh, pid)
+					if previous.complete() && !row.complete() {
+						// 只将刷新进度写入候选区，完整后才一次替换旧版。
+						old := *previous
+						old.Pending = row
+						a.saveMembership(lib, pid, &old)
+					} else {
 						a.saveMembership(lib, pid, row)
-						bump(lib.membersRev)
 					}
-					switch {
-					case row.complete():
-						delete(lib.plMembers, pid)
-					case row == nil || !more || !paged:
-						// 翻页中断时只保留已经查到的归属，不能把未查到当作没有。
-						failed[pid] = true
-					default:
-						next(false)
+				}
+				if row.complete() {
+					delete(lib.plMembers, pid)
+				}
+				if err != nil {
+					idx.failed[pid] = true
+					if idx.err == nil || collectionOffline(err) {
+						idx.err = err
+					}
+					for i := range idx.pending {
+						if idx.pending[i].pid == pid || collectionOffline(err) {
+							idx.pending[i].interrupted = true
+						}
+					}
+					if collectionOffline(err) {
+						idx.busy = false
+						bump(lib.membersRev)
+						a.playlistScanStatus(lib)
 						return
 					}
 				}
-				lists = lists[1:]
-				next(true)
-			})
-		}()
-	}
-	next(true)
+			}
+			a.nextPlaylistCheck(lib)
+		})
+	}()
 }

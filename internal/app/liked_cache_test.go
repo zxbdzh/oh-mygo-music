@@ -23,6 +23,7 @@ func TestLikedCachePages(t *testing.T) {
 	var calls, hearts atomic.Int32
 	start := func() (*app, chan func()) {
 		a := editTestApp()
+		a.library.accountAsked = true
 		a.settings.path = path
 		fake(a).liked = func(offset int) (*music.Page, error) {
 			calls.Add(1)
@@ -39,24 +40,19 @@ func TestLikedCachePages(t *testing.T) {
 	}
 	a, ch := start()
 	a.open(route{page: pageLiked})
-	until(t, ch, func() bool { return a.likedPaged.loaded })
+	runPost(t, ch) // 磁盘未命中，第一页已经发出，尚未处理回包。
+	a.pauseLikedScan(a.library)
+	until(t, ch, func() bool { return a.likedCache.scanPaused && a.likedPaged.loaded })
 	<-a.playlistWriting
 	data, err := os.ReadFile(filepath.Join(a.playlistIndexDir(a.library), "liked.json"))
-	if err != nil || strings.Contains(string(data), "private") || a.likedList[0].URL != first.URL {
-		t.Fatal("cache leaked temporary parameters or modified the live track")
+	if err != nil || strings.Contains(string(data), "private") || a.likedList[0].URL != first.URL || !a.likedPaged.more {
+		t.Fatal("cache leaked temporary parameters, changed the live track, or lost the unscanned-page marker")
 	}
 	b, ch := start()
 	b.open(route{page: pageLiked})
-	b.wantLike(&first)
-	b.askLikes()
-	runPost(t, ch)
-	if !b.likedPaged.more || !b.isLiked(&first) || b.likedList[0].Album.ImageURL != first.Album.ImageURL || calls.Load() != 1 {
-		t.Fatal("did not reuse first page or cover")
-	}
-	b.loadLikedPage(b.library)
-	runPost(t, ch)
-	if len(b.likedList) != 2 || b.likedList[1].ID != second.ID || !b.likedComplete() {
-		t.Fatal("next page did not resume at the cached offset")
+	until(t, ch, func() bool { return b.likedComplete() })
+	if !b.isLiked(&first) || b.likedList[0].Album.ImageURL != first.Album.ImageURL || calls.Load() != 2 {
+		t.Fatal("did not restore the first page and fetch only the remaining page")
 	}
 	<-b.playlistWriting
 	c, ch := start()
@@ -74,6 +70,7 @@ func TestLikedCachePages(t *testing.T) {
 	}
 	other, ch := start()
 	other.account = &music.Account{ID: "second"}
+	other.library.accountAsked = true
 	other.restoreLikedCache(other.library)
 	runPost(t, ch)
 	if other.likedPaged.loaded || other.isLiked(&first) {

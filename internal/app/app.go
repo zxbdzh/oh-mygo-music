@@ -240,6 +240,9 @@ func (a *app) syncPlayer() {
 	tr := pl.Current()
 	// 切歌时即使还没有歌词，也要结束上一首的手动阅读。
 	if !sameTrack(prevTrack, tr) {
+		if prevTrack != nil {
+			a.trackLib(prevTrack).pendingHeart = nil
+		}
 		a.lyricReading.Set(false)
 		a.swapBarCover(prevTrack, tr)
 		if c := a.assistant.active; c != nil {
