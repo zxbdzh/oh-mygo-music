@@ -580,14 +580,14 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			actionButton(T("Manage")).OnClick(a.openPlugins)
 		})
 	}
-	add("common", T("Common Settings"), iconSettings, 0, func(row settingsRow, block settingsBlock) {
+	add("common", T("Common Settings"), iconPrefsCommon, 0, func(row settingsRow, block settingsBlock) {
 		appearance(row)
 		playback(row)
 		lyricScript(row)
 		downloads(row)
 		sources(row, block)
 	})
-	add("general", T("General and Appearance"), iconLaptop, 0, func(row settingsRow, block settingsBlock) {
+	add("general", T("General and Appearance"), iconPrefsAppearance, 0, func(row settingsRow, block settingsBlock) {
 		row(T("Language"), "", func() {
 			follow := T("Follow System")
 			names := []string{follow}
@@ -772,13 +772,13 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			})
 		}
 	})
-	add("layout", T("Interface layout"), iconLaptop, 0, a.layoutSettings)
-	add("playback", T("Playback"), iconVolume, 0, func(row settingsRow, block settingsBlock) {
+	add("layout", T("Interface layout"), iconPrefsLayout, 0, a.layoutSettings)
+	add("playback", T("Playback"), iconPrefsPlayback, 0, func(row settingsRow, block settingsBlock) {
 		settingsHeading(block, T("Sound and Quality"), iconVolume)
 		playback(row)
 		a.playbackTransitionSettings(row, block)
 	})
-	add("lyrics", T("Lyrics and Visualizers"), iconLyrics, 0, func(row settingsRow, block settingsBlock) {
+	add("lyrics", T("Lyrics and Visualizers"), iconPrefsLyrics, 0, func(row settingsRow, block settingsBlock) {
 		settingsHeading(block, T("Playback Display"), iconLyrics)
 		row(T("Match Lyrics Automatically"), T("Search AMLL by title and artist for word timing. Manual choices and instrumental tracks are skipped."), func() {
 			switchSetting(&s.AutoMatchLyrics, "", func() {
@@ -870,7 +870,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			}).Label(T("Grow From the Cover")).Key("grow-from-cover")
 		})
 	})
-	add("mv", T("MV and Podcasts"), iconVideo, 0, func(row settingsRow, block settingsBlock) {
+	add("mv", T("MV and Podcasts"), iconPrefsMV, 0, func(row settingsRow, block settingsBlock) {
 		settingsHeading(block, T("MV"), iconVideo)
 		row(T("MV Background"), T("Show video in the MV tab. Reduce Motion keeps the lyrics and stops video loading."), func() {
 			switchSetting(&s.MVBackground, "", func() {
@@ -989,7 +989,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			a.captionSettings(row)
 		}
 	})
-	add("downloads", T("Downloads and Storage"), iconDownload, 0, func(row settingsRow, block settingsBlock) {
+	add("downloads", T("Downloads and Storage"), iconPrefsDownloads, 0, func(row settingsRow, block settingsBlock) {
 		downloads(row)
 		row(T("Ask Before Downloading"), T("Choose a folder and quality for single songs. Always review batches."), func() {
 			switchSetting(&s.PromptDownload, "", func() {
@@ -1045,26 +1045,26 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			})
 		})
 	})
-	add("backup", T("Backup and restore"), iconDatabase, 0, a.backupSettings)
-	add("device-sync", T("Configuration Sync"), iconDatabase, 0, a.deviceSettings)
-	add("agents", T("Coding Agents"), iconTerminal, 1, func(row settingsRow, block settingsBlock) {
+	add("backup", T("Backup and restore"), iconPrefsBackup, 0, a.backupSettings)
+	add("device-sync", T("Configuration Sync"), iconPrefsSync, 0, a.deviceSettings)
+	add("agents", T("Coding Agents"), iconPrefsAgents, 1, func(row settingsRow, block settingsBlock) {
 		a.agentSettings(p, row, block)
 	})
-	add("plugins", T("Sources and Plugins"), iconPlug, 1, sources)
-	add("ai", T("AI and Online Sharing"), iconSparkles, 1, func(row settingsRow, block settingsBlock) {
+	add("plugins", T("Sources and Plugins"), iconPrefsPlugins, 1, sources)
+	add("ai", T("AI and Online Sharing"), iconPrefsAI, 1, func(row settingsRow, block settingsBlock) {
 		a.aiSettings(p, s, row, block)
 		settingsHeading(block, T("Online Sharing"), iconLink)
 		a.onlineShareSettings(p, row, block)
 	})
-	add("upload", T("Video Publishing"), iconVideo, 1, func(row settingsRow, block settingsBlock) {
+	add("upload", T("Video Publishing"), iconPrefsUpload, 1, func(row settingsRow, block settingsBlock) {
 		a.uploadSettings(p, row, block)
 	})
 	if (runtime.GOOS == "windows" || runtime.GOOS == "darwin") && a.globalShortcuts != nil {
-		add("shortcuts", T("Shortcuts"), iconKeyboard, 2, func(row settingsRow, block settingsBlock) {
+		add("shortcuts", T("Shortcuts"), iconPrefsShortcuts, 2, func(row settingsRow, block settingsBlock) {
 			a.shortcutSettings(p, row, block)
 		})
 	}
-	add("playstats", T("History and Privacy"), iconCharts, 2, func(row settingsRow, block settingsBlock) {
+	add("playstats", T("History and Privacy"), iconPrefsPrivacy, 2, func(row settingsRow, block settingsBlock) {
 		row(T("Record Listening on This Device"), T("Keep a local record of what you play, for stats and export. It stays on this device and is never uploaded."), func() {
 			on := ui.NewSignal(!s.PlayStatsOff)
 			glassSwitch(on, "").Label(T("Record Listening on This Device")).Key("play-stats").OnChange(func() {
@@ -1139,7 +1139,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			}
 		}
 	})
-	add("updates", T("Updates and About"), iconRefresh, 2, func(row settingsRow, block settingsBlock) {
+	add("updates", T("Updates and About"), iconPrefsUpdates, 2, func(row settingsRow, block settingsBlock) {
 		check := T("Check for Updates")
 		version := strings.TrimSpace(whatsNewVersion())
 		block(strings.Join([]string{productName, Tf("Current Version %s", version), check, T("Website")}, " "), func() {
@@ -1181,7 +1181,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			})
 		})
 	})
-	add("changelog", T("Release Notes"), iconRefresh, 2, func(_ settingsRow, block settingsBlock) { a.releaseNotesPage(block) })
+	add("changelog", T("Release Notes"), iconPrefsChangelog, 2, func(_ settingsRow, block settingsBlock) { a.releaseNotesPage(block) })
 	return sections
 }
 

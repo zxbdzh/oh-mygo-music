@@ -1,6 +1,8 @@
 package app
 
 import (
+	"image"
+	"image/draw"
 	"testing"
 	"time"
 
@@ -11,6 +13,45 @@ import (
 	"mygo-music/internal/music"
 	"mygo-music/internal/plugin"
 )
+
+// 之前不同设置分类复用了同一个图标，导航时难以区分相邻的入口。
+func TestSettingsNavIcons(t *testing.T) {
+	a := newTestApp()
+	a.globalShortcuts = newShortcutManager(completeShortcuts(nil), newFakeShortcutRegistrar(), a.globalShortcutAction)
+	seen := make(map[*ui.SVG]string)
+	for _, sec := range a.settingsSections(a.pal) {
+		if sec.icon == nil {
+			t.Errorf("%s has no navigation icon", sec.id)
+		} else if other, ok := seen[sec.icon]; ok {
+			t.Errorf("%s and %s share a navigation icon", other, sec.id)
+		}
+		seen[sec.icon] = sec.id
+	}
+}
+
+// 用同一高度截取真实设置侧栏的深浅色画面，便于逐行检查小尺寸图形和选中态。
+func TestSettingsNavIconsFrame(t *testing.T) {
+	dir := framesDir(t)
+	defer i18n.SetLanguage(i18n.Language())
+	i18n.SetLanguage(i18n.Chinese)
+	const height = 880
+	strip := image.NewRGBA(image.Rect(0, 0, narrowNavWidth*2, height))
+	for i, page := range []string{"backup", "device-sync"} {
+		a := newTestApp()
+		a.globalShortcuts = newShortcutManager(completeShortcuts(nil), newFakeShortcutRegistrar(), a.globalShortcutAction)
+		a.settingsPage = page
+		a.settings.Accent = "rose"
+		a.settings.AccentFollowsCover = false
+		a.openSettings()
+		tt := ui.NewTester(a.view, 1100, height+playerBarHeight)
+		tt.SetDark(i == 0)
+		settled(tt)
+		frame := tt.Image()
+		saveFrame(t, dir, "settings-"+page+".png", frame)
+		draw.Draw(strip, image.Rect(i*narrowNavWidth, 0, (i+1)*narrowNavWidth, height), frame, image.Point{}, draw.Src)
+	}
+	saveFrame(t, dir, "settings-icons.png", strip)
+}
 
 // 设置分类和其他音源的详情都能直接回当前首页，后退仍可回到原页面。
 func TestSettingsHomeNavigation(t *testing.T) {
