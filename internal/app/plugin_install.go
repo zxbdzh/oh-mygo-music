@@ -134,6 +134,10 @@ func (a *app) askForRepo() {
 
 // installFromRepo downloads what's written in the field, to ask about it.
 func (a *app) installFromRepo() {
+	a.fetchInstall("")
+}
+
+func (a *app) fetchInstall(expectedID string) {
 	in := &a.installer
 	if in.busy {
 		return
@@ -148,6 +152,12 @@ func (a *app) installFromRepo() {
 	a.cancelInstall()
 	go func() {
 		pending, err := fetchPlugin(repo, pluginsDir())
+		// 同步清单只提供来源线索。身份不一致时，不能进入授权安装步骤。
+		if err == nil && expectedID != "" && (pending.Manifest.ID != expectedID || !strings.EqualFold(pending.Repo, repo)) {
+			pending.Discard()
+			pending = nil
+			err = errors.New("插件身份或来源与同步清单不一致")
+		}
 		a.post(func() { in.finishOpening(pending, err) })
 	}()
 }

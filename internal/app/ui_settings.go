@@ -1035,6 +1035,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		})
 	})
 	add("backup", T("Backup and restore"), iconDatabase, 0, a.backupSettings)
+	add("device-sync", "配置同步", iconDatabase, 0, a.deviceSettings)
 	add("agents", T("Coding Agents"), iconTerminal, 1, func(row settingsRow, block settingsBlock) {
 		a.agentSettings(p, row, block)
 	})

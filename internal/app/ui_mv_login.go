@@ -75,6 +75,7 @@ func (a *app) refreshMVAccount() {
 			if a.mvCredential == cookie {
 				a.mvAccount = account.Name
 				a.mvID = account.MID
+				a.deviceChanged()
 				a.mvLogin.account = account.Name
 				bump(a.settingsRev)
 			}
@@ -208,6 +209,7 @@ func (a *app) saveMVLogin(cookie string, account mv.Account) {
 	a.mvCredential = cookie
 	a.mvAccount = account.Name
 	a.mvID = account.MID
+	a.deviceChanged()
 	if a.settings.MVSyncSignedOut {
 		a.settings.MVSyncSignedOut = false
 		a.settings.save()

@@ -83,6 +83,7 @@ func (a *app) loadAccount(lib *library) {
 			a.sourceResult(lib, "Account", err)
 			was := lib.account
 			lib.account = acc
+			a.deviceChanged()
 			a.listeningAccount(lib, true)
 			defer a.restoreCollections()
 			bump(a.pageRev)
@@ -192,6 +193,7 @@ func (a *app) startSignIn() {
 				ensureSignal(&a.signIn.open).Set(false)
 			}
 			lib.account = acc
+			a.deviceChanged()
 			a.afterAccount(lib)
 			a.listeningAccount(lib, true)
 			// Signed in to another source from the settings: that's the one they're

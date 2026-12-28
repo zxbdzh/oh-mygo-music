@@ -301,7 +301,8 @@ type settings struct {
 	SidebarWidth float64 `json:"sidebarWidth,omitempty"`
 	RailWidth    float64 `json:"railWidth,omitempty"`
 
-	path string // where they were loaded from, and are saved to
+	path    string // where they were loaded from, and are saved to
+	onSaved func()
 	// WhatsNewOff 关闭升级后的「更新内容」弹窗。反向存储：旧配置没有这项时
 	// 保持默认开启，听众明确关掉后才跨重启保留。
 	WhatsNewOff bool `json:"whatsNewOff,omitempty"`
@@ -517,7 +518,13 @@ func (s settings) save() error {
 	if err != nil {
 		return err
 	}
-	return atomicWrite(path, b)
+	if err := atomicWrite(path, b); err != nil {
+		return err
+	}
+	if s.onSaved != nil {
+		s.onSaved()
+	}
+	return nil
 }
 
 func atomicWrite(path string, b []byte) error {

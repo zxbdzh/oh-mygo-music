@@ -70,9 +70,10 @@ type storedOverride struct {
 
 // 覆盖独立于来源文件保存，清缓存和重新扫描曲库不能删除用户的手动选择。
 type OverrideStore struct {
-	mu    sync.RWMutex
-	path  string
-	items map[string]storedOverride
+	mu      sync.RWMutex
+	OnSaved func() // 启动时绑定，只发送异步通知，不在锁内读取覆盖库。
+	path    string
+	items   map[string]storedOverride
 }
 
 func NewOverrideStore(path string) (*OverrideStore, error) {
@@ -283,6 +284,9 @@ func (s *OverrideStore) saveLocked(items map[string]storedOverride) error {
 		return err
 	}
 	s.items = items
+	if s.OnSaved != nil {
+		s.OnSaved()
+	}
 	return nil
 }
 
