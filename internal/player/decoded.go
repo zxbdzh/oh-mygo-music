@@ -74,16 +74,17 @@ func (f *downloadFile) Seek(off int64, whence int) (int64, error) {
 // the spectrum of what it decodes, for the visualizers.
 type decodedStream struct {
 	audio.Decoder
-	dl   *download
-	pos  int64 // the frame Read returns next
-	spec *spectrum
-	drop func() // lets the download go, as the stream closes
-	once sync.Once
+	format string
+	dl     *download
+	pos    int64 // the frame Read returns next
+	spec   *spectrum
+	drop   func() // lets the download go, as the stream closes
+	once   sync.Once
 }
 
 // openDecoded opens dl with open, one of MyGo's decoders, which decode to
 // stereo.
-func openDecoded(dl *download, open func(io.ReadSeeker) (audio.Decoder, error)) (*decodedStream, error) {
+func openDecoded(dl *download, format string, open func(io.ReadSeeker) (audio.Decoder, error)) (*decodedStream, error) {
 	d, err := open(&downloadFile{dl: dl})
 	if err != nil {
 		return nil, err
@@ -91,17 +92,21 @@ func openDecoded(dl *download, open func(io.ReadSeeker) (audio.Decoder, error)) 
 	if d.Channels() != 2 {
 		return nil, errors.New("player: not stereo")
 	}
-	return &decodedStream{Decoder: d, dl: dl, spec: dl.newSpectrum(d.SampleRate()), drop: dl.Close}, nil
+	return &decodedStream{Decoder: d, format: format, dl: dl, spec: dl.newSpectrum(d.SampleRate()), drop: dl.Close}, nil
 }
 
 // openMP4Stream opens an .m4a, of ALAC, FLAC or AAC. One cut into fragments,
 // as a stream for DASH is, plays as its fragments come, its length from its
 // index.
-func openMP4Stream(dl *download) (*decodedStream, error) { return openDecoded(dl, mp4.NewDecoder) }
+func openMP4Stream(dl *download) (*decodedStream, error) {
+	return openDecoded(dl, "M4A", mp4.NewDecoder)
+}
 
 // openFLACStream opens a FLAC file: the lossless and Hi-Res streams. A seek
 // lands on the very sample.
-func openFLACStream(dl *download) (*decodedStream, error) { return openDecoded(dl, flac.NewDecoder) }
+func openFLACStream(dl *download) (*decodedStream, error) {
+	return openDecoded(dl, "FLAC", flac.NewDecoder)
+}
 
 func (s *decodedStream) Read(dst []float32) (int, error) {
 	n, err := s.Decoder.Read(dst)

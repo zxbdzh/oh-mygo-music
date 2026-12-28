@@ -12,9 +12,10 @@ import (
 // IDs are the source's own and mean nothing outside it.
 
 type Artist struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	ImageURL string `json:"imageUrl,omitempty"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	ImageURL    string `json:"imageUrl,omitempty"`
+	Description string `json:"description,omitempty"`
 	// Following says the listener follows them, for a source with followArtist.
 	Following bool `json:"following,omitempty"`
 }
@@ -92,6 +93,9 @@ type ArtistPage struct {
 	Artist Artist  `json:"artist"`
 	Tracks []Track `json:"tracks,omitempty"`
 	Albums []Album `json:"albums,omitempty"`
+	// 有些音源把简介和热门歌曲单独放在详情页；普通曲目顺序不当作热度排名。
+	Description string  `json:"description,omitempty"`
+	HotTracks   []Track `json:"hotTracks,omitempty"`
 	// Sections 是歌手页在专辑之后追加的区块，例如相似歌手。
 	Sections []Section `json:"sections,omitempty"`
 }
@@ -327,6 +331,7 @@ type Stream struct {
 	Type       string            `json:"type"` // mp3, flac, ogg, wav, m4a or aac
 	Quality    string            `json:"quality,omitempty"`
 	BitRate    int               `json:"bitRate,omitempty"`
+	SampleRate int               `json:"sampleRate,omitempty"`
 	Size       int64             `json:"size,omitempty"`
 	Peak       float64           `json:"peak,omitempty"`
 	Gain       float64           `json:"gain,omitempty"`

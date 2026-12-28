@@ -703,6 +703,34 @@ func (p *Player) Err() string { return p.err }
 // Stream returns what the current track streams, once loaded, or nil.
 func (p *Player) Stream() *music.Stream { return p.info }
 
+// AudioFormat 从当前解码器取原始格式和采样率，不能拿过渡混音器固定的 48 kHz 当成音源采样率。
+func (p *Player) AudioFormat() (format string, hz int) {
+	if p.stream == nil {
+		return "", 0
+	}
+	hz = p.stream.SampleRate()
+	for source := p.stream; ; {
+		switch s := source.(type) {
+		case *preparedStream:
+			source = s.stream
+		case *silenceTrimStream:
+			source = s.stream
+		case *mp3Stream:
+			return "MP3", hz
+		case *oggStream:
+			return "Ogg Vorbis", hz
+		case *wavStream:
+			return "WAV", hz
+		case *adtsStream:
+			return "AAC", hz
+		case *decodedStream:
+			return s.format, hz
+		default:
+			return "", hz
+		}
+	}
+}
+
 func (p *Player) Shuffle() bool      { return p.shuffle }
 func (p *Player) Repeat() RepeatMode { return p.repeat }
 

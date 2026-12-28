@@ -250,6 +250,19 @@ func wavFile(tag, channels, bits, rate int, data []byte) []byte {
 	return b
 }
 
+// 即使经过预定位和静音裁切，也应显示原始 WAV 采样率而非输出设备的重采样率。
+func TestAudioFormatBeforeMixing(t *testing.T) {
+	s, err := openStream(downloaded(wavFile(1, 2, 16, 44100, make([]byte, 12000))), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	p := &Player{stream: &preparedStream{stream: &silenceTrimStream{stream: s}}}
+	if format, hz := p.AudioFormat(); format != "WAV" || hz != 44100 {
+		t.Fatalf("source format = %q at %d Hz", format, hz)
+	}
+}
+
 // A WAV plays its samples as they are, of whichever kind, mono in both ears,
 // and a seek goes to the very frame.
 func TestWAV(t *testing.T) {
