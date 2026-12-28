@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -113,14 +112,8 @@ func (a *app) queueDrawerButton(p palette) {
 		k := a.queueNudgeK()
 		return 1 + 0.7*k*(1-k)
 	}))
-	button.Tooltip(func() string {
-		a.ps.queueRev.Get()
-		order, at := a.pl.PlayOrder()
-		if at < 0 || at >= len(order) {
-			return title
-		}
-		return fmt.Sprintf("%s  ·  %d / %d", title, at+1, len(order))
-	}).OnClick(func() {
+	a.queueHint(button, title)
+	button.OnClick(func() {
 		if a.nowPlaying.Peek() {
 			if a.npPane.Peek() == paneWallGrid {
 				a.toggleNowPlayingDrawer(paneQueue)

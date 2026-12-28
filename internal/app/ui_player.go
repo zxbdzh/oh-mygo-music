@@ -1076,6 +1076,9 @@ func (a *app) playerBar() {
 			}
 			button := pressGlass(ui.ButtonBase(), 6).Key("lyrics").Label(label).Tooltip(label).Disabled(tr == nil).Style(style.Width(30), style.Height(30), style.Align(style.Center), style.Justify(style.Center), style.Radius(6), style.TextColor(ink), style.Hover(style.Background(p.hover)))
 			barButton(button)
+			if tr != nil && tr.ShowID == "" {
+				a.lyricsHint(button, tr)
+			}
 			button.Children(func() { paneGlyph(glyph, 16) })
 			button.OnClick(func() {
 				if a.nowPlaying.Peek() && regularPlayingPane(a.npPane.Peek()) {
@@ -1137,7 +1140,10 @@ func (a *app) qualityButton(tr *music.Track, stream *music.Stream, p palette) {
 	if stream.Quality == "" {
 		label = T("Quality")
 	}
-	ui.ButtonBase().Key("bar-quality").Label(T("Switch quality")).Tooltip(Tf("Actual quality: %s", actual)).
+	button := ui.ButtonBase().Key("bar-quality").Label(T("Switch quality"))
+	// 标签在底栏第二行，额外上移一行让出当前曲名和操作键。
+	a.qualityHint(button, tr, stream, 34)
+	button.
 		Style(style.NoShrink(true), style.Height(18), style.PaddingX(5), style.Radius(5), style.Align(style.Center),
 			style.Background(p.hover), style.Hover(style.Background(p.press))).Children(func() {
 		ui.Text(label).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(60))

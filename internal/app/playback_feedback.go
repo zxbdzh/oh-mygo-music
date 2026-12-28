@@ -477,7 +477,8 @@ func (a *app) playbackDetailsPopover(panel ui.Element, tr *music.Track, fb playe
 		}
 		ui.Text(Tf("Requested quality: %s", a.qualityDisplayName(a.settings.Quality))).Style(s.FontSize(11.5), s.TextColor(muted))
 		if st != nil {
-			ui.Text(Tf("Actual quality: %s", a.streamQualityText(st))).Style(s.FontSize(11.5), s.TextColor(ink))
+			quality := ui.Text(Tf("Actual quality: %s", a.streamQualityText(st))).Style(s.FontSize(11.5), s.TextColor(ink))
+			a.qualityHint(quality, tr, st, 0)
 		} else if remote {
 			ui.Text(Tf("Actual quality: %s", a.qualityDisplayName(""))).Style(s.FontSize(11.5), s.TextColor(muted))
 		}
