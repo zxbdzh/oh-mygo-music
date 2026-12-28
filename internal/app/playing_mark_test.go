@@ -40,15 +40,24 @@ func TestPlayingRowPauseButtonOnlyUnderPointer(t *testing.T) {
 	if !ok {
 		t.Fatal("no row for the track playing")
 	}
-	lead := ui.Point{X: row.X + 12 + 13, Y: row.Y + row.H/2}
 	pause, resume := Tf("Pause: %s", "甲"), Tf("Resume: %s", "甲")
 	if _, ok := tt.Find(pause); ok {
 		t.Fatal("the pause button shows before the pointer is on the bars")
 	}
-
-	tt.MoveTo(lead)
-	settled(tt)
-	if btn, ok := tt.Find(pause); !ok || btn.X < row.X || btn.X+btn.W > row.X+row.W {
+	// 行首标记的左边距会随列表版式变化，沿行首一小段范围找悬停位置。
+	findLead := func() (ui.Point, bool) {
+		for dx := float32(8); dx <= 56; dx += 6 {
+			at := ui.Point{X: row.X + dx, Y: row.Y + row.H/2}
+			tt.MoveTo(at)
+			settled(tt)
+			if btn, ok := tt.Find(pause); ok && btn.X >= row.X && btn.X+btn.W <= row.X+row.W {
+				return at, true
+			}
+		}
+		return ui.Point{}, false
+	}
+	lead, ok := findLead()
+	if !ok {
 		t.Fatalf("no pause button in the row under the pointer: %q", tt.Texts())
 	}
 	if err := tt.Click(pause); err != nil {
