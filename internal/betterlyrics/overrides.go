@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -184,6 +185,65 @@ func (s *OverrideStore) Delete(key SongKey) error {
 	return s.saveLocked(items)
 }
 
+// PortableOverrides 只包含在线曲目。本地覆盖的 StableID 是绝对路径，不能随备份迁移。
+type PortableOverrides map[string]storedOverride
+
+func (s *OverrideStore) Portable() PortableOverrides {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	result := PortableOverrides{}
+	for k, item := range s.items {
+		if item.SongKey.Source != "local" {
+			item.Lyrics = cloneSourceLyrics(item.Lyrics)
+			result[k] = item
+		}
+	}
+	return result
+}
+
+func (items PortableOverrides) Valid() bool {
+	for k, item := range items {
+		if !item.SongKey.valid() || item.SongKey.Source == "local" || k != item.SongKey.index() || !item.valid() {
+			return false
+		}
+	}
+	return true
+}
+
+// MergePortable 与手动换词共用写锁。设置落盘失败时，在释放锁之前恢复原覆盖库。
+func (s *OverrideStore) MergePortable(items PortableOverrides, replace bool, save func() error) error {
+	if len(items) == 0 {
+		return save()
+	}
+	if s == nil || !items.Valid() {
+		return errors.New("invalid or unavailable lyric overrides")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	before := s.items
+	next := maps.Clone(before)
+	changed := false
+	for k, item := range items {
+		if _, exists := before[k]; !exists || replace {
+			item.Lyrics = cloneSourceLyrics(item.Lyrics)
+			next[k] = item
+			changed = true
+		}
+	}
+	if !changed {
+		return save()
+	}
+	if err := s.saveLocked(next); err != nil {
+		return err
+	}
+	if err := save(); err != nil {
+		return errors.Join(err, s.saveLocked(before))
+	}
+	return nil
+}
 func (s *OverrideStore) saveLocked(items map[string]storedOverride) error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err

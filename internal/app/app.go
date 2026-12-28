@@ -515,6 +515,7 @@ type app struct {
 	settingsPage          string // the settings' page that shows
 	settingsQuery         string // what's searched for in the settings
 	layoutTab              int
+	backup                backupState
 	settingsSearchFocus   bool
 	settingsSearchBox     ui.Element
 	playbackSettingsError string
