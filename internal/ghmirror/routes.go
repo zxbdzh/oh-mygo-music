@@ -14,15 +14,19 @@ import (
 
 type Prefixes []string
 
-// 只留实测能稳定给出带宽的两路；限流（429）、超时或只有几十 KB/s 的
-// 线路以前会拖慢甚至打断下载，留着纯属噪音。
+// 文件代理只负责发布包和源码归档。
 var Files = Prefixes{
 	"https://ghfast.top/",
 	"https://gh.3w.pm/",
+	"https://ghproxy.net/",
 }
 
 // 文件镜像不一定支持 api.github.com。接口与文件分开选路，避免同一代理同时提供插件和校验值。
-var API = Prefixes{"https://gh-proxy.com/"}
+var API = Prefixes{
+	"https://gh-proxy.com/",
+	"https://gh.gh-proxy.cn/github/",
+	"https://gh-proxy.org/",
+}
 
 func (p Prefixes) URLs(url string) []string {
 	out := []string{url}
@@ -32,44 +36,6 @@ func (p Prefixes) URLs(url string) []string {
 		}
 	}
 	return out
-}
-
-// First 并发读取小清单，首个校验通过的结果胜出。全部失败则返回直连错误。
-func First[T any](parent context.Context, urls []string, read func(context.Context, string) (T, error)) (T, error) {
-	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
-	var wg sync.WaitGroup
-	defer wg.Wait()
-	defer cancel()
-	type result struct {
-		index int
-		data  T
-		err   error
-	}
-	results := make(chan result, len(urls))
-	for i, u := range urls {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			data, err := read(ctx, u)
-			results <- result{i, data, err}
-		}()
-	}
-	var zero T
-	var direct error
-	for range urls {
-		select {
-		case <-ctx.Done():
-			return zero, ctx.Err()
-		case r := <-results:
-			if r.err == nil {
-				return r.data, nil
-			}
-			if r.index == 0 {
-				direct = r.err
-			}
-		}
-	}
-	return zero, direct
 }
 
 // updateProbeTimeout 是测速的总时限：某一路半天不回就按不可用处理，
@@ -84,7 +50,8 @@ const updateProbeBytes = 256 << 10
 // HEAD 响应快不代表下载快：有的镜像应答很快，实际带宽只有几百 KB/s，
 // 用延迟排序会把安装包交给最慢的那一路。
 func OrderByThroughput(ctx context.Context, client *http.Client, urls []string) []string {
-	if len(urls) < 2 {
+	urls, warm := Downloads.order(urls)
+	if warm || len(urls) < 2 {
 		return urls
 	}
 	type probe struct {
@@ -93,18 +60,26 @@ func OrderByThroughput(ctx context.Context, client *http.Client, urls []string) 
 		bps   int64
 	}
 	results := make([]probe, len(urls))
-	probeCtx, cancel := context.WithTimeout(ctx, updateProbeTimeout)
-	defer cancel()
-	var wg sync.WaitGroup
-	for i, u := range urls {
-		wg.Add(1)
-		go func(i int, u string) {
-			defer wg.Done()
-			bps, ok := probeThroughput(probeCtx, client, u)
-			results[i] = probe{index: i, ok: ok, bps: bps}
-		}(i, u)
+	// 先比较两条，已有两条有效结果就把其余线路留作备用，避免每次都下载四份样本。
+	for start := 0; start < len(urls); start += 2 {
+		stop := min(start+2, len(urls))
+		probeCtx, cancel := context.WithTimeout(ctx, updateProbeTimeout)
+		var wg sync.WaitGroup
+		for i := start; i < stop; i++ {
+			wg.Go(func() {
+				bps, ok := probeThroughput(probeCtx, client, urls[i])
+				results[i] = probe{index: i, ok: ok, bps: bps}
+			})
+		}
+		wg.Wait()
+		cancel()
+		if ctx.Err() != nil || results[start].ok && results[stop-1].ok {
+			for i := stop; i < len(urls); i++ {
+				results[i] = probe{index: i, ok: true}
+			}
+			break
+		}
 	}
-	wg.Wait()
 	sort.SliceStable(results, func(a, b int) bool {
 		ra, rb := results[a], results[b]
 		if ra.ok != rb.ok {
@@ -115,9 +90,11 @@ func OrderByThroughput(ctx context.Context, client *http.Client, urls []string) 
 		}
 		return ra.index < rb.index
 	})
-	out := make([]string, len(urls))
-	for i, r := range results {
-		out[i] = urls[r.index]
+	out := make([]string, 0, len(urls))
+	for _, r := range results {
+		if Downloads.ready(urls[r.index]) {
+			out = append(out, urls[r.index])
+		}
 	}
 	return out
 }
@@ -134,9 +111,13 @@ func probeThroughput(ctx context.Context, client *http.Client, url string) (int6
 	started := time.Now()
 	resp, err := client.Do(req)
 	if err != nil {
+		if ctx.Err() == nil {
+			Downloads.Failure(url)
+		}
 		return 0, false
 	}
 	defer resp.Body.Close()
+	Downloads.Observe(url, resp)
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
 		return 0, false
 	}

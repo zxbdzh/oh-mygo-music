@@ -205,6 +205,8 @@ func githubSend(ctx context.Context, url, accept string) (*http.Response, error)
 	}
 }
 
+var searchRoutes, releaseRoutes = new(ghmirror.Pool), new(ghmirror.Pool)
+
 func githubGet[T any](path string, directOnly bool, valid func(T, bool) bool) (T, error) {
 	direct := githubAPI + path
 	urls := ghmirror.API.URLs(direct)
@@ -212,13 +214,25 @@ func githubGet[T any](path string, directOnly bool, valid func(T, bool) bool) (T
 		urls = urls[:1]
 	}
 	var missing atomic.Bool
-	answer, err := ghmirror.First(context.Background(), urls, func(ctx context.Context, u string) (T, error) {
+	pool := releaseRoutes
+	if strings.HasPrefix(path, "/search/") {
+		pool = searchRoutes
+	}
+	if directOnly {
+		// 私有仓库与匿名的公开镜像请求不共享失败记录。
+		pool = new(ghmirror.Pool)
+	}
+	answer, err := ghmirror.First(context.Background(), pool, urls, func(ctx context.Context, u string) (T, error) {
 		var answer T
 		res, err := githubSend(ctx, u, "application/vnd.github+json")
 		if err != nil {
+			if ctx.Err() == nil {
+				pool.Failure(u)
+			}
 			return answer, err
 		}
 		defer res.Body.Close()
+		pool.Observe(u, res)
 		switch res.StatusCode {
 		case http.StatusOK:
 			const limit = 4 << 20
@@ -227,6 +241,7 @@ func githubGet[T any](path string, directOnly bool, valid func(T, bool) bool) (T
 				return answer, err
 			}
 			if len(data) > limit || json.Unmarshal(data, &answer) != nil || !valid(answer, u != direct) {
+				pool.Failure(u)
 				return answer, errors.New("invalid GitHub response")
 			}
 			return answer, nil
@@ -529,8 +544,8 @@ func download(rel *Release, path string) error {
 		urls[0] = rel.url // 直连保留 GitHub 提供的原始 zipball 地址。
 		urls = ghmirror.OrderByThroughput(ctx, installClient, urls)
 	}
-	var last error
-	var firstHash string
+	last := errors.New("no available plugin download route")
+	seen := make(map[string]bool)
 	for _, u := range urls {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -541,19 +556,38 @@ func download(rel *Release, path string) error {
 			continue
 		}
 		if rel.digest != "" && !strings.EqualFold(rel.digest, sum) {
+			ghmirror.Downloads.Failure(u)
 			last = errors.New("plugin archive checksum mismatch")
 			continue
 		}
 		// 源码包没有官方摘要。直连内容可信，否则要求两个独立文件镜像内容一致。
-		if u == rel.url || rel.digest != "" || sum == firstHash {
+		if u == rel.url || rel.digest != "" || seen[sum] {
+			if !rel.direct {
+				ghmirror.Downloads.Success(u)
+			}
 			return nil
 		}
-		firstHash = sum
+		seen[sum] = true
 		last = errors.New("could not verify mirrored plugin archive")
 	}
 	return last
 }
 
+const downloadIdle = 10 * time.Second
+
+// 每次实际读到数据后续期。断流取消本次请求，下一条线路从头下载并重新校验。
+type progressReader struct {
+	io.Reader
+	timer *time.Timer
+}
+
+func (r progressReader) Read(b []byte) (int, error) {
+	n, err := r.Reader.Read(b)
+	if n > 0 {
+		r.timer.Reset(downloadIdle)
+	}
+	return n, err
+}
 func downloadFrom(ctx context.Context, url, path string) (string, error) {
 	// An asset from the API comes as itself with this, and as its description
 	// without; a zipball refuses it.
@@ -564,22 +598,26 @@ func downloadFrom(ctx context.Context, url, path string) (string, error) {
 	// 防止测速成功后下载却连不上，耗尽全部线路共用的超时。
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	timer := time.AfterFunc(10*time.Second, cancel)
+	timer := time.AfterFunc(downloadIdle, cancel)
 	defer timer.Stop()
 	res, err := githubSend(ctx, url, accept)
 	if err != nil {
+		ghmirror.Downloads.Failure(url)
 		return "", err
 	}
 	defer res.Body.Close()
+	ghmirror.Downloads.Observe(url, res)
 	if res.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("downloading the plugin: %s", res.Status)
 	}
 	var header [4]byte
-	if _, err := io.ReadFull(res.Body, header[:]); err != nil {
+	reader := progressReader{res.Body, timer}
+	if _, err := io.ReadFull(reader, header[:]); err != nil {
+		ghmirror.Downloads.Failure(url)
 		return "", err
 	}
-	timer.Stop()
 	if string(header[:]) != "PK\x03\x04" {
+		ghmirror.Downloads.Failure(url)
 		return "", zip.ErrFormat
 	}
 	f, err := os.Create(path)
@@ -588,9 +626,12 @@ func downloadFrom(ctx context.Context, url, path string) (string, error) {
 	}
 	defer f.Close()
 	hash := sha256.New()
-	body := io.MultiReader(bytes.NewReader(header[:]), res.Body)
+	body := io.MultiReader(bytes.NewReader(header[:]), reader)
 	n, err := io.Copy(io.MultiWriter(f, hash), io.LimitReader(body, maxArchive+1))
 	if err != nil {
+		if ctx.Err() != nil || errors.Is(err, io.ErrUnexpectedEOF) {
+			ghmirror.Downloads.Failure(url)
+		}
 		return "", err
 	}
 	if n > maxArchive {

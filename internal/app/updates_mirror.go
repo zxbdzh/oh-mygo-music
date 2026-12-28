@@ -21,6 +21,7 @@ import (
 // 只改变"从哪里取字节"，清单里的 Ed25519 签名仍由 mygo.Updater 用构建时的公钥校验，
 // 镜像改过内容会被拒绝安装，所以多挂几路不降低安全性。
 var updateMirrorPrefixes = ghmirror.Files
+var manifestRoutes ghmirror.Pool
 
 // 下载速度门槛：一条线路在 updateGateWindow 内必须至少给出 updateGateBytes，
 // 否则视为卡住，自动换下一条并从已下载位置续传。与 myMusic 的
@@ -95,7 +96,7 @@ func (m mirrorSource) get(ctx context.Context, url string, probe func(context.Co
 			continue
 		}
 		mb := &mirrorBody{
-			ctx: ctx, candidates: candidates[i+1:], body: body,
+			ctx: ctx, candidates: candidates[i+1:], body: body, url: candidate,
 			// 候选用完后再探一轮：线路会在下载途中才挂掉，第一次排序时看着都正常。
 			refresh: func() []string { return probe(ctx, append([]string{url}, mirrorURLs(url)...)) },
 		}
@@ -111,6 +112,10 @@ func (m mirrorSource) get(ctx context.Context, url string, probe func(context.Co
 // openBody 向一条线路要一段响应体。offset 大于 0 时从该位置续传：
 // 支持 Range 的线路返回 206，不支持的返回 200，由这里丢弃已下载部分。
 func openBody(ctx context.Context, url string, offset int64) (io.ReadCloser, error) {
+	return openRoute(ctx, ghmirror.Downloads, url, offset)
+}
+
+func openRoute(ctx context.Context, pool *ghmirror.Pool, url string, offset int64) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -122,8 +127,12 @@ func openBody(ctx context.Context, url string, offset int64) (io.ReadCloser, err
 	}
 	resp, err := updateHTTP.Do(req)
 	if err != nil {
+		if ctx.Err() == nil {
+			pool.Failure(url)
+		}
 		return nil, err
 	}
+	pool.Observe(url, resp)
 	switch resp.StatusCode {
 	case http.StatusPartialContent:
 		return resp.Body, nil
@@ -148,6 +157,7 @@ type mirrorBody struct {
 	ctx        context.Context
 	candidates []string // 还没试过的线路
 	body       io.ReadCloser
+	url        string
 	offset     int64       // 已经交给上层的字节数
 	connBytes  int64       // 本条连接交给上层的字节数，门槛用
 	gate       *time.Timer // 速度门槛的计时器
@@ -165,9 +175,13 @@ func (m *mirrorBody) Read(p []byte) (int, error) {
 		}
 		if err == io.EOF {
 			m.stopGate()
+			ghmirror.Downloads.Success(m.url)
 			return n, io.EOF
 		}
 		// 断线，或门槛关掉了这条连接：换下一路续传。
+		if m.ctx.Err() == nil {
+			ghmirror.Downloads.Failure(m.url)
+		}
 		if m.next() {
 			if n > 0 {
 				return n, nil
@@ -201,7 +215,7 @@ func (m *mirrorBody) next() bool {
 		if err != nil {
 			continue
 		}
-		m.body = body
+		m.body, m.url = body, url
 		m.armGate()
 		return true
 	}
@@ -230,7 +244,7 @@ func (m *mirrorBody) stopGate() {
 // fetchManifest races the small GETs themselves. Waiting for every mirror's
 // HEAD before starting the GET used to delay the launch prompt by seconds.
 func fetchManifest(parent context.Context, urls []string) (io.ReadCloser, error) {
-	data, err := ghmirror.First(parent, urls, readManifest)
+	data, err := ghmirror.First(parent, &manifestRoutes, urls, readManifest)
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +252,7 @@ func fetchManifest(parent context.Context, urls []string) (io.ReadCloser, error)
 }
 
 func readManifest(ctx context.Context, url string) ([]byte, error) {
-	body, err := openBody(ctx, url, 0)
+	body, err := openRoute(ctx, &manifestRoutes, url, 0)
 	if err != nil {
 		return nil, err
 	}

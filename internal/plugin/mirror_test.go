@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"mygo-music/internal/ghmirror"
 )
@@ -23,10 +25,13 @@ func mockRoutes(t *testing.T, token string, serve func(*http.Request) (int, stri
 	client, getToken := installClient, githubToken
 	repos, catalog := publicRepos, loadCatalog
 	publicRepos, loadCatalog = new(sync.Map), sync.OnceFunc(loadPublicRepos)
+	search, releases, files := searchRoutes, releaseRoutes, ghmirror.Downloads
+	searchRoutes, releaseRoutes, ghmirror.Downloads = new(ghmirror.Pool), new(ghmirror.Pool), new(ghmirror.Pool)
 	refused := tokenRefused.Swap(false)
 	t.Cleanup(func() {
 		installClient, githubToken = client, getToken
 		publicRepos, loadCatalog = repos, catalog
+		searchRoutes, releaseRoutes, ghmirror.Downloads = search, releases, files
 		tokenRefused.Store(refused)
 	})
 	githubToken = func() string { return token }
@@ -165,4 +170,32 @@ func TestPluginMirrorPrivate(t *testing.T) {
 	if _, err := Latest("private/repo"); err == nil {
 		t.Fatal("expected authorization error")
 	}
+}
+
+// 曾经只对文件头计时，断流后会耗尽全部线路的十分钟预算。
+func TestPluginMirrorStallAfterHeader(t *testing.T) {
+	archive := goodArchive(t, "")
+	path := t.TempDir() + "/plugin.zip"
+	synctest.Test(t, func(t *testing.T) {
+		mockRoutes(t, "", nil)
+		const asset = "https://github.com/owner/repo/releases/download/v2/plugin.zip"
+		ghmirror.Downloads.Success(asset)
+		installClient.Transport = pluginTransport(func(r *http.Request) (*http.Response, error) {
+			if r.URL.String() != asset {
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(archive)))}, nil
+			}
+			reader, writer := io.Pipe()
+			go func() {
+				writer.Write(archive[:8])
+				<-r.Context().Done()
+				writer.CloseWithError(r.Context().Err())
+			}()
+			return &http.Response{StatusCode: 200, Body: reader}, nil
+		})
+		start := time.Now()
+		err := download(&Release{url: asset, digest: fmt.Sprintf("sha256:%x", sha256.Sum256(archive))}, path)
+		if err != nil || time.Since(start) != downloadIdle {
+			t.Fatalf("fallback after %v: %v", time.Since(start), err)
+		}
+	})
 }
