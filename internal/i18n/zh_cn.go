@@ -1526,6 +1526,7 @@ var zhCN = map[string]string{
 	"Couldn't load your podcasts":                            "播客加载失败",
 	"Couldn't refresh this page":                             "页面刷新失败",
 	"Couldn't refresh this playlist":                         "歌单刷新失败",
+	"Refresh Liked Songs":                                    "刷新我喜欢的音乐",
 	"Couldn't refresh your liked songs":                      "喜欢的音乐刷新失败",
 	"Couldn't refresh your playlists":                        "歌单刷新失败",
 	"Couldn't load. Click to try again.":                     "加载失败，点按重试",

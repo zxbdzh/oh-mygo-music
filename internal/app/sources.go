@@ -99,6 +99,7 @@ type library struct {
 	likedPaged   paged
 	likedAt      time.Time // when the liked songs' first page was asked for
 	likedFresh   bool      // it's being asked for anew
+	likedCache   likedCache
 
 	recent      []music.Track
 	home        *music.Browse // the source's own Home
@@ -203,6 +204,7 @@ func (l *library) forgetPages() {
 	l.hot = hotSearchState{}
 	l.likedList, l.likedPaged, l.likedAt = nil, paged{}, time.Time{}
 	l.likedFresh = false
+	l.likedCache = likedCache{}
 	l.savedAlbums, l.savedAlbumsPaged = nil, paged{}
 	l.playlistFilter, l.albumFilter, l.showFilter, l.playlistGroup = nil, nil, nil, nil
 

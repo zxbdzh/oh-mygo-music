@@ -648,7 +648,17 @@ func (a *app) likedPage() {
 			if lib.likedPaged.more && lib.likedPaged.total > loaded {
 				label = Tf("Loaded %d / %d songs", loaded, lib.likedPaged.total)
 			}
-			ui.Text(label).Style(style.FontSize(13), style.TextColor(a.pal.muted))
+			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+				ui.Text(label).Style(style.FontSize(13), style.TextColor(a.pal.muted))
+				key, title := "liked:"+lib.id, T("Refresh Liked Songs")
+				busy := a.refreshing(key)
+				iconButtonWith(func() { refreshIcon(15, busy) }, 15, a.pal.muted, title).Tooltip(title).Disabled(busy).OnClick(func() {
+					if !lib.likedFresh && !lib.likedPaged.loading && a.beginRefresh(key) {
+						lib.likedAt = time.Time{}
+						a.freshenLiked(lib)
+					}
+				})
+			})
 		}
 		actions := func() { a.playButtons(tracks) }
 		if split {
@@ -673,8 +683,15 @@ func (a *app) likedPage() {
 
 // loadLikedPage loads the next page of the songs the listener likes.
 func (a *app) loadLikedPage(lib *library) {
-	if lib.likedPaged.loading {
+	if lib.likedPaged.loading || lib.likedFresh || lib.likedPaged.loaded && !lib.likedPaged.more {
 		return
+	}
+	if !lib.likedPaged.loaded {
+		a.restoreLikedCache(lib)
+		if lib.likedCache.reading || lib.accountBusy && lib.listener() == "" {
+			lib.likedCache.requested = true
+			return
+		}
 	}
 	lib.likedPaged.loading, lib.likedPaged.err = true, ""
 	was, rev := lib.likedList, lib.likedListRev
@@ -711,6 +728,7 @@ func (a *app) loadLikedPage(lib *library) {
 			}
 			lib.likedPaged.loaded, lib.likedPaged.more = true, page.More && len(page.Tracks) > 0
 			lib.likedPaged.total = page.Total
+			a.rememberLikedPage(lib, offset == 0)
 		})
 	}()
 }
@@ -719,7 +737,7 @@ func (a *app) loadLikedPage(lib *library) {
 // it was: it takes the place of what's listed, which shows until it comes.
 // Songs listed before and not now are asked about again as their hearts show.
 func (a *app) freshenLiked(lib *library) {
-	if lib.likedFresh || lib.likedPaged.loading || time.Since(lib.likedAt) <= listsFresh {
+	if lib.likedFresh || lib.likedPaged.loading || !lib.likedCache.stale && time.Since(lib.likedAt) <= listsFresh {
 		return
 	}
 	wasAt := lib.likedAt
@@ -730,6 +748,7 @@ func (a *app) freshenLiked(lib *library) {
 	go func() {
 		page, err := answered(lib.src.Liked(0))
 		a.post(func() {
+			a.endRefresh("liked:" + lib.id)
 			if !a.libraryCurrent(lib, epoch) {
 				return
 			}
@@ -749,12 +768,14 @@ func (a *app) freshenLiked(lib *library) {
 			// 音源说的和眼前的一样：页面不动。
 			more := page.More && len(page.Tracks) > 0
 			if more == lib.likedPaged.more && page.Total == lib.likedPaged.total && reflect.DeepEqual(page.Tracks, lib.likedList) {
+				a.rememberLikedPage(lib, true)
 				return
 			}
 			defer bump(a.pageRev)
 			lib.likedList = page.Tracks
 			lib.likedPaged.more = more
 			lib.likedPaged.total = page.Total
+			a.rememberLikedPage(lib, true)
 		})
 	}()
 }

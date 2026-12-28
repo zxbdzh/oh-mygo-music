@@ -37,7 +37,7 @@ func (lib *library) membership(pid string) *playlistMembership {
 }
 
 func (a *app) playlistIndexDir(lib *library) string {
-	// 账号尚未确认时不读写公共文件；磁盘只保存 ID，不保存歌名、封面或音源凭据。
+	// 账号未确认时不读写共享目录，音源和账号共同决定缓存归属。
 	if a.settings.path == "" || lib.listener() == "" {
 		return ""
 	}
@@ -56,6 +56,10 @@ func (a *app) saveMembership(lib *library, pid string, row *playlistMembership) 
 	if dir == "" {
 		return
 	}
+	a.writePlaylistCache(membershipPath(dir, pid), func() ([]byte, error) { return json.Marshal(row) })
+}
+
+func (a *app) writePlaylistCache(path string, encode func() ([]byte, error)) {
 	prev, done := a.playlistWriting, make(chan struct{})
 	a.playlistWriting = done
 	go func() {
@@ -63,12 +67,12 @@ func (a *app) saveMembership(lib *library, pid string, row *playlistMembership) 
 		if prev != nil {
 			<-prev
 		}
-		data, err := json.Marshal(row)
+		data, err := encode()
 		if err == nil {
-			err = atomicWrite(membershipPath(dir, pid), data)
+			err = atomicWrite(path, data)
 		}
 		if err != nil {
-			log.Printf("playlist membership: %v", err)
+			log.Printf("playlist cache: %v", err)
 		}
 	}()
 }

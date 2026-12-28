@@ -493,7 +493,7 @@ func (a *app) load(r route) {
 	case pageLiked:
 		if !lib.likedPaged.loaded {
 			a.loadLikedPage(lib)
-		} else {
+		} else if !lib.likedCache.ready || lib.likedCache.stale {
 			a.freshenLiked(lib)
 		}
 	case pageSavedAlbums:

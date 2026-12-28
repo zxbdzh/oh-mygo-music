@@ -71,6 +71,7 @@ func (a *app) loadAccount(lib *library) {
 			}
 			first := !lib.accountAsked
 			lib.accountAsked, lib.accountFailed = true, err != nil
+			defer a.resumeLikedRequests(lib)
 			// 身份没确认时，后续手动重试不能代为执行之前的收藏按键。
 			if pending := a.shortcutLikePending; pending != nil && pending.lib == lib && (err != nil || acc == nil) {
 				a.shortcutLikePending = nil
@@ -97,6 +98,7 @@ func (a *app) loadAccount(lib *library) {
 				clear(lib.likesFailed)
 				bump(a.likesRev)
 				a.syncPlaylistIndex(lib)
+				a.restoreLikedCache(lib)
 			case (was == nil) != (acc == nil), was != nil && acc != nil && was.ID != acc.ID:
 				// 同一插件可能切换两个均已登录的平台，不能继续显示上一账号的个人列表。
 				a.afterAccount(lib)
@@ -126,6 +128,7 @@ func (a *app) afterAccount(lib *library) {
 	lib.forget()
 	lib.mine, lib.saved, lib.home, lib.recent = nil, nil, nil, nil
 	lib.needsSignIn, lib.askedSignIn = false, false
+	a.restoreLikedCache(lib)
 	a.loadMine(lib)
 	a.loadHome(lib)
 	if a.route.src == lib.id {

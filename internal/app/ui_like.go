@@ -15,6 +15,9 @@ func (l *library) needsLikeCheck(id string) bool {
 		return false
 	}
 	_, known := l.liked[id]
+	if known && l.likedCache.ready && !l.likedCache.stale && !l.likesFailed[id] && !l.likeChecked[id].IsZero() {
+		return false
+	}
 	return !known || time.Since(l.likeChecked[id]) > listsFresh
 }
 
@@ -23,6 +26,16 @@ func (a *app) wantLike(tr *music.Track) {
 	lib := a.trackLib(tr)
 	if !lib.can("isLiked") {
 		return
+	}
+	if tr.ShowID == "" {
+		if lib.likedCache.reading || lib.accountBusy && lib.listener() == "" {
+			lib.likedCache.waiting = append(lib.likedCache.waiting, tr.ID)
+			return
+		}
+		// 只有读到末页才能断言没出现的歌曲未被喜欢；播客单集仍单独核对。
+		if lib.likedComplete() {
+			return
+		}
 	}
 	if !lib.needsLikeCheck(tr.ID) {
 		return
@@ -110,8 +123,16 @@ func (a *app) syncLikedPage(lib *library, tracks, previous []music.Track) {
 		lib.liked = map[string]bool{}
 	}
 	now := time.Now()
+	// 本地命中与网络刷新可能落在同一时刻，不能用检查时间判断一首歌是否仍在新列表里。
+	var present map[string]bool
+	if len(previous) > 0 {
+		present = make(map[string]bool, len(tracks))
+	}
 	for _, tr := range tracks {
 		id := tr.ID
+		if present != nil {
+			present[id] = true
+		}
 		if lib.likeWrites[id] != nil {
 			continue
 		}
@@ -124,7 +145,7 @@ func (a *app) syncLikedPage(lib *library, tracks, previous []music.Track) {
 	var recheck []string
 	for _, tr := range previous {
 		id := tr.ID
-		if lib.likeWrites[id] != nil || lib.likeChecked[id] == now {
+		if lib.likeWrites[id] != nil || present[id] {
 			continue
 		}
 		delete(lib.liked, id)
@@ -285,6 +306,10 @@ func (a *app) likedChanged(lib *library, tr music.Track, like bool) {
 		}
 	}
 	lib.likedList = list
+	if lib.likedPaged.loaded && !lib.likedPaged.more {
+		lib.likedPaged.total = len(list)
+	}
+	a.saveLikedCache(lib)
 	// 心形会先乐观更新，列表只在来源确认后增删。
 	if a.library == lib && a.route.page == pageLiked {
 		bump(a.pageRev)
