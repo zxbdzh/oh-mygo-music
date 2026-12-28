@@ -191,6 +191,9 @@ var zhCN = map[string]string{
 	"Recovery codes are for unlocking only. Choose a new password without the OMG1- prefix.": "恢复码只能用于解锁。请另设不以 OMG1- 开头的同步密码。",
 	"Sync password too short. Use at least 10 bytes, excluding leading and trailing spaces.": "同步密码太短，请补足 10 字节。首尾空格不计入长度。",
 	"Enter the existing sync password or recovery code.": "请填写创建空间时设置的同步密码，或使用恢复码解锁。",
+	"Save the audiobook WebDAV connection first": "请先保存听书 WebDAV 连接",
+	"Enter the WebDAV password again": "请重新输入 WebDAV 密码",
+	"Plugin identity or source doesn't match the sync inventory": "插件身份或来源与同步清单不一致",
 
 	"Backup and restore": "备份与恢复",
 	"Export backup": "导出备份",

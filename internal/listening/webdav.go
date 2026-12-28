@@ -113,11 +113,11 @@ func (c Config) target() string { return "OhMyGoMusic/listening/" + c.Binding() 
 func (c Config) SavedPassword() (string, error) {
 	safe, err := c.Normalize()
 	if err != nil || safe != c {
-		return "", errors.New("请先保存听书 WebDAV 连接")
+		return "", errors.New(i18n.N("Save the audiobook WebDAV connection first"))
 	}
 	pass, ok, err := credential.Get(c.target())
 	if err != nil || !ok || pass == "" {
-		return "", errors.New("请重新输入 WebDAV 密码")
+		return "", errors.New(i18n.N("Enter the WebDAV password again"))
 	}
 	return pass, nil
 }

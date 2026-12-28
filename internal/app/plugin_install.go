@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/buildinfo"
+	"mygo-music/internal/i18n"
 	"mygo-music/internal/plugin"
 )
 
@@ -156,7 +157,7 @@ func (a *app) fetchInstall(expectedID string) {
 		if err == nil && expectedID != "" && (pending.Manifest.ID != expectedID || !strings.EqualFold(pending.Repo, repo)) {
 			pending.Discard()
 			pending = nil
-			err = errors.New("插件身份或来源与同步清单不一致")
+			err = errors.New(i18n.N("Plugin identity or source doesn't match the sync inventory"))
 		}
 		a.post(func() { in.finishOpening(pending, err) })
 	}()
@@ -246,7 +247,7 @@ func installError(err error) string {
 	if needs, ok := errors.AsType[*plugin.NeedsNewerApp](err); ok {
 		return Tf("%s needs Oh MyGo Music %s or later. Update Oh MyGo Music first.", needs.Plugin, needs.Version)
 	}
-	return err.Error()
+	return T(err.Error())
 }
 
 // confirmInstall installs the plugin the listener allowed.

@@ -325,7 +325,8 @@ func TestCreatePlaylistForSong(t *testing.T) {
 	}
 	tt.Type("周末")
 	tt.Key(0, ui.KeyEnter)
-	runPost(t, ch)
+	// 打开选择器时会顺带查同账号歌单归属，先消费这些回包，直到新歌单已创建。
+	until(t, ch, func() bool { return !a.naming.open.Peek() })
 	if a.route != (route{page: pagePlaylist, src: "fake", id: "12"}) || a.naming.open.Peek() || a.editable("12") == nil {
 		t.Fatalf("on %+v, dialog open %v, listed %+v", a.route, a.naming.open.Peek(), a.mine)
 	}
