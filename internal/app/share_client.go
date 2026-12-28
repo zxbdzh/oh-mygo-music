@@ -196,6 +196,7 @@ type shareResult struct {
 	URL     string `json:"url,omitempty"`
 	Expires string `json:"expiresAt,omitempty"`
 	Error   string `json:"error,omitempty"`
+	reused  bool   // 仅描述本次查询命中，不是服务端返回的字段。
 }
 
 func (r *shareResult) gone() bool { return r.Status == "revoked" || r.Status == "expired" }
@@ -249,6 +250,33 @@ func retryableShareError(err error) bool {
 	var timeout net.Error
 	return errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) ||
 		errors.As(err, &op) || errors.As(err, &timeout) && timeout.Timeout()
+}
+
+func shareFailureStatus(err error, fallback string) string {
+	switch {
+	case errors.Is(err, errShareCardVersion):
+		return T("Card layout not confirmed. Update the share service or use the original link.")
+	case errors.Is(err, errShareUnavailable):
+		return T("Share is no longer available. Retry to prepare it again.")
+	case errors.Is(err, context.Canceled):
+		return T("Online sharing cancelled")
+	}
+	var network net.Error
+	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &network) && network.Timeout() {
+		return T("Share service timed out. Retry when the connection is stable.")
+	}
+	var service *shareServiceError
+	if errors.As(err, &service) {
+		switch service.Status {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return T("Share service access denied. Check the address and token in Settings.")
+		case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusRequestEntityTooLarge:
+			return T("Share details were rejected. Open to edit before retrying.")
+		case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return T("Share service is busy or unavailable. Try again shortly.")
+		}
+	}
+	return fallback
 }
 
 func normalizeShareServerURL(raw string) (string, error) {
@@ -486,6 +514,7 @@ func (c *shareClient) reuse(ctx context.Context, metadata shareMetadata, cover [
 	if result.Status != "ready" || result.ID == "" || result.URL == "" {
 		return nil, errors.New("share service returned an invalid reusable share")
 	}
+	result.reused = true
 	return &result, nil
 }
 

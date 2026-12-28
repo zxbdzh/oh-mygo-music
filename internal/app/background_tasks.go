@@ -406,7 +406,7 @@ func (a *app) backgroundTasksView(inPreview bool) {
 			if task.upload != nil {
 				contentHeight += float32(8 + len(task.upload.results)*28)
 			}
-			// 未知进度只显示任务图标的转圈，不给空进度条预留高度。
+			// 只有确定进度的运行任务多一条进度条，估算高度要把它算进去，否则会被滚动区裁掉。
 			if task.progress != nil && task.state == backgroundTaskRunning && *task.progress >= 0 {
 				contentHeight += 10
 			}
@@ -545,6 +545,10 @@ func (a *app) backgroundTaskIcon(task *backgroundTask, size float32) {
 	case task.waiting:
 		ui.Icon(iconQueue).Style(s.Width(size), s.Height(size), s.TextColor(a.pal.muted))
 	case task.state == backgroundTaskRunning:
+		if task.progress != nil && *task.progress >= 0 {
+			ui.Icon(iconQueue).Style(s.Width(size), s.Height(size), s.TextColor(a.pal.accent))
+			return
+		}
 		ui.Spinner().Style(s.FontSize(size), s.TextColor(a.pal.accent)).Label(task.status)
 	case task.state == backgroundTaskSucceeded:
 		ui.Icon(iconCheck).Style(s.Width(size), s.Height(size), s.TextColor(a.pal.accent))
@@ -600,7 +604,8 @@ func (a *app) backgroundTaskCard(task *backgroundTask) {
 			})
 		}
 		if task.progress != nil && task.state == backgroundTaskRunning && *task.progress >= 0 {
-			ui.ProgressBar(min(1, *task.progress)).Label(task.status)
+			value := max(0, min(1, *task.progress))
+			ui.ProgressBar(value).Label(task.status)
 		}
 		if task.kind == backgroundTaskShare && len(task.shareSteps) > 0 {
 			a.backgroundTaskShareDetails(task)

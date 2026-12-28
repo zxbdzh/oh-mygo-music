@@ -27,7 +27,18 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 	draft.exporting = true
 	defer a.shareChanged(draft)
 	task.status = T("Checking existing shares…")
+	draft.status = task.status
 	client, metadata, cover, generation := draft.shareClient, *draft.metadata, draft.shareCover, task.generation
+	if draft.cardSnapshot == nil {
+		// 改回已发布内容时，当前稿可能仍保留上次失败提交的 metadata，不能拿它查复用。
+		var err error
+		metadata, err = a.onlineShareMetadata(draft)
+		if err != nil {
+			draft.exporting, draft.onlineError = false, err
+			draft.status = shareFailureStatus(err, T("Could not prepare online share"))
+			return
+		}
+	}
 	go func() {
 		request, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
@@ -44,10 +55,11 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 				err = errShareUnavailable
 			}
 			if err != nil {
-				task.state, task.status = backgroundTaskFailed, T("Could not verify share. Retry or open to edit.")
+				task.state, task.status = backgroundTaskFailed, shareFailureStatus(err, T("Could not verify share. Retry or open to edit."))
 				if a.quickShare == draft {
 					a.say(task.status)
 				}
+				draft.status = task.status
 				// 图片不能触发上传。仅保留编辑器明确请求听歌链接时重建失效链接的行为。
 				if output.linkOutput() && errors.Is(err, errShareUnavailable) && ensureSignal(&draft.open).Get() {
 					a.retryBackgroundShare(draft)
@@ -59,6 +71,7 @@ func (a *app) deliverBackgroundShare(draft *shareDraft, output shareOutput) {
 				return
 			}
 			task.status = T("Online link ready")
+			draft.onlineError, draft.status = nil, task.status
 			// 两条链接输出复制成功才给对勾；任务卡上的快速复制和已关面板没有按钮可给。
 			copied := false
 			switch output {
@@ -138,7 +151,7 @@ func (a *app) shareLinkReady(d *shareDraft) bool {
 
 func (a *app) prepareOnlineCardOutput(draft *shareDraft, output shareOutput) bool {
 	// 禁止从快捷键绕过试排与剪辑的确认；后台任务使用独立的提交快照。
-	if draft.inShareTrial() || draft.clipEditor != nil {
+	if draft.inShareTrial() || draft.hasShareInput() || draft.clipEditor != nil {
 		return true
 	}
 	if !output.linkOutput() {

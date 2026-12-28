@@ -227,6 +227,8 @@ func shareStatusLabel(status string) string {
 	switch status {
 	case "awaiting_upload":
 		return T("Waiting for audio")
+	case "fetching":
+		return T("Share service is downloading audio…")
 	case "uploading":
 		return T("Uploading")
 	case "processing":

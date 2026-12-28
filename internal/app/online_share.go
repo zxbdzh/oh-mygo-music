@@ -38,7 +38,7 @@ func retryShareRequest(ctx context.Context, request func() (*shareResult, error)
 
 func (a *app) publishOnlineShare(draft *shareDraft) {
 	defer a.shareChanged(draft)
-	if draft.inShareTrial() || draft.clipEditor != nil || draft.onlinePublishing || a.quitting {
+	if draft.inShareTrial() || draft.hasShareInput() || draft.clipEditor != nil || draft.onlinePublishing || a.quitting {
 		return
 	}
 	client, err := a.shareClientForSettings()
@@ -50,21 +50,21 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		draft.status = T("Could not connect to share service")
 		return
 	}
-	// 任务重试沿用当时的图片和歌曲信息，只有编辑稿需要按新选项重建快照。
-	if draft.cardSnapshot == nil && !a.onlineLinkMatchesDraft(draft) {
-		draft.metadata, draft.shareCover = nil, nil
-	}
+	// 原任务重试使用冻结的元数据；编辑稿每次都按当前内容重新生成。
 	metadata, err := a.onlineShareMetadata(draft)
 	if err != nil {
 		draft.onlineError = err
 		draft.status = err.Error()
 		return
 	}
-	cover, err := encodeShareCover(draft.cover)
-	if err != nil {
-		draft.onlineError = err
-		draft.status = T("Could not prepare cover")
-		return
+	cover := draft.shareCover
+	if draft.cover != draft.shareCoverImage {
+		cover, err = encodeShareCover(draft.cover)
+		if err != nil {
+			draft.onlineError = err
+			draft.status = T("Could not prepare cover")
+			return
+		}
 	}
 	lib := a.trackLib(&draft.track)
 	var source music.Source
@@ -73,7 +73,11 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		source = lib.src
 	}
 	canDownload := a.canDownload(&draft.track)
-	requestSnapshot, err := shareRequestSnapshot(metadata, cover)
+	metadata.CoverHash = ""
+	if len(cover) > 0 {
+		metadata.CoverHash = fmt.Sprintf("%x", sha256.Sum256(cover))
+	}
+	requestSnapshot, err := shareRequestSnapshot(metadata, nil)
 	if err != nil {
 		draft.onlineError = err
 		draft.status = T("Could not prepare online share")
@@ -134,7 +138,8 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 	task.retry = func() { a.retryBackgroundShare(draft) }
 	draft.shareClient = client
 	draft.metadata = &metadata
-	draft.shareCover = cover
+	draft.shareCover, draft.shareCoverImage = cover, draft.cover
+	draft.shareCoverHash = metadata.CoverHash
 	if draft.cardSnapshot == nil {
 		card := a.shareImageCard(draft)
 		draft.cardSnapshot = &card
@@ -183,7 +188,7 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 			return
 		}
 		a.post(func() {
-			if !a.quitting && a.updateBackgroundShareStep(draft, generation, T("Preparing online share…"), T("Preparing the audio source and share request.")) {
+			if !a.quitting && a.updateBackgroundShareStep(draft, generation, T("No matching share; preparing audio…"), T("Preparing the audio source and share request.")) {
 				// 只有同一份已发布快照被服务端判为不可复用，才让旧二维码失效。
 				if draft.onlinePublishedSnapshot == requestSnapshot {
 					draft.onlineURL, draft.onlinePublishedSnapshot = "", ""
@@ -220,7 +225,7 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 			if err := prepareCtx.Err(); err != nil {
 				return "", err
 			}
-			report(T("Preparing online share…"), T("Preparing local audio for upload."))
+			report(T("Preparing audio for upload…"), T("Preparing local audio for upload."))
 			song, err := player.FindSongWithStream(source, track, quality, resolved)
 			if err != nil {
 				return "", err
@@ -233,9 +238,11 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 			report(T("Uploading online share…"), T("Uploading audio…"))
 			return audioPath, nil
 		}
+		submissionDetail := T("Submitting share details…")
 		if remote != nil {
-			report(T("Preparing online share…"), T("The service will try to fetch the audio directly from its source."))
+			submissionDetail = T("The service will try to fetch the audio directly from its source.")
 		}
+		report(T("Submitting share details…"), submissionDetail)
 
 		uploadProgress := a.shareUploadProgress(task, generation)
 		// 使用同一个请求键，服务端即使已收到首次提交也不会另建分享。
@@ -432,14 +439,8 @@ func (a *app) finishOnlineShare(draft *shareDraft, result *shareResult, err erro
 		draft.onlinePublishing = false
 		draft.onlineError = err
 		if err != nil {
-			// 代理或服务可能在错误正文中回显请求，不能把正文写进本机日志。
-			draft.status = T("Could not publish online share")
-			if errors.Is(err, errShareCardVersion) {
-				draft.status = T("Card layout not confirmed. Update the share service or use the original link.")
-			}
-			if errors.Is(err, context.Canceled) {
-				draft.status = T("Online sharing cancelled")
-			}
+			// 只显示安全的错误分类，服务错误正文可能回显凭据或请求内容。
+			draft.status = shareFailureStatus(err, T("Could not publish online share"))
 			if result != nil {
 				draft.onlineID = result.ID
 				if result.gone() {
@@ -462,6 +463,9 @@ func (a *app) finishOnlineShare(draft *shareDraft, result *shareResult, err erro
 		draft.onlinePublishedRevision = draft.onlineRevision
 		draft.onlineRequestKey = ""
 		draft.status = T("Online link ready")
+		if result.reused {
+			draft.status = T("Existing link reused; no audio upload needed")
+		}
 		if task != nil {
 			task.updateShareStep(generation, T("Online link ready"), T("The listening link is ready to open or copy."))
 			task.update(generation, backgroundTaskSucceeded, draft.status)
@@ -602,7 +606,17 @@ func shareRequestSnapshot(metadata shareMetadata, cover []byte) (string, error) 
 }
 
 func (a *app) onlineLinkMatchesDraft(draft *shareDraft) bool {
-	return draft.onlineURL != "" && draft.onlineRevision == draft.onlinePublishedRevision
+	if draft.onlineURL == "" || draft.onlinePublishedSnapshot == "" || draft.loading || draft.coverLoading || draft.cover != draft.shareCoverImage {
+		return false
+	}
+	metadata, err := a.onlineShareMetadata(draft)
+	if err != nil {
+		return false
+	}
+	// 修订数只能判断操作发生过，实际内容才决定改回原样后能否复用。
+	metadata.CoverHash = draft.shareCoverHash
+	snapshot, err := shareRequestSnapshot(metadata, nil)
+	return err == nil && snapshot == draft.onlinePublishedSnapshot
 }
 
 func selectedIndexes(selected map[int]bool) []int {

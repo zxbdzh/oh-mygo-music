@@ -22,8 +22,10 @@ const (
 var iconStarFill = fillIcon(`<path d="m12 3 2.7 5.8 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3.1 1.2-6.2L3 9.6l6.3-.8z"/>`)
 
 type shareInlineEdit struct {
-	line    int // -1 是寄语，其他值为原始歌词行号。
-	preview *ui.Signal[*shareDraft]
+	line            int // -1 是寄语，其他值为原始歌词行号。
+	preview         *ui.Signal[*shareDraft]
+	text, signature *ui.Signal[string]
+	date            *ui.Signal[bool]
 }
 
 func (a *app) shareLyricsPanel(draft *shareDraft, sheet *shareSheet, edit *shareInlineEdit) {
@@ -228,7 +230,10 @@ func (a *app) shareInlineFields(draft *shareDraft, sheet *shareSheet, edit *shar
 			initial.text = lyric
 		}
 	}
-	text, signature, date := ui.NewSignal(initial.text), ui.NewSignal(initial.signature), ui.NewSignal(initial.date)
+	if edit.text == nil {
+		edit.text, edit.signature, edit.date = ui.NewSignal(initial.text), ui.NewSignal(initial.signature), ui.NewSignal(initial.date)
+	}
+	text, signature, date := edit.text, edit.signature, edit.date
 	values := func() shareEditValues {
 		return shareEditValues{strings.ReplaceAll(text.Get(), "\r", ""), signature.Get(), date.Get()}
 	}

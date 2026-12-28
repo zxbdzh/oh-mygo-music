@@ -25,7 +25,7 @@ const (
 	shareAIPage
 )
 
-// 只在当前弹窗内保留浏览与输入状态；切歌或重新打开不带走未应用的文字。
+// 浏览位置和未应用输入随草稿保留；关闭只收起面板，不等于取消编辑。
 type shareSheet struct {
 	page, category  int
 	fitsOnly        bool
@@ -33,6 +33,10 @@ type shareSheet struct {
 	links           *ui.Signal[bool]
 	edit            *ui.Signal[*shareInlineEdit]
 	lines, grid, ai *ui.ScrollState
+}
+
+func (draft *shareDraft) hasShareInput() bool {
+	return draft.sheet != nil && draft.sheet.edit.Peek() != nil
 }
 
 func (a *app) shareDialog() {
@@ -56,10 +60,13 @@ func (a *app) shareDialog() {
 		})
 		a.dialog(open, func(backdrop, panel ui.Element) {
 			p := a.pal
-			sheet := &shareSheet{
-				expanded: ui.NewSignal(false), zoom: ui.NewSignal(false), links: ui.NewSignal(false), edit: ui.NewSignal[*shareInlineEdit](nil),
-				lines: ui.NewScrollState(), grid: ui.NewScrollState(), ai: ui.NewScrollState(),
+			if draft.sheet == nil {
+				draft.sheet = &shareSheet{
+					expanded: ui.NewSignal(false), zoom: ui.NewSignal(false), links: ui.NewSignal(false), edit: ui.NewSignal[*shareInlineEdit](nil),
+					lines: ui.NewScrollState(), grid: ui.NewScrollState(), ai: ui.NewScrollState(),
+				}
 			}
+			sheet := draft.sheet
 			// 助理只切换本次打开的页面，保留尚未确认的编辑或试排。
 			if draft.openAdvisor {
 				draft.openAdvisor = false
@@ -321,11 +328,12 @@ func (a *app) shareStage(draft *shareDraft, sheet *shareSheet, wide bool) {
 		switch {
 		case edit != nil || draft.inShareTrial():
 			hint = T("Apply or cancel the preview before exporting.")
+		case draft.onlinePublishing || draft.exporting || draft.onlineError != nil:
+		case draft.cardOnline && draft.onlineURL != "" && !a.onlineLinkMatchesDraft(draft):
+			hint = T("Content changed; the old link will not be used")
 		case hint != "":
 		case draft.cardOnline && a.onlineLinkMatchesDraft(draft):
-			hint = T("QR code uses the online listening link")
-		case draft.cardOnline && draft.onlineURL != "":
-			hint = T("Online link is for a previous snapshot")
+			hint = T("Content matches the link; availability is checked when exporting")
 		case draft.cardOnline:
 			hint = T("Create a listening link before copying or saving the image")
 		case draft.qrRectOK:
@@ -656,7 +664,9 @@ func (a *app) shareLinkControls(draft *shareDraft, disabled bool) {
 		label = "Online Listening Link"
 		hint = "Create a listening link before copying or saving the image"
 		if a.onlineLinkMatchesDraft(draft) {
-			hint = "QR code uses the online listening link"
+			hint = "Content matches the link; availability is checked when exporting"
+		} else if draft.onlineURL != "" {
+			hint = "Content changed; the old link will not be used"
 		}
 	}
 	a.shareMenu(T("Card Link"), T(label), disabled, func(menu *ui.Menu) {

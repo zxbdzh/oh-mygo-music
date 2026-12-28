@@ -3,7 +3,9 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"maps"
@@ -37,6 +39,7 @@ type shareDraft struct {
 	lines                   []lyrics.Line
 	selected                map[int]bool
 	edits                   shareEdits
+	sheet                   *shareSheet
 	advisor                 *cardAdvisor
 	selectionAnchor         int
 	hasSelectionAnchor      bool
@@ -72,6 +75,8 @@ type shareDraft struct {
 	cardSnapshot            *sharecard.Card
 	presentation            *sharePresentation
 	shareCover              []byte
+	shareCoverImage         image.Image // 封面缓存中的不可变对象，对应 shareCover 的编码内容。
+	shareCoverHash          string
 	clipEditor              *clipEditor
 	clipPaddingSet          bool // 前后留白可以显式设为零，与未设置时默认一秒区分。
 	clipLead, clipTail      time.Duration
@@ -160,7 +165,7 @@ func (a *app) findShareDraft(track music.Track, task *backgroundTask) *shareDraf
 	return nil
 }
 
-// 只在内存中留最近四份未发布的改稿；已发布的随任务移除。候选图不跨面板保留。
+// 只在内存中留最近四份未发布的改稿；已发布的随任务移除，切歌时释放候选图。
 func (a *app) switchShareDraft(next *shareDraft) {
 	old := a.sharing
 	if old == next {
@@ -169,11 +174,12 @@ func (a *app) switchShareDraft(next *shareDraft) {
 	if old != nil {
 		a.closeShareClip(old)
 		old.closeSheet()
+		old.clearShareThumbs()
 		if old.cardSnapshot == nil && !old.exporting {
 			old.preview, old.png = nil, nil
 		}
 		e := old.edits
-		if old.backgroundTask != nil || old.onlineRevision != 0 || old.clipEnd > old.clipStart || old.qr != nil || e.highlight != 0 ||
+		if old.sheet != nil || old.backgroundTask != nil || old.onlineRevision != 0 || old.clipEnd > old.clipStart || old.qr != nil || e.highlight != 0 ||
 			len(e.breaks) != 0 || e.message != "" || e.signature != "" || e.date != "" {
 			a.parkedShares = append([]*shareDraft{old}, a.parkedShares...)
 		}
@@ -336,9 +342,19 @@ func (a *app) loadShareCover(draft *shareDraft) {
 	draft.coverLoading, draft.coverError = true, nil
 	go func() {
 		a.art.load(key, load)
+		// 编码放在封面加载协程，首次点击发布不再在 UI 线程压缩整张图。
+		cover, encodeErr := encodeShareCover(load.img)
+		coverHash := ""
+		if len(cover) > 0 {
+			coverHash = fmt.Sprintf("%x", sha256.Sum256(cover))
+		}
 		a.post(func() {
 			a.art.letGo(key, load)
 			draft.coverLoading, draft.coverError, draft.cover = false, load.err, load.img
+			if encodeErr == nil {
+				draft.shareCover, draft.shareCoverImage = cover, load.img
+				draft.shareCoverHash = coverHash
+			}
 			if a.sharing == draft || a.quickShare == draft {
 				a.requestShareRenderFor(draft)
 			}
@@ -498,8 +514,10 @@ type thumbFill struct{ cancel context.CancelFunc }
 // stopThumbFill 让还在跑的缩略图填充停下：面板关闭或内容变化后不必再渲染剩下的模板。
 func (draft *shareDraft) stopThumbFill() {
 	if draft.open != nil && !draft.open.Peek() {
-		// 已关闭的后台任务只保留当前导出图，不持有候选 PNG。
-		draft.clearShareThumbs()
+		// 误关当前草稿保留候选缓存；切歌或提交快照才释放，回来无需重画整组。
+		if draft.cardSnapshot != nil {
+			draft.clearShareThumbs()
+		}
 		draft.stopCardAI()
 	}
 	if fill := draft.thumbFill; fill != nil {
@@ -648,6 +666,8 @@ func (a *app) openBackgroundShare(draft *shareDraft) {
 		if task.removed {
 			// 清除任务后不能再用它领取发布结果。
 			draft.backgroundTask, draft.metadata, draft.shareClient, draft.shareCover = nil, nil, nil, nil
+			draft.shareCoverImage = nil
+			draft.shareCoverHash = ""
 			draft.cardSnapshot = nil
 		} else if editor := a.findShareDraft(draft.track, task); editor != nil {
 			draft = editor
@@ -658,6 +678,8 @@ func (a *app) openBackgroundShare(draft *shareDraft) {
 	if draft.cardSnapshot != nil && !draft.onlinePublishing {
 		draft.closeSheet()
 		editor := *draft
+		// 发布结果和编辑器不能共用输入状态，否则新寄语会锁住原任务的重试。
+		draft.sheet = nil
 		editor.selected = maps.Clone(draft.selected)
 		editor.open = ui.NewSignal(true)
 		editor.edits.breaks = maps.Clone(draft.edits.breaks)
