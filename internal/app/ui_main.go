@@ -441,6 +441,9 @@ func (a *app) show(r route) {
 		}
 		a.searched = r
 	}
+	if r.page != pageSettings || r.id != "device-sync" {
+		a.device.result = nil
+	}
 	a.revealPlaylist = r.page == pagePlaylist && r != a.route
 	a.route = r
 	if isBooks(lib) && (r.page == pageHome || r.page == pageBrowse || r.page == pageShow) {

@@ -10,14 +10,15 @@ import (
 	"strings"
 	"time"
 
+	"mygo-music/internal/i18n"
 	"mygo-music/internal/listening"
 )
 
 var (
-	ErrMissing = errors.New("找不到配置文件，请核对目录。新空间需单独创建")
-	ErrChanged = errors.New("网盘版本已改变，请重新同步")
-	ErrUnsafe  = errors.New("网盘不支持安全的条件写入，已暂停同步")
-	errDAV     = errors.New("无法访问 WebDAV，请检查网络、地址与读写权限")
+	ErrMissing = errors.New(i18n.N("Settings not found. Check the folder or create a new space separately."))
+	ErrChanged = errors.New(i18n.N("Drive data changed. Sync again."))
+	ErrUnsafe  = errors.New(i18n.N("Drive does not support safe conditional writes. Sync paused."))
+	errDAV     = errors.New(i18n.N("Can't access WebDAV. Check network, address and permissions."))
 )
 
 type DAV struct {

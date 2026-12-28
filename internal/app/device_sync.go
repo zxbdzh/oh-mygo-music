@@ -36,7 +36,9 @@ type deviceSync struct {
 	busy, rotate, reuse, dirty     bool
 	plan                           *devicePlan
 	editKey, editValue             string
-	conflicts, offset              int
+	conflicts                      int
+	review                         deviceReviewUI
+	result                         []deviceResultRow
 	cancel                         context.CancelFunc
 	timer, poll                    *time.Timer
 }
@@ -44,8 +46,8 @@ type deviceSync struct {
 func (d *deviceSync) enabled() bool   { return d.record.Slot != "" }
 func (r deviceRecord) target() string { return "OhMyGoMusic/sync/" + r.Config.Binding() + "/" + r.Slot }
 
-var errDeviceStore = errors.New("无法使用系统安全存储，请检查凭据管理器后重试")
-var errDeviceLocal = errors.New("本机同步记录不可用，请关闭同步后重新解锁")
+var errDeviceStore = errors.New(N("System keychain unavailable. Check your credential manager and try again."))
+var errDeviceLocal = errors.New(N("Local sync record unavailable. Turn off sync and unlock again."))
 
 func (a *app) devicePath() string {
 	if a.settings.path == "" {
@@ -66,7 +68,7 @@ func (a *app) startDeviceSync() {
 	d := &a.device
 	var r deviceRecord
 	if err != nil || json.Unmarshal(data, &r) != nil {
-		d.message = errDeviceLocal.Error()
+		d.message = T(errDeviceLocal.Error())
 		return
 	}
 	if r.Slot == "" {
@@ -74,7 +76,7 @@ func (a *app) startDeviceSync() {
 	}
 	c, err := r.Config.Normalize()
 	if err != nil || c != r.Config {
-		d.message = errDeviceLocal.Error()
+		d.message = T(errDeviceLocal.Error())
 		return
 	}
 	d.record, d.cfg = r, c
@@ -151,7 +153,7 @@ func (a *app) deviceDone(err error) {
 	}
 	d.busy = false
 	if err != nil {
-		d.message = err.Error()
+		d.message = T(err.Error())
 		// 失败后不能让下一次自动同步代替用户提交上一次待确认的移除操作。
 		d.editKey, d.editValue = "", ""
 		if d.plan != nil && d.plan.mode == syncAuto {
@@ -170,7 +172,7 @@ func (a *app) beginDevice(mode syncMode) {
 		return
 	}
 	if a.devicePath() == "" {
-		d.message = errDeviceLocal.Error()
+		d.message = T(errDeviceLocal.Error())
 		bump(a.settingsRev)
 		return
 	}
@@ -182,6 +184,10 @@ func (a *app) beginDevice(mode syncMode) {
 	r := d.record
 	if d.enabled() {
 		cfg = r.Config
+	}
+	// 从设置搜索发起时切到独立预览，避免按搜索词过滤掉确认操作。
+	if mode != syncAuto && a.settingsQuery != "" && a.route.page == pageSettings {
+		a.open(route{page: pageSettings, id: "device-sync"})
 	}
 	reuse := d.reuse && a.settings.Listening != nil && cfg == *a.settings.Listening
 	p := &devicePlan{mode: mode, cfg: cfg, groups: d.groups, pass: d.pass, secret: d.secret}
@@ -228,7 +234,10 @@ func (a *app) beginDevice(mode syncMode) {
 				p.selectRecord(d.editKey, d.editValue)
 				d.editKey, d.editValue = "", ""
 			}
-			d.plan, d.offset, d.rotate = p, 0, false
+			d.plan, d.review, d.rotate = p, deviceReviewUI{}, false
+			if mode != syncAuto {
+				d.result = nil
+			}
 			// 设置页会在信号发出时重建，先发布完整预览，避免仍显示连接表单。
 			a.deviceDone(nil)
 			if mode == syncAuto {
@@ -241,6 +250,7 @@ func (a *app) beginDevice(mode syncMode) {
 func (a *app) cancelDevice() {
 	d := &a.device
 	d.plan, d.confirm, d.rotate, d.message, d.pass, d.secret = nil, "", false, "", "", ""
+	d.review = deviceReviewUI{}
 	d.groups = d.base.Groups
 	d.editKey, d.editValue = "", ""
 	if d.dirty {
@@ -257,17 +267,12 @@ func (a *app) confirmDevice() {
 	}
 	if !maps.Equal(a.deviceValues(p.groups), p.original) {
 		a.cancelDevice()
-		a.deviceDone(errors.New("本机配置已变化，请重新预览"))
+		a.deviceDone(errors.New(N("Settings changed locally. Preview again.")))
 		return
 	}
-	conflicts := 0
-	for _, diff := range p.diffs {
-		if diff.Choice == ds.Pending {
-			conflicts++
-		}
-	}
+	_, _, conflicts := p.reviewCounts()
 	if conflicts > 0 && p.mode != syncAuto {
-		a.deviceDone(errors.New("请先选择冲突项使用哪一边"))
+		a.deviceDone(errors.New(N("Choose a side for every conflict first.")))
 		return
 	}
 	here, there, common := p.resolve()
@@ -313,7 +318,7 @@ func (a *app) confirmDevice() {
 			if a.quitting {
 				return
 			}
-			d.plan = nil
+			d.plan, d.review = nil, deviceReviewUI{}
 			defer func() { a.deviceDone(err) }()
 			if err != nil {
 				if errors.Is(err, ds.ErrChanged) && p.mode == syncAuto {
@@ -323,7 +328,7 @@ func (a *app) confirmDevice() {
 			}
 			// 上传期间的新编辑必须保留，下一次重新比较，不把旧快照套回界面。
 			if !maps.Equal(a.deviceValues(p.groups), p.original) {
-				err = errors.New("本机刚有新修改，已保留，请重新同步")
+				err = errors.New(N("Local changes were kept. Sync again."))
 			} else if needsDeviceApply(here, p.original) {
 				err = a.applyDeviceValues(here, p.groups)
 			}
@@ -338,9 +343,13 @@ func (a *app) confirmDevice() {
 			}
 			d.record, d.base, d.conflicts, d.dirty = r, base, conflicts, false
 			d.reuse = false
+			// 只在主动确认的页面展示结果，不延长密钥、恢复码和网盘连接的生命周期。
+			if p.mode != syncAuto && a.route.page == pageSettings && a.settingsPage == "device-sync" && a.settingsQuery == "" {
+				d.result = deviceResults(p)
+			}
 			d.schedule(a)
 			if fresh && old.Slot != "" && credential.Remove(old.target()) != nil {
-				err = errors.New("同步已更换密钥，请在系统凭据库清理旧密钥")
+				err = errors.New(N("Key changed. Remove the old key in your credential manager."))
 			}
 		})
 	}()
@@ -376,7 +385,7 @@ func (a *app) disableDevice() {
 	cfg := d.record.Config
 	*d = deviceSync{cfg: cfg}
 	if atomicWrite(a.devicePath(), []byte("{}")) != nil {
-		d.message = errDeviceLocal.Error()
+		d.message = T(errDeviceLocal.Error())
 	}
 	bump(a.settingsRev)
 }

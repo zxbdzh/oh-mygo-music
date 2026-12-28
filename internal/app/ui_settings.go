@@ -302,6 +302,17 @@ func (a *app) settingsContent(p palette) {
 			if query == "bilibili" {
 				query = strings.ToLower(T("Bilibili"))
 			}
+			if current.id == "device-sync" && query == "" {
+				d := &a.device
+				if d.plan != nil && d.plan.mode != syncAuto && !d.plan.savingCode {
+					a.deviceReviewView()
+					return
+				}
+				if d.result != nil && d.plan == nil {
+					a.deviceResultView()
+					return
+				}
+			}
 			ui.ScrollView().Key(current.id+"\x00"+query).TrackScroll(a.pageScroll).Style(mygostyle.Grow(1), mygostyle.MinHeight(0), a.pagePadding(pageGap, 24, 32)).Children(func() {
 				title := current.title
 				if query != "" {
@@ -1035,7 +1046,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		})
 	})
 	add("backup", T("Backup and restore"), iconDatabase, 0, a.backupSettings)
-	add("device-sync", "配置同步", iconDatabase, 0, a.deviceSettings)
+	add("device-sync", T("Configuration Sync"), iconDatabase, 0, a.deviceSettings)
 	add("agents", T("Coding Agents"), iconTerminal, 1, func(row settingsRow, block settingsBlock) {
 		a.agentSettings(p, row, block)
 	})

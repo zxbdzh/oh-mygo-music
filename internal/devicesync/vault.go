@@ -11,12 +11,14 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+
+	"mygo-music/internal/i18n"
 )
 
 var (
-	ErrUnlock  = errors.New("无法解锁或数据已损坏，请检查同步密码或恢复码")
-	ErrVersion = errors.New("同步数据版本不兼容或发生回退，已暂停写入")
-	ErrSize    = errors.New("同步数据超出大小限制")
+	ErrUnlock  = errors.New(i18n.N("Unable to unlock or damaged data. Check your sync password or recovery code."))
+	ErrVersion = errors.New(i18n.N("Incompatible or older sync data. Writes paused."))
+	ErrSize    = errors.New(i18n.N("Sync data exceeds the size limit."))
 )
 
 const maxSize = 48 << 20
@@ -65,7 +67,7 @@ func derive(secret string, salt []byte) []byte {
 
 func New(secret string) (Vault, string, error) {
 	if len(strings.TrimSpace(secret)) < 10 || strings.HasPrefix(secret, "OMG1-") {
-		return Vault{}, "", errors.New("请设置单独的同步密码，至少 10 个字节，不能使用恢复码")
+		return Vault{}, "", errors.New(i18n.N("Set a separate sync password of at least 10 bytes, not a recovery code."))
 	}
 	v := Vault{Header: Header{Version: 1, Salt: make([]byte, 16)}, Key: make([]byte, 32)}
 	rand.Read(v.Salt)

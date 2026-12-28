@@ -275,7 +275,7 @@ func (a *app) applyDeviceValues(v ds.Values, g syncGroups) error {
 		}
 		if on == "false" && !slices.Contains(next.DisabledPlugins, lib.id) {
 			if a.pl != nil && a.pl.Current() != nil && a.trackLib(a.pl.Current()) == lib {
-				return errors.New("正在使用该音源，请换歌后再同步停用设置")
+				return errors.New(N("Switch tracks before disabling the active source."))
 			}
 			next.DisabledPlugins = append(next.DisabledPlugins, lib.id)
 		} else if on == "true" {
@@ -284,7 +284,7 @@ func (a *app) applyDeviceValues(v ds.Values, g syncGroups) error {
 	}
 	changed := !slices.Equal(next.SourceOrder, a.settings.SourceOrder) || !slices.Equal(next.DisabledPlugins, a.settings.DisabledPlugins)
 	if len(a.allLibs) > 0 && !slices.ContainsFunc(a.allLibs, func(l *library) bool { return !slices.Contains(next.DisabledPlugins, l.id) }) {
-		return errors.New("至少保留一个可用音源")
+		return errors.New(N("Keep at least one available source."))
 	}
 	if err := a.applyBackup(b, true, next, removed); err != nil {
 		return err

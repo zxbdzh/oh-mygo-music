@@ -111,9 +111,14 @@ func TestDeviceSyncDesktop(t *testing.T) {
 		t.Fatal("conflict consumed an unrelated change")
 	}
 	run(b, syncReview)
-	for i := range b.device.plan.diffs {
-		b.device.plan.diffs[i].Choice = ds.Remote
+	writes := cloud.writes
+	p := b.device.plan
+	p.reviewPrefer(ds.Remote, true)
+	p.reviewUndo()
+	if _, _, pending := p.reviewCounts(); pending != 1 || b.settings.LyricsOffsetMs != 300 || cloud.writes != writes {
+		t.Fatal("preview changed either device before confirmation")
 	}
+	p.reviewPrefer(ds.Remote, true)
 	deviceRun(t, b, b.confirmDevice)
 	if b.settings.LyricsOffsetMs != 200 {
 		t.Fatal("resolution failed")
@@ -219,20 +224,20 @@ func TestDeviceSyncControls(t *testing.T) {
 	ch := posts(a)
 	tt := ui.NewTester(a.view, 1152, 768)
 	settled(tt)
-	clickShortcut(t, tt, "创建新空间")
+	clickShortcut(t, tt, T("Create new space"))
 	until(t, ch, func() bool { return !a.device.busy })
 	settled(tt)
 	if a.device.plan == nil {
 		t.Fatal("missing preview", a.device.message)
 	}
-	clickShortcut(t, tt, "保存恢复码")
+	clickShortcut(t, tt, T("Save recovery code"))
 	settled(tt)
 	if !a.device.plan.savingCode || cloud.writes != 0 {
 		t.Fatal("saving recovery code published settings")
 	}
-	clickShortcut(t, tt, "返回预览")
+	clickShortcut(t, tt, T("Back to preview"))
 	settled(tt)
-	clickShortcut(t, tt, "取消")
+	clickShortcut(t, tt, T("Cancel"))
 	settled(tt)
 	if a.device.plan != nil || a.device.enabled() || cloud.writes != 0 {
 		t.Fatal("cancel wrote data")

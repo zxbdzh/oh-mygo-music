@@ -62,7 +62,7 @@ func (p *devicePlan) read(ctx context.Context) error {
 	data, tag, err := p.dav.Read(ctx)
 	if p.mode == syncCreate {
 		if err == nil {
-			return errors.New("该目录已有配置，请改用解锁")
+			return errors.New(N("Settings already exist in this folder. Unlock instead."))
 		}
 		if !errors.Is(err, ds.ErrMissing) {
 			return err
@@ -89,7 +89,7 @@ func (p *devicePlan) read(ctx context.Context) error {
 	}
 	if p.mode == syncCreate || p.mode == syncRotate {
 		if p.secret == p.pass {
-			return errors.New("同步密码需与网盘密码不同")
+			return errors.New(N("Use a different password for sync and your drive."))
 		}
 		p.vault, p.code, err = ds.New(p.secret)
 		if err != nil {

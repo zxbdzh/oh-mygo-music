@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -21,7 +20,7 @@ func (a *app) deviceSettings(row settingsRow, block settingsBlock) {
 		})
 	}
 	buttons := func(fn func()) {
-		block("配置同步 WebDAV", func() { ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Margin(8, 0)).Children(fn) })
+		block(T("WebDAV configuration sync"), func() { ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Margin(8, 0)).Children(fn) })
 	}
 	button := func(label string, fn func()) { actionButton(label).Key(label).Disabled(d.busy).OnClick(fn) }
 	primary := func(label string, fn func()) {
@@ -36,36 +35,58 @@ func (a *app) deviceSettings(row settingsRow, block settingsBlock) {
 		})
 	}
 	if d.busy {
-		line("正在核对配置，请稍候…")
+		line(T("Checking settings…"))
 	} else if d.message != "" {
 		line(d.message)
 	}
 	if d.plan != nil && d.plan.mode != syncAuto {
-		a.devicePreview(row, block, line, buttons, button, primary)
+		// 设置搜索只显示入口，不能把差异和恢复码带到搜索结果。
+		if !d.plan.savingCode || a.settingsQuery != "" {
+			buttons(func() {
+				button(T("Open sync preview"), func() { a.open(route{page: pageSettings, id: "device-sync"}) })
+			})
+			return
+		}
+		line(T("Keep the recovery code offline. Anyone with it and the drive file can unlock all synced data."))
+		block(T("Recovery code"), func() {
+			ui.Text(d.plan.code).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(a.pal.text))
+		})
+		buttons(func() {
+			button(T("Back to preview"), func() { d.plan.savingCode, d.message = false, ""; refresh() })
+			button(T("Copy recovery code"), func() {
+				if copyText(d.plan.code) != nil {
+					d.message = T("Couldn't copy. Save manually.")
+				} else {
+					d.message = T("Copied. Keep it safe.")
+				}
+				refresh()
+			})
+			primary(T("Saved, confirm sync"), a.confirmDevice)
+		})
 		return
 	}
 	if d.confirm == "unlock" {
-		line("输入新同步密码或恢复码。确认差异前，保留本机配置和原密钥。")
-		field("同步密码", "也可输入恢复码", &d.secret, true)
+		line(T("Enter your new sync password or recovery code. Your settings and key will stay unchanged until you confirm."))
+		field(T("Sync password"), T("Or enter a recovery code"), &d.secret, true)
 		buttons(func() {
-			button("取消", a.cancelDevice)
-			primary("解锁并预览", func() { a.beginDevice(syncJoin) })
+			button(T("Cancel"), a.cancelDevice)
+			primary(T("Unlock and preview"), func() { a.beginDevice(syncJoin) })
 		})
 		return
 	}
 	if d.rotate {
-		line("先撤销遗失设备的网盘访问。更换密钥后其他电脑需要重新解锁，旧副本和平台授权仍需单独处理。")
-		field("新同步密码", "不能与网盘密码相同", &d.secret, true)
+		line(T("Revoke drive access on the lost device first. Other computers will need to unlock again. Old copies and service logins are unaffected."))
+		field(T("New sync password"), T("Must differ from the drive password"), &d.secret, true)
 		buttons(func() {
-			button("取消", a.cancelDevice)
-			primary("生成新恢复码", func() { a.beginDevice(syncRotate) })
+			button(T("Cancel"), a.cancelDevice)
+			primary(T("Create new recovery code"), func() { a.beginDevice(syncRotate) })
 		})
 		return
 	}
 	if d.enabled() {
-		status := "已连接"
+		status := T("Connected")
 		if !d.base.Last.IsZero() {
-			status = "上次成功 " + d.base.Last.Local().Format("01-02 15:04")
+			status = T("Last synced ") + d.base.Last.Local().Format("01-02 15:04")
 		}
 		if d.dirty && d.base.Common != nil && a.settingsPage == "device-sync" {
 			// 通过上次基准统计，排除只保留在本机的账号、路径和停用分组。
@@ -73,44 +94,44 @@ func (a *app) deviceSettings(row settingsRow, block settingsBlock) {
 			p.cloud.Items = d.base.Common
 			p.compare()
 			if n := len(p.diffs); n > 0 {
-				status += fmt.Sprintf(" · 本机待核对 %d 项", n)
+				status += Tf(" · %d local changes", n)
 			}
 		}
 		if d.conflicts > 0 {
-			status += fmt.Sprintf(" · %d 项冲突", d.conflicts)
+			status += Tf(" · %d conflicts", d.conflicts)
 		}
 		line(status + "  ·  " + d.cfg.Directory + "oh-mygo-sync/")
 		buttons(func() {
-			primary("立即同步", func() { a.beginDevice(syncAuto) })
-			button("查看差异", func() { a.beginDevice(syncReview) })
+			primary(T("Sync now"), func() { a.beginDevice(syncAuto) })
+			button(T("Review differences"), func() { a.beginDevice(syncReview) })
 		})
-		line("启动时同步，修改停止 10 秒后上传，每 5 分钟检查网盘。")
+		line(T("Sync on startup, 10 seconds after changes, and every 5 minutes."))
 	} else {
-		line("默认关闭。通过自己的 HTTPS WebDAV 同步设置、音源和账号资料。播放记录和队列留在本机。")
+		line(T("Off by default. Sync preferences, sources and account details via HTTPS WebDAV. History and queue stay on this computer."))
 		if a.settings.Listening != nil {
-			row("使用听书连接", "单独存放配置，不影响听书进度。", func() {
+			row(T("Use audiobook connection"), T("Settings are stored separately from listening progress."), func() {
 				switchSetting(&d.reuse, "", func() {
 					if d.reuse {
 						d.cfg = *a.settings.Listening
 						d.pass = ""
 					}
 					refresh()
-				}).Label("使用听书连接").Disabled(d.busy)
+				}).Label(T("Use audiobook connection")).Disabled(d.busy)
 			})
 		}
 		if !d.reuse {
-			field("网盘地址", "https://example.com/dav/", &d.cfg.Server, false)
-			field("目录", "默认 myMusic", &d.cfg.Directory, false)
-			field("用户名", "WebDAV 用户名", &d.cfg.Username, false)
-			field("网盘密码", "仅保存到系统凭据库", &d.pass, true)
+			field(T("Drive URL"), "https://example.com/dav/", &d.cfg.Server, false)
+			field(T("Directory"), T("Default: myMusic"), &d.cfg.Directory, false)
+			field(T("Username"), T("WebDAV username"), &d.cfg.Username, false)
+			field(T("Drive password"), T("Stored only in your system keychain"), &d.pass, true)
 		}
-		field("同步密码", "解锁时也可输入恢复码", &d.secret, true)
+		field(T("Sync password"), T("Or unlock with a recovery code"), &d.secret, true)
 		buttons(func() {
-			primary("解锁并预览", func() { a.beginDevice(syncJoin) })
-			button("创建新空间", func() { a.beginDevice(syncCreate) })
+			primary(T("Unlock and preview"), func() { a.beginDevice(syncJoin) })
+			button(T("Create new space"), func() { a.beginDevice(syncCreate) })
 		})
 	}
-	settingsHeading(block, "同步范围", iconDatabase)
+	settingsHeading(block, T("What to sync"), iconDatabase)
 	group := func(label, desc string, skip *bool) {
 		row(label, desc, func() {
 			on := !*skip
@@ -124,142 +145,44 @@ func (a *app) deviceSettings(row settingsRow, block settingsBlock) {
 			}).Label(label).Key(label).Disabled(d.busy)
 		})
 	}
-	group("界面布局", "启动页、侧栏和播放栏顺序、面板宽度", &d.groups.SkipLayout)
-	group("在线单曲歌词", "版本选择、样式、校准和纯音乐标记", &d.groups.SkipSongs)
+	group(T("Interface layout"), T("Startup page, sidebar and playback bar order, panel widths"), &d.groups.SkipLayout)
+	group(T("Online song lyrics"), T("Version, style, timing and instrumental markers"), &d.groups.SkipSongs)
 	if !d.enabled() {
 		return
 	}
 	a.deviceRecords(row, line, buttons, button)
-	settingsHeading(block, "安全与设备", iconSettings)
+	settingsHeading(block, T("Security and devices"), iconSettings)
 	buttons(func() {
-		button("重新保护同步数据", func() { d.rotate = true; d.message = ""; refresh() })
-		button("重新解锁", func() { d.confirm = "unlock"; d.message = ""; refresh() })
-		button("关闭同步", a.disableDevice)
+		button(T("Change sync protection"), func() { d.rotate = true; d.message = ""; refresh() })
+		button(T("Unlock again"), func() { d.confirm = "unlock"; d.message = ""; refresh() })
+		button(T("Turn off sync"), a.disableDevice)
 	})
-	line("关闭后清除这台电脑的同步密钥，保留本机配置、平台登录和网盘数据。")
+	line(T("Remove the sync key on this computer. Local settings, service logins and drive data are kept."))
 }
 
 type deviceButtons func(func())
 type deviceButton func(string, func())
 
-func (a *app) devicePreview(row settingsRow, block settingsBlock, line func(string), buttons deviceButtons, button, primary deviceButton) {
-	d := &a.device
-	p := d.plan
-	refresh := func() { bump(a.settingsRev) }
-	up, down, pending := 0, 0, 0
-	for _, x := range p.diffs {
-		switch x.Choice {
-		case ds.Local:
-			up++
-		case ds.Remote:
-			down++
-		default:
-			pending++
-		}
-	}
-	line(p.cfg.Server + p.cfg.Directory + "oh-mygo-sync/")
-	if p.code != "" {
-		// 恢复码只在主动打开的保存页显示，不出现在差异预览和设置搜索里。
-		if p.savingCode && a.settingsQuery == "" {
-			line("请离线保存恢复码。持有它和网盘文件的人可以解锁全部同步数据。")
-			block("恢复码", func() {
-				ui.Text(p.code).Style(s.FontSize(13), s.FontWeight(600), s.TextColor(a.pal.text))
-			})
-			buttons(func() {
-				button("返回预览", func() { p.savingCode = false; refresh() })
-				button("复制恢复码", func() {
-					if copyText(p.code) != nil {
-						d.message = "复制失败，请手动保存"
-					} else {
-						d.message = "已复制，请妥善保管"
-					}
-					refresh()
-				})
-				primary("已保存，确认同步", a.confirmDevice)
-			})
-			return
-		}
-		line("确认前请先保存恢复码，用于忘记密码时解锁。")
-	}
-	line(fmt.Sprintf("将上传 %d 项    将应用 %d 项    待选择 %d 项", up, down, pending))
-	buttons(func() {
-		button("取消", a.cancelDevice)
-		if p.code == "" {
-			primary("确认同步", a.confirmDevice)
-		} else {
-			primary("保存恢复码", func() {
-				if pending > 0 {
-					d.message = "请先选择冲突项使用哪一边"
-				} else {
-					d.message, a.settingsQuery, a.settingsPage = "", "", "device-sync"
-					p.savingCode = true
-				}
-				refresh()
-			})
-		}
-	})
-	if len(p.diffs) > 0 {
-		choose := func(c ds.Choice) {
-			for i, x := range p.diffs {
-				if !recordKey(x.Name) && x.Here != "" && x.There != "" {
-					p.diffs[i].Choice = c
-				}
-			}
-			refresh()
-		}
-		buttons(func() {
-			button("优先本机", func() { choose(ds.Local) })
-			button("优先网盘", func() { choose(ds.Remote) })
-		})
-		const size = 8
-		if len(p.diffs) > size {
-			buttons(func() {
-				if d.offset > 0 {
-					button("上一页", func() { d.offset -= size; refresh() })
-				}
-				ui.Text(fmt.Sprintf("%d / %d", d.offset/size+1, (len(p.diffs)+size-1)/size)).Style(s.FontSize(12))
-				if d.offset+size < len(p.diffs) {
-					button("下一页", func() { d.offset += size; refresh() })
-				}
-			})
-		}
-		for i := d.offset; i < min(d.offset+size, len(p.diffs)); i++ {
-			x := &p.diffs[i]
-			desc := "本机 " + syncDisplay(x.Name, x.Here) + "   ·   网盘 " + syncDisplay(x.Name, x.There)
-			label := deviceLabel(x.Name)
-			if x.Conflict {
-				label = "冲突 · " + label
-			}
-			row(label, desc, func() {
-				ui.Row().Key(x.Name).Style(s.Gap(6)).Children(func() {
-					for _, c := range []ds.Choice{ds.Local, ds.Remote} {
-						if !x.Conflict && (c == ds.Local && x.Here == "" || c == ds.Remote && x.There == "") {
-							continue
-						}
-						name := "本机"
-						if c == ds.Remote {
-							name = "网盘"
-						}
-						if x.Choice == c {
-							name = "✓ " + name
-						}
-						button(name, func() { x.Choice = c; refresh() })
-					}
-				})
-			})
-		}
-	}
-	for _, k := range slices.Sorted(maps.Keys(p.remote)) {
-		if !recordKey(k) || p.remote[k] == "null" {
+func deviceReviewNotes(p *devicePlan) []string {
+	var notes []string
+	// 在线单曲可能有几千项，只有账号和音源清单需要额外说明。
+	for k, v := range p.remote {
+		if !recordKey(k) || v == "null" || p.local[k] != v {
 			continue
 		}
 		if strings.HasPrefix(k, "source/") && p.original[k] == "" {
-			line("缺少 " + deviceLabel(k) + " · " + syncDisplay(k, p.remote[k]) + " · 同步后需单独核对权限")
+			notes = append(notes, Tf("Missing %s · %s. Review permissions separately after sync.", deviceLabel(k), syncDisplay(k, v)))
 		}
-		if strings.HasPrefix(k, "account/") && p.original[k] != p.remote[k] {
-			line(deviceLabel(k) + " · " + syncDisplay(k, p.remote[k]) + " · 保留本机登录，未登录时需重新验证")
+		if strings.HasPrefix(k, "account/") && p.original[k] != v {
+			if p.original[k] != "" {
+				notes = append(notes, Tf("%s: keeping the local login. Bulk choices do not change accounts.", deviceLabel(k)))
+			} else {
+				notes = append(notes, Tf("%s · %s. Keeping local login. Verify if signed out.", deviceLabel(k), syncDisplay(k, v)))
+			}
 		}
 	}
+	slices.Sort(notes)
+	return notes
 }
 
 func recordKey(k string) bool {
@@ -286,16 +209,16 @@ func (a *app) deviceRecords(row settingsRow, line func(string), buttons deviceBu
 		if local == "" {
 			lib := a.libOf(strings.TrimPrefix(k, "account/music/"))
 			if strings.HasPrefix(k, "account/music/") && lib != nil && (lib.accountFailed || lib.accountBusy) {
-				desc += " · 暂时无法核验本机账号"
+				desc += T(" · Can't verify the local account right now")
 			} else if strings.HasPrefix(k, "account/mv/") && a.mvCredential != "" {
-				desc += " · 保留本机登录，请在 MV 设置中核验身份"
+				desc += T(" · Keeping local login. Verify identity in MV settings.")
 			} else if source {
-				desc += " · 本机未安装，安装前需核对来源和权限"
+				desc += T(" · Not installed here. Check origin and permissions first.")
 			} else {
-				desc += " · 请在本机重新登录"
+				desc += T(" · Sign in again on this computer")
 			}
 		} else if local != v {
-			desc += " · 本机保留 " + syncDisplay(k, local)
+			desc += T(" · Keeping local account: ") + syncDisplay(k, local)
 		}
 		row(name, desc, func() {
 			ui.Row().Key(k).Style(s.Gap(5)).Children(func() {
@@ -303,7 +226,7 @@ func (a *app) deviceRecords(row settingsRow, line func(string), buttons deviceBu
 					var src syncSource
 					json.Unmarshal([]byte(v), &src)
 					if src.Repo != "" {
-						button("查看权限", func() {
+						button(T("Review permissions"), func() {
 							if a.installer.busy {
 								return
 							}
@@ -316,103 +239,79 @@ func (a *app) deviceRecords(row settingsRow, line func(string), buttons deviceBu
 					}
 				}
 				if local != "" && local != v {
-					button("改用本机", func() { d.confirm = "replace/" + k; bump(a.settingsRev) })
+					button(T("Use local record"), func() { d.confirm = "replace/" + k; bump(a.settingsRev) })
 				}
 				if v != "null" {
-					button("移出同步", func() { d.confirm = "remove/" + k; bump(a.settingsRev) })
+					button(T("Remove from sync"), func() { d.confirm = "remove/" + k; bump(a.settingsRev) })
 				}
 			})
 		})
 		if d.confirm == "remove/"+k || d.confirm == "replace/"+k {
 			value := local
-			warning := "将用本机资料替换网盘记录，其他电脑的登录保持不变。"
+			warning := T("Replace the drive record with local details. Other computers will stay signed in.")
 			if d.confirm == "remove/"+k {
 				value = "null"
-				warning = "新设备不再恢复这条记录。保留已装插件和各设备登录。"
+				warning = T("New devices won't restore this record. Installed plugins and logins will be kept.")
 			}
 			line(warning)
 			buttons(func() {
-				button("取消", a.cancelDevice)
-				button("核对变更", func() { change(k, value) })
+				button(T("Cancel"), a.cancelDevice)
+				button(T("Review changes"), func() { change(k, value) })
 			})
 		}
 	}
 }
 
-func syncDisplay(k, x string) string {
-	if x == "" {
-		return "无"
-	}
-	if x == "null" {
-		return "已移除"
-	}
-	if strings.HasPrefix(k, "account/") {
-		var profile syncProfile
-		json.Unmarshal([]byte(x), &profile)
-		if profile.ID == "" {
-			return "需重新扫码"
-		}
-		return profile.Name + " (" + profile.ID + ")"
-	}
-	if strings.HasPrefix(k, "source/") {
-		var src syncSource
-		json.Unmarshal([]byte(x), &src)
-		if src.Repo == "" {
-			return "本机来源"
-		}
-		return src.Repo
-	}
-	if strings.HasPrefix(k, "song/overrides/") {
-		if strings.Contains(x, "\"instrumental\":true") {
-			return "纯音乐"
-		}
-		return "已选歌词"
-	}
-	switch x {
-	case "true":
-		return "开"
-	case "false":
-		return "关"
-	case "\"dark\"":
-		return "深色"
-	case "\"light\"":
-		return "浅色"
-	case "\"system\"":
-		return "跟随系统"
-	}
-	x = strings.Trim(x, "\"")
-	if len([]rune(x)) > 50 {
-		return string([]rune(x)[:48]) + "…"
-	}
-	if x == "" {
-		return "默认"
-	}
-	return x
+type deviceResultRow struct {
+	key, value string
+	upload     bool
 }
 
-func deviceLabel(k string) string {
-	kind, id, _ := strings.Cut(k, "/")
-	id = strings.ReplaceAll(id, "\x00", " · ")
-	switch kind {
-	case "pref":
-		if name := syncLabels[id]; name != "" {
-			return name
+func deviceResults(p *devicePlan) []deviceResultRow {
+	rows := make([]deviceResultRow, 0, len(p.diffs))
+	for _, diff := range p.diffs {
+		value := diff.There
+		if diff.Choice == ds.Local {
+			value = diff.Here
 		}
-		return "偏好 · " + id
-	case "account":
-		return "账号 · " + strings.NewReplacer("music/", "听歌 · ", "upload/", "投稿 · ", "mv/", "MV · ").Replace(id)
-	case "source":
-		return "音源 · " + id
-	case "enabled":
-		return "启用 · " + id
-	case "sources":
-		return "音源顺序"
-	case "layout":
-		return "布局 · " + strings.NewReplacer("sidebarWidth", "侧栏宽度", "railWidth", "右栏宽度", "start", "启动页", "order/", "顺序 · ", "hidden/", "隐藏 · ").Replace(id)
+		rows = append(rows, deviceResultRow{diff.Name, syncDisplay(diff.Name, value), diff.Choice == ds.Local})
 	}
-	return strings.NewReplacer("layers/", "歌词样式 · ", "offsets/", "歌词校准 · ", "originalChinese/", "中文原文 · ", "overrides/", "歌词版本 · ").Replace(id)
+	return rows
 }
 
-var syncLabels = map[string]string{
-	"language": "语言", "appearance": "外观", "accent": "强调色", "accentFollowsCover": "强调色跟随封面", "glass": "玻璃效果", "reduceMotion": "减少动态效果", "coverBackdrop": "封面背景", "coverBackdropStyle": "背景样式", "growFromCover": "封面展开动画", "smoke": "烟雾", "fog": "雾化", "quality": "播放音质", "normalize": "音量均衡", "crossfadeEnabled": "淡入淡出", "crossfadeDurationMs": "交叉淡化时长", "autoMixEnabled": "自动混音", "playbackFadeEnabled": "播放淡化", "pauseFadeOutMs": "暂停淡出时长", "playFadeInMs": "播放淡入时长", "autoMatchLyrics": "自动匹配歌词", "hidePlaybackTranslation": "隐藏译文", "hideRomanization": "隐藏罗马音", "playbackLayers": "歌词层次", "lyricsScript": "歌词字形", "lyricsOffsetMs": "歌词偏移", "hotComments": "热门评论", "cardTemplate": "歌词卡模板", "cardSquare": "方形歌词卡", "cardPalette": "歌词卡配色", "cardFont": "歌词卡字体", "cardAlignment": "歌词卡对齐", "cardTextSize": "歌词卡字号", "hideCardTranslation": "隐藏卡片译文", "downloadQuality": "下载音质", "downloadLyrics": "下载歌词", "downloadCoverOff": "关闭封面下载", "promptDownload": "下载前询问", "globalShortcuts": "全局快捷键",
+func (a *app) deviceResultView() {
+	d, p := &a.device, a.pal
+	up := 0
+	for _, r := range d.result {
+		if r.upload {
+			up++
+		}
+	}
+	ui.Column().Key("sync-result").Style(s.Grow(1), s.MinHeight(0), s.Padding(12, 22), s.Gap(10)).Children(func() {
+		toolPageTitle(T("Sync complete")).Style(s.FontSize(19))
+		if d.message != "" {
+			ui.Text(d.message).Style(s.TextColor(p.muted), s.FontSize(13))
+		}
+		if len(d.result) == 0 {
+			ui.Text(T("No configuration changes")).Style(s.TextColor(p.muted), s.FontSize(13))
+		}
+		ui.List(d.result, func(r deviceResultRow) string { return r.key }, func(r deviceResultRow, _ ui.ListRow) {
+			direction := T("Applied locally")
+			if r.upload {
+				direction = T("Uploaded to drive")
+			}
+			ui.Row().Style(s.Align(s.Center), s.Gap(10), s.Padding(9, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(p.hairline)).Children(func() {
+				ui.Text(deviceLabel(r.key)).Style(s.Width(135), s.NoShrink(true), s.FontSize(13), s.TextColor(p.muted))
+				ui.Text(r.value).Style(s.Grow(1), s.MinWidth(0), s.FontSize(13), s.TextColor(p.text))
+				ui.Text(direction).Style(s.NoShrink(true), s.FontSize(12), s.TextColor(p.muted))
+			})
+		}).Style(s.Grow(1), s.MinHeight(0))
+		ui.Row().Style(s.Align(s.Center)).Children(func() {
+			ui.Text(Tf("Uploaded: %d · Applied: %d", up, len(d.result)-up)).Style(s.Grow(1), s.TextColor(p.muted), s.FontSize(13))
+			pillButton(nil, T("Back to sync settings"), p.accent, p.onAccent).OnClick(func() {
+				d.result = nil
+				bump(a.settingsRev)
+			})
+		})
+	})
 }
