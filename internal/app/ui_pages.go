@@ -614,7 +614,7 @@ func (a *app) trackSelectionBar(tracks []music.Track) {
 				}
 				return actionButton(label).Style(style.FontSize(12), style.Padding(5, 9))
 			}
-			tool(iconNext, T("Play Next")).Key("play-next-selected").Disabled(len(queued) == 0).OnClick(func() { a.pl.PlayNextAll(queued) })
+			tool(iconPlayNext, T("Play Next")).Key("play-next-selected").Disabled(len(queued) == 0).OnClick(func() { a.pl.PlayNextAll(queued) })
 			tool(iconDownload, T("Download Selected")).Key("download-selected").Disabled(len(selected) == 0).OnClick(func() { a.downloadBatch(selected) })
 			a.batchAddButton(tool(iconPlus, T("Add to Playlist")), selected)
 			if a.route.page == pagePlaylist {
@@ -1125,8 +1125,8 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 			// 借用时长这一列，悬停时不推动曲名、来源和更多菜单。
 			ui.Show(func() bool { return rested.Get() || row.FocusWithin() }, func() {
 				ui.Row().Key("search-tools").Style(style.Width(52), style.Align(style.Center)).Children(func() {
-					iconButton(iconNext, 14, p.muted, T("Play Next")).Key("next").Style(style.Width(26)).Tooltip(T("Play Next")).OnClick(func() { a.queueSong(tr, true) })
-					iconButton(iconCopyImage, 15, p.muted, T("Share Card…")).Key("share").Style(style.Width(26)).Tooltip(T("Share Card…")).OnClick(func() { a.openShare(*tr) })
+					iconButton(iconPlayNext, 14, p.muted, T("Play Next")).Key("next").Style(style.Width(26)).Tooltip(T("Play Next")).OnClick(func() { a.queueSong(tr, true) })
+					iconButton(iconShareCard, 15, p.muted, T("Share Card…")).Key("share").Style(style.Width(26)).Tooltip(T("Share Card…")).OnClick(func() { a.openShare(*tr) })
 				})
 			}, duration)
 		} else {

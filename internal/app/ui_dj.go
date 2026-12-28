@@ -95,16 +95,16 @@ func (a *app) djPane(p palette) {
 				ui.Text(label).Style(s.FontSize(12), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0))
 			})
 			if d.entries != nil {
-				pillButton(iconQueue, T("Replace upcoming DJ picks"), p.accent, p.onAccent).Key("dj-replace").Style(s.NoShrink(true), s.Height(34)).OnClick(func() {
+				pillButton(iconReplaceQueue, T("Replace upcoming DJ picks"), p.accent, p.onAccent).Key("dj-replace").Style(s.NoShrink(true), s.Height(34)).OnClick(func() {
 					a.queueDJ(d, d.preview, true)
 				})
 			} else {
 				ui.Row().Style(s.NoShrink(true), s.Gap(6)).Children(func() {
-					pillButton(iconNext, T("Play mix next"), p.accent, p.onAccent).Key("dj-next").Style(s.Height(34), s.PaddingX(8), s.Grow(1)).OnClick(func() {
+					pillButton(iconPlayNext, T("Play mix next"), p.accent, p.onAccent).Key("dj-next").Style(s.Height(34), s.PaddingX(8), s.Grow(1)).OnClick(func() {
 						d.next = true
 						a.queueDJ(d, d.preview, true)
 					})
-					pillButton(iconQueue, T("Queue at end"), p.hover, p.text).Key("dj-end-queue").Style(s.Height(34), s.PaddingX(8), s.Grow(1)).OnClick(func() {
+					pillButton(iconEnqueue, T("Queue at end"), p.hover, p.text).Key("dj-end-queue").Style(s.Height(34), s.PaddingX(8), s.Grow(1)).OnClick(func() {
 						d.next = false
 						a.queueDJ(d, d.preview, true)
 					})

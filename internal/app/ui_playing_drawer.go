@@ -77,9 +77,11 @@ func drawerIcon(pane int) *ui.SVG {
 	case paneComments:
 		return iconComment
 	case paneSimilar:
+		return iconSimilar
+	case paneAssistant:
 		return iconSparkles
 	}
-	return iconQueue
+	return iconUpNext
 }
 
 func tabIndex(tabs []npTab, pane int) int {
@@ -212,7 +214,7 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int], room f
 					s.Align(s.Center), s.Justify(s.Center), s.Radius(15), s.NoShrink(true), s.TextColor(ink),
 					s.Hover(s.TextColor(fg), s.Background(fg.Alpha(0.07))), s.Pressed(s.Scale(0.97)), roundBtnTransition).Children(func() {
 					ui.DynamicOn(compact, func(small bool) {
-						if small && tab.pane != paneAssistant {
+						if small {
 							ui.Icon(drawerIcon(tab.pane)).Style(s.Width(18), s.Height(18))
 						} else {
 							ui.Text(tab.label).Style(face, s.SingleLine(true))

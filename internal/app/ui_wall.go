@@ -700,7 +700,7 @@ func (a *app) queueWall(w, h float32) {
 				if drawer == paneQueue {
 					ink = p.accent
 				}
-				pillButton(iconQueue, T("Up Next"), style.Transparent, ink).Key("wall-queue").Label(T("Up Next")).OnClick(func() { a.toggleNowPlayingDrawer(paneQueue) })
+				pillButton(iconUpNext, T("Up Next"), style.Transparent, ink).Key("wall-queue").Label(T("Up Next")).OnClick(func() { a.toggleNowPlayingDrawer(paneQueue) })
 			})
 		})
 		ui.Box().Style(style.Height(1), style.Background(p.hairline))

@@ -105,6 +105,34 @@ func TestPlayingDrawerRetry(t *testing.T) {
 	}
 }
 
+// 相似歌曲在歌曲右键菜单和窄右栏共用图标；同时打开音乐助手入口，核对两者不会混淆。
+func TestSimilarIconFrames(t *testing.T) {
+	dir := framesDir(t)
+	defer i18n.SetLanguage(i18n.Language())
+	i18n.SetLanguage(i18n.Chinese)
+	a := newTestApp()
+	a.extendedAI = true
+	a.settings.RailWidth = 320
+	tracks := framesTracks(a)
+	a.pl.Cue(tracks)
+	a.similar[tracks[0].ID] = &similarData{seed: tracks[0], tracks: tracks[1:], loaded: true}
+	tt := ui.NewTesterWith(a.view, 1080, 700, ui.TesterOptions{Dark: true})
+	settled(tt)
+	if err := tt.RightClick(T("Next")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	saveFrame(t, dir, "song-icons.png", tt.Image())
+	tt.Key(0, ui.KeyEscape)
+	a.nowPlaying.Set(true)
+	settled(tt)
+	if err := clickNPMore(tt, T("Similar Songs")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	saveFrame(t, dir, "similar-icons.png", tt.Image())
+}
+
 // 对照英文最小窗口和中文宽窗的标题栏、分组及相似歌曲操作。
 func TestPlayingDrawerFrames(t *testing.T) {
 	dir := framesDir(t)

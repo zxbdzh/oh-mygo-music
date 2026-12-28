@@ -11,7 +11,7 @@ import (
 	"mygo-music/internal/music"
 )
 
-var iconEditCard = strokeIcon(`<path d="m15 5 4 4M4 20l4-1L21 6a2 2 0 0 0-4-4L4 15l-1 6Z"/>`)
+var iconEditCard = strokeIcon(`<path d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5"/><path d="M18.4 3.6a1.8 1.8 0 0 1 2.5 2.5L12.5 14.5l-3 .8.8-3z"/>`)
 
 // 快捷制卡只截取点击时的播放内容，不覆盖正在编辑的寄语、剪辑和选句。
 func (a *app) startQuickShare(tr *music.Track, line *lyrics.Line, online bool) {

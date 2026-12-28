@@ -154,7 +154,7 @@ func (a *app) pluginsPage() {
 						a.filterField(p, 30).Style(style.Width(178), style.MinWidth(132), style.Shrink(1)).Children(func() {
 							filterInput(p, ensureSignal(&a.pluginQuery), T("Search Plugins"), nil, nil)
 						})
-						pillButton(iconPlus, T("Add Source"), p.text, p.bg).OnClick(func() { a.open(route{page: pagePlugins, id: addSourceTab}) })
+						pillButton(iconAddSource, T("Add Source"), p.text, p.bg).OnClick(func() { a.open(route{page: pagePlugins, id: addSourceTab}) })
 					}
 				})
 				switch {

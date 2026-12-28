@@ -688,9 +688,9 @@ func (a *app) sidebar() {
 					}
 				}
 				tool(iconDownload, T("Downloads"), a.route.page == pageDownloads, func() { a.open(route{page: pageDownloads}) })
-				tool(iconVideo, T("Video Projects"), a.route.page == pageVideoWorks, func() { a.open(route{page: pageVideoWorks}) })
+				tool(iconVideoProjects, T("Video Projects"), a.route.page == pageVideoWorks, func() { a.open(route{page: pageVideoWorks}) })
 				tool(iconPlug, T("Plugins"), false, func() { a.open(route{page: pagePlugins}) })
-				tool(iconPlus, T("Add Source"), false, func() { a.open(route{page: pagePlugins, id: communityTab}) })
+				tool(iconAddSource, T("Add Source"), false, func() { a.open(route{page: pagePlugins, id: communityTab}) })
 				tool(iconSettings, T("Settings"), false, a.openSettings)
 			})
 		})
@@ -964,7 +964,7 @@ func (a *app) pageTop() {
 		ui.Spacer()
 		toolbarGroup(glassy, func() {
 			a.recognitionEntry()
-			iconButton(iconCharts, 16, p.muted, T("Listening Stats")).Tooltip(T("Listening Stats")).OnClick(func() {
+			iconButton(iconListeningStats, 16, p.muted, T("Listening Stats")).Tooltip(T("Listening Stats")).OnClick(func() {
 				a.open(route{page: pagePlayStats})
 			})
 			mode, icon := "light", iconSun

@@ -130,7 +130,7 @@ func (a *app) assistantActions(c *assistantChat, tr *music.Track, p palette) {
 				})
 			}
 			if a.settings.aiReady(a.settings.AICardModel) {
-				pillButton(iconLyrics, T("Design card"), p.hover, p.text).Key("design").Style(s.Height(30), s.PaddingX(9)).OnClick(func() {
+				pillButton(iconEditCard, T("Design card"), p.hover, p.text).Key("design").Style(s.Height(30), s.PaddingX(9)).OnClick(func() {
 					if c.Song != a.assistantSong(a.pl.Current()) {
 						return
 					}

@@ -297,7 +297,7 @@ func (a *app) videoWorkspace(w *videoWork, title string, choices *ui.Signal[int]
 					pillButton(iconQueue, label, bg, fg).Key("video-tasks").Tooltip(backgroundTaskCountSummary(counts)).OnClick(a.toggleBackgroundTasks)
 				}
 			})
-			pillButton(iconVideo, T("View Projects"), s.Transparent, a.pal.muted).Key("works").OnClick(func() { a.open(route{page: pageVideoWorks}) })
+			pillButton(iconVideoProjects, T("View Projects"), s.Transparent, a.pal.muted).Key("works").OnClick(func() { a.open(route{page: pageVideoWorks}) })
 		})
 		ui.Dynamic(func() {
 			choices.Get()
@@ -455,7 +455,7 @@ func (a *app) videoEditorPage() {
 				})
 				ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Justify(s.End)).Children(func() {
 					actionButton(T("Export Both")).Key("video-both").OnClick(func() { a.exportVideoWork(d, -1) })
-					pillButton(iconDownload, Tf("Export %s", videoShape(d.portrait)), p.text, p.bg).Key("video-one").OnClick(func() { a.exportVideoWork(d, videoVersionIndex(d.portrait)) })
+					pillButton(iconExportVideo, Tf("Export %s", videoShape(d.portrait)), p.text, p.bg).Key("video-one").OnClick(func() { a.exportVideoWork(d, videoVersionIndex(d.portrait)) })
 				})
 			})
 		})

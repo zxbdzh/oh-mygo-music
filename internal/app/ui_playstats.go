@@ -324,7 +324,7 @@ func (a *app) statsPageHeader(localSelected bool) {
 				}
 			})
 			label = T("Export")
-			a.doneIconButton("stats-export", iconDownload, 17, p.text, label).Key("stats-export").Tooltip(label).OnClick(func() {
+			a.doneIconButton("stats-export", iconExportReport, 17, p.text, label).Key("stats-export").Tooltip(label).OnClick(func() {
 				if a.exportPlayStatsFor(a.statsPage.period) {
 					a.markDone("stats-export")
 				}
@@ -1066,7 +1066,7 @@ func (a *app) statsSourcesCard(items []playStatsTop, total int64) {
 func (a *app) statsEmptyPanel() {
 	a.statsCard("stats-empty", func() {
 		ui.Column().Style(style.Gap(6), style.Padding(24, 0), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			ui.Icon(iconCharts).Style(style.Width(28), style.Height(28), style.TextColor(a.pal.faint))
+			ui.Icon(iconListeningStats).Style(style.Width(28), style.Height(28), style.TextColor(a.pal.faint))
 			ui.Text(T("No listening history yet")).Style(style.FontSize(15), style.FontWeight(650), style.Margin(4, 0, 0, 0))
 			ui.Text(T("Play a few songs and they will show up here")).Style(style.FontSize(12), style.TextColor(a.pal.muted))
 		})

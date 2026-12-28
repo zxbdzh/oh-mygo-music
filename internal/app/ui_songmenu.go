@@ -107,10 +107,10 @@ func (a *app) playingSongMenu(tr *music.Track, p palette) {
 					ui.Text(label).Style(s.FontSize(13), s.SingleLine(true))
 				})
 			}
-			top(T("Play Next"), iconNext, func() { a.queueSong(tr, true) })
-			top(T("Add to Queue"), iconQueue, func() { a.queueSong(tr, false) })
+			top(T("Play Next"), iconPlayNext, func() { a.queueSong(tr, true) })
+			top(T("Add to Queue"), iconEnqueue, func() { a.queueSong(tr, false) })
 			if lib.can("similar") {
-				top(T("Similar Songs"), iconRadio, func() { a.openSimilar(lib, *tr) })
+				top(T("Similar Songs"), iconSimilar, func() { a.openSimilar(lib, *tr) })
 			}
 		})
 		ui.Box().Style(s.Height(1), s.Background(pop.edge), s.Margin(3, 6))
@@ -175,10 +175,10 @@ func (a *app) playingSongMenu(tr *music.Track, p palette) {
 func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
 		lib := a.trackLib(tr)
-		m.Item(T("Play Next")).Icon(menuIcon(iconNext)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
+		m.Item(T("Play Next")).Icon(menuIcon(iconPlayNext)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
 			a.queueSong(tr, true)
 		})
-		m.Item(T("Add to Queue")).Icon(menuIcon(iconQueue)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
+		m.Item(T("Add to Queue")).Icon(menuIcon(iconEnqueue)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
 			a.queueSong(tr, false)
 		})
 		// 灰显曲目不能直接点播，仍可从菜单选择来源提供的其他版本。
@@ -191,31 +191,31 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 		}
 		// 相似歌曲属于歌曲自己，不属于播客单集；来源没有这个能力时不显示入口。
 		if lib.can("similar") && tr.ShowID == "" {
-			m.Item(T("Similar Songs")).Icon(menuIcon(iconRadio)).OnClick(func() {
+			m.Item(T("Similar Songs")).Icon(menuIcon(iconSimilar)).OnClick(func() {
 				a.openSimilar(lib, *tr)
 			})
 		}
 		if tr.ShowID == "" {
-			m.Item(T("Share Card…")).Icon(menuIcon(iconCopyImage)).OnClick(func() {
+			m.Item(T("Share Card…")).Icon(menuIcon(iconShareCard)).OnClick(func() {
 				a.openShare(*tr)
 			})
 		}
 		if tr.ShowID == "" {
-			m.Item(T("Export Stage Video…")).Icon(menuIcon(iconDownload)).OnClick(func() {
+			m.Item(T("Export Stage Video…")).Icon(menuIcon(iconExportVideo)).OnClick(func() {
 				a.openStageVideoExport(*tr)
 			})
 		}
 		// 直接导出只对正在播放的歌出现：它导出的是当前舞台的画面。
 		if tr.ShowID == "" && sameTrack(a.pl.Current(), tr) {
-			m.Item(T("Export Stage Video Now")).Icon(menuIcon(iconDownload)).OnClick(func() {
+			m.Item(T("Export Stage Video Now")).Icon(menuIcon(iconQuickExport)).OnClick(func() {
 				a.exportStageVideoNow()
 			})
 		}
-		m.Item(T("Copy Title")).Icon(menuIcon(iconCopy)).OnClick(func() {
+		m.Item(T("Copy Title")).Icon(menuIcon(iconCopyTitle)).OnClick(func() {
 			copyText(tr.Name)
 		})
 		if names := tr.ArtistNames(); names != "" {
-			m.Item(T("Copy Title and Artists")).Icon(menuIcon(iconCopy)).OnClick(func() {
+			m.Item(T("Copy Title and Artists")).Icon(menuIcon(iconCopyArtists)).OnClick(func() {
 				copyText(tr.Name + " - " + names)
 			})
 		}

@@ -56,13 +56,13 @@ func (a *app) layoutNavigation() (top, source, hidden []sidebarItem) {
 	items := map[string]sidebarItem{
 		"home":        {iconHome, a.builtinTitle("home"), route{page: pageHome}},
 		"recent":      {iconHistory, T("Recently Played"), route{page: pageRecent}},
-		"savedLyrics": {iconLyrics, T("Saved lyrics"), route{page: pageLyricBook}},
+		"savedLyrics": {iconSavedLyrics, T("Saved lyrics"), route{page: pageLyricBook}},
 	}
 	if len(a.roamSources()) > 0 {
 		items["roam"] = sidebarItem{iconGlobe, T("Mixed Radio"), route{page: pageRoam}}
 	}
 	if a.id != local.ID && !isBooks(a.library) {
-		items["manager"] = sidebarItem{iconQueue, T("Lyrics manager"), route{page: pageLyricCenter}}
+		items["manager"] = sidebarItem{iconLyricsManager, T("Lyrics manager"), route{page: pageLyricCenter}}
 	}
 	var original []string
 	for _, item := range a.sidebarItems() {

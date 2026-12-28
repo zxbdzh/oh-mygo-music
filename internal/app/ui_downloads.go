@@ -160,7 +160,7 @@ func (a *app) downloadDetailCard(d *downloadTask, p palette) {
 				if task.state == backgroundTaskSucceeded {
 					iconButton(iconFolder, 16, p.muted, Tf("Show in Folder: %s", d.track.Name)).Key("show").
 						Tooltip(T("Show in Folder")).OnClick(task.actions[0].run)
-					iconButton(iconTrash, 15, p.muted, Tf("Remove download: %s", d.track.Name)).Key("remove").
+					iconButton(iconRemoveRecord, 15, p.muted, Tf("Remove download: %s", d.track.Name)).Key("remove").
 						Tooltip(T("Remove")).OnClick(func() { a.removeBackgroundTask(task) })
 				}
 				if task.state == backgroundTaskFailed || task.state == backgroundTaskCanceled {
@@ -176,10 +176,19 @@ func (a *app) downloadDetailCard(d *downloadTask, p palette) {
 						iconButton(iconRefresh, 15, p.text, Tf("Retry download: %s", d.track.Name)).Key("retry").
 							Tooltip(T("Retry")).OnClick(task.retry)
 					}
-					iconButton(iconTrash, 15, p.muted, Tf("Remove download: %s", d.track.Name)).Key("remove").
+					iconButton(iconRemoveRecord, 15, p.muted, Tf("Remove download: %s", d.track.Name)).Key("remove").
 						Tooltip(T("Remove")).OnClick(func() { a.removeBackgroundTask(task) })
 				}
-				iconButton(iconMore, 16, p.muted, Tf("Download details: %s", d.track.Name)).OnClick(func() {
+				details := T("Show details")
+				if expanded {
+					details = T("Hide details")
+				}
+				iconButtonWith(func() {
+					arrow := ui.Icon(iconDown).Style(s.Width(16), s.Height(16))
+					if expanded {
+						arrow.Style(s.Rotate(180))
+					}
+				}, 16, p.muted, Tf("Download details: %s", d.track.Name)).Key("details").Expanded(expanded).Tooltip(details).OnClick(func() {
 					if a.downloads.expanded == nil {
 						a.downloads.expanded = make(map[string]bool)
 					}

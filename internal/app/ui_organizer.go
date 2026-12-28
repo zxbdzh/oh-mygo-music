@@ -122,11 +122,11 @@ func (a *app) organizerDialog() {
 						return
 					}
 					hint(T("Append playable songs in this order. The original playlist stays unchanged."))
-					label := T("Append in this order")
+					label, glyph := T("Append in this order"), iconEnqueue
 					if a.pl.Current() == nil {
-						label = T("Play in this order")
+						label, glyph = T("Play in this order"), iconPlay
 					}
-					pillButton(iconQueue, label, p.accent, p.onAccent).OnClick(func() {
+					pillButton(glyph, label, p.accent, p.onAccent).OnClick(func() {
 						if !d.current(a) || a.inAudiobook() {
 							return
 						}

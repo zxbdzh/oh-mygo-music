@@ -108,7 +108,7 @@ func (a *app) recapCover(t palette, title string, sum playStatsSum) {
 	ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
 		pageTitle(title).Style(s.TextColor(t.text), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
 		ui.Spacer()
-		capsuleButton(iconCharts, T("Listening Stats"), t.subtle, t.text).Key("stats").OnClick(a.back)
+		capsuleButton(iconListeningStats, T("Listening Stats"), t.subtle, t.text).Key("stats").OnClick(a.back)
 	})
 	ui.Row().Style(s.Radius(16), s.Background(t.accent.Alpha(0.07)), s.Padding(padding), s.Gap(gap), s.Align(s.Center)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(7)).Children(func() {

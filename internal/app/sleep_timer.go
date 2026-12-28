@@ -262,14 +262,14 @@ func (a *app) sleepTimerControl(kind string, color style.Color, dark, centerAnch
 	status := a.sleepStatusText()
 	var button ui.Element
 	if !active {
-		button = iconButton(iconSleep, 16, color, T("Sleep Timer")).Key("sleep-timer").Tooltip(T("Sleep Timer"))
+		button = iconButton(iconSleepTimer, 16, color, T("Sleep Timer")).Key("sleep-timer").Tooltip(T("Sleep Timer"))
 	} else {
 		button = pressGlass(ui.ButtonBase(), 999).Key("sleep-timer").Style(style.Height(28), style.Padding(0, 9, 0, 9), style.Gap(5), style.Radius(999), style.Align(style.Center), style.TextColor(accent)).Label(T("Sleep Timer")).Tooltip(status)
 		bg := accent.Alpha(0.14)
 		button.Style(style.Background(bg), style.Hover(style.Background(accent.Alpha(0.22))), ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
 		button.Style(style.Pressed(style.Scale(0.94)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
 		button.Children(func() {
-			ui.Icon(iconSleep).Style(style.Width(14), style.Height(14))
+			ui.Icon(iconSleepTimer).Style(style.Width(14), style.Height(14))
 			ui.Text(func() string { tick.Get(); return a.sleepStatusText() }).Style(style.FontSize(11.5), style.FontWeight(650), style.FontFeatures("tnum"), style.SingleLine(true))
 		})
 	}
@@ -329,7 +329,7 @@ func (a *app) sleepTimerPopover(panel ui.Element, tick *ui.Signal[int], dark boo
 
 	// 标题行
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-		ui.Icon(iconSleep).Style(style.Width(16), style.Height(16), style.TextColor(a.pal.accent))
+		ui.Icon(iconSleepTimer).Style(style.Width(16), style.Height(16), style.TextColor(a.pal.accent))
 		ui.Text(T("Sleep Timer")).Style(style.FontSize(14), style.FontWeight(650), style.Grow(1))
 		if a.sleep.active {
 			ui.Text(func() string { tick.Get(); return a.sleepStatusText() }).Style(style.FontSize(12), style.FontWeight(650), style.FontFeatures("tnum"), style.TextColor(a.pal.accent))

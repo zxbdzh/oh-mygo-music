@@ -102,7 +102,7 @@ func (a *app) queueDrawerButton(p palette) {
 		label, title, closeLabel = T("Chapters"), T("Chapters"), T("Close chapters")
 	}
 	// 改动不在视野里时图标轻跳一下；进度挂在主视图上，按钮重建也不丢。
-	button := barButton(iconButtonDyn(func() *ui.SVG { return iconQueue }, 16, func() s.Color {
+	button := barButton(iconButtonDyn(func() *ui.SVG { return iconUpNext }, 16, func() s.Color {
 		if a.queueOpen.Get() || a.npDrawer.Get() == paneQueue || a.queueNudgeK() < 1 {
 			return p.accent
 		}
@@ -443,7 +443,7 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 	order, at := pl.PlayOrder()
 	if len(order) == 0 {
 		ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
-			ui.Icon(iconQueue).Style(s.Width(30), s.Height(30), s.TextColor(ink.Alpha(0.35)))
+			ui.Icon(iconUpNext).Style(s.Width(30), s.Height(30), s.TextColor(ink.Alpha(0.35)))
 			ui.Text(T("The queue is empty")).Style(s.FontSize(13), s.TextColor(ink.Alpha(0.6)))
 			pillButton(iconSearch, T("Search Songs"), ink.Alpha(0.08), ink).Key("queue-empty-search").OnClick(func() {
 				a.queueOpen.Set(false)

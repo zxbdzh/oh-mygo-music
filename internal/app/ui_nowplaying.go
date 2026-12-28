@@ -855,9 +855,7 @@ func (a *app) nowPlayingTools(tr *music.Track, pane int, video bool) ui.Element 
 		a.playingViewTabs(fg)
 		if a.drawerAvailable(tr, paneAssistant) {
 			label := T("Music assistant")
-			iconButtonWith(func() {
-				ui.Text(T("AI")).Style(mygostyle.FontSize(13), mygostyle.FontWeight(700))
-			}, 18, fg.Alpha(0.86), label).Key("assistant").Tooltip(label).Checked(func() bool {
+			iconButton(iconSparkles, 18, fg.Alpha(0.86), label).Key("assistant").Tooltip(label).Checked(func() bool {
 				return a.npDrawer.Get() == paneAssistant
 			}).OnClick(func() { a.choosePane(paneAssistant) })
 		}
@@ -1717,10 +1715,10 @@ func (a *app) lyricsPaneView(tr *music.Track, h float32, tick *ui.Signal[int], f
 	font := min(float32(36), max(24, ui.Current().Size().Get().Width*0.028))
 	a.timedLines(scroll, func() []lyrics.Line { return lines }, func() int { return cur }, linesStyle{height: h, size: font, weight: 700, lineHeight: 1.25, shadow: mv, lyricTiming: true, centerLine: !mv, interlude: interlude, reading: reading, menuOpen: menuOpen, handoff: handoff}, func() bool { return quiet }, nil)
 	ui.Show(reading.Get, func() {
-		// 右下角的小圆钮，只留准星：不压歌词行的开头，停下滚动后淡下去。
+		// 跟随按钮放在右下角，避免挡住歌词行首。
 		label := T("Back to Current Line")
 		ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Bottom(16), mygostyle.Right(18), ui.LiveOpacity(follow)).Children(func() {
-			a.npGlassButton(iconButton(iconTarget, 16, a.readingInk(), label)).Key("follow-lyrics").Tooltip(label).OnHover(hot.Set).OnClick(func() { reading.Set(false) })
+			a.npGlassButton(iconButton(iconFollowLyrics, 16, a.readingInk(), label)).Key("follow-lyrics").Tooltip(label).OnHover(hot.Set).OnClick(func() { reading.Set(false) })
 		})
 	})
 }

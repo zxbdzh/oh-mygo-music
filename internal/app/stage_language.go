@@ -115,7 +115,7 @@ func (a *app) stageExportButton(pick func()) {
 		FocusRing(false).Label(T("Export Stage Video Now")).Tooltip(T("Export Stage Video Now"))).OnHover(hot.Set)
 	fg := ui.AnimateColorTo(func() s.Color { return a.npStageControlText(hot) }, ui.Animation{Duration: 120 * time.Millisecond})
 	b.Children(func() {
-		ui.Icon(iconDownload).Style(s.Width(15), s.Height(15), s.TextColor(fg.Get))
+		ui.Icon(iconQuickExport).Style(s.Width(15), s.Height(15), s.TextColor(fg.Get))
 	})
 	b.OnClick(func() {
 		if pick != nil {

@@ -26,7 +26,7 @@ func (a *app) recognitionEntry() {
 		return style.Of(style.Background(p.hover), style.BorderColor(p.hairline))
 	}))
 	b.Children(func() {
-		ui.Icon(iconMic).Style(style.Width(15), style.Height(15), style.TextColor(func() style.Color {
+		ui.Icon(iconRecognize).Style(style.Width(15), style.Height(15), style.TextColor(func() style.Color {
 			if open.Get() {
 				return p.accent
 			}

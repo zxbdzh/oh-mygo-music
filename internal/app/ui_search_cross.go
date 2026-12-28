@@ -162,7 +162,7 @@ func (a *app) crossSearchPage() {
 			}
 		}
 		if len(groups) == 0 {
-			a.empty(T("No source supports this search. Add or enable one first."), emptyAction{icon: iconPlus, label: T("Add Source"), key: "cross-empty-add-source", click: func() {
+			a.empty(T("No source supports this search. Add or enable one first."), emptyAction{icon: iconAddSource, label: T("Add Source"), key: "cross-empty-add-source", click: func() {
 				a.open(route{page: pagePlugins, id: communityTab})
 			}})
 		} else if shown == 0 && !pending {

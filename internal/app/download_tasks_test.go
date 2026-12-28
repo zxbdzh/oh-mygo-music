@@ -180,6 +180,17 @@ func TestDownloadTaskRemoveHistoryKeepsFile(t *testing.T) {
 	chooseDownload(t, tt, "First song")
 	until(t, ch, func() bool { return downloadDone(a, "First song") })
 	openDownloadTasks(t, tt)
+	// 详情箭头与移除紧邻，展开和收起只能改变明细，不能清理记录。
+	for _, expanded := range []bool{true, false} {
+		clickDownloadUI(t, tt, "Download details: First song")
+		settled(tt)
+		if len(a.downloads.tasks) != 1 || len(a.downloads.archived) != 0 {
+			t.Fatal("toggling details removed the task")
+		}
+		if strings.Contains(strings.Join(tt.Texts(), "\n"), filepath.Base(path)) != expanded {
+			t.Fatal("download details did not toggle the file name")
+		}
+	}
 	clickDownloadUI(t, tt, "Remove download: First song")
 	b := newTestApp()
 	b.restoreDownloads()

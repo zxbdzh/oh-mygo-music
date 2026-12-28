@@ -138,7 +138,7 @@ func (a *app) stagePanel() {
 					})
 					tabGestures(row, buttons, preview, tab.Peek, choose, &a.pageSwipe)
 					ui.Spacer()
-					iconButton(iconVideo, 16, p.text, T("Create Video")).Tooltip(T("Create Video")).OnClick(func() {
+					iconButton(iconExportVideo, 16, p.text, T("Create Video")).Tooltip(T("Create Video")).OnClick(func() {
 						if tr := a.pl.Current(); tr != nil && tr.ShowID == "" {
 							a.openStageVideoExport(*tr)
 						}
