@@ -443,6 +443,8 @@ func (a *app) show(r route) {
 	}
 	if r.page != pageSettings || r.id != "device-sync" {
 		a.device.result = nil
+		// 离开连接表单即丢弃密码草稿；已提交的预览由同步计划单独持有。
+		a.device.pass, a.device.secret = "", ""
 	}
 	a.revealPlaylist = r.page == pagePlaylist && r != a.route
 	a.route = r

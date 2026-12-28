@@ -54,6 +54,10 @@ type devicePlan struct {
 }
 
 func (p *devicePlan) read(ctx context.Context) error {
+	// 复用听书连接或换密钥时，要等系统取回网盘密码后才能比较，但不必访问网盘。
+	if (p.mode == syncCreate || p.mode == syncRotate) && p.secret == p.pass {
+		return errors.New(N("Use a different password for sync and your drive."))
+	}
 	var err error
 	p.dav, err = connectDevice(p.cfg, p.pass)
 	if err != nil {
@@ -88,9 +92,6 @@ func (p *devicePlan) read(ctx context.Context) error {
 		p.tag = tag
 	}
 	if p.mode == syncCreate || p.mode == syncRotate {
-		if p.secret == p.pass {
-			return errors.New(N("Use a different password for sync and your drive."))
-		}
 		p.vault, p.code, err = ds.New(p.secret)
 		if err != nil {
 			return err

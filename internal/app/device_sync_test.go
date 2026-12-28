@@ -216,6 +216,88 @@ func TestDeviceSyncRemovedProfile(t *testing.T) {
 	}
 }
 
+// 创建时短密码不应清空两项输入，补足后可直接进入预览，确认前不能写网盘。
+func TestDeviceSyncRetry(t *testing.T) {
+	a, _, cloud := deviceFixture(t)
+	d := &a.device
+	pass := d.pass
+	connected := false
+	connect := connectDevice
+	connectDevice = func(c listening.Config, pass string) (syncRemote, error) {
+		connected = true
+		return connect(c, pass)
+	}
+	d.secret = ""
+	a.settingsPage = "device-sync"
+	a.openSettings()
+	ch := posts(a)
+	tt := ui.NewTester(a.view, 1152, 768)
+	settled(tt)
+	clickShortcut(t, tt, T("Sync password"))
+	tt.Type("short")
+	if d.secret != "short" {
+		t.Fatal("input did not reach draft")
+	}
+	create := func() {
+		clickShortcut(t, tt, T("Create new space"))
+		until(t, ch, func() bool { return !d.busy })
+		settled(tt)
+	}
+	create()
+	if connected || d.message == "" || d.plan != nil || cloud.writes != 0 {
+		t.Fatal("invalid sync password was accepted")
+	}
+	if d.pass != pass || d.secret != "short" {
+		t.Fatal("validation cleared credentials before retry")
+	}
+	clickShortcut(t, tt, T("Sync password"))
+	tt.Type("-long-enough")
+	create()
+	if d.plan == nil || d.plan.code == "" || d.pass != "" || d.secret != "" || cloud.writes != 0 {
+		t.Fatal("corrected draft did not advance safely to preview")
+	}
+}
+
+// 解锁失败应允许更正重试，不能把原网盘密码带到新地址，也不能把草稿写到磁盘。
+func TestDeviceSyncUnlockRetry(t *testing.T) {
+	a, b, cloud := deviceFixture(t)
+	deviceRun(t, a, func() { a.beginDevice(syncCreate) })
+	deviceRun(t, a, a.confirmDevice)
+	pass, secret := b.device.pass, b.device.secret
+	b.device.secret = "incorrect"
+	ch := posts(b)
+	b.beginDevice(syncJoin)
+	until(t, ch, func() bool { return !b.device.busy })
+	if b.device.message == "" || b.device.plan != nil || b.device.pass != pass || b.device.secret != "incorrect" || cloud.writes != 1 {
+		t.Fatal("unlock failure discarded draft or wrote to drive")
+	}
+	if _, err := os.Stat(b.devicePath()); !os.IsNotExist(err) {
+		t.Fatal("unexpected local record before confirmation")
+	}
+	b.device.secret = secret
+	deviceRun(t, b, func() { b.beginDevice(syncJoin) })
+	if b.device.plan == nil || b.device.secret != "" || b.device.pass != "" {
+		t.Fatal("unlock retry did not consume the draft")
+	}
+	b.cancelDevice()
+	b.device.pass, b.device.secret = pass, secret
+	b.settingsPage = "device-sync"
+	b.openSettings()
+	tt := ui.NewTester(b.view, 1152, 768)
+	settled(tt)
+	clickShortcut(t, tt, T("Drive URL"))
+	tt.Type("changed")
+	settled(tt)
+	if b.device.pass != "" {
+		t.Fatal("drive password carried over to a different destination")
+	}
+	clickShortcut(t, tt, T("Back to Home"))
+	settled(tt)
+	if b.device.secret != "" {
+		t.Fatal("sync password retained after leaving settings")
+	}
+}
+
 // 从设置页点击预览和取消不创建网盘数据或本机解锁记录。
 func TestDeviceSyncControls(t *testing.T) {
 	a, _, cloud := deviceFixture(t)
@@ -276,6 +358,14 @@ func TestDeviceSyncFrames(t *testing.T) {
 	tt.SetDark(true)
 	settled(tt)
 	saveFrame(t, dir, "connect.png", tt.Image())
+	// 仅演示本地校验，不传入网盘凭据或发起连接。
+	a.settings.Listening = &listening.Config{Server: "https://sync.example.com/"}
+	a.device.message = T(ds.CheckNewPassword("short").Error())
+	bump(a.settingsRev)
+	settled(tt)
+	saveFrame(t, dir, "setup-error.png", tt.Image())
+	a.device.message = ""
+	a.settings.Listening = nil
 	v := a.deviceValues(syncGroups{})
 	a.device.cfg = listening.Config{Server: "https://sync.example.com/", Directory: "myMusic/"}
 	a.device.record.Slot = "example"

@@ -30,14 +30,36 @@ func (a *app) deviceSettings(row settingsRow, block settingsBlock) {
 		block(label, func() {
 			ui.Row().Key(label).Style(s.Gap(10), s.Align(s.Center), s.Margin(5, 0)).Children(func() {
 				ui.Text(label).Style(s.Width(92), s.FontSize(13), s.TextColor(p.muted))
-				draftInput(value).Password(secret).Placeholder(hint).Key(label).Label(label).Disabled(d.busy).Style(s.Grow(1), s.MinWidth(0), s.FontSize(13))
+				text := ui.NewSignal(*value)
+				ui.TextInput(text).Password(secret).Placeholder(hint).Key(label).Label(label).Disabled(d.busy).Style(s.Grow(1), s.MinWidth(0), s.FontSize(13)).OnChange(func() {
+					*value = text.Peek()
+					// 重试时只为原网盘保留登录密码，不能随地址或账号变化发送给另一个目标。
+					if (value == &d.cfg.Server || value == &d.cfg.Username) && d.pass != "" {
+						d.pass, d.message = "", ""
+						refresh()
+					}
+				})
 			})
 		})
 	}
-	if d.busy {
-		line(T("Checking settings…"))
-	} else if d.message != "" {
-		line(d.message)
+	feedback := func() {
+		switch {
+		case d.busy:
+			line(T("Checking settings…"))
+		case d.message != "":
+			block(d.message, func() {
+				ui.Text(d.message).Style(s.FontSize(13), s.TextColor(alertInk), s.Margin(4, 0, 4, 102))
+			})
+		case d.confirm != "unlock":
+			line(T("Use a different password to encrypt sync data (at least 10 bytes, e.g. 10 letters or digits)."))
+		}
+	}
+	if d.plan != nil || d.enabled() && !d.rotate && d.confirm != "unlock" {
+		if d.busy {
+			line(T("Checking settings…"))
+		} else if d.message != "" {
+			line(d.message)
+		}
 	}
 	if d.plan != nil && d.plan.mode != syncAuto {
 		// 设置搜索只显示入口，不能把差异和恢复码带到搜索结果。
@@ -68,6 +90,7 @@ func (a *app) deviceSettings(row settingsRow, block settingsBlock) {
 	if d.confirm == "unlock" {
 		line(T("Enter your new sync password or recovery code. Your settings and key will stay unchanged until you confirm."))
 		field(T("Sync password"), T("Or enter a recovery code"), &d.secret, true)
+		feedback()
 		buttons(func() {
 			button(T("Cancel"), a.cancelDevice)
 			primary(T("Unlock and preview"), func() { a.beginDevice(syncJoin) })
@@ -77,6 +100,7 @@ func (a *app) deviceSettings(row settingsRow, block settingsBlock) {
 	if d.rotate {
 		line(T("Revoke drive access on the lost device first. Other computers will need to unlock again. Old copies and service logins are unaffected."))
 		field(T("New sync password"), T("Must differ from the drive password"), &d.secret, true)
+		feedback()
 		buttons(func() {
 			button(T("Cancel"), a.cancelDevice)
 			primary(T("Create new recovery code"), func() { a.beginDevice(syncRotate) })
@@ -107,10 +131,11 @@ func (a *app) deviceSettings(row settingsRow, block settingsBlock) {
 		})
 		line(T("Sync on startup, 10 seconds after changes, and every 5 minutes."))
 	} else {
-		line(T("Off by default. Sync preferences, sources and account details via HTTPS WebDAV. History and queue stay on this computer."))
+		line(T("First computer? Create a new space. On another computer, unlock the same folder to preview settings."))
 		if a.settings.Listening != nil {
 			row(T("Use audiobook connection"), T("Settings are stored separately from listening progress."), func() {
 				switchSetting(&d.reuse, "", func() {
+					d.message = ""
 					if d.reuse {
 						d.cfg = *a.settings.Listening
 						d.pass = ""
@@ -125,10 +150,11 @@ func (a *app) deviceSettings(row settingsRow, block settingsBlock) {
 			field(T("Username"), T("WebDAV username"), &d.cfg.Username, false)
 			field(T("Drive password"), T("Stored only in your system keychain"), &d.pass, true)
 		}
-		field(T("Sync password"), T("Or unlock with a recovery code"), &d.secret, true)
+		field(T("Sync password"), T("Separate encryption password, or a recovery code to unlock"), &d.secret, true)
+		feedback()
 		buttons(func() {
-			primary(T("Unlock and preview"), func() { a.beginDevice(syncJoin) })
-			button(T("Create new space"), func() { a.beginDevice(syncCreate) })
+			primary(T("Create new space"), func() { a.beginDevice(syncCreate) })
+			button(T("Unlock and preview"), func() { a.beginDevice(syncJoin) })
 		})
 	}
 	settingsHeading(block, T("What to sync"), iconDatabase)

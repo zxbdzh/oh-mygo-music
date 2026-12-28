@@ -65,9 +65,22 @@ func derive(secret string, salt []byte) []byte {
 	return key
 }
 
+// CheckNewPassword 只校验新密码。解锁已有数据仍允许使用恢复码。
+func CheckNewPassword(secret string) error {
+	switch {
+	case strings.TrimSpace(secret) == "":
+		return errors.New(i18n.N("Set a sync password to encrypt this space."))
+	case strings.HasPrefix(secret, "OMG1-"):
+		return errors.New(i18n.N("Recovery codes are for unlocking only. Choose a new password without the OMG1- prefix."))
+	case len(strings.TrimSpace(secret)) < 10:
+		return errors.New(i18n.N("Sync password too short. Use at least 10 bytes, excluding leading and trailing spaces."))
+	}
+	return nil
+}
+
 func New(secret string) (Vault, string, error) {
-	if len(strings.TrimSpace(secret)) < 10 || strings.HasPrefix(secret, "OMG1-") {
-		return Vault{}, "", errors.New(i18n.N("Set a separate sync password of at least 10 bytes, not a recovery code."))
+	if err := CheckNewPassword(secret); err != nil {
+		return Vault{}, "", err
 	}
 	v := Vault{Header: Header{Version: 1, Salt: make([]byte, 16)}, Key: make([]byte, 32)}
 	rand.Read(v.Salt)

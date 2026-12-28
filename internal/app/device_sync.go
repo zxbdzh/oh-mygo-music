@@ -190,9 +190,28 @@ func (a *app) beginDevice(mode syncMode) {
 		a.open(route{page: pageSettings, id: "device-sync"})
 	}
 	reuse := d.reuse && a.settings.Listening != nil && cfg == *a.settings.Listening
+	if !d.enabled() && !reuse && d.pass == "" {
+		a.deviceDone(errors.New(N("Enter the WebDAV password")))
+		return
+	}
+	switch mode {
+	case syncCreate, syncRotate:
+		if err := ds.CheckNewPassword(d.secret); err != nil {
+			a.deviceDone(err)
+			return
+		}
+	case syncJoin:
+		if strings.TrimSpace(d.secret) == "" {
+			a.deviceDone(errors.New(N("Enter the existing sync password or recovery code.")))
+			return
+		}
+	}
 	p := &devicePlan{mode: mode, cfg: cfg, groups: d.groups, pass: d.pass, secret: d.secret}
-	d.pass, d.secret, d.message, d.busy = "", "", "", true
-	d.confirm = ""
+	// 失败时仍可在当前表单修正，不把系统取出的网盘密码反填进输入框。
+	d.message, d.busy = "", true
+	if d.confirm != "unlock" {
+		d.confirm = ""
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	d.cancel = cancel
 	bump(a.settingsRev)
@@ -234,6 +253,7 @@ func (a *app) beginDevice(mode syncMode) {
 				p.selectRecord(d.editKey, d.editValue)
 				d.editKey, d.editValue = "", ""
 			}
+			d.pass, d.secret, d.confirm = "", "", ""
 			d.plan, d.review, d.rotate = p, deviceReviewUI{}, false
 			if mode != syncAuto {
 				d.result = nil
