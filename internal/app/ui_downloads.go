@@ -161,7 +161,7 @@ func (a *app) downloadDetailCard(d *downloadTask, p palette) {
 					iconButton(iconFolder, 16, p.muted, Tf("Show in Folder: %s", d.track.Name)).Key("show").
 						Tooltip(T("Show in Folder")).OnClick(task.actions[0].run)
 					iconButton(iconRemoveRecord, 15, p.muted, Tf("Remove download: %s", d.track.Name)).Key("remove").
-						Tooltip(T("Remove")).OnClick(func() { a.removeBackgroundTask(task) })
+						Tooltip(T("Remove this record only. Files stay on disk. No undo.")).OnClick(func() { a.removeBackgroundTask(task) })
 				}
 				if task.state == backgroundTaskFailed || task.state == backgroundTaskCanceled {
 					if task.state == backgroundTaskFailed && task.failureAction != nil {
@@ -177,7 +177,7 @@ func (a *app) downloadDetailCard(d *downloadTask, p palette) {
 							Tooltip(T("Retry")).OnClick(task.retry)
 					}
 					iconButton(iconRemoveRecord, 15, p.muted, Tf("Remove download: %s", d.track.Name)).Key("remove").
-						Tooltip(T("Remove")).OnClick(func() { a.removeBackgroundTask(task) })
+						Tooltip(T("Remove this record only. Files stay on disk. No undo.")).OnClick(func() { a.removeBackgroundTask(task) })
 				}
 				details := T("Show details")
 				if expanded {

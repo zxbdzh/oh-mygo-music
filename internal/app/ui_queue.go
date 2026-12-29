@@ -604,7 +604,7 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 				})
 			})
 			focused, repeated := false, false
-			iconButton(iconX, 14, ink.Alpha(0.7), Tf("Remove from Queue: %s", track.Name)).Key("remove").
+			remove := iconButton(iconX, 14, ink.Alpha(0.7), Tf("Remove from Queue: %s", track.Name)).Key("remove").
 				OnFocus(func(in bool) { focused = in }).
 				ObserveInput(func(e ui.InputEvent) {
 					// 下一行补位后，OnPointer 会把同一处双击的第二下重新计为单击。
@@ -623,6 +623,7 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 						pl.RemoveQueued(entryID)
 					}
 				})
+			remove.Tooltip(Tf("Remove from Queue: %s", track.Name) + "\n" + T("Queue only. No undo; you can add it again."))
 		})
 	})
 	list.Key("queue").

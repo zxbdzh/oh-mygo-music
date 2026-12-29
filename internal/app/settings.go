@@ -214,7 +214,8 @@ type settings struct {
 	// HotComments shows a song's top comments in its quiet parts, in place of
 	// the lyrics (quietComment), for a source with comments: the listener
 	// turns it on.
-	HotComments bool `json:"hotComments"`
+	HotComments         bool `json:"hotComments"`
+	ClearLyricNeighbors bool `json:"clearLyricNeighbors,omitempty"`
 	// BetterLyricsIntegration shares playback and source lyrics over loopback when enabled.
 	BetterLyricsIntegration bool `json:"betterLyricsIntegration"`
 	// 独立授权默认关闭，旧版本只读联动不能在升级后自动获得写权限。

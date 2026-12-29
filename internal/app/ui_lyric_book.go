@@ -134,7 +134,7 @@ func (a *app) lyricBookPage() {
 						a.markDone(copyKey)
 					})
 					iconButton(iconEditCard, 16, p.text, T("Edit lyric card")).Tooltip(T("Edit lyric card")).OnClick(func() { a.shareSavedLyrics([]*savedLyric{l}) })
-					iconButton(iconHeartFill, 15, p.accent, T("Unsave this line")).Tooltip(T("Unsave this line")).OnClick(func() { a.toggleSavedLyric(l) })
+					iconButton(iconHeartFill, 15, p.accent, T("Unsave this line")).Tooltip(T("Only this saved line. No undo; you can save it again.")).OnClick(func() { a.toggleSavedLyric(l) })
 				})
 			}
 			for i, lines := range groups {

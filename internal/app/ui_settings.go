@@ -624,11 +624,12 @@ func (a *app) settingsSections(p palette) []settingsSection {
 					i = k
 				}
 			}
-			segmented(&i, func(v int) {
+			control := segmented(&i, func(v int) {
 				i = v
 				s.Glass = modes[i]
 				a.changed()
 			}, T("On"), T("Follow System"), T("Off")).Key("liquid-glass")
+			a.settingHint(control, T("Liquid Glass"), previewGlass)
 		})
 		row(T("Reduce Motion"), T("No sliding, bouncing or pulsing effects"), func() {
 			switchSetting(&s.ReduceMotion, "", func() {
@@ -661,9 +662,10 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			}).Label(T("Follow Cover Accent")).Key("follow-cover-accent")
 		})
 		row(T("Cover Backdrop"), T("Use cover colors in the header and behind Now Playing"), func() {
-			switchSetting(&s.CoverBackdrop, "", func() {
+			control := switchSetting(&s.CoverBackdrop, "", func() {
 				a.changed()
 			}).Label(T("Cover Backdrop")).Key("cover-backdrop")
+			a.settingHint(control, T("Cover Backdrop"), previewBackdrop)
 		})
 		coverStyleDisabled := !s.CoverBackdrop || s.Fog
 		presetHint := T("For Now Playing")
@@ -815,6 +817,14 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			})
 		})
 		lyricScript(row)
+		row(T("Blur surrounding lyrics"), T("Keep the current line sharp during playback."), func() {
+			on := !s.ClearLyricNeighbors
+			control := switchSetting(&on, "", func() {
+				s.ClearLyricNeighbors = !on
+				a.changed()
+			}).Label(T("Blur surrounding lyrics")).Key("blur-lyrics")
+			a.settingHint(control, T("Blur surrounding lyrics"), previewLyrics)
+		})
 		row(T("Now Playing Style"), T("Show the song playing as its cover, or as a record or a cassette turning as it plays"), func() {
 			labels := make([]string, len(playerStyles))
 			at := 0
@@ -867,9 +877,10 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			}).Label(T("Smoke on the Progress Bar")).Key("smoke")
 		})
 		row(T("Fog Backdrop"), T("Now Playing's backdrop turns into fog in the cover's colors, rising with the bass. Still being polished; uses a little more power."), func() {
-			switchSetting(&s.Fog, "", func() {
+			control := switchSetting(&s.Fog, "", func() {
 				a.changed()
 			}).Label(T("Fog Backdrop")).Key("fog")
+			a.settingHint(control, T("Fog Backdrop"), previewFog)
 		})
 		row(T("Grow From the Cover"), T("Now Playing opens out of the cover in the player bar and shrinks back into it, rather than sliding up from the bottom"), func() {
 			switchSetting(&s.GrowFromCover, "", func() {

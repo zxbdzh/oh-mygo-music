@@ -768,7 +768,7 @@ func (a *app) deletePlaylistDialog() {
 			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).Key("cancel").OnClick(func() {
 				ensureSignal(&d.open).Set(false)
 			})
-			pillButton(nil, T("Delete"), p.accent, p.onAccent).Key("ok").OnClick(func() {
+			pillButton(nil, T("Delete"), p.accent, p.onAccent).Key("ok").Tooltip(Tf("Delete the playlist “%s”? This can't be undone.", d.name)).OnClick(func() {
 				a.deleteChosen()
 			})
 		})

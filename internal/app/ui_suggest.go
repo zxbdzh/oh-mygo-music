@@ -250,7 +250,12 @@ func (a *app) searchField() {
 							glyph = iconTrash
 						}
 						ui.Icon(glyph).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(p.muted))
-						ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Weight(weight)), style.TextColor(p.text), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+						text := ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Weight(weight)), style.TextColor(p.text), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+						if strings.HasPrefix(key, "history:") {
+							a.searchHistoryHint(text.Style(style.Grow(1)), label)
+						} else if key == "clear" {
+							text.Style(style.Grow(1)).Tooltip(T("Clears local searches only. No undo."))
+						}
 						if key == "query" {
 							scope := a.library.name()
 							if a.settings.SearchAll {

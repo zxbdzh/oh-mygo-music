@@ -1958,7 +1958,7 @@ func (a *app) timedLines(scroll ui.Element, linesFn func() []lyrics.Line, curFn 
 					}
 					// 当前句保持清晰，暂停、翻词或悬停时也清除模糊。
 					var soft *ui.Animated
-					if st.lyricTiming {
+					if st.lyricTiming && !a.settings.ClearLyricNeighbors {
 						soft = ui.AnimateTo(func() float32 {
 							cur := curFn()
 							if on.Get() || cur < 0 || hovered.Get() || !a.ps.playing.Get() || (st.reading != nil && st.reading.Get()) {

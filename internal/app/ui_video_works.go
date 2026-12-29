@@ -179,6 +179,7 @@ func (a *app) videoWorkCard(w *videoWork, open bool, expanded *ui.Signal[uint64]
 				}
 			})
 		} else {
+			a.videoHint(art, w)
 			art.Children(func() {
 				bmp := ui.NewMemo(func() *ui.Bitmap { return a.videoWorkThumbnail(w) })
 				artImage(bmp.Get, 9, artIn(bmp.Get))
