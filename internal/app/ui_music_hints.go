@@ -37,14 +37,10 @@ func (a *app) commentHint(button ui.Element, lib *library, kind, id string) {
 		return
 	}
 	hoverTip(a, button, T("Comments"), func(panel ui.Element) {
-		cover := ""
 		if kind == "song" {
 			panel.Style(s.Y(-14))
-			if tr := a.pl.Current(); tr != nil && tr.ID == id && a.trackLib(tr) == lib {
-				cover = tr.Album.ImageURL
-			}
 		}
-		a.catalogPreview(panel, lib, hintKey{comment: kind, id: id}, cover, func(h *catalogHint) {
+		a.catalogPreview(panel, lib, hintKey{comment: kind, id: id}, func(h *catalogHint) {
 			page := h.comments
 			heading := T("Comments")
 			if page != nil && (page.Total > 0 || !page.More) {
@@ -165,70 +161,40 @@ func (a *app) searchQualities(tr *music.Track) string {
 	return strings.Join(names, " / ")
 }
 
-func (a *app) trackHint(anchor ui.Element, tr *music.Track, large bool) {
+// 行里已有标题、歌手、专辑、时长和喜欢状态；卡片只补行里看不到的年份、音源和可用音质。
+func (a *app) trackHint(anchor ui.Element, tr *music.Track) {
 	lib := a.trackLib(tr)
-	search := a.route.page == pageSearch && !large
+	search := a.route.page == pageSearch
 	hoverTip(a, anchor, tr.Name, func(panel ui.Element) {
-		a.revealHint(panel, tr.Name, func(panel ui.Element) {
-			a.previewPanel(panel)
-			a.musicTint(panel, tr.Album.ImageURL)
-			panel.Style(s.Width(hintWidth(276)), s.Gap(6))
-			if large {
-				panel.Style(s.Width(hintWidth(232)), s.Y(-9))
-				if tr.Album.ImageURL != "" {
-					edge := hintWidth(206)
-					a.cover(tr.Album.ImageURL, 400, 206, 8).Style(s.Width(edge), s.Height(edge))
-					a.coverColors(tr.Album.ImageURL)
-				}
-				a.hintTitle(tr.Name, 15)
-				hintLine(tr.ArtistNames())
-			} else {
-				a.hintHeading(tr.Name, tr.Album.ImageURL, tr.ArtistNames(), false)
+		a.previewPanel(panel)
+		panel.Style(s.Width(hintWidth(220)))
+		date := tr.Album.Released
+		if date == "" && lib != nil {
+			if d := lib.albums[tr.Album.ID]; d != nil && d.album != nil {
+				date = d.album.Album.Released
 			}
-			album := tr.Album.Name
-			date := tr.Album.Released
-			if date == "" && lib != nil {
-				if d := lib.albums[tr.Album.ID]; d != nil && d.album != nil {
-					date = d.album.Album.Released
-				}
-			}
-			if !large {
-				date = recordYear(date)
-			}
-			hintLine(strings.TrimSpace(album + "  " + date))
-			if search {
-				hintLine(Tf("Available quality: %s", a.searchQualities(tr)))
-				a.sourceComparison(tr)
-			}
-			ui.Dynamic(func() {
-				a.likesRev.Get()
-				var meta []string
-				if lib != nil && (tr.Source == "" || tr.Source == lib.id) {
-					meta = append(meta, lib.name())
-					liked, known := lib.liked[tr.ID]
-					if lib.canLike(tr) && !lib.likesFailed[tr.ID] && !lib.likesPending[tr.ID] && (known || lib.likedComplete()) {
-						if liked {
-							meta = append(meta, T("Already liked"))
-						} else {
-							meta = append(meta, T("Not liked"))
-						}
-					} else if search && lib.canLike(tr) {
-						meta = append(meta, T("Like status unknown"))
+		}
+		hintLine(recordYear(date))
+		ui.Dynamic(func() {
+			a.likesRev.Get()
+			var meta []string
+			if lib != nil && (tr.Source == "" || tr.Source == lib.id) {
+				meta = append(meta, lib.name())
+				liked, known := lib.liked[tr.ID]
+				if lib.canLike(tr) && !lib.likesFailed[tr.ID] && !lib.likesPending[tr.ID] && (known || lib.likedComplete()) {
+					if liked {
+						meta = append(meta, T("Already liked"))
+					} else {
+						meta = append(meta, T("Not liked"))
 					}
-				}
-				if tr.Duration > 0 {
-					meta = append(meta, clock(tr.Length()))
-				}
-				hintLine(strings.Join(meta, " · "))
-			})
-			a.listeningHint(lib, tr)
-			a.cacheHint(lib, tr)
-			if songs := a.collaborations(lib, tr); len(songs) > 0 {
-				hintLine(T("More collaborations"))
-				for i := range songs {
-					a.hintTrack(&songs[i], true)
+				} else if search && lib.canLike(tr) {
+					meta = append(meta, T("Like status unknown"))
 				}
 			}
+			hintLine(strings.Join(meta, " · "))
 		})
+		if search {
+			hintLine(Tf("Available quality: %s", a.searchQualities(tr)))
+		}
 	})
 }

@@ -576,7 +576,7 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 							ui.Dynamic(func() { a.nowPlayingMark(&track, idle) })
 						})
 					}
-					a.trackHint(ui.Text(track.Name).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(14), s.SingleLine(true), s.TextColor(color)), &track, false)
+					a.trackHint(ui.Text(track.Name).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(14), s.SingleLine(true), s.TextColor(color)), &track)
 					ui.Text(clock(track.Length())).Style(s.NoShrink(true), s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(ink.Alpha(0.65)))
 				})
 				return

@@ -90,7 +90,6 @@ func (a *app) historyHint(button ui.Element, forward bool) {
 		}
 		name, cover := a.historyTarget(stack[len(stack)-1])
 		a.previewPanel(panel)
-		a.musicTint(panel, cover)
 		panel.Style(s.MaxWidth(hintWidth(276)))
 		hintKeys(label, key)
 		if cover != "" {
@@ -240,7 +239,6 @@ func (a *app) cardHint(button ui.Element, label string, draft func() *shareDraft
 		}
 		tr := &d.track
 		a.previewPanel(panel)
-		a.musicTint(panel, tr.Album.ImageURL)
 		panel.Style(s.MaxWidth(hintWidth(224)), s.Align(s.Center), s.Gap(6))
 		card := a.shareImageCard(d)
 		preview := ui.NewSignal[*ui.Bitmap](nil)

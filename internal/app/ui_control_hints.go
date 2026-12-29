@@ -11,7 +11,7 @@ import (
 
 // 历史项只存关键词。只读当前范围内、当前账号已经返回的结果，不重放搜索。
 func (a *app) searchHistoryHint(row ui.Element, query string) {
-	a.discoveryHint(row, query, "", func() {
+	a.discoveryHint(row, query, func() {
 		a.pageRev.Get()
 		ui.Text(query).Style(s.FontSize(14), s.FontWeight(600), s.MaxLines(2))
 		shown := 0
@@ -51,7 +51,7 @@ func (a *app) searchHistoryHint(row ui.Element, query string) {
 }
 
 func (a *app) videoHint(anchor ui.Element, w *videoWork) {
-	a.discoveryHint(anchor, w.Track.Name, w.Track.Album.ImageURL, func() {
+	a.discoveryHint(anchor, w.Track.Name, func() {
 		if bmp := a.videoWorkThumbnail(w); bmp != nil {
 			ui.Image(bmp).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(hintVideoHeight(290)), s.Radius(7), s.Background(darkPalette.bg))
 		}
@@ -79,7 +79,7 @@ const (
 
 // 两幅等大的局部样张共用同一封面色，不临时切换全局主题、播放状态或玻璃插件。
 func (a *app) settingHint(anchor ui.Element, title string, kind settingPreview) {
-	a.discoveryHint(anchor, title, "", func() {
+	a.discoveryHint(anchor, title, func() {
 		ui.Text(title).Style(s.FontSize(14), s.FontWeight(600))
 		ui.Row().Style(s.Gap(10)).Children(func() {
 			for i, label := range []string{T("Off"), T("On")} {

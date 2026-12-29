@@ -119,7 +119,7 @@ func TestSearchAndAlbumHints(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	point := barButtonBounds(t, tt, tr.Album.Name).Center()
 	captureHint(t, tt, point, "album")
-	if !tt.HasText(tracks[4].Name) || tt.HasText(tracks[7].Name) {
+	if !tt.HasText(i18n.Songs(len(tracks[4:]))) || tt.HasText(tracks[7].Name) {
 		t.Fatal("album preview did not use the loaded album")
 	}
 	tt.ClickAt(point)

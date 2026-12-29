@@ -40,9 +40,6 @@ func (a *app) queueHint(button ui.Element, title string) {
 				return
 			}
 			a.previewPanel(panel)
-			if tr, _ := a.pl.SkipPreview(false); tr != nil {
-				a.musicTint(panel, tr.Album.ImageURL)
-			}
 			panel.Style(s.Width(hintWidth(278)), s.Y(-14))
 			ui.Dynamic(func() {
 				a.ps.queueRev.Get()
@@ -77,7 +74,6 @@ func (a *app) lyricsHint(button ui.Element, tr *music.Track) {
 	hoverTip(a, button, T("Lyrics"), func(panel ui.Element) {
 		a.revealHint(panel, T("Lyrics"), func(panel ui.Element) {
 			a.previewPanel(panel)
-			a.musicTint(panel, tr.Album.ImageURL)
 			panel.Style(s.MaxWidth(hintWidth(320)), s.Y(-14), s.Gap(5))
 			tick := ui.NewSignal(0)
 			ui.Dynamic(func() {

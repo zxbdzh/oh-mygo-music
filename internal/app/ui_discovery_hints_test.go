@@ -64,12 +64,12 @@ func TestDiscoveryEpisodeResume(t *testing.T) {
 	settled(tt)
 	r := find(t, tt, d.show.Name)
 	text := captureHint(t, tt, ui.Point{X: r.X + r.W/2, Y: r.Y + r.W/2}, "podcast")
-	if !strings.Contains(text, "17:30") || !tt.HasText(d.episodes[1].Name) || a.route.page != pageShows || a.pl.Current() != nil || d.thenPlay {
+	if !strings.Contains(text, "12:30") || !strings.Contains(text, "17:30") || a.route.page != pageShows || a.pl.Current() != nil || d.thenPlay {
 		t.Fatalf("resume hint: %s", text)
 	}
 }
 
-// 电台只预览已经返回的节目，不触发补歌或把插播曲算成推荐。
+// 电台卡不列曲目，悬停不触发补歌，也不改变播放。
 func TestDiscoveryStationPreview(t *testing.T) {
 	a, _ := radioApp()
 	tracks := framesTracks(a)
@@ -81,8 +81,8 @@ func TestDiscoveryStationPreview(t *testing.T) {
 	}, 880, 580)
 	settled(tt)
 	text := captureHint(t, tt, ui.Point{X: 160, Y: 110}, "station")
-	if !strings.Contains(text, tracks[1].Name) || strings.Contains(text, tracks[7].Name) || a.pl.Current().ID != tracks[0].ID {
-		t.Fatalf("wrong station queue: %s", text)
+	if strings.Contains(text, tracks[1].Name) || strings.Contains(text, tracks[7].Name) || a.pl.Current().ID != tracks[0].ID {
+		t.Fatalf("station preview listed tracks or changed playback: %s", text)
 	}
 }
 
@@ -98,7 +98,7 @@ func TestDiscoveryLibraryPreview(t *testing.T) {
 	settled(tt)
 	before := a.route
 	text := captureHint(t, tt, barButtonBounds(t, tt, T("Liked Songs")).Center(), "liked-preview")
-	if !strings.Contains(text, "91") || !strings.Contains(text, tracks[3].Name) || a.route != before {
+	if !strings.Contains(text, "91") || a.route != before {
 		t.Fatalf("partial list total or route changed: %s", text)
 	}
 	text = captureHint(t, tt, barButtonBounds(t, tt, T("Recently Played")).Center(), "recent-preview")
@@ -236,7 +236,7 @@ func TestDiscoveryDailyPreview(t *testing.T) {
 	settled(tt)
 	r := barButtonBounds(t, tt, sec.Title)
 	text := captureHint(t, tt, ui.Point{X: r.X + 8, Y: r.Y + 50}, "daily-preview")
-	if !strings.Contains(text, sec.Reason) || !strings.Contains(text, tracks[4].Name) || a.route.page != pageHome || a.pl.Current().ID != tracks[0].ID {
+	if !strings.Contains(text, sec.Reason) || a.route.page != pageHome || a.pl.Current().ID != tracks[0].ID {
 		t.Fatalf("wrong recommendation preview: %s", text)
 	}
 }

@@ -26,12 +26,26 @@ func (a *app) historyRows(lib *library, n int) {
 }
 
 func (a *app) libraryHint(anchor ui.Element, lib *library, label string, page pageKind) {
-	a.discoveryHint(anchor, label, "", func() {
+	a.discoveryHint(anchor, label, func() {
 		a.pageRev.Get()
 		a.likesRev.Get()
-		ui.Text(label).Style(s.FontSize(15), s.FontWeight(600))
+		ui.Text(label).Style(s.FontSize(14), s.FontWeight(600))
 		if page == pageRecent {
-			a.historyRows(lib, hintRows())
+			history := a.historyFor(lib)
+			if len(history) == 0 {
+				hintLine(T("No listening history yet"))
+				return
+			}
+			hintLine(i18n.Songs(len(history)))
+			var last time.Time
+			for _, tr := range history {
+				if at := a.recentAt[trackKey{lib.id, tr.ID}]; at.After(last) {
+					last = at
+				}
+			}
+			if !last.IsZero() {
+				hintLine(T("Last played") + "  ·  " + last.Local().Format("01-02 15:04"))
+			}
 			return
 		}
 		list, pg := lib.likedList, lib.likedPaged
@@ -47,10 +61,6 @@ func (a *app) libraryHint(anchor ui.Element, lib *library, label string, page pa
 			hintLine(Tf("Loaded: %s", i18n.Songs(len(list))))
 		default:
 			hintLine(T("No cached results"))
-		}
-		// 来源列表按新增顺序展示，本机确认的收藏也会插在首位。
-		for i := range min(hintRows(), len(list)) {
-			a.hintTrack(&list[i], false)
 		}
 	})
 }
@@ -118,7 +128,7 @@ func (a *app) trendHint(values []int64, labels []string, period playStatsPeriod,
 	peak := slices.Index(values, maxInt64(values))
 	return func(cell ui.Element, i int) {
 		label := Tf("%s · %s", labels[i], statsBarDuration(values[i]))
-		a.discoveryHint(cell, label, "", func() {
+		a.discoveryHint(cell, label, func() {
 			ui.Text(label).Style(s.FontSize(14), s.FontWeight(600))
 			if peak >= 0 && values[peak] > 0 {
 				hintLine(Tf("Peak: %s", labels[peak]+"  ·  "+statsBarDuration(values[peak])))

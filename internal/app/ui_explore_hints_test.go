@@ -8,8 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/lyrics"
-	"mygo-music/internal/music"
-	"mygo-music/internal/player"
 )
 
 // 旧播放排在新播放之前也要取真正的首次时间，同编号的其他来源不能参与累计。
@@ -33,55 +31,9 @@ func TestExploreListening(t *testing.T) {
 	if v.plays != 2 || v.ms != 181000 || !v.first.Equal(first) {
 		t.Fatalf("incorrect totals: %+v", v)
 	}
-	artists := []music.Artist{{Name: "Polar"}, {Name: "Mira"}}
-	tracks[0].Artists, tracks[1].Artists = artists, []music.Artist{artists[1], artists[0]}
-	a.albums[tracks[0].Album.ID] = &albumData{album: &music.AlbumPage{Album: tracks[0].Album, Tracks: tracks[:3]}}
-	if songs := a.collaborations(a.library, &tracks[0]); len(songs) != 1 || songs[0].ID != tracks[1].ID {
-		t.Fatalf("wrong collaborations: %+v", songs)
-	}
-	tt := ui.NewTester(a.view, 1200, 760)
-	settled(tt)
-	text := captureHint(t, tt, barButtonBounds(t, tt, T("Open Now Playing")).Center(), "listening-memory")
-	if !strings.Contains(text, "2024-02-08") || !strings.Contains(text, pluralPlays(2)) {
-		t.Fatalf("no listening summary: %s", text)
-	}
-	tt.MoveTo(ui.Point{X: 2, Y: 2})
-	point := barButtonBounds(t, tt, tracks[0].Album.Name).Center()
-	text = captureHint(t, tt, point, "album-progress")
-	if !strings.Contains(text, "1 / 3") || a.route.page != pagePlaylist {
-		t.Fatal("album mixed sources or navigated")
-	}
 	a.clearPlayStats()
 	if a.listenTotals != nil {
 		t.Fatal("cleared plays remained in previews")
-	}
-}
-
-// 歌单交并比按唯一歌曲计算，缺页、异源和未完成刷新都不冒充完整集合。
-func TestExploreOverlap(t *testing.T) {
-	a, tracks := extraHintPlayer(t)
-	pl := a.playlists["10"]
-	pl.TrackCount = len(pl.Tracks)
-	other := &music.Playlist{ID: "11", Name: a.mine[1].Name, TrackCount: 5, Tracks: []music.Track{tracks[0], tracks[1], tracks[2], tracks[3], tracks[3]}}
-	a.playlists[other.ID] = other
-	if name, n, total := playlistOverlap(a.library, pl); name != other.Name || n != 4 || total != 8 {
-		t.Fatalf("wrong overlap %q %d/%d", name, n, total)
-	}
-	tt := ui.NewTester(a.view, 1160, 750)
-	settled(tt)
-	row := barButtonBounds(t, tt, pl.Name)
-	text := captureHint(t, tt, ui.Point{X: row.X + 20, Y: row.Center().Y}, "playlist-stack")
-	if !strings.Contains(text, "50%") {
-		t.Fatalf("missing comparison: %s", text)
-	}
-	other.TrackCount++
-	if _, n, _ := playlistOverlap(a.library, pl); n != 0 {
-		t.Fatal("incomplete list counted")
-	}
-	other.TrackCount--
-	other.Tracks[1].Source = "other"
-	if _, n, _ := playlistOverlap(a.library, pl); n != 0 {
-		t.Fatal("cross-source id counted")
 	}
 }
 
@@ -132,22 +84,6 @@ func TestExploreOutputs(t *testing.T) {
 	if !tt.HasText("Studio Speakers") || a.volume != volume || a.volumeOpen.Peek() {
 		t.Fatal("missing default or volume changed")
 	}
-}
-
-// 以临时空缓存验证悬停不启动补流或缓存写入。
-func TestExploreMissingCache(t *testing.T) {
-	a, _ := extraHintPlayer(t)
-	posted := posts(a)
-	a.pl.Cache = player.NewCache(t.TempDir(), 8<<20)
-	tt := ui.NewTester(a.view, 1080, 720)
-	settled(tt)
-	tt.MoveTo(barButtonBounds(t, tt, T("Open Now Playing")).Center())
-	settled(tt)
-	until(t, posted, func() bool { tt.Frame(); return tt.HasText(T("No complete cache at this quality")) })
-	if a.pl.Cache.Size() != 0 || a.nowPlaying.Peek() {
-		t.Fatal("cache hover wrote data or started playback")
-	}
-	saveHoverFrame(t, tt, "empty-cache")
 }
 
 // 本次操作先去重，预览不得改变选择范围或触发下载。

@@ -126,7 +126,7 @@ func TestArtistHintLoadsOnRest(t *testing.T) {
 	settled(tt)
 	runPost(t, posted)
 	settled(tt)
-	if !tt.HasText(tracks[1].Name) || a.artists[ar.ID] != nil {
+	if !tt.HasText("A coastal quartet") || a.artists[ar.ID] != nil {
 		t.Fatalf("missing preview or changed navigation cache: %q", tt.Texts())
 	}
 	tt.ClickAt(link.Bounds.Center())

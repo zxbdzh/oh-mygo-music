@@ -104,7 +104,7 @@ func TestHoverPlayerFrames(t *testing.T) {
 	}
 }
 
-// 播放页悬停底栏小封面时，预览卡曾被挪到右侧盖住封面和标题；它必须留在提示层排好的位置（指针旁）。
+// 播放页悬停底栏小封面只出文字提示；曾有一张大卡被挪到右侧盖住封面和标题。
 func TestNPHoverCardStaysBesidePointer(t *testing.T) {
 	prev := i18n.Language()
 	i18n.SetLanguage(i18n.Chinese)
@@ -133,12 +133,10 @@ func TestNPHoverCardStaysBesidePointer(t *testing.T) {
 	settled(tt)
 	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
 	if !ok {
-		t.Fatal("悬停小封面没有显示预览")
+		t.Fatal("悬停小封面没有提示")
 	}
-	// 卡片自带的封面是测试曲目的渐变图；被挪到右侧后这个位置只剩深色背景。
-	x, y := int(tip.Bounds.X+tip.Bounds.W/2), int(tip.Bounds.Y+tip.Bounds.W/2)
-	if px := tt.Image().RGBAAt(x, y); px.R < 100 {
-		t.Fatalf("预览卡没有画在指针旁：(%d,%d) = %v", x, y, px)
+	if tip.Bounds.H > 60 {
+		t.Fatalf("小封面仍出卡片：%v", tip.Bounds)
 	}
 }
 

@@ -1063,7 +1063,6 @@ func (a *app) playerBar() {
 			// 封面和歌名各自是打开播放页的按钮：失败态的恢复入口不能嵌在按钮里，否则读屏和键盘拿不到它们。
 			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Shrink(1), style.MinWidth(0)).Children(func() {
 				cover := ui.ButtonBase().Key("info").Style(style.NoShrink(true)).FocusRing(false).Label(label).Tooltip(label).OnHover(hovered.Set).OnClick(toggle)
-				a.trackHint(cover, tr, true)
 				if !book {
 					cover.ContextMenu(func(*ui.Menu) { a.locatePlayingSong() })
 				}
@@ -1362,7 +1361,7 @@ func (a *app) playbackTitleRow(tr *music.Track, size float32, lines int, ink sty
 	}
 	ui.Row().Style(style.Align(style.Center), style.Gap(4), style.MinWidth(0)).Children(func() {
 		label := ui.Text(name).Style(style.FontSize(size), style.FontWeight(600), style.TextColor(ink), style.SingleLine(lines == 1), style.MaxLines(lines), style.MinWidth(0), style.Shrink(1))
-		a.trackHint(label, tr, false)
+		a.trackHint(label, tr)
 		if lines > 1 {
 			label.Style(style.Font(titleFont))
 		}

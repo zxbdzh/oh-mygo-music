@@ -6,43 +6,10 @@ import (
 	"testing"
 	"time"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/music"
 )
-
-// 不按接口返回的顺序猜相邻作品，滑出唱片不能改变卡片命中框或拦截打开。
-func TestMotionHintSleeve(t *testing.T) {
-	a, tracks := extraHintPlayer(t)
-	albums := []music.Album{tracks[0].Album, tracks[1].Album, tracks[2].Album}
-	albums[0].Name, albums[0].Released = "North Sea", "2025-03-12"
-	albums[1].Name, albums[1].Released = "Harbor Lights", "2026-04-17"
-	albums[2].Name, albums[2].Released = "Shoreline", "2023-09-08"
-	before, after := albumNeighbors(albums[0], albums)
-	if before != &albums[2] || after != &albums[1] {
-		t.Fatal("artist albums not ordered by date")
-	}
-	a.artists["1"] = &artistData{page: &music.ArtistPage{Artist: tracks[0].Artists[0], Albums: albums}, tab: artistAlbums}
-	a.albums[albums[0].ID] = &albumData{album: &music.AlbumPage{Album: albums[0], Tracks: tracks[:3]}}
-	a.route = route{page: pageArtist, id: "1", src: a.id}
-	tt := ui.NewTester(a.view, 1180, 800)
-	settled(tt)
-	r := barButtonBounds(t, tt, albums[0].Name)
-	point := ui.Point{X: r.X + r.W*.72, Y: r.Y + r.W*.32}
-	captureHint(t, tt, point, "artist-timeline")
-	if barButtonBounds(t, tt, albums[0].Name) != r || a.route.page != pageArtist {
-		t.Fatal("hover moved or opened the album")
-	}
-	tt.MoveTo(ui.Point{X: 6, Y: 6})
-	tt.Advance(90 * time.Millisecond)
-	saveHoverFrame(t, tt, "sleeve-return")
-	settled(tt)
-	tt.ClickAt(point)
-	if a.route.page != pageAlbum || a.route.id != albums[0].ID {
-		t.Fatal("tilted artwork intercepted click")
-	}
-}
 
 // 选词制卡使用收藏快照，排序不改变勾选顺序，也不创建正式分享任务。
 func TestMotionHintSavedCard(t *testing.T) {
@@ -169,33 +136,6 @@ func TestMotionHintMembership(t *testing.T) {
 }
 
 // 联搜对照排除失效账号，不能把同名不同歌手的质量算进来。
-func TestMotionHintOtherSource(t *testing.T) {
-	a, tracks := extraHintPlayer(t)
-	_, lib := addOther(a)
-	other := tracks[0]
-	other.Name = "Northern Lights (Remastered)"
-	other.Source, other.Duration, other.Qualities = lib.id, 245000, []string{"standard"}
-	g := &crossGroup{lib: lib, epoch: lib.pageEpoch, res: music.SearchResult{Tracks: []music.Track{other}}}
-	a.settings.SearchAll = true
-	a.route = route{page: pageSearch, src: a.id, query: "North", kind: music.SearchTracks}
-	a.cross = &crossSearch{query: a.route.query, kind: music.SearchTracks, epoch: a.crossEpoch, groups: []*crossGroup{g}}
-	tt := ui.NewTester(func() {
-		button := ui.ButtonBase().Label("track").Style(s.Width(200), s.Height(40))
-		a.trackHint(button, &tracks[0], false)
-	}, 530, 400)
-	settled(tt)
-	point := ui.Point{X: 50, Y: 20}
-	text := captureHint(t, tt, point, "cross-quality")
-	if !strings.Contains(text, "4:05") || !strings.Contains(text, "Remastered") || !strings.Contains(text, lib.name()) {
-		t.Fatalf("missing other source: %s", text)
-	}
-	tt.MoveTo(ui.Point{X: 490, Y: 380})
-	lib.pageEpoch++
-	settled(tt)
-	if strings.Contains(captureHint(t, tt, point, "cross-expired"), "4:05") {
-		t.Fatal("showed previous account results")
-	}
-}
 
 // 快速穿过相邻操作时收起详情，停稳恢复；真实滚动也应隐藏指针下的预览。
 func TestMotionHintRestAndScroll(t *testing.T) {
@@ -277,25 +217,3 @@ func TestMotionHintDensity(t *testing.T) {
 }
 
 // 长曲名在原锚点停留后展开，底栏封面与标题不能跟着移动。
-func TestMotionHintLongTitle(t *testing.T) {
-	a, tracks := extraHintPlayer(t)
-	tracks[0].Name = "A Long Way North — The Last Ferry from the Harbor to the Lights of the Sleeping City · Session at Dawn"
-	a.pl.Cue(tracks)
-	a.route = route{page: pageHome, src: a.id}
-	tt := ui.NewTester(a.view, 1120, 740)
-	settled(tt)
-	cover := barButtonBounds(t, tt, T("Open Now Playing"))
-	tt.MoveTo(cover.Center())
-	tt.Advance(580 * time.Millisecond)
-	tt.Frame()
-	short, ok := tt.AccessByRole(ui.RoleTooltip, "")
-	if !ok {
-		t.Fatal("missing cover preview")
-	}
-	settled(tt)
-	full, ok := tt.AccessByRole(ui.RoleTooltip, "")
-	if !ok || full.Bounds.H <= short.Bounds.H || cover != barButtonBounds(t, tt, T("Open Now Playing")) {
-		t.Fatalf("preview did not expand in place: %v -> %v", short.Bounds, full.Bounds)
-	}
-	saveHoverFrame(t, tt, "long-cover")
-}

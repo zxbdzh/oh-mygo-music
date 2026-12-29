@@ -38,7 +38,6 @@ func (a *app) mvHint(button ui.Element, label func() string) {
 			return
 		}
 		a.previewPanel(panel)
-		a.musicTint(panel, tr.Album.ImageURL)
 		panel.Style(s.Width(hintWidth(232)), s.Gap(5))
 		if image := mvThumbnail(b.Thumbnail); image != "" {
 			ui.Box().Style(s.Height(hintVideoHeight(232)), s.Radius(7), s.Overflow(s.Clip)).Children(func() {
@@ -79,7 +78,6 @@ func (a *app) stageHint(button ui.Element, label func() string) {
 			return
 		}
 		a.previewPanel(panel)
-		a.musicTint(panel, a.pl.Current().Album.ImageURL)
 		panel.Style(s.Width(hintWidth(216)), s.Gap(6))
 		ui.Dynamic(func() {
 			a.stageTrialRev.Get()
@@ -111,7 +109,7 @@ func (a *app) similarHint(button ui.Element, tr *music.Track, label func() strin
 	}
 	lib := a.trackLib(tr)
 	hoverTip(a, button, label, func(panel ui.Element) {
-		a.catalogPreview(panel, lib, hintKey{page: pageSimilar, id: tr.ID}, tr.Album.ImageURL, func(h *catalogHint) {
+		a.catalogPreview(panel, lib, hintKey{page: pageSimilar, id: tr.ID}, func(h *catalogHint) {
 			ui.Text(T("Similar Songs")).Style(s.FontSize(14), s.FontWeight(600))
 			for i := range min(hintRows(), len(h.similar)) {
 				a.hintTrack(&h.similar[i], false)
@@ -147,7 +145,7 @@ func (a *app) savedLineHint(button ui.Element, line *savedLyric, label string) {
 		if len(lines) == 0 && lib.can("lyrics") {
 			key.id = line.Track.ID
 		}
-		a.catalogPreview(panel, lib, key, line.Track.Album.ImageURL, func(h *catalogHint) {
+		a.catalogPreview(panel, lib, key, func(h *catalogHint) {
 			a.hintHeading(line.Track.Name, line.Track.Album.ImageURL, line.Track.ArtistNames(), false)
 			context := lines
 			if len(context) == 0 {

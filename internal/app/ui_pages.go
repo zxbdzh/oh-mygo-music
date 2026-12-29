@@ -1027,7 +1027,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 				}), style.FontWeight(500), style.SingleLine(true), style.Shrink(1), style.MinWidth(0),
 					style.TextColor(name), ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
 				if !selecting {
-					a.trackHint(songName, tr, false)
+					a.trackHint(songName, tr)
 				}
 				if version != "" {
 					badge := ui.Text(version).Style(style.FontSize(11), style.TextColor(p.muted), style.Padding(0, 4), style.Radius(3), style.SingleLine(true), style.MaxWidth(80), style.BorderWidth(1), style.BorderColor(p.hairline), style.NoShrink(true))
@@ -1075,7 +1075,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 				ui.Text(source).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			})
 			if !selecting {
-				a.trackHint(origin, tr, false)
+				a.trackHint(origin, tr)
 			}
 		}
 		if a.route.page == pageRecent && a.localSearch.hasDates {

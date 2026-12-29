@@ -46,7 +46,6 @@ func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track, label 
 			return
 		}
 		a.previewPanel(panel)
-		a.musicTint(panel, tr.Album.ImageURL)
 		p := darkPalette
 		if key := a.registeredHint(shortcutLike); key != "" && sameTrack(a.pl.Current(), tr) {
 			hintKeys(ui.Untrack(label), key)

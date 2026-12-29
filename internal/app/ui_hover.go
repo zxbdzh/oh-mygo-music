@@ -3,7 +3,6 @@ package app
 import (
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -115,23 +114,6 @@ func (a *app) revealHint(panel ui.Element, label string, detail func(ui.Element)
 	})
 }
 
-// 只取已有封面色，未命中时不为了着色额外发请求。
-func (a *app) musicTint(panel ui.Element, url string) {
-	if url == "" || !a.settings.AccentFollowsCover || ui.Current().Preferences().HighContrast {
-		return
-	}
-	for _, px := range []int{120, 96, 400, 600, 80} {
-		if art := a.art.art[sized(url, px)]; art != nil && tintIsColor(art.tint) {
-			tint := darkPalette.subtle.Mix(art.tint, 0.22)
-			panel.Style(s.Background(tint), s.BorderColor(art.tint.Mix(white, 0.4).Alpha(0.42)))
-			if a.glassOn(ui.Current()) {
-				panel.Material(glass.Glass{Tint: tint.Alpha(0.94)})
-			}
-			break
-		}
-	}
-}
-
 // 按窗口可用空间收放内容，不缩放文字。只更新样式和条目数量，不卸载锚点。
 func hintRows() int {
 	size := ui.Current().Size().Get()
@@ -176,9 +158,6 @@ func (a *app) skipHint(button ui.Element, previous bool, label string) {
 		a.revealHint(panel, label, func(panel ui.Element) {
 			a.previewPanel(panel)
 			panel.Style(s.Padding(9, 12, 9, 9))
-			if tr, _ := a.pl.SkipPreview(previous); tr != nil {
-				a.musicTint(panel, tr.Album.ImageURL)
-			}
 			ui.Dynamic(func() {
 				a.ps.queueRev.Get()
 				a.ps.track.Get()

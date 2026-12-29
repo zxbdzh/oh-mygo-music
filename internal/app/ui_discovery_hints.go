@@ -10,10 +10,9 @@ import (
 	"mygo-music/internal/music"
 )
 
-func (a *app) discoveryHint(anchor ui.Element, title, cover string, draw func(), beside ...ui.Element) {
+func (a *app) discoveryHint(anchor ui.Element, title string, draw func(), beside ...ui.Element) {
 	hoverTip(a, anchor, title, func(panel ui.Element) {
 		a.previewPanel(panel, beside...)
-		a.musicTint(panel, cover)
 		panel.Style(s.Width(hintWidth(290)), s.Gap(6))
 		ui.Dynamic(draw)
 	})
@@ -25,7 +24,7 @@ func (a *app) versionRows(tr *music.Track) []music.Track {
 	rows := []music.Track{*tr}
 	add := func(list []music.Track) {
 		for i := range list {
-			if len(rows) == 4 {
+			if len(rows) == 3 {
 				return
 			}
 			x := &list[i]
@@ -79,10 +78,8 @@ func (a *app) versionRows(tr *music.Track) []music.Track {
 }
 
 func (a *app) versionHint(anchor ui.Element, tr *music.Track) {
-	a.discoveryHint(anchor, tr.Name, tr.Album.ImageURL, func() {
+	a.discoveryHint(anchor, tr.Name, func() {
 		a.ps.queueRev.Get()
-		name, _ := playbackTitle(tr.Name)
-		a.hintHeading(name, tr.Album.ImageURL, tr.ArtistNames(), false)
 		for _, row := range a.versionRows(tr) {
 			_, tag := playbackTitle(row.Name)
 			if tag == "" {
@@ -109,7 +106,7 @@ func (a *app) showHint(anchor ui.Element, lib *library, show *music.Show, episod
 		if episode != nil || !lib.can("show") {
 			key.id = ""
 		}
-		a.catalogPreview(panel, lib, key, show.ImageURL, func(h *catalogHint) {
+		a.catalogPreview(panel, lib, key, func(h *catalogHint) {
 			a.ps.track.Get()
 			summary, tr := show, episode
 			cur := a.pl.Current()
@@ -138,7 +135,6 @@ func (a *app) showHint(anchor ui.Element, lib *library, show *music.Show, episod
 				}
 				return
 			}
-			a.hintTrack(tr, true)
 			pos, total := time.Duration(max(0, tr.StartAt))*time.Millisecond, tr.Length()
 			if sameTrack(tr, cur) || tr.Source == "" && cur != nil && cur.Source == lib.id && cur.ID == tr.ID {
 				pos = second.Get()
@@ -148,9 +144,6 @@ func (a *app) showHint(anchor ui.Element, lib *library, show *music.Show, episod
 			}
 			if total > 0 {
 				pos = min(total, pos)
-				ui.Box().Style(s.Height(3), s.Radius(2), s.Background(white.Alpha(.15))).Children(func() {
-					ui.Box().Style(s.Height(3), s.Radius(2), s.Width(s.Percent(100*float32(pos)/float32(total))), s.Background(white))
-				})
 				hintLine(clock(pos) + "  ·  " + Tf("Time left: %s", clock(total-pos)))
 			} else if pos > 0 {
 				hintLine(clock(pos))
@@ -160,40 +153,8 @@ func (a *app) showHint(anchor ui.Element, lib *library, show *music.Show, episod
 }
 
 func (a *app) stationHint(anchor ui.Element, lib *library, st *music.Station) {
-	a.discoveryHint(anchor, st.Name, st.ImageURL, func() {
-		a.ps.radio.Get()
-		a.ps.queueRev.Get()
-		a.ps.track.Get()
+	a.discoveryHint(anchor, st.Name, func() {
 		a.hintHeading(st.Name, st.ImageURL, lib.name(), false)
 		hintLine(st.Description)
-		src, id, _ := radioParts(a.pl.Radio())
-		order, at := a.pl.PlayOrder()
-		if src != lib.id || id != st.ID || at < 0 || at >= len(order) {
-			return
-		}
-		// 插播曲不是电台推荐，悬停也不能消耗下一批推荐。
-		for i := at - 1; i >= 0; i-- {
-			if a.pl.FromRadio(a.pl.QueueEntryID(order[i])) {
-				hintLine(T("Previous"))
-				a.hintTrack(&a.pl.Queue()[order[i]], true)
-				break
-			}
-		}
-		hintLine(T("Now Playing"))
-		a.hintTrack(&a.pl.Queue()[order[at]], false)
-		shown := 0
-		for _, index := range order[at+1:] {
-			if !a.pl.FromRadio(a.pl.QueueEntryID(index)) {
-				continue
-			}
-			if shown == 0 {
-				hintLine(T("Up Next"))
-			}
-			a.hintTrack(&a.pl.Queue()[index], true)
-			shown++
-			if shown == 2 {
-				break
-			}
-		}
 	})
 }

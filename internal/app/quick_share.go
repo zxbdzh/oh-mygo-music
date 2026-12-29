@@ -144,7 +144,6 @@ func (a *app) quickCardPreview(button ui.Element, d *shareDraft) {
 		size := ui.Current().Size().Peek()
 		scale := min(min(218, size.Width*0.32)/float32(w), min(268, size.Height*0.38)/float32(h))
 		a.previewPanel(panel)
-		a.musicTint(panel, d.track.Album.ImageURL)
 		panel.Style(s.Padding(6))
 		ui.Image(d.preview).Fit(ui.Contain).Style(s.Width(float32(w)*scale), s.Height(float32(h)*scale), s.Radius(7)).Label(T("Card Preview"))
 	})

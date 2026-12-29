@@ -1,7 +1,6 @@
 package app
 
 import (
-	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -64,7 +63,7 @@ func (a *app) sleepForecast() (*music.Track, time.Duration) {
 
 func (a *app) shuffleHint(button ui.Element, status string) {
 	label := Tf("%s · %s", T("Shuffle"), status)
-	a.discoveryHint(button, label, "", func() {
+	a.discoveryHint(button, label, func() {
 		a.ps.queueRev.Get()
 		a.ps.track.Get()
 		ui.Text(label).Style(s.FontWeight(600), s.FontSize(13))
@@ -88,7 +87,7 @@ func (a *app) shuffleHint(button ui.Element, status string) {
 }
 
 func (a *app) membershipHint(anchor ui.Element, lib *library, pl music.Playlist, tracks []music.Track) {
-	a.discoveryHint(anchor, pl.Name, pl.ImageURL, func() {
+	a.discoveryHint(anchor, pl.Name, func() {
 		lib.membersRev.Get()
 		ui.Text(pl.Name).Style(s.FontWeight(600), s.FontSize(14), s.MaxLines(2))
 		count := 0
@@ -115,42 +114,4 @@ func (a *app) membershipHint(anchor ui.Element, lib *library, pl music.Playlist,
 			}
 		}
 	})
-}
-
-// 只比较这次联搜已返回的同名同歌手结果；不是人工关联，不合并曲目。
-func (a *app) sourceComparison(tr *music.Track) {
-	cs := a.cross
-	if !a.settings.SearchAll || cs == nil || cs.query != a.route.query || cs.kind != music.SearchTracks || cs.epoch != a.crossEpoch {
-		return
-	}
-	stem, _ := playbackTitle(tr.Name)
-	n := 0
-	for _, g := range cs.groups {
-		if g.lib.id == tr.Source || !a.libraryCurrent(g.lib, g.epoch) {
-			continue
-		}
-		for i := range g.res.Tracks {
-			x := &g.res.Tracks[i]
-			name, tag := playbackTitle(x.Name)
-			if !strings.EqualFold(name, stem) || !sameArtists(x.Artists, tr.Artists) {
-				continue
-			}
-			if n == 0 {
-				ui.Text(T("Other sources")).Style(s.FontSize(12), s.FontWeight(600))
-			}
-			info := g.lib.name()
-			if tag != "" {
-				info += "  ·  " + tag
-			}
-			if x.Duration > 0 {
-				info += "  ·  " + clock(x.Length())
-			}
-			hintLine(info + "  ·  " + a.searchQualities(x))
-			n++
-			break
-		}
-		if n == 3 {
-			break
-		}
-	}
 }

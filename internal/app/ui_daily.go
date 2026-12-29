@@ -35,18 +35,15 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int) {
 			style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(dailyHeight), style.Padding(0, 20), style.Gap(16), style.Radius(dailyRadius),
 			style.Align(style.Center), style.TextColor(p.text), style.Background(p.subtle), style.Hover(style.Background(p.hover)),
 		)
-		a.discoveryHint(card, sec.Title, songs[0].Album.ImageURL, func() {
-			ui.Text(sec.Title).Style(style.FontSize(15), style.FontWeight(600), style.MaxLines(2))
+		a.discoveryHint(card, sec.Title, func() {
+			ui.Text(sec.Title).Style(style.FontSize(14), style.FontWeight(600), style.MaxLines(2))
 			hintLine(i18n.Songs(len(songs)))
 			hintLine(sec.Reason)
-			for i := range min(hintRows(), len(songs)) {
-				a.hintTrack(&songs[i], false)
-			}
 		})
 		card.Children(func() {
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(5)).Children(func() {
 				ui.Text(sec.Title).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
-				a.trackHint(pageTitle(songs[0].Name).Style(style.FontSize(26), style.SingleLine(true)).ContextMenu(a.songItems(&songs[0], "")), &songs[0], false)
+				a.trackHint(pageTitle(songs[0].Name).Style(style.FontSize(26), style.SingleLine(true)).ContextMenu(a.songItems(&songs[0], "")), &songs[0])
 				ui.Text(dailyArtists(songs)).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
 				ui.Row().Style(style.Gap(10), style.Align(style.Center), style.MarginTop(10)).Children(func() {
 					a.dailyPlayButton(sec.Title, songs, ours, playing)
@@ -268,7 +265,7 @@ func (a *app) dailyPicks(title string, songs []music.Track, ours *ui.Memo[bool])
 					})
 				})
 				ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(1)).Children(func() {
-					a.trackHint(ui.Text(tr.Name).Style(style.FontSize(13), style.FontWeight(600), style.MaxLines(1)), tr, false)
+					a.trackHint(ui.Text(tr.Name).Style(style.FontSize(13), style.FontWeight(600), style.MaxLines(1)), tr)
 					a.artistLinks(tr, a.pal.muted, a.pal.text).Style(style.FontSize(11.5), style.MaxLines(1))
 				})
 			})

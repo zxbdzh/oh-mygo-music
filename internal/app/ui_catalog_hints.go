@@ -76,9 +76,8 @@ func catalogHintData(src music.Source, key hintKey) catalogHint {
 	return result
 }
 
-func (a *app) catalogPreview(panel ui.Element, lib *library, key hintKey, cover string, draw func(*catalogHint)) {
+func (a *app) catalogPreview(panel ui.Element, lib *library, key hintKey, draw func(*catalogHint)) {
 	a.previewPanel(panel)
-	a.musicTint(panel, cover)
 	panel.Style(s.Width(hintWidth(278)))
 	epoch := lib.pageEpoch
 	current := func() bool { return a.libraryCurrent(lib, epoch) }
@@ -181,9 +180,9 @@ func (a *app) albumHint(anchor ui.Element, lib *library, al music.Album) {
 		return
 	}
 	hoverTip(a, anchor, Tf("Go to Album: %s", al.Name), func(panel ui.Element) {
-		a.catalogPreview(panel, lib, hintKey{page: pageAlbum, id: al.ID}, al.ImageURL, func(h *catalogHint) {
+		a.catalogPreview(panel, lib, hintKey{page: pageAlbum, id: al.ID}, func(h *catalogHint) {
 			url, date := al.ImageURL, al.Released
-			var tracks []music.Track
+			count := 0
 			if d := h.album; d != nil {
 				if d.Album.ImageURL != "" {
 					url = d.Album.ImageURL
@@ -191,34 +190,12 @@ func (a *app) albumHint(anchor ui.Element, lib *library, al music.Album) {
 				if d.Album.Released != "" {
 					date = d.Album.Released
 				}
-				tracks = d.Tracks
+				count = len(d.Tracks)
 			}
-			release := al
-			release.Released = date
-			if len(tracks) > 0 {
-				date = strings.TrimSpace(date + "  " + i18n.Songs(len(tracks)))
+			if count > 0 {
+				date = strings.TrimSpace(date + "  " + i18n.Songs(count))
 			}
-			ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-				ui.Box().Style(s.Width(116), s.Height(80), s.NoShrink(true)).Children(func() {
-					disc := ui.Box().Style(s.Position(s.Absolute), s.Width(80), s.Height(80))
-					if !ui.Current().Preferences().ReduceMotion {
-						disc.Style(s.Enter(s.X(-36)), ui.Animate(&ui.Transition{Pose: true, Animation: contentEase}))
-					}
-					disc.Children(func() {
-						a.spinningRecord(url, func() float32 { return 1 }).Style(s.Position(s.Absolute), s.Top(1), s.Left(38), s.Width(78), s.Height(78))
-					})
-					a.coverWith(url, 96, 64, 5, iconAlbum).Style(s.MarginTop(8))
-				})
-				ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(3)).Children(func() {
-					a.hintTitle(al.Name, 15)
-					hintLine(date)
-				})
-			})
-			a.albumTimeline(release)
-			tracks = a.albumSamples(lib, tracks)
-			for i := range min(hintRows(), len(tracks)) {
-				a.hintTrack(&tracks[i], true)
-			}
+			a.hintHeading(al.Name, url, date, false)
 		})
 	})
 }
@@ -231,7 +208,7 @@ func (a *app) hintHeading(name, url, note string, artist bool) {
 			a.coverWith(url, 96, 44, 7, iconPlaylist).Style(s.NoShrink(true))
 		}
 		ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(3)).Children(func() {
-			a.hintTitle(name, 15)
+			a.hintTitle(name, 14)
 			if note != "" {
 				ui.Text(note).Style(s.FontSize(12), s.TextColor(darkPalette.muted), s.MaxLines(2))
 			}
@@ -255,7 +232,7 @@ func (a *app) playlistHint(anchor ui.Element, lib *library, pl *music.Playlist) 
 	}
 	hoverTip(a, anchor, pl.Name, func(panel ui.Element) {
 		pl := lib.playlistDisplay(pl)
-		a.catalogPreview(panel, lib, key, pl.ImageURL, func(h *catalogHint) {
+		a.catalogPreview(panel, lib, key, func(h *catalogHint) {
 			detail := pl
 			if lib.neteaseLikedPlaylist(pl.ID) {
 				// 悬停不能绕开喜欢缓存调用普通歌单详情。
@@ -284,10 +261,6 @@ func (a *app) playlistHint(anchor ui.Element, lib *library, pl *music.Playlist) 
 				url = pl.ImageURL
 			}
 			a.playlistStack(pl.Name, url, note, detail.Tracks)
-			a.overlapHint(lib, detail)
-			for i := range min(hintRows(), len(detail.Tracks)) {
-				a.hintTrack(&detail.Tracks[i], false)
-			}
 		})
 	})
 }
@@ -301,9 +274,8 @@ func (a *app) artistHint(anchor ui.Element, lib *library, ar music.Artist) {
 		if !lib.can("artist") {
 			key.id = ""
 		}
-		a.catalogPreview(panel, lib, key, ar.ImageURL, func(h *catalogHint) {
+		a.catalogPreview(panel, lib, key, func(h *catalogHint) {
 			url, bio := ar.ImageURL, ar.Description
-			var songs []music.Track
 			if d := h.artist; d != nil {
 				if d.Artist.ImageURL != "" {
 					url = d.Artist.ImageURL
@@ -313,24 +285,10 @@ func (a *app) artistHint(anchor ui.Element, lib *library, ar music.Artist) {
 				} else if d.Artist.Description != "" {
 					bio = d.Artist.Description
 				}
-				songs = d.HotTracks
-				if len(songs) == 0 {
-					songs = d.Tracks
-				}
 			}
 			a.hintHeading(ar.Name, url, Tf("%s · %s", lib.name(), T("Artist")), true)
 			if bio = strings.TrimSpace(bio); bio != "" {
-				ui.Text(bio).Style(s.FontSize(12), s.MaxLines(3), s.TextColor(darkPalette.muted))
-			}
-			if len(songs) > 0 {
-				label := T("Songs")
-				if len(h.artist.HotTracks) > 0 {
-					label = T("Top songs")
-				}
-				ui.Text(label).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(darkPalette.muted))
-				for i := range min(hintRows(), len(songs)) {
-					a.hintTrack(&songs[i], true)
-				}
+				ui.Text(bio).Style(s.FontSize(12), s.MaxLines(2), s.TextColor(darkPalette.muted))
 			}
 		})
 	})

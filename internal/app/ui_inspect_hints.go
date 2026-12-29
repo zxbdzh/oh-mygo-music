@@ -7,7 +7,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/local"
 	"mygo-music/internal/music"
 )
 
@@ -69,36 +68,12 @@ func (a *app) loadHintOnce(read func() func()) {
 	}))
 }
 
-func (a *app) cacheHint(lib *library, tr *music.Track) {
-	cache := a.pl.Cache
-	if cache == nil || lib == nil || lib.id == local.ID || tr.Unavailable || tr.ID == "" || tr.Source != "" && tr.Source != lib.id || lib.src.Info().Playback != music.PlaybackStream {
-		return
-	}
-	track, epoch, quality := *tr, lib.pageEpoch, a.settings.Quality
-	track.Source = lib.id
-	result := ui.NewSignal("")
-	ui.Show(func() bool { return result.Get() != "" }, func() { hintLine(result.Get()) })
-	a.loadHintOnce(func() func() {
-		size := cache.CachedBytes(track, quality)
-		return func() {
-			if !a.libraryCurrent(lib, epoch) || cache != a.pl.Cache || quality != a.settings.Quality {
-				return
-			}
-			if size > 0 {
-				result.Set(Tf("Cached for offline playback: %s", fmt.Sprintf("%.1f MiB", float64(size)/(1<<20))))
-			} else {
-				result.Set(T("No complete cache at this quality"))
-			}
-		}
-	})
-}
-
 func (a *app) selectionHint(anchor ui.Element, tracks, selected []music.Track) {
 	if len(selected) == 0 {
 		return
 	}
 	label := Tf("%d selected", len(selected))
-	a.discoveryHint(anchor, label, "", func() {
+	a.discoveryHint(anchor, label, func() {
 		ui.Text(label).Style(s.FontWeight(600), s.FontSize(14))
 		rows, unavailable := 0, 0
 		for i := range tracks {

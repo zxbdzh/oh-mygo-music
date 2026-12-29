@@ -2,7 +2,6 @@ package app
 
 import (
 	"time"
-	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -112,20 +111,7 @@ func hoverTip[V ui.StringValue](a *app, anchor ui.Element, label V, draw func(ui
 }
 
 // 在浮层里展开，不改变原行高度或鼠标位置。短标题不申请额外定时器。
+// 标题最多两行，不改变原行高度或鼠标位置。
 func (a *app) hintTitle(name string, size float32) {
-	text := ui.Text(name).Style(s.FontSize(size), s.FontWeight(600), s.MaxLines(2))
-	if utf8.RuneCountInString(name) < 16 {
-		return
-	}
-	c := ui.Current()
-	open := ui.NewSignal(a.settings.HintDensity == "rich" || c.Preferences().ReduceMotion)
-	if !open.Peek() {
-		ui.OnCleanup(c.After(340*time.Millisecond, func() { open.Set(true) }))
-	}
-	text.Style(s.When(open.Get, s.MaxLines(6)), s.Opacity(func() float32 {
-		if open.Get() {
-			return 1
-		}
-		return .84
-	}), ui.Animate(&ui.Transition{Opacity: true, Animation: contentEase}))
+	ui.Text(name).Style(s.FontSize(size), s.FontWeight(600), s.MaxLines(2))
 }
