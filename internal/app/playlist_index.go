@@ -22,6 +22,8 @@ type playlistMembership struct {
 	Tracks        []music.Track       `json:"tracks,omitempty"`
 	Artwork       bool                `json:"artwork"`
 	Order         string              `json:"order,omitempty"`
+	CoverKey      string              `json:"coverKey,omitempty"`
+	AutoCover     bool                `json:"autoCover,omitempty"`
 	Edits         map[string]bool     `json:"edits,omitempty"`
 	IDs           map[string]bool
 	Offset, Total int
@@ -67,6 +69,11 @@ func membershipPath(dir, pid string) string {
 
 // 每次只写变化的歌单。与歌词收藏一样串行落盘，快速增删时旧结果不能覆盖新结果。
 func (a *app) saveMembership(lib *library, pid string, row *playlistMembership) {
+	if row != nil {
+		if pl := lib.playlistSummary(pid); pl != nil {
+			row.checkCover(pl.ImageURL, lib.membership(pid))
+		}
+	}
 	lib.locations.rows[pid] = row
 	dir := a.playlistIndexDir(lib)
 	if dir == "" {
@@ -120,10 +127,10 @@ func (a *app) preparePlaylistIndex(lib *library) *playlistIndex {
 	if dir == "" || len(lib.mine)+len(lib.saved) == 0 {
 		return idx
 	}
-	var ids []string
+	covers := make(map[string]string)
 	for _, pl := range slices.Concat(lib.mine, lib.saved) {
 		if !pl.Fixed {
-			ids = append(ids, pl.ID)
+			covers[pl.ID] = pl.ImageURL
 		}
 	}
 	idx.loading = true
@@ -134,12 +141,16 @@ func (a *app) preparePlaylistIndex(lib *library) *playlistIndex {
 			<-prev
 		}
 		rows := make(map[string]*playlistMembership)
-		for _, pid := range ids {
+		for pid, cover := range covers {
 			data, err := os.ReadFile(membershipPath(dir, pid))
 			var row playlistMembership
 			if err == nil && json.Unmarshal(data, &row) == nil && row.IDs != nil && row.Offset >= len(row.IDs) && row.Total >= row.Offset {
 				if p := row.Pending; p != nil && (p.Pending != nil || p.IDs == nil || p.Offset < len(p.IDs) || p.Offset >= p.Total || !row.complete()) {
 					continue
+				}
+				// 旧快照在读取线程补判，避免回到界面线程后逐曲解析图片地址。
+				if row.CoverKey != playlistArtKey(cover) {
+					row.checkCover(cover, nil)
 				}
 				rows[pid] = &row
 			}
@@ -165,6 +176,9 @@ func (a *app) preparePlaylistIndex(lib *library) *playlistIndex {
 			}
 			a.syncPlaylistIndex(lib)
 			bump(lib.membersRev)
+			if lib == a.library && len(rows) > 0 {
+				bump(a.pageRev)
+			}
 		})
 	}()
 	return idx
@@ -183,9 +197,12 @@ func (a *app) syncPlaylistIndex(lib *library) {
 		if row.complete() && lib.orderSource() != nil && row.Order != "" && row.Order != orderKey(&pl) {
 			idx.refresh[pl.ID] = true
 		}
-		if row != nil && row.Total == pl.TrackCount && row.Summary != pl.TrackCount {
+		if row != nil && (row.CoverKey != playlistArtKey(pl.ImageURL) || row.Total == pl.TrackCount && row.Summary != pl.TrackCount) {
+			// 单独换封面不影响曲序，也不应发起曲目查询。
 			updated := *row
-			updated.Summary = pl.TrackCount
+			if row.Total == pl.TrackCount {
+				updated.Summary = pl.TrackCount
+			}
 			a.saveMembership(lib, pl.ID, &updated)
 		}
 		if row != nil && row.Total >= 0 && row.Summary != pl.TrackCount && row.Total != pl.TrackCount {
@@ -575,7 +592,7 @@ func (a *app) nextPlaylistCheck(lib *library) {
 				}
 				if row.complete() {
 					delete(idx.full, pid)
-					if a.library == lib && !idx.opened[pid] {
+					if a.library == lib && (!idx.opened[pid] || a.route.page != pagePlaylist || a.route.id != pid) {
 						bump(a.pageRev)
 					}
 					delete(lib.plMembers, pid)

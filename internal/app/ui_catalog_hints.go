@@ -244,7 +244,13 @@ func (a *app) playlistHint(anchor ui.Element, lib *library, pl *music.Playlist) 
 		return
 	}
 	key := hintKey{page: pagePlaylist, id: pl.ID}
-	if !lib.can("playlist") || len(pl.Tracks) > 0 || lib.neteaseLikedPlaylist(pl.ID) {
+	cached := func() *playlistMembership {
+		if lib.listener() == "" || lib.accountUnknown() || lib.playlistSummary(pl.ID) == nil {
+			return nil
+		}
+		return lib.membership(pl.ID)
+	}
+	if !lib.can("playlist") || len(pl.Tracks) > 0 || lib.neteaseLikedPlaylist(pl.ID) || cached().hasTracks() {
 		key.id = ""
 	}
 	hoverTip(a, anchor, pl.Name, func(panel ui.Element) {
@@ -256,8 +262,12 @@ func (a *app) playlistHint(anchor ui.Element, lib *library, pl *music.Playlist) 
 				preview := *pl
 				preview.Tracks = lib.likedList
 				detail = &preview
+			} else if row := cached(); row.hasTracks() {
+				preview := *pl
+				preview.Tracks, preview.TrackCount = row.Tracks, row.Total
+				detail = &preview
 			} else if h.playlist != nil {
-				detail = h.playlist
+				detail = lib.playlistDisplay(h.playlist)
 			}
 			count := max(pl.TrackCount, detail.TrackCount, len(detail.Tracks))
 			note := pl.Owner

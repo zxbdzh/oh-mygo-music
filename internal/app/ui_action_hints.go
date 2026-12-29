@@ -28,7 +28,7 @@ func (a *app) historyTarget(r route) (string, string) {
 				pl = lib.playlistSummary(r.id)
 			}
 			if pl != nil {
-				return pl.Name, pl.ImageURL
+				return pl.Name, lib.playlistDisplay(pl).ImageURL
 			}
 		case pageAlbum:
 			if d := lib.albums[r.id]; d != nil && d.album != nil {

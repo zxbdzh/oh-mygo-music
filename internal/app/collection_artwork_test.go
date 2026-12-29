@@ -42,6 +42,98 @@ func TestCacheArtworkTemplates(t *testing.T) {
 	}
 }
 
+// 自建和收藏歌单重排后，侧栏、详情和添加面板应共用新首曲；单独换封面不重查曲目。
+func TestPlaylistCoverFollowsOrder(t *testing.T) {
+	a, src, ch := orderTestApp()
+	a.mine = a.mine[:2] // 只展示两张自建和一张收藏歌单。
+	tracks := framesTracks(a)[:3]
+	for i := range tracks {
+		tracks[i].Source = a.id
+	}
+	first, second, custom := tracks[0].Album.ImageURL, tracks[1].Album.ImageURL, tracks[2].Album.ImageURL
+	pl := a.playlists["10"]
+	pl.Tracks, pl.ImageURL = tracks[:2], first
+	a.mine[0].ImageURL, a.mine[1].ImageURL = first, custom
+	a.indexPlaylistDetail(a.library, pl)
+	a.indexPlaylistDetail(a.library, &music.Playlist{ID: "11", Tracks: tracks[:1]})
+	a.locations.opened[pl.ID] = true
+	saved := &a.saved[0]
+	saved.ImageURL, saved.TrackCount = second, 2
+	a.indexPlaylistDetail(a.library, &music.Playlist{ID: saved.ID, Tracks: tracks[:2]})
+	a.mine[0].OrderRevision = "r2"
+	src.read = func(string, []string, bool) (*music.PlaylistOrder, error) {
+		return &music.PlaylistOrder{IDs: []string{"2", "1"}}, nil
+	}
+	a.syncPlaylistIndex(a.library)
+	until(t, ch, func() bool { return !a.locations.busy })
+	if a.playlistDisplay(&a.mine[0]).ImageURL != second || a.playlistDisplay(pl).ImageURL != second || playlistPickChoices(a.library, "")[0].ImageURL != second {
+		t.Fatal("reordered playlist still shows the old first track")
+	}
+	if a.playlistDisplay(saved).ImageURL != first || saved.ImageURL != second || a.mine[0].ImageURL != first {
+		t.Fatal("saved playlist not updated or source data mutated")
+	}
+	if dir := os.Getenv("MM_FRAMES"); dir != "" {
+		previous := i18n.Language()
+		i18n.SetLanguage(i18n.Chinese)
+		defer i18n.SetLanguage(previous)
+		src.info.Name = "网易云音乐"
+		src.info.Navigation = []music.NavItem{{Builtin: "home"}}
+		tt := ui.NewTester(a.view, 1080, 800)
+		settled(tt)
+		saveFrame(t, dir, "playlist-covers.png", tt.Image())
+		a.openPlaylistPick(a.library, "", tracks[2])
+		settled(tt)
+		saveFrame(t, dir, "playlist-cover-picker.png", tt.Image())
+	}
+	a.mine[0].ImageURL = custom
+	a.syncPlaylistIndex(a.library)
+	if a.locations.busy || a.playlistDisplay(pl).ImageURL != custom || a.playlistDisplay(saved).ImageURL != first {
+		t.Fatal("custom cover ignored, leaked to another playlist or refreshed tracks")
+	}
+}
+
+// 旧快照按图片路径识别自动封面，删除旧首曲后重启仍能识别，清空和重新添加也要同步。
+func TestPlaylistCoverRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	const cover = "https://p1.music.126.net/old.jpg?param=80y80"
+	start := func(count int) *app {
+		a, _, ch := orderTestApp()
+		a.settings.path = path
+		a.mine[0].ImageURL, a.mine[0].TrackCount = cover, count
+		a.syncPlaylistIndex(a.library)
+		runPost(t, ch)
+		return a
+	}
+	a := start(2)
+	tracks := a.playlists["10"].Tracks
+	tracks[0].Album.ImageURL = "https://p3.music.126.net/old.jpg?param={size}y{size}"
+	tracks[1].Album.ImageURL = "https://p3.music.126.net/new.jpg"
+	old := membershipPage(a.library, nil, tracks, 2, 2)
+	data, err := json.Marshal(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(membershipPath(a.playlistIndexDir(a.library), "10"), data); err != nil {
+		t.Fatal(err)
+	}
+	b := start(2)
+	b.confirmPlaylistMember(b.library, "10", "1", false)
+	<-b.playlistWriting
+	c := start(1)
+	if got := c.playlistDisplay(&c.mine[0]).ImageURL; got != tracks[1].Album.ImageURL {
+		t.Fatal("deleted first cover returned after restart")
+	}
+	c.confirmPlaylistMember(c.library, "10", "2", false)
+	if c.playlistDisplay(&c.mine[0]).ImageURL != "" {
+		t.Fatal("empty playlist kept deleted cover")
+	}
+	c.confirmPlaylistMembers(c.library, "10", map[string]bool{"2": true}, true, tracks[1])
+	<-c.playlistWriting
+	if c.playlistDisplay(&c.mine[0]).ImageURL != tracks[1].Album.ImageURL {
+		t.Fatal("adding the first song did not restore artwork")
+	}
+}
+
 // 普通歌单和喜欢列表走不同的缓存入口；只在打开对应的旧歌单时修复一次。
 func TestNeteasePlaylistCoverUpgrade(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")

@@ -196,6 +196,7 @@ func (a *app) crossSearchPage() {
 					a.albumHint(a.searchLink(lib, pageAlbum, al.ID, al.Name, al.ImageURL, lib.name(), iconAlbum), lib, al)
 				}
 				for _, pl := range g.res.Playlists {
+					pl = *lib.playlistDisplay(&pl)
 					card := a.searchLink(lib, pagePlaylist, pl.ID, pl.Name, pl.ImageURL, lib.name(), iconPlaylist)
 					a.playlistHint(card, lib, &pl)
 					card.ContextMenu(func(m *ui.Menu) { a.queuePlaylistItem(m, lib, pl.ID) })

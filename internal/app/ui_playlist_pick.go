@@ -132,6 +132,7 @@ func playlistPickChoices(lib *library, query string) []music.Playlist {
 		if query != "" && !playlistMatch(query, pl.Name) {
 			continue
 		}
+		pl = *lib.playlistDisplay(&pl)
 		pl.TrackCount = lib.playlistCount(&pl)
 		choices = append(choices, pl)
 	}

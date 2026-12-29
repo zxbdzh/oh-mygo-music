@@ -403,6 +403,7 @@ func playlistCoverLayout(compact bool) (size, gap float32) {
 }
 
 func (a *app) playlistHeader(pl *music.Playlist, tracks []music.Track, split bool) {
+	pl = a.library.playlistDisplay(pl)
 	p := a.pal
 	count := max(pl.TrackCount, len(pl.Tracks))
 	meta := []string{a.library.name(), T("Playlist")}

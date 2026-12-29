@@ -13,7 +13,7 @@ func (a *app) collectionReason(p palette, lib *library, pick ai.Suggestion, name
 	if lib != nil {
 		for _, pl := range lib.mine {
 			if pl.ID == pick.PlaylistID {
-				cover = pl.ImageURL
+				cover = lib.playlistDisplay(&pl).ImageURL
 				break
 			}
 		}

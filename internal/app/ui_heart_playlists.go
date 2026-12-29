@@ -75,7 +75,7 @@ func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track, label 
 				if !pl.Fixed && playlistHasTracks(lib, pl, []music.Track{*tr}) {
 					count++
 					if count <= 3 {
-						shown = append(shown, pl)
+						shown = append(shown, *lib.playlistDisplay(&pl))
 					}
 				}
 			}
