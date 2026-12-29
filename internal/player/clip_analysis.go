@@ -26,6 +26,74 @@ var (
 	errClipLocalFile     = errors.New("player: waveform analysis requires a local regular file")
 )
 
+// RecentPeaks 给长节目和仍在传输的录音复用播放器的采样环；未测到的区间以负值标识。
+func (p *Player) RecentPeaks(at time.Duration, dst []float32) bool {
+	if p.stream == nil || p.Remote() || p.seeking {
+		return false
+	}
+	_, spec := p.stream.source()
+	if spec == nil {
+		return false
+	}
+	spec.mu.RLock()
+	defer spec.mu.RUnlock()
+	found := false
+	for i := range dst {
+		dst[i] = -1
+		pos := at + time.Duration(i-len(dst)/2)*100*time.Millisecond
+		if pos < 0 {
+			continue
+		}
+		start := int64(pos.Seconds()*float64(spec.rate)) / fftSize
+		end := int64((pos+100*time.Millisecond).Seconds()*float64(spec.rate)) / fftSize
+		for j := start; j <= end; j++ {
+			m := &spec.ring[j%int64(len(spec.ring))]
+			if m.chunk == j {
+				dst[i], found = max(dst[i], m.peak), true
+			}
+		}
+	}
+	return found
+}
+
+// PreviewPeaks 只分析播放器已持有的完整录音。独立解码器不会移动播放头或发起取流。
+// 由调用方在主线程取快照，离开预览后取消，长节目避免为一次悬停解码数小时。
+func (p *Player) PreviewPeaks(ctx context.Context, ready func([]float32)) {
+	if p.stream == nil || p.Remote() || p.Duration() > 15*time.Minute {
+		return
+	}
+	dl, _ := p.stream.source()
+	if dl == nil {
+		return
+	}
+	duration := p.Duration().Milliseconds()
+	go func() {
+		// 只等已有传输，不为悬停重开下载。用户移开、取消或切歌时立即结束等待。
+		if dl.finished != nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-dl.finished:
+			}
+		}
+		dl.mu.Lock()
+		complete := dl.done && dl.err == nil && dl.n > 0 && dl.n <= maxClipBytes
+		dl.mu.Unlock()
+		if !complete || ctx.Err() != nil {
+			return
+		}
+		stream, err := openShared(dl, duration)
+		if err != nil {
+			return
+		}
+		defer stream.Close()
+		peaks, _, err := readClipPeaks(ctx, stream)
+		if err == nil && ctx.Err() == nil {
+			ready(peaks)
+		}
+	}()
+}
+
 // AnalyzeClip 从调用方已授权的本地普通文件解码全曲；第 i 桶从原曲 i*10ms
 // 开始（对齐到采样帧，末桶可以更短），峰值相对整曲最大绝对振幅归一化。
 // 静音返回真实的零值；取消、超限或解码失败不返回部分波形。

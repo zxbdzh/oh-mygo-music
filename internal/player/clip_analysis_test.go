@@ -8,7 +8,45 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
+
+// 悬停只读已完成的音频，不能用当前解码器定位或掐断播放。
+func TestHoverWaveIndependentDecoder(t *testing.T) {
+	pcm := make([]int16, 44100*2)
+	pcm[2*22050] = 10000
+	source, err := openStream(downloaded(wavBytes(44100, pcm)), 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	p := &Player{stream: source}
+	// 未解码的片段不能画成静音，也不能拿环形缓冲区中别的时间的值补齐。
+	var region [5]float32
+	if p.RecentPeaks(500*time.Millisecond, region[:]) {
+		t.Fatal("reported an unmeasured waveform")
+	}
+	_, spec := source.source()
+	buf := make([]float32, 2*fftSize)
+	buf[0], buf[1] = .5, .5
+	spec.feed(22*fftSize, buf)
+	if !p.RecentPeaks(500*time.Millisecond, region[:]) || region[2] != .5 || region[4] != -1 {
+		t.Fatalf("incorrect decoded window %v", region)
+	}
+	got := make(chan []float32, 1)
+	p.PreviewPeaks(t.Context(), func(values []float32) { got <- values })
+	select {
+	case wave := <-got:
+		if len(wave) != 100 || wave[50] != 1 || wave[0] != 0 {
+			t.Fatalf("unexpected peaks %v", wave)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no peaks")
+	}
+	if n, err := source.Read(make([]float32, 512)); err != nil || n != 512 {
+		t.Fatalf("preview disturbed playback: n=%d err=%v", n, err)
+	}
+}
 
 // 波形按原曲时间取两声道绝对峰值，桶边界不随非整百采样率累计偏移。
 func TestAnalyzeClipPreservesPeakTiming(t *testing.T) {

@@ -704,6 +704,7 @@ type spectrum struct {
 type measured struct {
 	chunk int64
 	bands [Bands]float32
+	peak  float32
 }
 
 func (d *download) newSpectrum(rate int) *spectrum {
@@ -773,7 +774,9 @@ func (s *spectrum) analyze(chunk int64) {
 	if chunk < 0 {
 		return
 	}
+	var peak float32
 	for i, v := range s.acc {
+		peak = max(peak, v, -v)
 		s.fft[i] = complex(float64(v*s.window[i]), 0)
 	}
 	fft(s.fft)
@@ -790,7 +793,7 @@ func (s *spectrum) analyze(chunk int64) {
 		bands[b] = float32(math.Max(0, math.Min(1, (db+60)/52)))
 	}
 	s.mu.Lock()
-	s.ring[chunk%int64(len(s.ring))] = measured{chunk, bands}
+	s.ring[chunk%int64(len(s.ring))] = measured{chunk: chunk, bands: bands, peak: peak}
 	s.mu.Unlock()
 }
 
