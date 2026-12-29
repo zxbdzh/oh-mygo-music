@@ -69,13 +69,6 @@ func (a *app) animateHint(panel ui.Element, beside ...ui.Element) {
 		target := r
 		size := c.Size().Peek()
 		target = a.intent.clearPath(target, size.Width, f.Now)
-		if a.nowPlaying.Peek() && a.npPane.Peek() == paneLyrics {
-			// 歌词在左侧，当前句占据可用区域中央；放得下时把长预览向右让开。
-			center := (size.Height - playerBarHeight) / 2
-			if r.Y < center+42 && r.Y+r.H > center-42 && r.X < size.Width*0.52 && size.Width-r.W-12 >= size.Width*0.52 {
-				target.X = size.Width - r.W - 12
-			}
-		}
 		// 菜单上下都是其他可点项，横向放得下时把浮层让到菜单外。
 		if len(beside) > 0 {
 			b := beside[0].Bounds()

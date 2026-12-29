@@ -104,6 +104,44 @@ func TestHoverPlayerFrames(t *testing.T) {
 	}
 }
 
+// 播放页悬停底栏小封面时，预览卡曾被挪到右侧盖住封面和标题；它必须留在提示层排好的位置（指针旁）。
+func TestNPHoverCardStaysBesidePointer(t *testing.T) {
+	prev := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	t.Cleanup(func() { i18n.SetLanguage(prev) })
+	a := newTestApp()
+	posts(a)
+	tracks := framesTracks(a)
+	a.pl.Cue(tracks[:3:3])
+	a.pl.SetLyrics(lyrics.Build("[00:00.00]穿过山谷的列车\n[00:10.00]第二句歌词\n[00:20.00]第三句歌词", ""))
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneLyrics)
+	tt := ui.NewTester(a.view, 1400, 700)
+	tt.SetDark(true)
+	settled(tt)
+	// 封面和歌名共用同一个标签，按尺寸只取底栏里 48 宽的封面按钮。
+	var cover ui.Rect
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleButton && n.Bounds.W >= 44 && n.Bounds.W <= 52 && n.Bounds.Y > 600 {
+			cover = n.Bounds
+		}
+	}
+	if cover.W == 0 {
+		t.Fatal("底栏没有小封面按钮")
+	}
+	tt.MoveTo(cover.Center())
+	settled(tt)
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok {
+		t.Fatal("悬停小封面没有显示预览")
+	}
+	// 卡片自带的封面是测试曲目的渐变图；被挪到右侧后这个位置只剩深色背景。
+	x, y := int(tip.Bounds.X+tip.Bounds.W/2), int(tip.Bounds.Y+tip.Bounds.W/2)
+	if px := tt.Image().RGBAAt(x, y); px.R < 100 {
+		t.Fatalf("预览卡没有画在指针旁：(%d,%d) = %v", x, y, px)
+	}
+}
+
 // 悬停进入和离开必须更新常驻叠层，不能停在首次构建时的透明度。
 func TestFadeLayerFollowsHover(t *testing.T) {
 	hot := ui.NewSignal(false)
