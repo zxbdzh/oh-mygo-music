@@ -39,6 +39,8 @@ type Track struct {
 	Artists  []Artist `json:"artists,omitempty"`
 	Album    Album    `json:"album"`
 	Duration int64    `json:"duration"` // milliseconds
+	// 仅为音源明确列出的本曲可用档位，不能用客户端的全局偏好代替。
+	Qualities []string `json:"qualities,omitempty"`
 	// PlayCount is how many times the listener played the track, for a source
 	// that ranks them.
 	PlayCount int `json:"playCount,omitempty"`

@@ -53,7 +53,9 @@ func (a *app) resourceCommentsButton(kind, id, title string) {
 	if id == "" || resourceCommenter(a.library) == nil {
 		return
 	}
-	a.collectionAction(iconComment, T("Comments")).Key("resource-comments").OnClick(func() {
+	button := a.collectionAction(iconComment, T("Comments")).Key("resource-comments")
+	a.commentHint(button, a.library, kind, id)
+	button.OnClick(func() {
 		if a.resourceCommentsOpen.Peek() {
 			a.resourceCommentsOpen.Set(false)
 			return

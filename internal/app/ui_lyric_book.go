@@ -109,7 +109,7 @@ func (a *app) lyricBookPage() {
 						bump(changed)
 					})
 					play := Tf("Play from %s", clock(l.At))
-					ui.ButtonBase().Style(s.Align(s.Center), s.Gap(12), s.Grow(1), s.MinWidth(0)).Label(play).Tooltip(play).OnClick(func() { a.replayLyric(l) }).Children(func() {
+					line := ui.ButtonBase().Style(s.Align(s.Center), s.Gap(12), s.Grow(1), s.MinWidth(0)).Label(play).Tooltip(play).OnClick(func() { a.replayLyric(l) }).Children(func() {
 						if single {
 							a.cover(l.Track.Album.ImageURL, 120, 48, 7)
 						}
@@ -124,6 +124,7 @@ func (a *app) lyricBookPage() {
 						})
 						ui.Text(clock(l.At)).Style(s.TextColor(p.muted), s.FontSize(12))
 					})
+					a.savedLineHint(line, l, play)
 					copyKey := fmt.Sprintf("copy-saved-%p", l)
 					a.doneIconButton(copyKey, iconCopy, 15, p.muted, T("Copy Lyrics")).Tooltip(T("Copy Lyrics")).OnClick(func() {
 						if copyText(l.Text) != nil {

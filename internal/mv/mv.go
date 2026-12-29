@@ -38,6 +38,8 @@ type Binding struct {
 	VideoID     string   `json:"videoId"`
 	Title       string   `json:"title,omitempty"`
 	Uploader    string   `json:"uploader,omitempty"`
+	Thumbnail   string   `json:"thumbnail,omitempty"`
+	DurationMs  int64    `json:"durationMs,omitempty"`
 	OffsetMs    int      `json:"offsetMs,omitempty"`
 	// Auto 表示这条来自自动匹配，不是听众挑的；听众手动选一条就覆盖它。
 	Auto      bool      `json:"auto,omitempty"`

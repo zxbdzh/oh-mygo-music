@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -19,50 +20,167 @@ func hintSurface(radius float32) s.Attr {
 		s.Enter(s.Opacity(0)), ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 90 * time.Millisecond}}))
 }
 
+// 只显示当前窗口确实可用的命令，动态注册失败的全局组合键不作提示。
+func hintKeys(label, key string) {
+	ui.Row().Style(s.Align(s.Center), s.Gap(10)).Children(func() {
+		ui.Text(label).Style(s.FontSize(13), s.FontWeight(500))
+		if key != "" {
+			ui.Text(key).Style(s.FontSize(11), s.FontWeight(600), s.Padding(2, 5), s.Radius(4),
+				s.TextColor(darkPalette.text), s.Background(darkPalette.press), s.BorderWidth(1), s.BorderColor(darkPalette.hairline))
+		}
+	})
+}
+
+func (a *app) registeredHint(action shortcutAction) string {
+	m := a.globalShortcuts
+	if m == nil || m.paused || m.stopped || !m.config.Enabled || !m.config.Bindings[action].Enabled || m.active[action] == nil {
+		return ""
+	}
+	return shortcutDisplay(m.active[action].key)
+}
+
+// 只留上一次的窗口坐标，不跨重建持有控件。两个窗口不共用动效。
+type hintFlow struct {
+	box    ui.Rect
+	closed time.Time
+}
+
+func (a *app) animateHint(panel ui.Element) {
+	c := ui.Current()
+	if c != a.winCtx {
+		return
+	}
+	from := a.previewFlow
+	begin := c.Now()
+	var shown ui.Rect
+	pose := ui.NewSignal(s.Transform{})
+	panel.Style(ui.LivePose(pose.Get))
+	ui.OnCleanup(func() {
+		if shown.W > 0 {
+			a.previewFlow = hintFlow{shown, c.Now()}
+		}
+	})
+	// 只在短距离连续移入时滑动。远距离跳转、跨栏和精简动效都直接落位。
+	ui.OnFrame(func(f ui.Frame) bool {
+		r := panel.LayoutBounds()
+		if r.W <= 0 || r.H <= 0 {
+			return f.Now.Sub(begin) < 100*time.Millisecond
+		}
+		target := r
+		size := c.Size().Peek()
+		if a.nowPlaying.Peek() && a.npPane.Peek() == paneLyrics {
+			// 歌词在左侧，当前句占据可用区域中央；放得下时把长预览向右让开。
+			center := (size.Height - playerBarHeight) / 2
+			if r.Y < center+42 && r.Y+r.H > center-42 && r.X < size.Width*0.52 && size.Width-r.W-12 >= size.Width*0.52 {
+				target.X = size.Width - r.W - 12
+			}
+		}
+		dx, dy := from.box.Center().X-target.Center().X, from.box.Center().Y-target.Center().Y
+		k := float32(0)
+		if !c.Preferences().ReduceMotion && !from.closed.IsZero() && begin.Sub(from.closed) >= 0 && begin.Sub(from.closed) < 210*time.Millisecond && abs32(dx) <= 210 && abs32(dy) <= 110 {
+			k = 1 - clamp01(float32(f.Now.Sub(begin))/float32(145*time.Millisecond))
+			k *= k
+		}
+		scale := 1 + (min(1.12, max(0.86, from.box.W/r.W))-1)*k
+		x := min(max(target.X+dx*k, 4), max(4, size.Width-r.W-4))
+		y := min(max(target.Y+dy*k, 4), max(4, size.Height-r.H-4))
+		shown = ui.Rect{X: x, Y: y, W: r.W, H: r.H}
+		pose.Set(s.Transform{X: x - r.X, Y: y - r.Y, Scale: scale})
+		return k > 0
+	})
+}
+
+// 初次停留先显示动作名。已在同一工具栏上连续查看时，直接切换到完整内容。
+func (a *app) revealHint(panel ui.Element, label string, detail func(ui.Element)) {
+	c := ui.Current()
+	if c == a.winCtx && !a.previewFlow.closed.IsZero() && !c.Now().Before(a.previewFlow.closed) && c.Now().Sub(a.previewFlow.closed) < 210*time.Millisecond {
+		detail(panel)
+		return
+	}
+	expanded := ui.NewSignal(false)
+	ui.OnCleanup(c.After(145*time.Millisecond, func() { expanded.Set(true) }))
+	ui.Show(expanded.Get, func() {
+		box := ui.Box()
+		box.Children(func() { detail(box) })
+	}, func() {
+		ui.Text(label).Style(hintSurface(8), s.Padding(6, 10), s.MaxWidth(300), s.MaxLines(2), s.FontSize(13))
+	})
+}
+
+// 只取已有封面色，未命中时不为了着色额外发请求。
+func (a *app) musicTint(panel ui.Element, url string) {
+	if url == "" || !a.settings.AccentFollowsCover || ui.Current().Preferences().HighContrast {
+		return
+	}
+	for _, px := range []int{120, 96, 400, 600, 80} {
+		if art := a.art.art[sized(url, px)]; art != nil && tintIsColor(art.tint) {
+			tint := darkPalette.subtle.Mix(art.tint, 0.22)
+			panel.Style(s.Background(tint), s.BorderColor(art.tint.Mix(white, 0.4).Alpha(0.42)))
+			if a.glassOn(ui.Current()) {
+				panel.Material(glass.Glass{Tint: tint.Alpha(0.94)})
+			}
+			break
+		}
+	}
+}
+
 // 富提示也走 TooltipBase 的无输入图层，避免与普通提示重叠或抢走滚轮。
 func (a *app) previewPanel(panel ui.Element) {
 	a.npDarkGlass(panel)
 	panel.Style(hintSurface(12), s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(8), s.Padding(12))
+	a.animateHint(panel)
 }
 
 // 内容在提示真正展开时才取，扫过按钮不加载封面。手动切歌的目标与自然连播不一定相同。
 func (a *app) skipHint(button ui.Element, previous bool, label string) {
 	ui.TooltipBase(button, label, func(panel ui.Element) {
-		a.previewPanel(panel)
-		panel.Style(s.Padding(9, 12, 9, 9))
-		ui.Dynamic(func() {
-			a.ps.queueRev.Get()
-			a.ps.track.Get()
-			a.settingsRev.Get()
-			tr, random := a.pl.SkipPreview(previous)
-			if tr == nil || tr.Unavailable || tr.Name == "" {
-				hint := label
-				if random {
-					hint = Tf("%s · %s", label, T("Reshuffle on Song Change"))
-				}
-				ui.Text(hint).Style(s.FontSize(13))
-				return
+		a.revealHint(panel, label, func(panel ui.Element) {
+			a.previewPanel(panel)
+			panel.Style(s.Padding(9, 12, 9, 9))
+			if tr, _ := a.pl.SkipPreview(previous); tr != nil {
+				a.musicTint(panel, tr.Album.ImageURL)
 			}
-			ui.Row().Style(s.Width(244), s.Align(s.Center), s.Gap(11)).Children(func() {
-				a.cover(tr.Album.ImageURL, 120, 56, 8).Style(s.NoShrink(true))
-				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-					ui.Row().Style(s.Align(s.Center), s.FontSize(11), s.TextColor(darkPalette.muted)).Children(func() {
-						ui.Text(label)
-						ui.Spacer()
-						if tr.Duration > 0 {
-							ui.Text(clock(tr.Length())).Style(s.FontFeatures("tnum"))
+			ui.Dynamic(func() {
+				a.ps.queueRev.Get()
+				a.ps.track.Get()
+				a.settingsRev.Get()
+				tr, random := a.pl.SkipPreview(previous)
+				if tr == nil || tr.Unavailable || tr.Name == "" {
+					hint := label
+					if random {
+						hint = Tf("%s · %s", label, T("Reshuffle on Song Change"))
+					}
+					ui.Text(hint).Style(s.FontSize(13))
+					return
+				}
+				ui.Row().Style(s.Width(244), s.Align(s.Center), s.Gap(11)).Children(func() {
+					a.cover(tr.Album.ImageURL, 120, 56, 8).Style(s.NoShrink(true))
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+						ui.Row().Style(s.Align(s.Center), s.FontSize(11), s.TextColor(darkPalette.muted)).Children(func() {
+							ui.Text(label)
+							ui.Spacer()
+							if tr.Duration > 0 {
+								ui.Text(clock(tr.Length())).Style(s.FontFeatures("tnum"))
+							}
+						})
+						ui.Text(tr.Name).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(2))
+						by := tr.ArtistNames()
+						if by == "" || a.inAudiobook() {
+							by = tr.Album.Name
+						}
+						if by != "" {
+							ui.Text(by).Style(s.FontSize(12), s.TextColor(darkPalette.muted), s.SingleLine(true))
 						}
 					})
-					ui.Text(tr.Name).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(2))
-					by := tr.ArtistNames()
-					if by == "" || a.inAudiobook() {
-						by = tr.Album.Name
-					}
-					if by != "" {
-						ui.Text(by).Style(s.FontSize(12), s.TextColor(darkPalette.muted), s.SingleLine(true))
-					}
 				})
 			})
+			action := shortcutNext
+			if previous {
+				action = shortcutPrev
+			}
+			if key := a.registeredHint(action); key != "" {
+				hintKeys(label, key)
+			}
 		})
 	})
 }

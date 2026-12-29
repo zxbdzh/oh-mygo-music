@@ -123,6 +123,7 @@ func (a *app) mvButton(tr *music.Track, video bool) {
 		})
 		return
 	}
+	a.mvHint(button, func() string { return accessLabel })
 	services := c
 	button.Menu(func(menu *ui.Menu) {
 		if binding.Auto {
@@ -254,6 +255,8 @@ func (a *app) bindMV(c mv.Candidate) {
 		VideoID:     c.VideoID,
 		Title:       c.Title,
 		Uploader:    c.Uploader,
+		Thumbnail:   mvThumbnail(c.Thumbnail),
+		DurationMs:  c.Duration.Milliseconds(),
 	})
 	if err != nil {
 		d.bindErr = T("Couldn't save the MV.")

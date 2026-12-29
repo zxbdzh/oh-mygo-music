@@ -128,6 +128,7 @@ func (a *app) stageStyleButton(narrow bool, pick func()) {
 	hot := ui.NewSignal(false)
 	b := a.npStageGlassControl(ui.ButtonBase().Key("stage-style").Style(style.Padding(0, 6), style.Shrink(1), style.Justify(style.Center), style.Gap(3), style.Align(style.Center)).
 		FocusRing(false).Label(T("Stage Style")).Tooltip(T("Stage Style"))).OnHover(hot.Set)
+	a.stageHint(b, func() string { return T("Stage Style") })
 	fg := ui.AnimateColorTo(func() style.Color { return a.npStageControlText(hot) }, ui.Animation{Duration: 120 * time.Millisecond})
 	b.Children(func() {
 		if narrow {

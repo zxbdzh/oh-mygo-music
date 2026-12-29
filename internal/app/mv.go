@@ -571,6 +571,8 @@ func (a *app) autoMatched(epoch uint64, tr music.Track, pick mv.Candidate) {
 		VideoID:     pick.VideoID,
 		Title:       pick.Title,
 		Uploader:    pick.Uploader,
+		Thumbnail:   mvThumbnail(pick.Thumbnail),
+		DurationMs:  pick.Duration.Milliseconds(),
 		Auto:        true,
 	})
 	bump(a.mvRev)

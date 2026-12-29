@@ -35,81 +35,89 @@ func (a *app) hintTrack(tr *music.Track, compact bool) {
 
 func (a *app) queueHint(button ui.Element, title string) {
 	ui.TooltipBase(button, title, func(panel ui.Element) {
-		if a.pl.Current() == nil {
-			return
-		}
-		a.previewPanel(panel)
-		panel.Style(s.Width(278), s.Y(-14))
-		ui.Dynamic(func() {
-			a.ps.queueRev.Get()
-			order, at := a.pl.PlayOrder()
-			queue := a.pl.Queue()
-			if at < 0 || at >= len(order) {
-				ui.Text(title)
+		a.revealHint(panel, title, func(panel ui.Element) {
+			if a.pl.Current() == nil {
 				return
 			}
-			ui.Row().Style(s.Align(s.Center)).Children(func() {
-				ui.Text(title).Style(s.FontSize(13), s.FontWeight(600))
-				ui.Spacer()
-				ui.Textf("%d / %d", at+1, len(order)).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(darkPalette.muted))
+			a.previewPanel(panel)
+			if tr, _ := a.pl.SkipPreview(false); tr != nil {
+				a.musicTint(panel, tr.Album.ImageURL)
+			}
+			panel.Style(s.Width(278), s.Y(-14))
+			ui.Dynamic(func() {
+				a.ps.queueRev.Get()
+				order, at := a.pl.PlayOrder()
+				queue := a.pl.Queue()
+				if at < 0 || at >= len(order) {
+					ui.Text(title)
+					return
+				}
+				ui.Row().Style(s.Align(s.Center)).Children(func() {
+					ui.Text(title).Style(s.FontSize(13), s.FontWeight(600))
+					ui.Spacer()
+					ui.Textf("%d / %d", at+1, len(order)).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(darkPalette.muted))
+				})
+				// 对齐打开后的待播清单，不把循环回到的首曲或尚未返回的电台补歌算成新条目。
+				if at+1 == len(order) {
+					ui.Text(T("End of queue")).Style(s.FontSize(12), s.TextColor(darkPalette.muted))
+				}
+				for _, index := range order[at+1 : min(at+4, len(order))] {
+					a.hintTrack(&queue[index], false)
+				}
 			})
-			// 对齐打开后的待播清单，不把循环回到的首曲或尚未返回的电台补歌算成新条目。
-			if at+1 == len(order) {
-				ui.Text(T("End of queue")).Style(s.FontSize(12), s.TextColor(darkPalette.muted))
-			}
-			for _, index := range order[at+1 : min(at+4, len(order))] {
-				a.hintTrack(&queue[index], false)
-			}
 		})
 	})
 }
 
 func (a *app) lyricsHint(button ui.Element, tr *music.Track) {
 	ui.TooltipBase(button, T("Lyrics"), func(panel ui.Element) {
-		a.previewPanel(panel)
-		panel.Style(s.MaxWidth(320), s.Y(-14), s.Gap(5))
-		tick := ui.NewSignal(0)
-		ui.Dynamic(func() {
-			tick.Get()
-			a.ps.lyricsRev.Get()
-			a.ps.seekRev.Get()
-			a.settingsRev.Get()
-			lines, loaded := a.pl.Lyrics()
-			lines = a.displayedLyrics(tr, lines)
-			if len(lines) == 0 {
-				msg := T("Loading lyrics…")
-				if loaded || a.pl.LyricsFailed() || a.pl.LyricsUnsupported() {
-					msg = a.emptyLyricsLabel(tr)
-				}
-				ui.Text(msg).Style(s.FontSize(13))
-				return
-			}
-			pos := a.lyricPosition()
-			i := lyrics.Index(lines, pos)
-			// 只在换句或长间奏起点刷新；移出提示后不再预约。
-			if a.ps.playing.Get() && i+1 < len(lines) {
-				next := lines[i+1].At
-				if i >= 0 && next-lines[i].End > 4*time.Second && pos < lines[i].End+time.Second {
-					next = lines[i].End + time.Second
-				}
-				scheduleIn(tick, time.Duration(float64(next-pos)/max(0.5, a.pl.Speed()))+20*time.Millisecond)
-			}
-			current := previewLyric(lines, pos)
-			if current != "" {
-				ui.Text(current).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(3))
-				if translation := lines[i].Translation; translation != "" && translation != current {
-					ui.Text(translation).Style(s.FontSize(13), s.TextColor(darkPalette.muted), s.MaxLines(2))
-				}
-			}
-			for _, line := range lines[i+1:] {
-				if strings.TrimSpace(line.Text) != "" && !lyrics.IsCredit(line.Text) {
-					ui.Text(Tf("%s · %s", T("Next line"), line.Text)).Style(s.FontSize(12), s.TextColor(darkPalette.muted), s.MaxLines(2))
+		a.revealHint(panel, T("Lyrics"), func(panel ui.Element) {
+			a.previewPanel(panel)
+			a.musicTint(panel, tr.Album.ImageURL)
+			panel.Style(s.MaxWidth(320), s.Y(-14), s.Gap(5))
+			tick := ui.NewSignal(0)
+			ui.Dynamic(func() {
+				tick.Get()
+				a.ps.lyricsRev.Get()
+				a.ps.seekRev.Get()
+				a.settingsRev.Get()
+				lines, loaded := a.pl.Lyrics()
+				lines = a.displayedLyrics(tr, lines)
+				if len(lines) == 0 {
+					msg := T("Loading lyrics…")
+					if loaded || a.pl.LyricsFailed() || a.pl.LyricsUnsupported() {
+						msg = a.emptyLyricsLabel(tr)
+					}
+					ui.Text(msg).Style(s.FontSize(13))
 					return
 				}
-			}
-			if current == "" {
-				ui.Text(T("Lyrics")).Style(s.FontSize(13))
-			}
+				pos := a.lyricPosition()
+				i := lyrics.Index(lines, pos)
+				// 只在换句或长间奏起点刷新；移出提示后不再预约。
+				if a.ps.playing.Get() && i+1 < len(lines) {
+					next := lines[i+1].At
+					if i >= 0 && next-lines[i].End > 4*time.Second && pos < lines[i].End+time.Second {
+						next = lines[i].End + time.Second
+					}
+					scheduleIn(tick, time.Duration(float64(next-pos)/max(0.5, a.pl.Speed()))+20*time.Millisecond)
+				}
+				current := previewLyric(lines, pos)
+				if current != "" {
+					ui.Text(current).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(3))
+					if translation := lines[i].Translation; translation != "" && translation != current {
+						ui.Text(translation).Style(s.FontSize(13), s.TextColor(darkPalette.muted), s.MaxLines(2))
+					}
+				}
+				for _, line := range lines[i+1:] {
+					if strings.TrimSpace(line.Text) != "" && !lyrics.IsCredit(line.Text) {
+						ui.Text(Tf("%s · %s", T("Next line"), line.Text)).Style(s.FontSize(12), s.TextColor(darkPalette.muted), s.MaxLines(2))
+						return
+					}
+				}
+				if current == "" {
+					ui.Text(T("Lyrics")).Style(s.FontSize(13))
+				}
+			})
 		})
 	})
 }

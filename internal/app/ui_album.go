@@ -277,6 +277,7 @@ func (a *app) albumCard(al *music.Album) {
 		art = got
 		a.flyCard(got, route{page: pageAlbum, id: al.ID}, al.ImageURL)
 	}).Label(al.Name)
+	a.albumHint(card, a.library, *al)
 	card.Children(func() {
 		ui.Text(al.Name).Style(style.FontSize(14), style.FontWeight(600), style.MaxLines(2), style.LineHeight(1.35)).TooltipTruncated()
 		var meta []string

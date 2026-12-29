@@ -193,7 +193,7 @@ func (a *app) crossSearchPage() {
 					a.artistHint(card, lib, ar)
 				}
 				for _, al := range g.res.Albums {
-					a.searchLink(lib, pageAlbum, al.ID, al.Name, al.ImageURL, lib.name(), iconAlbum)
+					a.albumHint(a.searchLink(lib, pageAlbum, al.ID, al.Name, al.ImageURL, lib.name(), iconAlbum), lib, al)
 				}
 				for _, pl := range g.res.Playlists {
 					card := a.searchLink(lib, pagePlaylist, pl.ID, pl.Name, pl.ImageURL, lib.name(), iconPlaylist)

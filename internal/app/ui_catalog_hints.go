@@ -8,34 +8,104 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
+	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 )
 
 // 每个音源只留最近一次预览，账号换代由 forgetPages 清空。与正式页面的请求隔离，
 // 避免悬停失败弹出登录框，或预览占用 loadingPl 让随后点击播放被忽略。
 type catalogHint struct {
-	page     pageKind
-	id       string
+	key      hintKey
+	album    *music.AlbumPage
+	comments *music.CommentPage
+	similar  []music.Track
+	lines    []lyrics.Line
 	artist   *music.ArtistPage
 	playlist *music.Playlist
 	ready    *ui.Signal[bool]
 	until    time.Time
 }
 
-func (a *app) catalogPreview(panel ui.Element, lib *library, key route, draw func(*catalogHint)) {
+type hintKey struct {
+	page    pageKind
+	id      string
+	comment string // 非空时为歌曲或资源评论，与同编号的资料缓存分开。
+}
+
+// 仅读首屏元数据，不复用会触发登录、播放或分页的点击入口。
+func catalogHintData(src music.Source, key hintKey) catalogHint {
+	var result catalogHint
+	switch {
+	case key.comment != "":
+		var page *music.CommentPage
+		var err error
+		if key.comment == "song" {
+			page, err = src.Comments(key.id, 0)
+		} else if reader, ok := src.(music.ResourceCommenter); ok {
+			page, err = reader.CommentsOf(key.comment, key.id, 0)
+		}
+		if err == nil {
+			result.comments = page
+		}
+	case key.page == pageSimilar:
+		if tracks, err := src.Similar(key.id); err == nil {
+			result.similar = similarTracks(tracks, key.id)
+		}
+	case key.page == pageLyricBook:
+		if text, err := src.Lyrics(key.id); err == nil {
+			result.lines = lyrics.FromSource(text)
+		}
+	case key.page == pageAlbum:
+		if d, err := src.Album(key.id); err == nil && d != nil && (d.Album.ID == "" || d.Album.ID == key.id) {
+			result.album = d
+		}
+	case key.page == pageArtist:
+		if d, err := src.Artist(key.id); err == nil && d != nil && (d.Artist.ID == "" || d.Artist.ID == key.id) {
+			result.artist = d
+		}
+	case key.page == pagePlaylist:
+		if d, err := src.Playlist(key.id); err == nil && d != nil && (d.ID == "" || d.ID == key.id) {
+			result.playlist = d
+		}
+	}
+	return result
+}
+
+func (a *app) catalogPreview(panel ui.Element, lib *library, key hintKey, cover string, draw func(*catalogHint)) {
 	a.previewPanel(panel)
+	a.musicTint(panel, cover)
 	panel.Style(s.Width(278))
 	epoch := lib.pageEpoch
 	current := func() bool { return a.libraryCurrent(lib, epoch) }
 	cached := func() *catalogHint {
-		if key.page == pageArtist {
+		switch {
+		case key.comment != "":
+			if cs := a.hintComments(lib, key); cs != nil {
+				if cs.loaded {
+					return &catalogHint{comments: &music.CommentPage{Comments: cs.list, Total: cs.total, More: cs.more}}
+				}
+				if cs.loading {
+					return &catalogHint{}
+				}
+			}
+		case key.page == pageSimilar:
+			if d := lib.similar[key.id]; d != nil && (d.loaded || d.loading) {
+				return &catalogHint{similar: d.tracks}
+			}
+		case key.page == pageAlbum:
+			if d := lib.albums[key.id]; d != nil && (d.album != nil || d.loading) {
+				return &catalogHint{album: d.album}
+			}
+		case key.page == pageArtist:
 			if d := lib.artists[key.id]; d != nil && (d.page != nil || d.loading) {
 				return &catalogHint{artist: d.page}
 			}
-		} else if pl := lib.playlists[key.id]; pl != nil || lib.loadingPl[key.id] {
-			return &catalogHint{playlist: pl}
+		case key.page == pagePlaylist:
+			if pl := lib.playlists[key.id]; pl != nil || lib.loadingPl[key.id] {
+				return &catalogHint{playlist: pl}
+			}
 		}
-		if h := lib.hover; h != nil && h.page == key.page && h.id == key.id && (!h.ready.Peek() || ui.Current().Now().Before(h.until)) {
+		if h := lib.hover; h != nil && h.key == key && (!h.ready.Peek() || ui.Current().Now().Before(h.until)) {
 			return h
 		}
 		return nil
@@ -43,6 +113,11 @@ func (a *app) catalogPreview(panel ui.Element, lib *library, key route, draw fun
 	result := ui.NewSignal(cached())
 	ui.Dynamic(func() {
 		a.pageRev.Get()
+		if key.comment != "" {
+			if cs := a.hintComments(lib, key); cs != nil && cs.rev != nil {
+				cs.rev.Get()
+			}
+		}
 		if !current() {
 			return
 		}
@@ -65,22 +140,15 @@ func (a *app) catalogPreview(panel ui.Element, lib *library, key route, draw fun
 					return
 				}
 				src := lib.src
-				h := &catalogHint{page: key.page, id: key.id, ready: ui.NewSignal(false), until: ui.Current().Now().Add(time.Minute)}
+				h := &catalogHint{key: key, ready: ui.NewSignal(false), until: ui.Current().Now().Add(time.Minute)}
 				lib.hover = h
 				result.Set(h)
 				go func() {
-					var artist *music.ArtistPage
-					var playlist *music.Playlist
-					if key.page == pageArtist {
-						if d, err := src.Artist(key.id); err == nil && d != nil && (d.Artist.ID == "" || d.Artist.ID == key.id) {
-							artist = d
-						}
-					} else if d, err := src.Playlist(key.id); err == nil && d != nil && (d.ID == "" || d.ID == key.id) {
-						playlist = d
-					}
+					data := catalogHintData(src, key)
 					a.post(func() {
 						if current() && lib.hover == h {
-							h.artist, h.playlist = artist, playlist
+							h.artist, h.playlist, h.album, h.comments = data.artist, data.playlist, data.album, data.comments
+							h.similar, h.lines = data.similar, data.lines
 							h.ready.Set(true)
 						}
 					})
@@ -91,6 +159,34 @@ func (a *app) catalogPreview(panel ui.Element, lib *library, key route, draw fun
 			h = &catalogHint{}
 		}
 		draw(h)
+	})
+}
+
+func (a *app) albumHint(anchor ui.Element, lib *library, al music.Album) {
+	if al.ID == "" || !lib.can("album") {
+		return
+	}
+	ui.TooltipBase(anchor, Tf("Go to Album: %s", al.Name), func(panel ui.Element) {
+		a.catalogPreview(panel, lib, hintKey{page: pageAlbum, id: al.ID}, al.ImageURL, func(h *catalogHint) {
+			url, date := al.ImageURL, al.Released
+			var tracks []music.Track
+			if d := h.album; d != nil {
+				if d.Album.ImageURL != "" {
+					url = d.Album.ImageURL
+				}
+				if d.Album.Released != "" {
+					date = d.Album.Released
+				}
+				tracks = d.Tracks
+			}
+			if len(tracks) > 0 {
+				date = strings.TrimSpace(date + "  " + i18n.Songs(len(tracks)))
+			}
+			a.hintHeading(al.Name, url, date, false)
+			for i := range min(3, len(tracks)) {
+				a.hintTrack(&tracks[i], true)
+			}
+		})
 	})
 }
 
@@ -114,14 +210,19 @@ func (a *app) playlistHint(anchor ui.Element, lib *library, pl *music.Playlist) 
 	if pl == nil || lib == nil {
 		return
 	}
-	key := route{page: pagePlaylist, id: pl.ID}
-	if !lib.can("playlist") || len(pl.Tracks) > 0 {
+	key := hintKey{page: pagePlaylist, id: pl.ID}
+	if !lib.can("playlist") || len(pl.Tracks) > 0 || lib.neteaseLikedPlaylist(pl.ID) {
 		key.id = ""
 	}
 	ui.TooltipBase(anchor, pl.Name, func(panel ui.Element) {
-		a.catalogPreview(panel, lib, key, func(h *catalogHint) {
+		a.catalogPreview(panel, lib, key, pl.ImageURL, func(h *catalogHint) {
 			detail := pl
-			if h.playlist != nil {
+			if lib.neteaseLikedPlaylist(pl.ID) {
+				// 悬停不能绕开喜欢缓存调用普通歌单详情。
+				preview := *pl
+				preview.Tracks = lib.likedList
+				detail = &preview
+			} else if h.playlist != nil {
 				detail = h.playlist
 			}
 			count := max(pl.TrackCount, detail.TrackCount, len(detail.Tracks))
@@ -151,11 +252,11 @@ func (a *app) artistHint(anchor ui.Element, lib *library, ar music.Artist) {
 		return
 	}
 	ui.TooltipBase(anchor, ar.Name, func(panel ui.Element) {
-		key := route{page: pageArtist, id: ar.ID}
+		key := hintKey{page: pageArtist, id: ar.ID}
 		if !lib.can("artist") {
 			key.id = ""
 		}
-		a.catalogPreview(panel, lib, key, func(h *catalogHint) {
+		a.catalogPreview(panel, lib, key, ar.ImageURL, func(h *catalogHint) {
 			url, bio := ar.ImageURL, ar.Description
 			var songs []music.Track
 			if d := h.artist; d != nil {

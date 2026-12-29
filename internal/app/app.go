@@ -680,6 +680,7 @@ type app struct {
 	// underTop and underBottom say whether the page has content under its
 	// bars, which show their scroll edges then.
 	underTop, underBottom bool
+	previewFlow           hintFlow
 	barScrub              scrubState
 	npScrub               scrubState
 	backdropCache         backdropCache        // 正在播放页独立背景缓存

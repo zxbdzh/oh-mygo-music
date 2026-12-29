@@ -46,8 +46,13 @@ func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track, label 
 			return
 		}
 		a.previewPanel(panel)
+		a.musicTint(panel, tr.Album.ImageURL)
 		p := darkPalette
-		ui.Text(label).Style(s.FontSize(13), s.FontWeight(600))
+		if key := a.registeredHint(shortcutLike); key != "" && sameTrack(a.pl.Current(), tr) {
+			hintKeys(ui.Untrack(label), key)
+		} else {
+			ui.Text(label).Style(s.FontSize(13), s.FontWeight(600))
+		}
 		ui.Dynamic(func() {
 			a.pageRev.Get()
 			lib.membersRev.Get()

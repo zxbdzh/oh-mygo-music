@@ -50,7 +50,8 @@ func (a *app) artistCredits(tr *music.Track, color, hover style.Color, words []s
 			case links:
 				a.link(tr.Album.Name, color, hover, show, words)
 			case interactive && tr.Album.ID != "" && lib.can("album"):
-				a.link(tr.Album.Name, color, hover, route{page: pageAlbum, src: lib.id, id: tr.Album.ID}, words)
+				link := a.link(tr.Album.Name, color, hover, route{page: pageAlbum, src: lib.id, id: tr.Album.ID}, words)
+				a.albumHint(link, lib, tr.Album)
 			default:
 				a.markedText(tr.Album.Name, words)
 			}

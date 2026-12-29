@@ -352,7 +352,7 @@ func (a *app) relatedResults(tr *music.Track) {
 			a.artistHint(card, lib, *artist)
 		}
 		if album {
-			a.searchLink(lib, pageAlbum, tr.Album.ID, tr.Album.Name, tr.Album.ImageURL, T("Related album"), iconAlbum)
+			a.albumHint(a.searchLink(lib, pageAlbum, tr.Album.ID, tr.Album.Name, tr.Album.ImageURL, T("Related album"), iconAlbum), lib, tr.Album)
 		}
 	})
 }
