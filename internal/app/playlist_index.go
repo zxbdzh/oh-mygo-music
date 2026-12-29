@@ -21,6 +21,8 @@ type playlistMembership struct {
 	Pending       *playlistMembership `json:"pending,omitempty"`
 	Tracks        []music.Track       `json:"tracks,omitempty"`
 	Artwork       bool                `json:"artwork"`
+	Order         string              `json:"order,omitempty"`
+	Edits         map[string]bool     `json:"edits,omitempty"`
 	IDs           map[string]bool
 	Offset, Total int
 	Summary       int // 上次侧栏给出的数量；有些音源不给或与详情统计口径不同。
@@ -178,6 +180,9 @@ func (a *app) syncPlaylistIndex(lib *library) {
 		if pl.Fixed {
 			continue
 		}
+		if row.complete() && lib.orderSource() != nil && row.Order != "" && row.Order != orderKey(&pl) {
+			idx.refresh[pl.ID] = true
+		}
 		if row != nil && row.Total == pl.TrackCount && row.Summary != pl.TrackCount {
 			updated := *row
 			updated.Summary = pl.TrackCount
@@ -216,6 +221,17 @@ func (a *app) confirmPlaylistMembers(lib *library, pid string, ids map[string]bo
 		return
 	}
 	next := *row
+	if lib.orderSource() != nil {
+		// 服务端确认增删不代表返回了插入位置。保留变更，等待云端顺序回包核对。
+		next.Edits = maps.Clone(row.Edits)
+		if next.Edits == nil {
+			next.Edits = make(map[string]bool)
+		}
+		for id := range ids {
+			next.Edits[id] = added
+		}
+		lib.locations.refresh[pid] = true
+	}
 	if row.Pending != nil || lib.locations.refresh[pid] {
 		// 本机操作使暂存偏移失效，禁止旧页覆盖新写入。
 		lib.locations.refresh[pid] = true
@@ -299,7 +315,9 @@ func (a *app) indexPlaylistDetail(lib *library, pl *music.Playlist) {
 				return
 			}
 		}
-		a.saveMembership(lib, pl.ID, membershipPage(lib, nil, pl.Tracks, total, item.TrackCount))
+		row := membershipPage(lib, nil, pl.Tracks, total, item.TrackCount)
+		row.Order = orderKey(&item)
+		a.saveMembership(lib, pl.ID, row)
 		return
 	}
 }
@@ -480,11 +498,26 @@ func (a *app) nextPlaylistCheck(lib *library) {
 	}
 	pager, paged := lib.src.(music.PlaylistPager)
 	paged = paged && lib.can("playlistTracks")
+	version := orderKey(target)
+	ordered := lib.orderSource()
+	useOrder := ordered != nil && before == nil && previous.complete() && previous.hasTracks() && !needsArtworkRepair(lib, previous.Artwork, previous.Tracks)
 	go func() {
 		var row *playlistMembership
 		var err error
 		more := true
 		switch {
+		case useOrder:
+			var tracks []music.Track
+			tracks, err = lib.orderedTracks(ordered, pid, previous.Tracks, false)
+			if err == nil {
+				row = membershipPage(lib, nil, tracks, len(tracks), summary)
+				for id, added := range previous.Edits {
+					if row.IDs[id] != added {
+						row, err = nil, errNoAnswer
+						break
+					}
+				}
+			}
 		case before == nil:
 			var detail *music.Playlist
 			detail, err = answered(lib.src.Playlist(pid))
@@ -502,7 +535,7 @@ func (a *app) nextPlaylistCheck(lib *library) {
 		if row != nil && before != nil && len(row.IDs) == len(before.IDs) {
 			row = nil // 音源重复返回同一页时不能越过未检查的偏移。
 		}
-		if automatic && previous.complete() && previous.hasTracks() && row != nil && !row.complete() && row.Total == summary && row.Total > previous.Total && row.Offset == len(row.Tracks) && more {
+		if ordered == nil && automatic && previous.complete() && previous.hasTracks() && row != nil && !row.complete() && row.Total == summary && row.Total > previous.Total && row.Offset == len(row.Tracks) && more {
 			merged := mergePlaylistGrowth(previous.Tracks, row.Tracks, summary)
 			if merged == nil && before == nil && paged {
 				merged = playlistTailGrowth(pager, pid, previous.Tracks, row.Tracks, summary)
@@ -526,8 +559,9 @@ func (a *app) nextPlaylistCheck(lib *library) {
 				idx.busy = false
 				return
 			}
-			if lib.playlistSummary(pid) != nil && previous == idx.rows[pid] && !(automatic && idx.full[pid]) {
+			if current := lib.playlistSummary(pid); current != nil && orderKey(current) == version && previous == idx.rows[pid] && !(automatic && idx.full[pid]) {
 				if row != nil {
+					row.Order = version
 					delete(idx.refresh, pid)
 					if previous.complete() && !row.complete() {
 						// 只将刷新进度写入候选区，完整后才一次替换旧版。
@@ -541,6 +575,9 @@ func (a *app) nextPlaylistCheck(lib *library) {
 				}
 				if row.complete() {
 					delete(idx.full, pid)
+					if a.library == lib && !idx.opened[pid] {
+						bump(a.pageRev)
+					}
 					delete(lib.plMembers, pid)
 				}
 				if err != nil {

@@ -100,6 +100,9 @@ func (a *app) openIndexedPlaylist(lib *library, id string, play bool) bool {
 		// 只在进入该歌单时修复，不因打开收藏位置而重查所有歌单。
 		idx.refresh[id], idx.full[id] = true, true
 	}
+	if row.complete() && lib.orderSource() != nil && (row.Order != orderKey(lib.playlistSummary(id)) || len(row.Edits) > 0) {
+		idx.refresh[id] = true
+	}
 	if !row.complete() || idx.refresh[id] || row.Pending != nil {
 		if !idx.busy && idx.err == nil {
 			a.checkPlaylistIndex(lib, false)

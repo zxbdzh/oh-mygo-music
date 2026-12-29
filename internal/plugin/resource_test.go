@@ -36,6 +36,24 @@ export function alternatives({id}) { return [{id, source: 'other'}]; }
 	}
 }
 
+// 用真实 JS 桥确认顺序、增量曲目来源与版本，不让插件伪造其他音源。
+func TestPlaylistOrderBridge(t *testing.T) {
+	p := load(t, plain, `
+export function playlists() { return [{id: 'a', orderRevision: 'v2'}]; }
+export function playlistOrder({id, known, liked}) {
+  if (id !== 'a' || known.join(',') !== '2,1' || !liked) throw Error('incorrect arguments');
+  return {ids: ['1', '3', '2'], tracks: [{id: '3', source: 'wrong'}], revision: 'v2'};
+}`)
+	lists, err := p.Playlists()
+	if err != nil || !p.Can("playlistOrder") || len(lists) != 1 || lists[0].OrderRevision != "v2" {
+		t.Fatal("playlist order capability or revision missing")
+	}
+	order, err := p.PlaylistOrder("a", []string{"2", "1"}, true)
+	if err != nil || len(order.IDs) != 3 || order.IDs[1] != "3" || len(order.Tracks) != 1 || order.Tracks[0].Source != "x" || order.Revision != "v2" {
+		t.Fatalf("wrong ordered reply: %+v %v", order, err)
+	}
+}
+
 // 歌手与歌单详情中的推荐歌曲和内嵌歌单都应经提供详情的插件播放。
 func TestResourceSectionSources(t *testing.T) {
 	p := load(t, plain, `const sections = [{tracks:[{id:'one',source:'other'}], playlists:[{tracks:[{id:'two'}]}]}];

@@ -187,6 +187,12 @@ func (a *app) playlistCard(pl *music.Playlist) {
 
 // 详情比首页、侧栏的摘要更准确，只查询本音源、本账号的缓存。
 func (lib *library) playlistCount(pl *music.Playlist) int {
+	if lib.neteaseLikedPlaylist(pl.ID) && lib.likedPaged.loaded {
+		return max(lib.likedPaged.total, len(lib.likedList))
+	}
+	if row := lib.membership(pl.ID); row.complete() {
+		return row.Total
+	}
 	if detail := lib.playlists[pl.ID]; detail != nil {
 		pl = detail
 	}

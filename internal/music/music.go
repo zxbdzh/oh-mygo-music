@@ -76,16 +76,17 @@ func (t *Track) ArtistNames() string {
 func (t *Track) Length() time.Duration { return time.Duration(t.Duration) * time.Millisecond }
 
 type Playlist struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	ImageURL    string  `json:"imageUrl,omitempty"`
-	Description string  `json:"description,omitempty"`
-	Owner       string  `json:"owner,omitempty"`
-	TrackCount  int     `json:"trackCount,omitempty"`
-	Mine        bool    `json:"mine,omitempty"`  // the listener's own
-	Saved       bool    `json:"saved,omitempty"` // saved from someone else
-	Fixed       bool    `json:"fixed,omitempty"` // the listener's, but kept by the source: liked songs, say
-	Tracks      []Track `json:"tracks,omitempty"`
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	ImageURL      string  `json:"imageUrl,omitempty"`
+	Description   string  `json:"description,omitempty"`
+	Owner         string  `json:"owner,omitempty"`
+	TrackCount    int     `json:"trackCount,omitempty"`
+	OrderRevision string  `json:"orderRevision,omitempty"`
+	Mine          bool    `json:"mine,omitempty"`  // the listener's own
+	Saved         bool    `json:"saved,omitempty"` // saved from someone else
+	Fixed         bool    `json:"fixed,omitempty"` // the listener's, but kept by the source: liked songs, say
+	Tracks        []Track `json:"tracks,omitempty"`
 	// Sections 是歌单详情页在曲目之后追加的区块，例如相关歌单。
 	Sections []Section `json:"sections,omitempty"`
 }
@@ -601,6 +602,17 @@ type Source interface {
 	RemoteState() (*RemoteState, error)
 	RemoteDevices() ([]Device, error)
 	RemoteUse(deviceID string) error
+}
+
+// PlaylistOrder 是音源一次读到的完整顺序，Tracks 只包含调用者未缓存的曲目。
+type PlaylistOrder struct {
+	IDs      []string `json:"ids"`
+	Tracks   []Track  `json:"tracks"`
+	Revision string   `json:"revision,omitempty"`
+}
+
+type PlaylistOrderSource interface {
+	PlaylistOrder(id string, known []string, liked bool) (*PlaylistOrder, error)
 }
 
 // PlaylistPager is a source that can load a long playlist's songs a page at a

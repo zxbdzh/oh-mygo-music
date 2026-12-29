@@ -33,7 +33,7 @@ func (a *app) likedScanProgress(lib *library) likedProgress {
 func (a *app) publishLikedScanProgress(lib *library) {
 	p := a.likedScanProgress(lib)
 	a.scanStatus(lib, scanLikes, p.Loaded, p.Total, !p.Running && !p.Paused && p.Err == nil, p.Err)
-	if a.library == lib && a.route.page == pageLiked {
+	if a.library == lib && (a.route.page == pageLiked || !p.Running && lib.likedOrderList() != nil) {
 		bump(a.pageRev)
 	}
 }
@@ -296,20 +296,43 @@ func (a *app) loadLikedRefreshPage(lib *library) {
 	lib.likedFresh = true
 	offset, epoch, who := c.refreshOffset, lib.pageEpoch, lib.listener()
 	rev := lib.likedListRev
+	var ordered music.PlaylistOrderSource
+	var pid, version string
+	oldTracks := lib.likedList
+	if pl := lib.likedOrderList(); pl != nil && offset == 0 && lib.likedPaged.loaded && !lib.likedPaged.more && !c.repairArtwork {
+		ordered, pid, version = lib.orderSource(), pl.ID, orderKey(pl)
+	}
 	go func() {
-		page, err := lib.readLikedPage(offset)
+		var page *music.Page
+		var err error
+		if ordered != nil {
+			var tracks []music.Track
+			tracks, err = lib.orderedTracks(ordered, pid, oldTracks, true)
+			page = &music.Page{Tracks: tracks, Total: len(tracks)}
+		} else {
+			page, err = lib.readLikedPage(offset)
+		}
 		a.post(func() {
 			if a.quitting || !a.libraryCurrent(lib, epoch) || lib.listener() != who {
 				return
 			}
 			lib.likedPaged.loading = false
-			if lib.likedListRev != rev {
+			current := lib.likedOrderList()
+			if lib.likedListRev != rev || ordered != nil && (current == nil || orderKey(current) != version) {
 				a.finishLikedPage(lib, true)
 				return
 			}
 			if err != nil {
 				a.failLikedScan(lib, err, true)
 				return
+			}
+			if ordered != nil {
+				// 云端尚未反映已确认的写入时，不用旧顺序覆盖新收藏，也不盲目补写。
+				if !orderReflectsEdits(page.Tracks, c.refreshOverrides) {
+					a.failLikedScan(lib, errNoAnswer, true)
+					return
+				}
+				c.refreshOverrides = nil
 			}
 			a.sourceResult(lib, "Liked Songs", nil)
 			if page.More && len(page.Tracks) == 0 {
@@ -352,6 +375,7 @@ func (a *app) loadLikedRefreshPage(lib *library) {
 			}
 			a.endRefresh("liked:" + lib.id)
 			c.growthTotal = 0
+			c.repairArtwork = false
 			old := lib.likedList
 			lib.likedList = applyLikedOverrides(old, c.refreshTracks, c.refreshOverrides)
 			lib.likedPaged = paged{loaded: true, total: len(lib.likedList)}

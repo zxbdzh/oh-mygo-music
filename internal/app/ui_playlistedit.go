@@ -190,9 +190,13 @@ func (a *app) loadMine(lib *library) {
 	}()
 }
 
-// 已保存完整曲目时只更新本地视图，未知详情沿用原来的回源路径。
+// 已有完整资料只核对云端顺序，缺少资料的歌单沿用原回源路径。
 func (a *app) finishPlaylistEdit(lib *library, id string, added bool) {
 	if row := lib.membership(id); row.complete() && row.hasTracks() {
+		if lib.orderSource() != nil {
+			lib.locations.opened[id] = true
+			a.checkPlaylistIndex(lib, false)
+		}
 		bump(a.pageRev)
 	} else if added {
 		a.playlistChanged(lib, id)
@@ -654,6 +658,10 @@ func (a *app) moveTrack(lib *library, pid string, tr *music.Track, by int) {
 				a.sourceResult(lib, "Move Playlist Track", nil)
 				if lib.playlists[pid] == pl && sameList(pl.Tracks, moved) {
 					a.indexPlaylistDetail(lib, pl)
+					if lib.orderSource() != nil && lib.membership(pid) != nil {
+						lib.locations.opened[pid], lib.locations.refresh[pid] = true, true
+						a.checkPlaylistIndex(lib, false)
+					}
 				}
 			}
 		})

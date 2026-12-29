@@ -301,7 +301,8 @@ func (a *app) likedChanged(lib *library, tr music.Track, like bool) {
 		delete(lib.likedCache.likedAt, tr.ID)
 	}
 	lib.likedCache.growthTotal = 0
-	if lib.likedCache.refreshPending || lib.likedPaged.more {
+	cloudOrder := lib.likedOrderList() != nil && lib.likedPaged.loaded
+	if cloudOrder || lib.likedCache.refreshPending || lib.likedPaged.more {
 		lib.likedCache.refreshPending = true
 		if lib.likedCache.refreshOverrides == nil {
 			lib.likedCache.refreshOverrides = make(map[string]likedOverride)
@@ -336,8 +337,11 @@ func (a *app) likedChanged(lib *library, tr music.Track, like bool) {
 		lib.likedPaged.total = len(list)
 	}
 	a.saveLikedCache(lib)
+	if cloudOrder && !lib.likedPaged.loading && !lib.likedFresh && !lib.likedCache.scanPaused {
+		a.freshenLiked(lib)
+	}
 	// 心形会先乐观更新，列表只在来源确认后增删。
-	if a.library == lib && a.route.page == pageLiked {
+	if a.library == lib && (a.route.page == pageLiked || cloudOrder) {
 		bump(a.pageRev)
 	}
 	if like {

@@ -167,6 +167,16 @@ func (p *Plugin) PlaylistTracks(id string, offset int) (*music.Page, error) {
 	return &page, nil
 }
 
+// 已知曲目只发送 ID，完整云端顺序和增量资料必须来自同一个插件调用。
+func (p *Plugin) PlaylistOrder(id string, known []string, liked bool) (*music.PlaylistOrder, error) {
+	var order music.PlaylistOrder
+	if err := p.call("playlistOrder", map[string]any{"id": id, "known": known, "liked": liked}, &order); err != nil {
+		return nil, err
+	}
+	p.stamp(order.Tracks)
+	return &order, nil
+}
+
 func (p *Plugin) Album(id string) (*music.AlbumPage, error) {
 	var a music.AlbumPage
 	if err := p.call("album", map[string]string{"id": id}, &a); err != nil {

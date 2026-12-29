@@ -23,6 +23,7 @@ type likedSnapshot struct {
 	More             bool                     `json:"more"`
 	Total            int                      `json:"total"`
 	Fixed            map[string]int           `json:"fixed,omitempty"`
+	Order            string                   `json:"order,omitempty"`
 	NextOffset       int                      `json:"nextOffset,omitempty"`
 	RefreshPending   bool                     `json:"refreshPending,omitempty"`
 	RefreshTracks    []music.Track            `json:"refreshTracks,omitempty"`
@@ -40,6 +41,7 @@ type likedCache struct {
 	tried, reading, requested bool
 	ready, stale              bool
 	fixed                     map[string]int
+	order                     string
 	likedAt                   map[string]time.Time // 仅记录来源确认成功的本机收藏，不用检查时间代替。
 	growthTotal               int                  // 自动检测到的新增总数；手动刷新始终完整读取。
 	waiting                   []string
@@ -49,6 +51,7 @@ type likedCache struct {
 	scanOffset                int
 	scanErr                   error
 	refreshPending            bool
+	repairArtwork             bool
 	refreshTracks             []music.Track
 	refreshOffset             int
 	refreshTotal              int
@@ -81,6 +84,7 @@ func (a *app) checkLikedCounts(lib *library) {
 		return
 	}
 	counts := lib.fixedCounts()
+	defer a.checkLikedOrder(lib)
 	if c.fixed == nil {
 		c.fixed = counts
 		a.saveLikedCache(lib)
@@ -174,6 +178,7 @@ func (a *app) saveLikedCache(lib *library) {
 		More:             lib.likedPaged.more,
 		Total:            lib.likedPaged.total,
 		Fixed:            maps.Clone(c.fixed),
+		Order:            c.order,
 		NextOffset:       c.scanOffset,
 		RefreshPending:   c.refreshPending,
 		RefreshTracks:    c.refreshTracks,
@@ -205,6 +210,9 @@ func (a *app) rememberLikedPage(lib *library, first bool) {
 	if first {
 		lib.likedCache.ready = true
 		lib.likedCache.fixed = lib.fixedCounts()
+	}
+	if pl := lib.likedOrderList(); pl != nil && !lib.likedPaged.more {
+		lib.likedCache.order = orderKey(pl)
 	}
 	a.saveLikedCache(lib)
 }
@@ -260,6 +268,7 @@ func (a *app) restoreLikedCache(lib *library) {
 				lib.likedPaged = paged{loaded: true, more: saved.More, total: saved.Total}
 				lib.likedAt = time.Now()
 				c.ready, c.fixed = true, saved.Fixed
+				c.order = saved.Order
 				c.scanOffset = saved.NextOffset
 				if c.scanOffset == 0 && saved.More {
 					c.scanOffset = len(saved.Tracks) // 兼容没有 offset 的旧缓存。
@@ -275,6 +284,7 @@ func (a *app) restoreLikedCache(lib *library) {
 				if needsArtworkRepair(lib, saved.Artwork, saved.Tracks) || needsArtworkRepair(lib, saved.Artwork, saved.RefreshTracks) {
 					// 先展示旧列表，进入喜欢页时沿用可暂停的刷新流程，成功前不替换旧数据。
 					c.refreshPending, c.refreshTracks = true, nil
+					c.repairArtwork = true
 					c.refreshOffset, c.refreshTotal = 0, 0
 				}
 				a.syncLikedPage(lib, saved.Tracks, nil)
