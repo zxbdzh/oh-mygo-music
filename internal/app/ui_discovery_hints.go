@@ -11,7 +11,7 @@ import (
 )
 
 func (a *app) discoveryHint(anchor ui.Element, title, cover string, draw func(), beside ...ui.Element) {
-	ui.TooltipBase(anchor, title, func(panel ui.Element) {
+	hoverTip(a, anchor, title, func(panel ui.Element) {
 		a.previewPanel(panel, beside...)
 		a.musicTint(panel, cover)
 		panel.Style(s.Width(290), s.Gap(6))
@@ -103,7 +103,7 @@ func (a *app) showHint(anchor ui.Element, lib *library, show *music.Show, episod
 	if show == nil {
 		return
 	}
-	ui.TooltipBase(anchor, show.Name, func(panel ui.Element) {
+	hoverTip(a, anchor, show.Name, func(panel ui.Element) {
 		second := ui.NewMemo(func() time.Duration { return a.ps.pos.Get().Truncate(time.Second) })
 		key := hintKey{page: pageShow, id: show.ID}
 		if episode != nil || !lib.can("show") {

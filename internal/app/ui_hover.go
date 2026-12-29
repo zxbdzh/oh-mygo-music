@@ -68,6 +68,7 @@ func (a *app) animateHint(panel ui.Element, beside ...ui.Element) {
 		}
 		target := r
 		size := c.Size().Peek()
+		target = a.intent.clearPath(target, size.Width, f.Now)
 		if a.nowPlaying.Peek() && a.npPane.Peek() == paneLyrics {
 			// 歌词在左侧，当前句占据可用区域中央；放得下时把长预览向右让开。
 			center := (size.Height - playerBarHeight) / 2
@@ -102,7 +103,7 @@ func (a *app) animateHint(panel ui.Element, beside ...ui.Element) {
 // 初次停留先显示动作名。已在同一工具栏上连续查看时，直接切换到完整内容。
 func (a *app) revealHint(panel ui.Element, label string, detail func(ui.Element)) {
 	c := ui.Current()
-	if c == a.winCtx && !a.previewFlow.closed.IsZero() && !c.Now().Before(a.previewFlow.closed) && c.Now().Sub(a.previewFlow.closed) < 210*time.Millisecond {
+	if a.settings.HintDensity == "rich" || c == a.winCtx && !a.previewFlow.closed.IsZero() && !c.Now().Before(a.previewFlow.closed) && c.Now().Sub(a.previewFlow.closed) < 210*time.Millisecond {
 		detail(panel)
 		return
 	}
@@ -142,7 +143,7 @@ func (a *app) previewPanel(panel ui.Element, beside ...ui.Element) {
 
 // 内容在提示真正展开时才取，扫过按钮不加载封面。手动切歌的目标与自然连播不一定相同。
 func (a *app) skipHint(button ui.Element, previous bool, label string) {
-	ui.TooltipBase(button, label, func(panel ui.Element) {
+	hoverTip(a, button, label, func(panel ui.Element) {
 		a.revealHint(panel, label, func(panel ui.Element) {
 			a.previewPanel(panel)
 			panel.Style(s.Padding(9, 12, 9, 9))
@@ -172,7 +173,7 @@ func (a *app) skipHint(button ui.Element, previous bool, label string) {
 								ui.Text(clock(tr.Length())).Style(s.FontFeatures("tnum"))
 							}
 						})
-						ui.Text(tr.Name).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(2))
+						a.hintTitle(tr.Name, 15)
 						by := tr.ArtistNames()
 						if by == "" || a.inAudiobook() {
 							by = tr.Album.Name

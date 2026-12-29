@@ -109,6 +109,7 @@ func (a *app) updateStageControls(root ui.Element) {
 		return y < a.playingToolsHeight()+16 || y > c.Size().Peek().Height-playerBarHeight-16
 	}
 	root.OnPointerMove(func(x, y float32) {
+		a.intent.move(c, x, y)
 		if !s.active || x == s.x && y == s.y {
 			return
 		}

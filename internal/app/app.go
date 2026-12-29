@@ -681,6 +681,7 @@ type app struct {
 	// bars, which show their scroll edges then.
 	underTop, underBottom bool
 	previewFlow           hintFlow
+	intent                hintIntent
 	barScrub              scrubState
 	npScrub               scrubState
 	backdropCache         backdropCache        // 正在播放页独立背景缓存

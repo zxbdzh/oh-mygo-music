@@ -628,6 +628,9 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 	})
 	list.Key("queue").
 		Style(s.Grow(1), s.MinHeight(0), s.Padding(4, 0, 12, 0), s.Gap(2))
+	scroll := ui.NewScrollState()
+	list.TrackScroll(scroll)
+	a.watchHintScroll(scroll)
 	// 只柔化滚动时被截断的下沿，末行仍能滚到 12px 底部留白之上。
 	list.Mask(ui.Mask{Image: ui.LinearGradient{Angle: 180, From: s.RGB(0, 0, 0), To: s.Transparent, Start: 0.98, End: 1}})
 	if state.shown == 0 && state.topID == 0 {

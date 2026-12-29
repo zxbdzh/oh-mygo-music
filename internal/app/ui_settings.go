@@ -636,6 +636,17 @@ func (a *app) settingsSections(p palette) []settingsSection {
 				a.changed()
 			}).Label(T("Reduce Motion")).Key("reduce-motion")
 		})
+		row(T("Hover previews"), T("Choose how much to show when the pointer rests."), func() {
+			modes := []string{"compact", "", "rich"}
+			at := slices.Index(modes, s.HintDensity)
+			if at < 0 {
+				at = 1
+			}
+			segmented(&at, func(i int) {
+				s.HintDensity = modes[i]
+				a.changed()
+			}, T("Text only"), T("Standard"), T("Rich preview")).Key("hint-density")
+		})
 		settingsHeading(block, T("Playback Display"), iconAlbum)
 		row(T("Accent Color"), T(s.accentPreset().label), func() {
 			ui.Row().Style(mygostyle.Gap(10)).Children(func() {

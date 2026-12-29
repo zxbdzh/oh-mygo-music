@@ -24,7 +24,7 @@ func mvThumbnail(raw string) string {
 }
 
 func (a *app) mvHint(button ui.Element, label func() string) {
-	ui.TooltipBase(button, label, func(panel ui.Element) {
+	hoverTip(a, button, label, func(panel ui.Element) {
 		tr := a.pl.Current()
 		if tr == nil {
 			return
@@ -74,7 +74,7 @@ func (a *app) mvHint(button ui.Element, label func() string) {
 }
 
 func (a *app) stageHint(button ui.Element, label func() string) {
-	ui.TooltipBase(button, label, func(panel ui.Element) {
+	hoverTip(a, button, label, func(panel ui.Element) {
 		if a.pl.Current() == nil {
 			return
 		}
@@ -110,7 +110,7 @@ func (a *app) similarHint(button ui.Element, tr *music.Track, label func() strin
 		return
 	}
 	lib := a.trackLib(tr)
-	ui.TooltipBase(button, label, func(panel ui.Element) {
+	hoverTip(a, button, label, func(panel ui.Element) {
 		a.catalogPreview(panel, lib, hintKey{page: pageSimilar, id: tr.ID}, tr.Album.ImageURL, func(h *catalogHint) {
 			ui.Text(T("Similar Songs")).Style(s.FontSize(14), s.FontWeight(600))
 			for i := range min(3, len(h.similar)) {
@@ -132,7 +132,7 @@ func (a *app) savedLineHint(button ui.Element, line *savedLyric, label string) {
 	if lib == nil {
 		return
 	}
-	ui.TooltipBase(button, label, func(panel ui.Element) {
+	hoverTip(a, button, label, func(panel ui.Element) {
 		if lib.listener() != line.Listener {
 			return
 		}

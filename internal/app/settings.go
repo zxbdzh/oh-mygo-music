@@ -130,6 +130,7 @@ type settings struct {
 	// ReduceMotion 让界面少动：不做跨区移动、弹跳和持续律动。系统要求减少动效时
 	// 始终生效，这里只是多给一个开关；默认关闭，沿用系统的设置。
 	ReduceMotion bool `json:"reduceMotion,omitempty"`
+	HintDensity  string `json:"hintDensity,omitempty"` // 空值沿用标准预览。
 	// 保存显式关闭的值，旧配置缺少此项时仍采用默认开启。
 	CoverBackdrop      bool               `json:"coverBackdrop"`
 	CoverBackdropStyle coverBackdropStyle `json:"coverBackdropStyle"`

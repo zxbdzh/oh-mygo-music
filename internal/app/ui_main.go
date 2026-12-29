@@ -30,6 +30,13 @@ func (a *app) view() {
 	c := ui.Current()
 	a.winCtx = c
 	a.previewFlow = hintFlow{}
+	a.intent = hintIntent{busy: ui.NewSignal(false)}
+	ui.OnCleanup(func() {
+		if a.intent.cancel != nil {
+			a.intent.cancel()
+		}
+	})
+	a.watchHintScroll(a.pageScroll)
 	// 提示条的外观要在第一条出现之前登记。
 	a.toastViewport()
 	a.watchStale()
@@ -628,6 +635,7 @@ func (a *app) sidebar() {
 		return 9
 	}
 	scroll := a.navScroll
+	a.watchHintScroll(scroll)
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.PaddingTop(top), s.PaddingX(sidebarSize(10, 7)), s.PaddingBottom(sidebarSize(10, 6)), s.Gap(sidebarSize(5, 2))).DragWindow().Children(func() {
 		a.sidebarBrand()
 		list := ui.ScrollView().Key(a.id).TrackScroll(scroll).Style(s.Grow(1), s.MinHeight(0), s.Gap(sidebarSize(2, 1)), s.Margin(0, -6), s.Padding(0, 6))

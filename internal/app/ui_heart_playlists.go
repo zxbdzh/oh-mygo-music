@@ -41,7 +41,7 @@ func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track, label 
 			a.openPlaylistPick(lib, "", *tr)
 		})
 	}
-	ui.TooltipBase(b, label, func(panel ui.Element) {
+	hoverTip(a, b, label, func(panel ui.Element) {
 		if lib.signedOut() || lib != a.libOf(lib.id) || ensureSignal(&a.playlistPick.open).Peek() {
 			return
 		}

@@ -34,7 +34,7 @@ func (a *app) hintTrack(tr *music.Track, compact bool) {
 }
 
 func (a *app) queueHint(button ui.Element, title string) {
-	ui.TooltipBase(button, title, func(panel ui.Element) {
+	hoverTip(a, button, title, func(panel ui.Element) {
 		a.revealHint(panel, title, func(panel ui.Element) {
 			if a.pl.Current() == nil {
 				return
@@ -61,7 +61,11 @@ func (a *app) queueHint(button ui.Element, title string) {
 				if at+1 == len(order) {
 					ui.Text(T("End of queue")).Style(s.FontSize(12), s.TextColor(darkPalette.muted))
 				}
-				for _, index := range order[at+1 : min(at+4, len(order))] {
+				limit := 3
+				if a.settings.HintDensity == "rich" {
+					limit = 5
+				}
+				for _, index := range order[at+1 : min(at+1+limit, len(order))] {
 					a.hintTrack(&queue[index], false)
 				}
 			})
@@ -70,7 +74,7 @@ func (a *app) queueHint(button ui.Element, title string) {
 }
 
 func (a *app) lyricsHint(button ui.Element, tr *music.Track) {
-	ui.TooltipBase(button, T("Lyrics"), func(panel ui.Element) {
+	hoverTip(a, button, T("Lyrics"), func(panel ui.Element) {
 		a.revealHint(panel, T("Lyrics"), func(panel ui.Element) {
 			a.previewPanel(panel)
 			a.musicTint(panel, tr.Album.ImageURL)
@@ -142,7 +146,7 @@ func (a *app) lyricsHint(button ui.Element, tr *music.Track) {
 
 func (a *app) qualityHint(button ui.Element, tr *music.Track, stream *music.Stream, lift float32) {
 	title := Tf("Actual quality: %s", a.streamQualityText(stream))
-	ui.TooltipBase(button, title, func(panel ui.Element) {
+	hoverTip(a, button, title, func(panel ui.Element) {
 		a.previewPanel(panel)
 		panel.Style(s.Width(220), s.Y(-lift), s.Gap(6))
 		ui.Text(title).Style(s.FontSize(14), s.FontWeight(600), s.MaxLines(2))
