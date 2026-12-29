@@ -275,8 +275,10 @@ func (a *app) settingsLayout(p palette, body func()) {
 				mygostyle.PaddingRight(func() float32 { return max(24, c.TitleBar().Get().Right+8) }),
 				mygostyle.Gap(12), mygostyle.Align(mygostyle.Center)).DragWindow().Children(func() {
 				toolbarGroup(a.glassOn(c), func() {
-					iconButton(iconBack, 16, p.muted, T("Back")).Key("settings-back").Disabled(len(a.history) == 0).OnClick(a.back)
-					iconButton(iconForward, 16, p.muted, T("Forward")).Key("settings-forward").Disabled(len(a.forward) == 0).OnClick(a.goForward)
+					back := iconButton(iconBack, 16, p.muted, T("Back")).Key("settings-back").Disabled(len(a.history) == 0).OnClick(a.back)
+					forward := iconButton(iconForward, 16, p.muted, T("Forward")).Key("settings-forward").Disabled(len(a.forward) == 0).OnClick(a.goForward)
+					a.historyHint(back, false)
+					a.historyHint(forward, true)
 					iconButton(iconHome, 16, p.text, T("Back to Home")).Tooltip(T("Back to Home")).OnClick(func() { a.open(route{page: pageHome}) })
 				})
 				a.settingsSearch(p)
@@ -386,7 +388,11 @@ func (a *app) settingsSearch(p palette) {
 }
 
 func (a *app) settingsNavItem(sec settingsSection, selected bool) {
-	a.navButton(sec.icon, sec.title, selected).Key(sec.id).OnClick(func() {
+	button := a.navButton(sec.icon, sec.title, selected).Key(sec.id)
+	if sec.id == "playback" {
+		a.effectsHint(button)
+	}
+	button.OnClick(func() {
 		a.endShortcutRecording()
 		a.shortcutEdit.confirm = false
 		a.settingsQuery = ""
@@ -500,10 +506,11 @@ func (a *app) settingsSections(p palette) []settingsSection {
 			})
 		})
 		row(T("Even Out Loudness"), T("Adjust each song's volume by what its plugin measured of it, for them to sound as loud as each other"), func() {
-			switchSetting(&s.Normalize, "", func() {
+			normalize := switchSetting(&s.Normalize, "", func() {
 				a.setPlayerVolume(a.volume)
 				a.changed()
 			}).Label(T("Even Out Loudness")).Key("normalize")
+			a.effectsHint(normalize)
 		})
 	}
 	lyricScript := func(row settingsRow) {

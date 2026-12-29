@@ -259,12 +259,12 @@ func (a *app) sleepTimerControl(kind string, color style.Color, dark, centerAnch
 	tick := a.sleepTimerTick()
 	active := a.sleep.active
 	accent := a.pal.accent
-	status := a.sleepStatusText()
 	var button ui.Element
 	if !active {
 		button = iconButton(iconSleepTimer, 16, color, T("Sleep Timer")).Key("sleep-timer").Tooltip(T("Sleep Timer"))
 	} else {
-		button = pressGlass(ui.ButtonBase(), 999).Key("sleep-timer").Style(style.Height(28), style.Padding(0, 9, 0, 9), style.Gap(5), style.Radius(999), style.Align(style.Center), style.TextColor(accent)).Label(T("Sleep Timer")).Tooltip(status)
+		button = pressGlass(ui.ButtonBase(), 999).Key("sleep-timer").Style(style.Height(28), style.Padding(0, 9, 0, 9), style.Gap(5), style.Radius(999), style.Align(style.Center), style.TextColor(accent)).Label(T("Sleep Timer"))
+		a.sleepHint(button, tick)
 		bg := accent.Alpha(0.14)
 		button.Style(style.Background(bg), style.Hover(style.Background(accent.Alpha(0.22))), ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
 		button.Style(style.Pressed(style.Scale(0.94)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))

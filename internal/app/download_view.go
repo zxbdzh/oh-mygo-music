@@ -19,9 +19,7 @@ type downloadGroup struct {
 	tasks    []*downloadTask
 }
 
-// 只刷新进度这一小块，避免传输时重建整个侧栏、打断焦点。
-func (a *app) downloadIndicator() {
-	a.tasksRev.Get()
+func (a *app) downloadStatus() string {
 	value := ""
 	if d := a.downloads.active; d != nil {
 		if d.card.progress != nil {
@@ -40,14 +38,21 @@ func (a *app) downloadIndicator() {
 			}
 		}
 	}
-	if value != "" {
-		ui.ButtonBase().Label(T("Downloads")+" · "+value).OnClick(func() { a.open(route{page: pageDownloads}) }).
+	return value
+}
+
+// 更新进度而不卸载按钮，避免下载时悬停计时反复归零。
+func (a *app) downloadIndicator() {
+	value := ui.NewMemo(func() string { a.tasksRev.Get(); return a.downloadStatus() })
+	ui.Show(func() bool { return value.Get() != "" }, func() {
+		button := ui.ButtonBase().Label(func() string { return T("Downloads") + " · " + value.Get() }).OnClick(func() { a.open(route{page: pageDownloads}) }).
 			Style(s.Height(26), s.Align(s.Center), s.Gap(6), s.Radius(6), s.PaddingX(8), s.Hover(s.Background(a.pal.hover))).Children(func() {
 			ui.Text(T("Downloads")).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.SingleLine(true))
 			ui.Spacer()
-			ui.Text(value).Style(s.FontSize(12), s.TextColor(a.pal.accent), s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
+			ui.Text(value.Get).Style(s.FontSize(12), s.TextColor(a.pal.accent), s.MinWidth(0), s.Shrink(1), s.SingleLine(true)).TooltipTruncated()
 		})
-	}
+		a.downloadHint(button)
+	})
 }
 
 func (a *app) downloadBatchName() string {

@@ -357,6 +357,22 @@ type downloadAttempt struct {
 	cancel context.CancelFunc
 	mu     sync.Mutex // 取消与最终发布按获取同一把锁的顺序生效。
 	saved  bool
+	// 进度回调在主线程写入，重试会分配新 attempt，不能沿用旧传输速率。
+	rate      int64
+	rateAt    time.Time
+	rateBytes int64
+}
+
+// 只在当前 attempt 的主线程回调里计算速度。过短的采样间隔会把首个缓冲块误算成峰值。
+func (at *downloadAttempt) sampleRate(written int64, now time.Time) {
+	if at.rateAt.IsZero() || written < at.rateBytes {
+		at.rate = 0
+	} else if elapsed := now.Sub(at.rateAt); elapsed < 500*time.Millisecond {
+		return
+	} else {
+		at.rate = int64(float64(written-at.rateBytes) / elapsed.Seconds())
+	}
+	at.rateAt, at.rateBytes = now, written
 }
 
 func (at *downloadAttempt) stop() bool {
@@ -664,11 +680,13 @@ func (a *app) writeDownload(at *downloadAttempt, d *downloadTask, generation uin
 			return
 		}
 		last = time.Now()
+		sampled := last
 		a.post(func() {
 			if a.downloads.attempt != at {
 				return
 			}
 			// update 会立即通知侧栏和列表，先写入这一帧对应的进度。
+			at.sampleRate(written, sampled)
 			d.card.progress = nil
 			status := T("Downloading (size unknown)…")
 			if total > 0 {
@@ -877,6 +895,7 @@ func (a *app) startNextDownload() {
 		}
 		card.waiting = false
 		card.status = T("Downloading…")
+		card.progress = nil
 		deleteGeneration := card.generation
 		lib, status, guide := a.downloadLibrary(d)
 		if status != "" {

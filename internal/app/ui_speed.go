@@ -55,12 +55,13 @@ func (a *app) speedButton(kind string, color s.Color, dark, centerAnchor bool) {
 	active := math.Abs(speed-1) > 0.001
 	var button ui.Element
 	if !active {
-		button = pressGlass(ui.ButtonBase(), 999).Key("speed").Style(s.Height(28), s.Padding(0, 8, 0, 8), s.Radius(999), s.TextColor(color)).Label(T("Playback speed")).Tooltip(T("Playback speed"))
+		button = pressGlass(ui.ButtonBase(), 999).Key("speed").Style(s.Height(28), s.Padding(0, 8, 0, 8), s.Radius(999), s.TextColor(color)).Label(T("Playback speed"))
 	} else {
-		button = pressGlass(ui.ButtonBase(), 999).Key("speed").Style(s.Height(28), s.Padding(0, 8, 0, 8), s.Radius(999), s.TextColor(a.pal.accent)).Label(T("Playback speed")).Tooltip(speedText(speed))
+		button = pressGlass(ui.ButtonBase(), 999).Key("speed").Style(s.Height(28), s.Padding(0, 8, 0, 8), s.Radius(999), s.TextColor(a.pal.accent)).Label(T("Playback speed"))
 		bg := a.pal.accent.Alpha(0.14)
 		button.Style(s.Background(bg), s.Hover(s.Background(a.pal.accent.Alpha(0.22))), ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
 	}
+	a.speedHint(button)
 	button.Children(func() {
 		ui.Text(speedText(speed)).Style(s.FontSize(11.5), s.FontWeight(650), s.FontFeatures("tnum"), s.SingleLine(true))
 	})

@@ -20,8 +20,9 @@ type sourceRequest struct {
 }
 
 type sourceHealth struct {
-	last    sourceRequest
-	failure sourceRequest
+	last      sourceRequest
+	failure   sourceRequest
+	accountAt time.Time
 }
 
 func (h *sourceHealth) record(operation string, err error, at time.Time) {
@@ -42,6 +43,9 @@ func (h *sourceHealth) record(operation string, err error, at time.Time) {
 	} else if h.failure.operation == operation || h.failure.operation == "Account" && (operation == "Sign In" || operation == "Sign Out") {
 		// 登录或退出成功也能确认账号状态，其他操作的故障仍需各自重试。
 		h.failure = sourceRequest{}
+	}
+	if err == nil && (operation == "Account" || operation == "Sign In" || operation == "Sign Out") {
+		h.accountAt = at
 	}
 	h.last = r
 }

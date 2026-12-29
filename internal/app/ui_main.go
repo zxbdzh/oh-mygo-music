@@ -29,6 +29,7 @@ func navWidth(w float32) float32 {
 func (a *app) view() {
 	c := ui.Current()
 	a.winCtx = c
+	a.previewFlow = hintFlow{}
 	// 提示条的外观要在第一条出现之前登记。
 	a.toastViewport()
 	a.watchStale()
@@ -700,16 +701,18 @@ func (a *app) sidebar() {
 				}}, 0)
 			})
 			// 空闲时工具共用一行，下载中的进度独立显示，不能压掉歌单或缩窄命中区。
-			ui.Dynamic(a.downloadIndicator)
+			a.downloadIndicator()
 			ui.Row().Style(s.Align(s.Center)).Children(func() {
-				tool := func(icon *ui.SVG, label string, selected bool, open func()) {
+				tool := func(icon *ui.SVG, label string, selected bool, open func()) ui.Element {
 					b := iconButton(icon, 16, p.muted, label).Tooltip(label).OnClick(open)
 					b.Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(34), s.Radius(7))
 					if selected {
 						b.Style(s.Background(p.selectedTint()), s.TextColor(p.text))
 					}
+					return b
 				}
-				tool(iconDownload, T("Downloads"), a.route.page == pageDownloads, func() { a.open(route{page: pageDownloads}) })
+				download := tool(iconDownload, T("Downloads"), a.route.page == pageDownloads, func() { a.open(route{page: pageDownloads}) })
+				a.downloadHint(download)
 				tool(iconVideoProjects, T("Video Projects"), a.route.page == pageVideoWorks, func() { a.open(route{page: pageVideoWorks}) })
 				tool(iconPlug, T("Plugins"), false, func() { a.open(route{page: pagePlugins}) })
 				tool(iconAddSource, T("Add Source"), false, func() { a.open(route{page: pagePlugins, id: communityTab}) })
@@ -973,6 +976,7 @@ func (a *app) pageTop() {
 					{iconForward, T("Forward"), len(a.forward) == 0, a.goForward},
 				} {
 					b := iconButton(action.icon, 16, p.text, action.label).Disabled(action.disabled).OnClick(action.click)
+					a.historyHint(b, action.icon == iconForward)
 					if action.disabled {
 						b.Style(s.Opacity(0.3))
 					}
@@ -986,9 +990,10 @@ func (a *app) pageTop() {
 		ui.Spacer()
 		toolbarGroup(glassy, func() {
 			a.recognitionEntry()
-			iconButton(iconListeningStats, 16, p.muted, T("Listening Stats")).Tooltip(T("Listening Stats")).OnClick(func() {
+			stats := iconButton(iconListeningStats, 16, p.muted, T("Listening Stats")).Tooltip(T("Listening Stats")).OnClick(func() {
 				a.open(route{page: pagePlayStats})
 			})
+			a.todayHint(stats)
 			mode, icon := "light", iconSun
 			if !p.dark {
 				mode, icon = "dark", iconSleep
@@ -1428,6 +1433,7 @@ func (a *app) sourceSwitcher() {
 	// 只有一个音源时也保持可点：点开只看到带勾的那一行，不做成一眼像坏了的禁用态。
 	b := pressGlass(sel.Trigger, 7).Key("source").Label(T("Switch Music Source")).
 		Style(s.Height(sidebarSize(34, 30)), s.NoShrink(true), s.PaddingX(sidebarSize(10, 7)), s.Gap(sidebarSize(10, 7)), s.Radius(7), s.Align(s.Center))
+	a.accountHint(b, a.library, T("Switch Music Source"))
 	if len(a.libs) > 1 {
 		b.Style(s.BorderWidth(1), s.BorderColor(p.hairline), s.Hover(s.Background(p.hover)), s.Pressed(s.Scale(0.987)), roundBtnTransition)
 	}

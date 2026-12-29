@@ -352,7 +352,8 @@ func (a *app) accountRow() {
 			})
 		case lib.can("signIn"):
 			label := Tf("Sign in to %s", lib.name())
-			iconButton(iconUser, 16, p.muted, label).Tooltip(label).OnClick(func() { a.promptSignIn(lib) })
+			b := iconButton(iconUser, 16, p.muted, label).OnClick(func() { a.promptSignIn(lib) })
+			a.accountHint(b, lib, label)
 		}
 		return
 	}
@@ -367,6 +368,7 @@ func (a *app) accountRow() {
 		a.avatar(acc.ImageURL, 28, p.press)
 	})
 	b.OnClick(func() { a.accountOpen.Set(!a.accountOpen.Peek()) })
+	a.accountHint(b, lib, acc.Name)
 	a.accountMenu(b)
 }
 
