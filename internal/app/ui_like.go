@@ -87,7 +87,9 @@ func (a *app) askLiked(lib *library, ids []string) {
 		versions[id] = lib.likeVersions[id]
 	}
 	go func() {
+		started := time.Now()
 		liked, err := lib.src.IsLiked(ask)
+		traceCollection(lib, "hearts", "plugin", 0, len(ask), started, err == nil)
 		a.post(func() {
 			defer bump(a.likesRev)
 			// Forgotten meanwhile, as the listener signed out, it's asked anew;

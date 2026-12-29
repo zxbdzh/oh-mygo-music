@@ -38,6 +38,10 @@ func (a *app) queuePlaylist(lib *library, id string) {
 		a.pl.EnqueueAll(tracks)
 		a.say(Tf("Added %s to queue", i18n.Songs(len(tracks))))
 	}
+	if lib.neteaseLikedPlaylist(id) && lib.likedComplete() {
+		finish(slices.Clone(lib.likedList), nil)
+		return
+	}
 	pl := lib.playlists[id]
 	if pl != nil && (!paged || pl.TrackCount <= len(pl.Tracks)) {
 		finish(pl.Tracks, nil)

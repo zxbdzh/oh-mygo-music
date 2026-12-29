@@ -366,6 +366,9 @@ func (a *app) open(r route) {
 	if r.src == "" {
 		r.src = a.route.src
 	}
+	if r.page == pagePlaylist {
+		r = a.libOf(r.src).collectionRoute(r)
+	}
 	if r == a.route {
 		return
 	}
@@ -409,6 +412,7 @@ func (a *app) show(r route) {
 		r = route{page: pageHome, src: a.library.id}
 		lib = a.library
 	}
+	r = lib.collectionRoute(r)
 	if a.route.page == pageLyricCenter && r != a.route {
 		a.lyricBatch.stop()
 		if a.lyricMatch != nil && a.lyricMatch.center != nil {
@@ -518,6 +522,8 @@ func (a *app) load(r route) {
 			a.startLikedScan(lib)
 		} else if !lib.likedCache.ready || lib.likedCache.stale {
 			a.freshenLiked(lib)
+		} else {
+			traceCollection(lib, "liked.page", "memory", 0, len(lib.likedList), time.Now(), true)
 		}
 	case pageSavedAlbums:
 		if !lib.savedAlbumsPaged.loaded || time.Since(lib.savedAlbumsAt) > listsFresh {
@@ -1213,6 +1219,10 @@ const listsFresh = 30 * time.Second
 // loadPlaylist loads a playlist's page, and plays it once it has, if thenPlay.
 // Loaded a while ago, it shows as it was while it's asked for anew.
 func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
+	if thenPlay && lib.neteaseLikedPlaylist(id) && lib.likedComplete() {
+		a.playQueueFromRoute(route{page: pageLiked, src: lib.id}, T("Liked Songs"), lib.likedList, firstPlayable(lib.likedList))
+		return
+	}
 	if a.openIndexedPlaylist(lib, id, thenPlay) {
 		return
 	}

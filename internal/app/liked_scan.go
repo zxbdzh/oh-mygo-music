@@ -128,7 +128,7 @@ func (a *app) loadLikedPageRequest(lib *library) {
 	}
 	epoch, who := lib.pageEpoch, lib.listener()
 	go func() {
-		page, err := answered(lib.src.Liked(offset))
+		page, err := lib.readLikedPage(offset)
 		a.post(func() {
 			if a.quitting || !a.libraryCurrent(lib, epoch) || lib.listener() != who {
 				return
@@ -297,7 +297,7 @@ func (a *app) loadLikedRefreshPage(lib *library) {
 	offset, epoch, who := c.refreshOffset, lib.pageEpoch, lib.listener()
 	rev := lib.likedListRev
 	go func() {
-		page, err := answered(lib.src.Liked(offset))
+		page, err := lib.readLikedPage(offset)
 		a.post(func() {
 			if a.quitting || !a.libraryCurrent(lib, epoch) || lib.listener() != who {
 				return

@@ -76,6 +76,7 @@ func (a *app) openIndexedPlaylist(lib *library, id string, play bool) bool {
 	if lib.listener() == "" || lib.signedOut() || lib.accountUnknown() || lib.playlistSummary(id) == nil || !lib.can("playlist") {
 		return false
 	}
+	started := time.Now()
 	idx := a.preparePlaylistIndex(lib)
 	idx.opened[id] = true
 	row := idx.rows[id]
@@ -94,6 +95,7 @@ func (a *app) openIndexedPlaylist(lib *library, id string, play bool) bool {
 	if lib.playlists[id] == nil {
 		a.showIndexedPlaylist(lib, id, row)
 	}
+	traceCollection(lib, "playlist.page", "memory", 0, len(row.Tracks), started, true)
 	if !row.complete() || idx.refresh[id] || row.Pending != nil {
 		if !idx.busy && idx.err == nil {
 			a.checkPlaylistIndex(lib, false)

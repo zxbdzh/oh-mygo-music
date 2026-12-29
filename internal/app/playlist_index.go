@@ -125,6 +125,7 @@ func (a *app) preparePlaylistIndex(lib *library) *playlistIndex {
 	}
 	idx.loading = true
 	prev := a.playlistWriting
+	started := time.Now()
 	go func() {
 		if prev != nil {
 			<-prev
@@ -145,6 +146,7 @@ func (a *app) preparePlaylistIndex(lib *library) *playlistIndex {
 				return
 			}
 			idx.loading = false
+			traceCollection(lib, "playlist.index", "disk", 0, len(rows), started, true)
 			for pid, row := range rows {
 				// 本机读取期间已经返回的详情、增删或删除结果优先。
 				if _, changed := idx.rows[pid]; !changed {
@@ -411,9 +413,13 @@ func (a *app) checkPlaylistIndex(lib *library, force bool) {
 			}
 		}
 	}
+	started := time.Now()
 	idx.busy = true
 	idx.failed, idx.err = make(map[string]bool), nil
 	a.nextPlaylistCheck(lib)
+	if !idx.busy && !force && len(idx.failed) == 0 && !a.scanPaused(lib, scanPlaylists) {
+		traceCollection(lib, "playlist.index", "memory", 0, len(idx.rows), started, true)
+	}
 }
 
 func (a *app) nextPlaylistCheck(lib *library) {

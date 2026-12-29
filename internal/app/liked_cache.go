@@ -192,6 +192,7 @@ func (a *app) restoreLikedCache(lib *library) {
 	c.tried, c.reading = true, true
 	who, epoch, rev := lib.listener(), lib.pageEpoch, lib.likedListRev
 	prev := a.playlistWriting
+	started := time.Now()
 	go func() {
 		if prev != nil {
 			<-prev
@@ -219,6 +220,7 @@ func (a *app) restoreLikedCache(lib *library) {
 				return
 			}
 			c.reading = false
+			traceCollection(lib, "liked.page", "disk", 0, len(saved.Tracks), started, ok && lib.likedListRev == rev && !lib.likedPaged.loaded)
 			if a.scanPaused(lib, scanLikes) {
 				c.scanPaused = true
 			}
