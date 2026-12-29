@@ -242,6 +242,12 @@ func (s *settings) themesWith(light, dark accentColors, onReading bool, tint flo
 	l.Selection = lp.accent.Alpha(0.3)
 	applyPalette(d, dp)
 	d.Selection = dp.accent.Alpha(0.3)
+	switch s.HintTiming {
+	case "fast":
+		l.TooltipDelay, d.TooltipDelay = 160*time.Millisecond, 160*time.Millisecond
+	case "slow":
+		l.TooltipDelay, d.TooltipDelay = 560*time.Millisecond, 560*time.Millisecond
+	}
 	return l, d
 }
 
@@ -328,7 +334,8 @@ func (a *app) followAccent(c *ui.Context) func() {
 		a.windowAccent = ui.Untrack(func() style.Color { return c.Theme().Accent })
 	}
 	ui.Watch(func() accentFrame {
-		return accentFrame{light.accent.Get(), light.ink.Get(), dark.accent.Get(), dark.ink.Get(), tint.Get()}
+		a.settingsRev.Get()
+		return accentFrame{light.accent.Get(), light.ink.Get(), dark.accent.Get(), dark.ink.Get(), tint.Get(), a.settings.HintTiming}
 	}, func(accentFrame, accentFrame) { push() })
 	push()
 	return push
@@ -338,6 +345,7 @@ func (a *app) followAccent(c *ui.Context) func() {
 type accentFrame struct {
 	light, lightInk, dark, darkInk style.Color
 	tint                           float32
+	hintTiming                     string
 }
 
 // themeAccent 返回窗口主题此刻的强调色，供需要字面颜色的地方混色。

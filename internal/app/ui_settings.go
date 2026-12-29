@@ -647,6 +647,17 @@ func (a *app) settingsSections(p palette) []settingsSection {
 				a.changed()
 			}, T("Text only"), T("Standard"), T("Rich preview")).Key("hint-density")
 		})
+		row(T("Hover delay"), T("Wait before showing a preview. Keyboard focus stays immediate."), func() {
+			modes := []string{"fast", "", "slow"}
+			at := slices.Index(modes, s.HintTiming)
+			if at < 0 {
+				at = 1
+			}
+			segmented(&at, func(i int) {
+				s.HintTiming = modes[i]
+				a.changed()
+			}, T("Fast · 160 ms"), T("Standard · 280 ms"), T("Slow · 560 ms")).Key("hint-delay")
+		})
 		settingsHeading(block, T("Playback Display"), iconAlbum)
 		row(T("Accent Color"), T(s.accentPreset().label), func() {
 			ui.Row().Style(mygostyle.Gap(10)).Children(func() {

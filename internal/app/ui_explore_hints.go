@@ -46,29 +46,32 @@ func (a *app) listeningHint(lib *library, tr *music.Track) {
 	hintLine(pluralPlays(v.plays) + "  ·  " + formatListenDuration(v.ms))
 }
 
-func (a *app) albumListening(lib *library, tracks []music.Track) {
+func (a *app) albumSamples(lib *library, tracks []music.Track) []music.Track {
 	if a.settings.PlayStatsOff || a.listenTotals == nil || len(tracks) == 0 {
-		return
+		return tracks
 	}
 	heard := 0
-	var unplayed []string
+	var unplayed []music.Track
 	for _, tr := range tracks {
 		if tr.ID == "" || tr.Source != "" && tr.Source != lib.id {
-			return
+			return tracks
 		}
 		if a.listenTotals[trackKey{lib.id, tr.ID}].plays > 0 {
 			heard++
-		} else if len(unplayed) < 2 {
-			unplayed = append(unplayed, tr.Name)
+		} else if len(unplayed) < 3 {
+			unplayed = append(unplayed, tr)
 		}
 	}
 	hintLine(Tf("Heard here: %d / %d", heard, len(tracks)))
 	ui.Box().Style(s.Height(3), s.Radius(2), s.Background(white.Alpha(.16))).Children(func() {
 		ui.Box().Style(s.Width(s.Percent(100*float32(heard)/float32(len(tracks)))), s.Height(3), s.Radius(2), s.Background(white))
 	})
-	for _, name := range unplayed {
-		ui.Text(Tf("Not heard here: %s", name)).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(darkPalette.muted))
+	// 已经听过一部分时，曲目区直接列还没听的歌，不再重复两遍歌名。
+	if heard > 0 && len(unplayed) > 0 {
+		hintLine(T("Not heard here"))
+		return unplayed
 	}
+	return tracks
 }
 
 // 复用同一音源中明确署名的合作曲目，不能仅凭两个名字的子串重合。

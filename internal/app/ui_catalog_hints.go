@@ -215,7 +215,7 @@ func (a *app) albumHint(anchor ui.Element, lib *library, al music.Album) {
 				})
 			})
 			a.albumTimeline(release)
-			a.albumListening(lib, tracks)
+			tracks = a.albumSamples(lib, tracks)
 			for i := range min(3, len(tracks)) {
 				a.hintTrack(&tracks[i], true)
 			}

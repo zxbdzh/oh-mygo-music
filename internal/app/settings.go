@@ -131,6 +131,7 @@ type settings struct {
 	// 始终生效，这里只是多给一个开关；默认关闭，沿用系统的设置。
 	ReduceMotion bool `json:"reduceMotion,omitempty"`
 	HintDensity  string `json:"hintDensity,omitempty"` // 空值沿用标准预览。
+	HintTiming   string `json:"hintTiming,omitempty"`
 	// 保存显式关闭的值，旧配置缺少此项时仍采用默认开启。
 	CoverBackdrop      bool               `json:"coverBackdrop"`
 	CoverBackdropStyle coverBackdropStyle `json:"coverBackdropStyle"`
