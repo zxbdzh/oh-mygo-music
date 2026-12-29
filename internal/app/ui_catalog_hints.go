@@ -199,15 +199,15 @@ func (a *app) albumHint(anchor ui.Element, lib *library, al music.Album) {
 				date = strings.TrimSpace(date + "  " + i18n.Songs(len(tracks)))
 			}
 			ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
-				ui.Box().Style(s.Width(88), s.Height(58), s.NoShrink(true)).Children(func() {
-					disc := ui.Box().Style(s.Position(s.Absolute), s.Width(58), s.Height(58))
+				ui.Box().Style(s.Width(116), s.Height(80), s.NoShrink(true)).Children(func() {
+					disc := ui.Box().Style(s.Position(s.Absolute), s.Width(80), s.Height(80))
 					if !ui.Current().Preferences().ReduceMotion {
-						disc.Style(s.Enter(s.X(-30)), ui.Animate(&ui.Transition{Pose: true, Animation: contentEase}))
+						disc.Style(s.Enter(s.X(-36)), ui.Animate(&ui.Transition{Pose: true, Animation: contentEase}))
 					}
 					disc.Children(func() {
-						a.spinningRecord(url, func() float32 { return 1 }).Style(s.Position(s.Absolute), s.Top(2), s.Left(34), s.Width(54), s.Height(54))
+						a.spinningRecord(url, func() float32 { return 1 }).Style(s.Position(s.Absolute), s.Top(1), s.Left(38), s.Width(78), s.Height(78))
 					})
-					a.coverWith(url, 96, 58, 5, iconAlbum)
+					a.coverWith(url, 96, 64, 5, iconAlbum).Style(s.MarginTop(8))
 				})
 				ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(3)).Children(func() {
 					a.hintTitle(al.Name, 15)
@@ -272,7 +272,7 @@ func (a *app) playlistHint(anchor ui.Element, lib *library, pl *music.Playlist) 
 			if url == "" {
 				url = pl.ImageURL
 			}
-			a.hintHeading(pl.Name, url, note, false)
+			a.playlistStack(pl.Name, url, note, detail.Tracks)
 			for i := range min(3, len(detail.Tracks)) {
 				a.hintTrack(&detail.Tracks[i], false)
 			}

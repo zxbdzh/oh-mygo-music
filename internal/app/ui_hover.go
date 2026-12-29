@@ -96,7 +96,8 @@ func (a *app) animateHint(panel ui.Element, beside ...ui.Element) {
 		y := min(max(target.Y+dy*k, 4), max(4, size.Height-r.H-4))
 		shown = ui.Rect{X: x, Y: y, W: r.W, H: r.H}
 		pose.Set(s.Transform{X: x - r.X, Y: y - r.Y, Scale: scale})
-		return k > 0
+		// 展开期间 LayoutBounds 仍是插值尺寸，记到动画结束才能作为下一块的起点。
+		return k > 0 || !c.Preferences().ReduceMotion && f.Now.Sub(begin) < 180*time.Millisecond
 	})
 }
 
@@ -108,6 +109,10 @@ func (a *app) revealHint(panel ui.Element, label string, detail func(ui.Element)
 		return
 	}
 	expanded := ui.NewSignal(false)
+	// 同一个宿主从短提示扩展到详情，内容各自按最终尺寸排版，不拉伸封面文字。
+	if !c.Preferences().ReduceMotion {
+		panel.Style(ui.Animate(&ui.Transition{Size: true, Position: true, Animation: ui.Animation{Duration: 165 * time.Millisecond, Ease: ui.EaseOut}}))
+	}
 	ui.OnCleanup(c.After(145*time.Millisecond, func() { expanded.Set(true) }))
 	ui.Show(expanded.Get, func() {
 		box := ui.Box()

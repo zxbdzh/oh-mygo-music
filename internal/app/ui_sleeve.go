@@ -15,6 +15,8 @@ func (a *app) sleeveArt(frame ui.Element, url string, icon *ui.SVG, hover *ui.Si
 	c := ui.Current()
 	width := ui.NewSignal(float32(0))
 	point := ui.NewSignal(ui.Point{})
+	// 反光比指针慢半拍，折返时光带随移动方向翻转。
+	trail := ui.AnimateTo(func() float32 { return point.Get().X }, ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut})
 	frame.OnPointerMove(func(x, y float32) {
 		r := frame.Bounds()
 		a.intent.move(c, r.X+x, r.Y+y)
@@ -55,11 +57,19 @@ func (a *app) sleeveArt(frame ui.Element, url string, icon *ui.SVG, hover *ui.Si
 			light := ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0), s.Right(0))
 			ui.Effect(func() {
 				point.Get()
+				trail.Get()
 				lift.Get()
 				light.Repaint()
 			})
 			light.Draw(func(p *ui.Painter, r ui.Rect) {
 				pos := point.Peek()
+				lag := clamp1(pos.X - trail.Peek())
+				center := .5 + .31*trail.Peek()
+				p.FillGradient(r, ui.LinearGradient{Angle: 114 + lag*20, Stops: []ui.GradientStop{
+					{At: center - .17, Color: white.Alpha(0)},
+					{At: center, Color: white.Alpha((.055 + abs32(lag)*.14) * lift.Peek())},
+					{At: center + .10, Color: white.Alpha(0)},
+				}}, 0)
 				glareShader().Draw(p, r, shader.Options{Uniforms: map[string]any{
 					"Center": [2]float32{(pos.X + 1) * r.W / 2, (pos.Y + 1) * r.H / 2},
 					"Core":   r.W * .12, "Sigma": r.W * .24, "Alpha": .18 * lift.Peek(),
@@ -87,7 +97,8 @@ func (a *app) spinningRecord(url string, speed func() float32) ui.Element {
 				break
 			}
 		}
-		p.Transform(ui.Rotation(angle).Around(r.Center().X, r.Center().Y), func() { drawRecord(p, r, bmp, 0) })
+		// 反光固定在光源方向，只让印有封面的中心标签转动。
+		drawRecord(p, r, bmp, angle)
 	})
 }
 
@@ -155,5 +166,63 @@ func (a *app) coverColors(url string) {
 				ui.Box().Style(s.Grow(float32(i+1)), s.Height(12), s.Background(color))
 			}
 		})
+	})
+}
+
+// 两张侧封只取本页曲目中与主封面不同的图片；没有素材时保留普通标题。
+func (a *app) playlistStack(name, url, note string, tracks []music.Track) {
+	covers := []string{url}
+	for _, tr := range tracks {
+		image := tr.Album.ImageURL
+		if image == "" || image == url || len(covers) > 1 && image == covers[1] {
+			continue
+		}
+		covers = append(covers, image)
+		if len(covers) == 3 {
+			break
+		}
+	}
+	if len(covers) == 1 {
+		a.hintHeading(name, url, note, false)
+		return
+	}
+	ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+		ui.Box().Style(s.Width(56+float32(len(covers)-1)*15), s.Height(64), s.NoShrink(true)).Children(func() {
+			for i := len(covers) - 1; i >= 0; i-- {
+				k := float32(i)
+				cover := a.coverWith(covers[i], 80, 54, 6, iconPlaylist)
+				cover.Style(s.Position(s.Absolute), s.Left(k*15), s.Top(5), s.Rotate(k*5), s.Scale(1-k*.055), s.Shadow(s.BoxShadow{X: 2, Y: 1, Blur: 5, Color: s.RGBA(0, 0, 0, .34)}))
+				if i > 0 && !ui.Current().Preferences().ReduceMotion {
+					cover.Style(s.Enter(s.X(-k*15), s.Rotate(0)), ui.Animate(&ui.Transition{Pose: true, Animation: contentEase}))
+				}
+			}
+		})
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+			a.hintTitle(name, 15)
+			hintLine(note)
+		})
+	})
+}
+
+// 不用时钟伪造节拍。只有指针停在播放行且能读到实时频谱时才点亮。
+func (a *app) rowEnergyLight() {
+	c := ui.Current()
+	var levels barState
+	ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(1), s.Top(0), s.Bottom(0), s.Width(12)).Draw(func(p *ui.Painter, r ui.Rect) {
+		if c.Preferences().ReduceMotion || c.Preferences().HighContrast {
+			return
+		}
+		bands, live := a.pl.Levels()
+		if !live {
+			return
+		}
+		levels.step(p.Now(), bands, true)
+		energy := clamp01(levels.group(0, len(bands)/3) * 1.5)
+		ink := p.Theme().Accent
+		for i := range 3 {
+			radius := 1.5 + energy*float32(2-i)
+			p.Fill(ui.Rect{X: r.X + 5 - radius, Y: r.Center().Y - radius, W: 2 * radius, H: 2 * radius}, ink.Alpha(.12+float32(i*i)*.2), radius)
+		}
+		p.RepaintAfter(time.Second / 30)
 	})
 }

@@ -945,6 +945,9 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 		fadeLayer(p.accent.Alpha(0.12), selectedLayer, 6)
 		fadeLayer(p.accent.Alpha(0.09), playingLayer, 6)
 		followLayer(p.hover, hoverLayer, 6)
+		if !selecting {
+			ui.Show(func() bool { return hovered.Get() && playing.Get() && a.ps.playing.Get() }, a.rowEnergyLight)
+		}
 		searchActions := a.route.page == pageSearch && !selecting && !tr.Unavailable && tr.ShowID == ""
 		var lead ui.Element
 		if searchActions {
