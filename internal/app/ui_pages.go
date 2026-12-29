@@ -173,6 +173,7 @@ func (a *app) addMusicFolder() {
 // 歌单封面与详情页共享固定的起飞位置，悬停时只放大框内的图片。
 func (a *app) playlistCard(pl *music.Playlist) {
 	lib := a.library
+	pl = lib.playlistDisplay(pl)
 	id := pl.ID
 	r := route{page: pagePlaylist, id: id}
 	var art ui.Element

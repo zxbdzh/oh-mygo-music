@@ -10,7 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"mygo-music/internal/i18n"
 	"mygo-music/internal/music"
 )
 
@@ -90,6 +93,59 @@ func TestNeteaseLikedSidebar(t *testing.T) {
 	}
 	if strings.Contains(trace, "private-") || strings.Count(trace, "op=liked.page via=plugin") != 2 || !strings.Contains(trace, "via=memory") || !strings.Contains(trace, "via=disk offset=0 count=2 ok=true") {
 		t.Fatal("collection diagnostics missing or exposing identities")
+	}
+}
+
+// 摘要仍是上一首封面时，入口应跟随云端首曲而非当前播放；不能覆盖普通歌单或污染原摘要。
+func TestNeteaseLikedCoverFollowsOrder(t *testing.T) {
+	a, src, ch := orderTestApp()
+	tracks := framesTracks(a)[:4]
+	for i := range tracks {
+		tracks[i].Source = a.id
+	}
+	tracks[3].Album.ImageURL = "cover:fourth"
+	giveCover(a, tracks[3].Album.ImageURL, coverImage(style.RGB(90, 35, 110), style.RGB(210, 125, 110)))
+	pl := &a.mine[2]
+	pl.Name, pl.ImageURL = "我喜欢的音乐", tracks[1].Album.ImageURL
+	a.mine[0].ImageURL = tracks[2].Album.ImageURL
+	a.likedList = []music.Track{tracks[1], tracks[0], tracks[2], tracks[3]}
+	a.likedPaged = paged{loaded: true, total: 4}
+	a.likedCache.ready, a.likedCache.fixed = true, a.fixedCounts()
+	a.syncLikedPage(a.library, a.likedList, nil)
+	a.pl.Cue(tracks[2:])
+	src.info.Name = "网易云音乐"
+	src.info.Navigation = []music.NavItem{{Builtin: "home"}}
+	src.read = func(string, []string, bool) (*music.PlaylistOrder, error) {
+		return &music.PlaylistOrder{IDs: []string{"1", "2", "3", "4"}}, nil
+	}
+	a.open(route{page: pagePlaylist, id: pl.ID})
+	a.freshenLiked(a.library)
+	until(t, ch, func() bool { return !a.likedFresh })
+	if got := a.playlistDisplay(pl); got.ImageURL != tracks[0].Album.ImageURL || got.TrackCount != 4 {
+		t.Fatal("thumbnail or count still uses the old summary")
+	}
+	if pl.ImageURL != tracks[1].Album.ImageURL || a.playlistDisplay(&a.mine[0]).ImageURL != tracks[2].Album.ImageURL {
+		t.Fatal("overwrote a source or custom cover")
+	}
+	if dir := os.Getenv("MM_FRAMES"); dir != "" {
+		previous := i18n.Language()
+		i18n.SetLanguage(i18n.Chinese)
+		defer i18n.SetLanguage(previous)
+		tt := ui.NewTester(a.view, 1180, 800)
+		settled(tt)
+		saveFrame(t, dir, "liked-first-cover.png", tt.Image())
+		a.open(route{page: pageHome})
+		settled(tt)
+		saveFrame(t, dir, "liked-first-home.png", tt.Image())
+	}
+	a.likedList[0].Album.ImageURL = ""
+	if a.playlistDisplay(pl).ImageURL != pl.ImageURL {
+		t.Fatal("missing first artwork did not fall back to the source cover")
+	}
+	a.account = nil
+	a.likedList = tracks
+	if a.playlistDisplay(pl) != pl {
+		t.Fatal("signed-out thumbnail exposed a prior account's cover")
 	}
 }
 

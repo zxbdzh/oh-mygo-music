@@ -247,6 +247,7 @@ func (a *app) playlistHint(anchor ui.Element, lib *library, pl *music.Playlist) 
 		key.id = ""
 	}
 	hoverTip(a, anchor, pl.Name, func(panel ui.Element) {
+		pl := lib.playlistDisplay(pl)
 		a.catalogPreview(panel, lib, key, pl.ImageURL, func(h *catalogHint) {
 			detail := pl
 			if lib.neteaseLikedPlaylist(pl.ID) {

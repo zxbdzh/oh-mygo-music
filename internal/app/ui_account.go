@@ -520,7 +520,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 				return
 			}
 			for i := range shown {
-				pl := &shown[i]
+				pl := a.library.playlistDisplay(&shown[i])
 				selected := a.route.page == pagePlaylist && a.route.id == pl.ID ||
 					a.route.page == pageLiked && mine && a.library.neteaseLikedPlaylist(pl.ID)
 				b := ui.ButtonBase().Key(pl.ID).Style(style.Height(sidebarSize(38, 34)), style.PaddingX(sidebarSize(8, 7)), style.Gap(sidebarSize(8, 7)), style.Radius(7), style.Align(style.Center), style.Justify(style.Start)).Label(pl.Name).TooltipTruncated()
