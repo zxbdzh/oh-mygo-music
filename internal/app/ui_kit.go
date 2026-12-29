@@ -403,12 +403,22 @@ func sleeveRecord(size, out float32) {
 
 // playButton is the icon button that plays and pauses, its icon turning
 // from one into the other.
-func playButton(playing func() bool, size float32, color style.Color) ui.Element {
-	b := roundButton(size, color, T("Play/Pause")).Tooltip(func() string {
+func (a *app) playButton(playing func() bool, size float32, color style.Color) ui.Element {
+	b := roundButton(size, color, T("Play/Pause"))
+	label := func() string {
 		if playing() {
 			return T("Pause")
 		}
 		return T("Play")
+	}
+	ui.TooltipBase(b, label, func(panel ui.Element) {
+		panel.Style(hintSurface(8), style.Padding(5, 9))
+		a.animateHint(panel)
+		key := "Space"
+		if ui.Current().FocusTakesText() {
+			key = ""
+		}
+		hintKeys(ui.Untrack(label), key)
 	})
 	b.Children(func() { playPause(playing, size) })
 	return b

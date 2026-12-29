@@ -894,7 +894,7 @@ func (a *app) nowPlayingMore(tr *music.Track, pane int, video bool, fg mygostyle
 				if tab.pane == paneAssistant {
 					continue // 顶栏有直接入口。
 				}
-				pressGlass(ui.ButtonBase(), 8).Key(tab.pane).Label(tab.label).Style(mygostyle.Height(34), mygostyle.Padding(0, 10), mygostyle.Radius(8), mygostyle.Align(mygostyle.Center), mygostyle.Gap(8), mygostyle.TextColor(ink), mygostyle.Hover(mygostyle.Background(hover))).Children(func() {
+				entry := pressGlass(ui.ButtonBase(), 8).Key(tab.pane).Label(tab.label).Style(mygostyle.Height(34), mygostyle.Padding(0, 10), mygostyle.Radius(8), mygostyle.Align(mygostyle.Center), mygostyle.Gap(8), mygostyle.TextColor(ink), mygostyle.Hover(mygostyle.Background(hover))).Children(func() {
 					ui.Icon(drawerIcon(tab.pane)).Style(mygostyle.Width(16), mygostyle.Height(16))
 					ui.Text(tab.label).Style(mygostyle.FontSize(13), mygostyle.FontWeight(600), mygostyle.Grow(1), mygostyle.SingleLine(true))
 					if tab.pane == paneComments {
@@ -904,6 +904,9 @@ func (a *app) nowPlayingMore(tr *music.Track, pane int, video bool, fg mygostyle
 					open.Set(false)
 					a.choosePane(tab.pane)
 				})
+				if tab.pane == paneSimilar {
+					a.similarHint(entry, tr, func() string { return tab.label })
+				}
 			}
 		}
 		a.sourceLink(ink.Alpha(0.85), true, false)
@@ -1069,7 +1072,7 @@ func (a *app) playingCredits(tr *music.Track, titleSize float32, accent mygostyl
 			a.radioChip(r)
 		}
 	})
-	playbackTitleRow(tr.Name, titleSize, 2, a.readingInk(), a.readingPal())
+	a.playbackTitleRow(tr, titleSize, 2, a.readingInk(), a.readingPal())
 	ui.Row().Style(mygostyle.Align(mygostyle.Center), mygostyle.Gap(8)).Children(func() {
 		a.artistLinks(tr, a.readingInk().Alpha(0.8), a.readingInk(), true).Style(mygostyle.FontSize(15), mygostyle.SingleLine(true), mygostyle.MinWidth(0), mygostyle.Grow(1), mygostyle.Shrink(1))
 		if tr.ShowID != "" || a.inAudiobook() {

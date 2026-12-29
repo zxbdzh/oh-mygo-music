@@ -66,7 +66,7 @@ func (a *app) homeHero(tr *music.Track) {
 					return kicker
 				}).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true))
 			})
-			pageTitle(tr.Name).TooltipTruncated().Style(s.Margin(4, 0, 0, 0), s.FontSize(func() float32 { return min(38, 16+height()*0.08) }), s.FontWeight(600), s.SingleLine(true))
+			a.trackHint(pageTitle(tr.Name).Style(s.Margin(4, 0, 0, 0), s.FontSize(func() float32 { return min(38, 16+height()*0.08) }), s.FontWeight(600), s.SingleLine(true)), tr, false)
 			sub := tr.ArtistNames()
 			if tr.Album.Name != "" {
 				if sub != "" {

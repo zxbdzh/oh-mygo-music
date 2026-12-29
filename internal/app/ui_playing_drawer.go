@@ -252,11 +252,27 @@ func (a *app) playingTabs(fg s.Color, tabs []npTab, pane *ui.Signal[int], room f
 					})
 				})
 				// 已选项上的悬浮提示会先吃掉 Esc，保留读屏说明并让 Esc 直接退回上一视图。
-				buttons[i].Tooltip(func() string {
+				available := func() string {
 					if tab.pane == pane.Get() {
 						return ""
 					}
 					return hint
+				}
+				switch tab.pane {
+				case paneStage:
+					a.stageHint(buttons[i], available)
+				case paneMV:
+					a.mvHint(buttons[i], available)
+				default:
+					buttons[i].Tooltip(available)
+				}
+			}
+			if drawer && tab.pane == paneSimilar {
+				a.similarHint(buttons[i], a.pl.Current(), func() string {
+					if pane.Get() == paneSimilar {
+						return ""
+					}
+					return tab.label
 				})
 			}
 			buttons[i].Checked(active).OnClick(func() { choose(i) }).Children(func() {
@@ -308,7 +324,7 @@ func (a *app) similarPane(seed *music.Track) {
 				b.Style(s.Height(58), s.Padding(0, 8), s.Gap(10), s.Align(s.Center), s.Radius(9), s.Hover(s.Background(a.readingInk().Alpha(0.08)))).Children(func() {
 					a.cover(tr.Album.ImageURL, 96, 38, 6)
 					ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-						playbackTitleRow(tr.Name, 13, 1, a.readingInk(), a.readingPal())
+						a.playbackTitleRow(&tr, 13, 1, a.readingInk(), a.readingPal())
 						ui.Text(tr.ArtistNames()).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(a.readingInk().Alpha(0.65))).TooltipTruncated()
 					})
 					ui.Text(T("Play Next")).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(link))

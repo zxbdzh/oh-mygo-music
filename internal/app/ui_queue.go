@@ -66,7 +66,10 @@ func (a *app) barCommentsButton(tr *music.Track, p palette, wide bool) {
 		}
 		return p.muted
 	}, func() string { return label })).Key("bar-comments").Style(s.Width(30)).Checked(active)
-	b.Tooltip(T("Comments")).OnClick(func() {
+	if tr != nil {
+		a.commentHint(b, a.trackLib(tr), "song", tr.ID)
+	}
+	b.OnClick(func() {
 		a.queueOpen.Set(false)
 		if !a.nowPlaying.Peek() {
 			a.npPane.Set(a.songReadingPane(tr))
@@ -311,7 +314,7 @@ func (a *app) nowPlayingDrawer(tr *music.Track, w float32) {
 			ui.Row().Key("drawer-track").Style(s.Align(s.Center), s.NoShrink(true), s.Gap(10), s.Padding(2, 0, 2, 4)).Children(func() {
 				a.cover(tr.Album.ImageURL, 120, art, 7).Style(s.NoShrink(true))
 				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4)).Children(func() {
-					playbackTitleRow(tr.Name, 16, 1, ink, p)
+					a.playbackTitleRow(tr, 16, 1, ink, p)
 					a.artistLinks(tr, ink.Alpha(0.74), ink, true).Style(s.FontSize(12), s.SingleLine(true), s.MinWidth(0))
 				})
 				a.likeButton(tr, 18, ink.Alpha(0.8), p.accent).Style(s.NoShrink(true))
@@ -569,7 +572,7 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 							ui.Dynamic(func() { a.nowPlayingMark(&track, idle) })
 						})
 					}
-					ui.Text(track.Name).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(14), s.SingleLine(true), s.TextColor(color)).TooltipTruncated()
+					a.trackHint(ui.Text(track.Name).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(14), s.SingleLine(true), s.TextColor(color)), &track, false)
 					ui.Text(clock(track.Length())).Style(s.NoShrink(true), s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(ink.Alpha(0.65)))
 				})
 				return
@@ -580,7 +583,7 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 				})
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 					ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-						playbackTitleRow(track.Name, 14, 1, ink, p)
+						a.playbackTitleRow(&track, 14, 1, ink, p)
 						if pl.Inserted(entryID) {
 							ui.Text(T("Inserted")).Style(s.FontSize(11), s.NoShrink(true), s.TextColor(p.accent))
 						}

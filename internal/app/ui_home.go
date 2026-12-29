@@ -229,7 +229,7 @@ func (a *app) homeRecent(recent []music.Track, cols int) {
 					})
 				})
 				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(3)).Children(func() {
-					ui.Text(tr.Name).Style(s.FontSize(14), s.FontWeight(600), s.SingleLine(true)).TooltipTruncated()
+					a.trackHint(ui.Text(tr.Name).Style(s.FontSize(14), s.FontWeight(600), s.SingleLine(true)), tr, false)
 					if artist := tr.ArtistNames(); artist != "" {
 						ui.Text(artist).Style(s.FontSize(12), s.TextColor(a.pal.muted), s.SingleLine(true)).TooltipTruncated()
 					}

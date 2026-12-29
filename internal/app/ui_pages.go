@@ -602,11 +602,14 @@ func (a *app) trackSelectionBar(tracks []music.Track) {
 				queued[i].Source = a.id
 			}
 		}
-		primaryButton(T("Add to Queue")).Key("queue-selected").Style(style.FontSize(12), style.Padding(5, 10)).
+		queueButton := primaryButton(T("Add to Queue")).Key("queue-selected").Style(style.FontSize(12), style.Padding(5, 10)).
 			Disabled(len(queued) == 0).OnClick(func() {
 			a.pl.EnqueueAll(queued)
 			a.queueNotice(Tf("Added %s to queue", i18n.Songs(len(queued))))
 		})
+		if len(queued) > 0 {
+			a.enqueueHint(queueButton, false)
+		}
 		// 分栏后的宽度可能只有半个窗口，次要操作收起文字但保留键盘焦点和读屏名称。
 		ui.DynamicOn(func() bool { return a.listWidth() < 970 }, func(compact bool) {
 			tool := func(icon *ui.SVG, label string) ui.Element {
@@ -1006,13 +1009,16 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 				title, version = playbackTitle(tr.Name)
 			}
 			ui.Row().Style(style.Align(style.Center), style.Gap(6)).TooltipTruncated().Children(func() {
-				a.markedText(title, words).Style(style.FontSize(func() float32 {
+				songName := a.markedText(title, words).Style(style.FontSize(func() float32 {
 					if a.largeTrackRows() {
 						return 15
 					}
 					return 14
 				}), style.FontWeight(500), style.SingleLine(true), style.Shrink(1), style.MinWidth(0),
 					style.TextColor(name), ui.Animate(&ui.Transition{Colors: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}}))
+				if !selecting {
+					a.trackHint(songName, tr, false)
+				}
 				if version != "" {
 					ui.Text(version).Style(style.FontSize(11), style.TextColor(p.muted), style.Padding(0, 4), style.Radius(3), style.SingleLine(true), style.MaxWidth(80), style.BorderWidth(1), style.BorderColor(p.hairline), style.NoShrink(true))
 				}
@@ -1036,6 +1042,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 			} else {
 				album := ui.ButtonBase().Key("album").Style(style.Grow(2), style.Basis(0), style.MinWidth(0), style.Height(32), style.Radius(4)).
 					Label(tr.Album.Name).Tooltip(Tf("Go to Album: %s", tr.Album.Name))
+				a.albumHint(album, a.trackLib(tr), tr.Album)
 				album.Style(style.TextColor(p.muted), style.Hover(style.TextColor(p.text)), style.Focused(style.TextColor(p.text)))
 				album.Children(func() {
 					a.markedText(tr.Album.Name, words).Style(style.Grow(1), style.MinWidth(0), style.FontSize(12.5), style.SingleLine(true))
@@ -1048,12 +1055,15 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 		if a.route.page == pageSearch && a.settings.SearchAll {
 			lib := a.trackLib(tr)
 			source := lib.name()
-			ui.Row().Style(style.Width(102), style.Align(style.Center), style.Gap(6)).TooltipTruncated().Children(func() {
+			origin := ui.Row().Style(style.Width(102), style.Align(style.Center), style.Gap(6)).Children(func() {
 				if pluginOf(lib) != nil || lib.id == local.ID {
 					a.sourceIcon(lib, p.muted)
 				}
 				ui.Text(source).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			})
+			if !selecting {
+				a.trackHint(origin, tr, false)
+			}
 		}
 		if a.route.page == pageRecent && a.localSearch.hasDates {
 			at := a.recentAt[trackKey{tr.Source, tr.ID}].Local()
@@ -1080,8 +1090,10 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 			// 借用时长这一列，悬停时不推动曲名、来源和更多菜单。
 			ui.Show(func() bool { return rested.Get() || row.FocusWithin() }, func() {
 				ui.Row().Key("search-tools").Style(style.Width(52), style.Align(style.Center)).Children(func() {
-					iconButton(iconPlayNext, 14, p.muted, T("Play Next")).Key("next").Style(style.Width(26)).Tooltip(T("Play Next")).OnClick(func() { a.queueSong(tr, true) })
-					iconButton(iconShareCard, 15, p.muted, T("Share Card…")).Key("share").Style(style.Width(26)).Tooltip(T("Share Card…")).OnClick(func() { a.openShare(*tr) })
+					next := iconButton(iconPlayNext, 14, p.muted, T("Play Next")).Key("next").Style(style.Width(26)).OnClick(func() { a.queueSong(tr, true) })
+					a.enqueueHint(next, true)
+					share := iconButton(iconShareCard, 15, p.muted, T("Share Card…")).Key("share").Style(style.Width(26)).OnClick(func() { a.openShare(*tr) })
+					a.templateHint(share, tr, T("Share Card…"))
 				})
 			}, duration)
 		} else {

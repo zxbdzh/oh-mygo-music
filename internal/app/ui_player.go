@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"regexp"
@@ -32,7 +33,9 @@ type scrubState struct {
 	dwelled *ui.Signal[bool]
 	cancel  func()
 	// above 是预览气泡要让开的那一排控件（底栏的播放键），没有就贴着条上方。
-	above ui.Element
+	above   ui.Element
+	wave    []float32
+	waveFor *music.Stream
 }
 
 func (st *scrubState) init() {
@@ -72,6 +75,9 @@ func secs(s float64) time.Duration { return time.Duration(s * float64(time.Secon
 // rises and fades, thicker as the music is louder.
 func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, smoke style.Color) ui.Element {
 	st.init()
+	if st.waveFor != a.pl.Stream() {
+		st.waveFor, st.wave = nil, nil
+	}
 	pl := a.pl
 	hovered := ui.NewSignal(false)
 
@@ -171,6 +177,28 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		}
 		return 0
 	}, ui.Animation{Duration: 140 * time.Millisecond, NonMotion: true})
+	// 先给时间和歌词；停稳后再分析同一音轨。取消和换歌都不能写回过期波形。
+	waveRev := ui.NewSignal(0)
+	ui.Watch(func() *music.Stream {
+		if st == &a.barScrub && (st.dwelled.Get() || st.held.Get()) {
+			return a.ps.stream.Get()
+		}
+		return nil
+	}, func(stream, _ *music.Stream) {
+		if stream == nil || stream == st.waveFor {
+			return
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		ui.OnCleanup(cancel)
+		pl.PreviewPeaks(ctx, func(peaks []float32) {
+			a.post(func() {
+				if ctx.Err() == nil && pl.Stream() == stream {
+					st.waveFor, st.wave = stream, peaks
+					bump(waveRev)
+				}
+			})
+		})
+	})
 	// Repaint when animations or playback state change.
 	ui.Effect(func() {
 		thick.Get()
@@ -182,6 +210,7 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		a.ps.playing.Get()
 		a.ps.loading.Get()
 		shown.Get()
+		waveRev.Get()
 		st.dwelled.Get()
 		a.ps.lyricsRev.Get()
 		a.ps.lineLoop.Get()
@@ -310,8 +339,10 @@ func (a *app) scrubPreview(p *ui.Painter, r ui.Rect, st *scrubState, aim, shown 
 	tr := a.pl.Current()
 	at := secs(float64(aim) * a.pl.Duration().Seconds())
 	lines, _ := a.pl.Lyrics()
-	text := previewLyric(a.displayedLyrics(tr, lines), at-a.lyricOffset(tr))
-	const pad, gap, h = 10, 9, scrubPreviewH
+	lines = a.displayedLyrics(tr, lines)
+	pos := at - a.lyricOffset(tr)
+	text := previewLyric(lines, pos)
+	const pad, gap = 10, 9
 	face := style.FontSize(13)
 	clockLay := p.ShapeText(clock(at), style.Of(style.FontSize(12), style.FontWeight(600), style.FontFeatures("tnum")), 0)
 	lay := p.ShapeText("", face, 0)
@@ -327,19 +358,76 @@ func (a *app) scrubPreview(p *ui.Painter, r ui.Rect, st *scrubState, aim, shown 
 		}
 		w += gap + lay.Width
 	}
-	x := min(max(r.X+r.W*aim-w/2, r.X), max(r.X, r.X+r.W-w))
 	top := r.Y
 	if b := st.above.LayoutBounds(); b.H > 0 {
 		top = b.Y
 	}
+	h := float32(scrubPreviewH)
+	var translated string
+	var recent [48]float32
+	full := st.waveFor == a.pl.Stream() && len(st.wave) > 0
+	wave := st == &a.barScrub && (full || a.pl.RecentPeaks(at, recent[:]))
+	if st == &a.barScrub && top > 100 {
+		if text != "" {
+			translated = lines[lyrics.Index(lines, pos)].Translation
+		}
+		if translated != "" || wave {
+			w = max(w, min(244, max(150, r.W)))
+		}
+		if translated != "" {
+			h += 18
+		}
+		if wave {
+			h += 26
+		}
+	} else {
+		wave = false
+	}
+	x := min(max(r.X+r.W*aim-w/2, r.X), max(r.X, r.X+r.W-w))
 	box := ui.Rect{X: x, Y: top - scrubPreviewLift - h, W: w, H: h}
 	c := popoverColors(true)
 	p.Shadow(box, 8, 0, 2, 8, -2, style.RGBA(0, 0, 0, 0.18*shown))
 	p.Fill(box, c.fill.Alpha(shown), 8)
 	p.Border(box, c.edge.Alpha(shown), 1, 8)
-	p.Text(clockLay, box.X+pad, box.Y+(h-clockLay.Height)/2, darkPalette.text.Alpha(shown))
-	if w > pad*2+clockLay.Width {
-		p.Text(lay, box.X+pad+clockLay.Width+gap, box.Y+(h-lay.Height)/2, darkPalette.text.Alpha(0.86*shown))
+	p.Text(clockLay, box.X+pad, box.Y+(scrubPreviewH-clockLay.Height)/2, darkPalette.text.Alpha(shown))
+	if len(lay.Lines) > 0 && lay.Width > 0 {
+		p.Text(lay, box.X+pad+clockLay.Width+gap, box.Y+(scrubPreviewH-lay.Height)/2, darkPalette.text.Alpha(0.86*shown))
+	}
+	if translated != "" {
+		room := w - pad*2
+		line := p.ShapeText(translated, style.FontSize(12), room)
+		if len(line.Lines) > 1 {
+			cut := p.ShapeText(translated, style.FontSize(12), room-14)
+			line = p.ShapeText(strings.TrimSpace(string(cut.Runes[:cut.Lines[0].End]))+"…", style.FontSize(12), 0)
+		}
+		p.Text(line, box.X+pad, box.Y+scrubPreviewH-2, darkPalette.muted.Alpha(shown))
+	}
+	if wave {
+		// 每条柱取 100ms 的真实峰值，指针居中，越过首尾的部分留空。
+		n := int(w-2*pad) / 4
+		for i := range n {
+			peak := float32(0)
+			if full {
+				start := int(at/player.ClipPeakInterval) + (i-n/2)*10
+				if start < 0 || start >= len(st.wave) {
+					continue
+				}
+				for _, v := range st.wave[start:min(start+10, len(st.wave))] {
+					peak = max(peak, v)
+				}
+			} else {
+				index := len(recent)/2 + i - n/2
+				if index < 0 || index >= len(recent) || recent[index] < 0 {
+					continue
+				}
+				peak = min(1, recent[index])
+			}
+			height, ink := max(2, 18*peak), darkPalette.muted
+			if i == n/2 {
+				height, ink = 21, darkPalette.accent
+			}
+			p.Fill(ui.Rect{X: x + pad + float32(i)*4, Y: box.Y + h - 16 - height/2, W: 2, H: height}, ink.Alpha(shown), 1)
+		}
 	}
 }
 
@@ -709,7 +797,7 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 		back.OnClick(func() {
 			a.skipBarCover(-1, pl.Prev)
 		})
-		barButton(playButton(a.ps.playing.Get, size, face)).Key("play").Disabled(empty).Style(
+		barButton(a.playButton(a.ps.playing.Get, size, face)).Key("play").Disabled(empty).Style(
 			style.Width(size+20), style.Height(size+20), style.NoShrink(true),
 			style.Background(bg), style.Hover(style.Background(playHover)),
 		).OnClick(func() {
@@ -944,6 +1032,7 @@ func (a *app) playerBar() {
 			// 封面和歌名各自是打开播放页的按钮：失败态的恢复入口不能嵌在按钮里，否则读屏和键盘拿不到它们。
 			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Shrink(1), style.MinWidth(0)).Children(func() {
 				cover := ui.ButtonBase().Key("info").Style(style.NoShrink(true)).FocusRing(false).Label(label).Tooltip(label).OnHover(hovered.Set).OnClick(toggle)
+				a.trackHint(cover, tr, true)
 				if !book {
 					cover.ContextMenu(func(*ui.Menu) { a.locatePlayingSong() })
 				}
@@ -970,7 +1059,7 @@ func (a *app) playerBar() {
 				ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 					title := ui.ButtonBase().Key("info-title").Style(style.Grow(1), style.Shrink(1), style.MinWidth(0)).FocusRing(false).Label(label).OnHover(hovered.Set).OnClick(toggle)
 					title.Children(func() {
-						playbackTitleRow(tr.Name, 14, 1, p.text, p, tag)
+						a.playbackTitleRow(tr, 14, 1, p.text, p, tag)
 					})
 					ui.Row().Style(style.Align(style.Center), style.Gap(4)).Children(func() {
 						if sub, isErr := a.playbackStatusText(fb); sub != "" {
@@ -1001,12 +1090,13 @@ func (a *app) playerBar() {
 								ui.Text("·").Style(style.FontSize(12), style.TextColor(p.muted))
 							}
 							// 窄窗先让位给歌手：来源名跟着缩并截断，不再锁死 124 的宽度。
-							ui.Text(source).TooltipTruncated().Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(func() float32 {
+							sourceText := ui.Text(source).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(func() float32 {
 								if w < 1000 {
 									return 84
 								}
 								return 124
 							}), style.Shrink(1), style.MinWidth(0))
+							a.originHint(sourceText, source)
 						}
 						if !book && tr.ShowID == "" && st != nil && a.canDownload(tr) {
 							a.qualityButton(tr, st, p)
@@ -1234,13 +1324,14 @@ func playbackTitle(name string) (string, string) {
 }
 
 // 不传 tag 时照旧拆出版本后缀；传 false 时整串歌名一起省略，留给歌名的位置不够时标签会把它挤没。
-func playbackTitleRow(title string, size float32, lines int, ink style.Color, p palette, tag ...bool) {
-	name, version := title, ""
+func (a *app) playbackTitleRow(tr *music.Track, size float32, lines int, ink style.Color, p palette, tag ...bool) {
+	name, version := tr.Name, ""
 	if len(tag) == 0 || tag[0] {
-		name, version = playbackTitle(title)
+		name, version = playbackTitle(tr.Name)
 	}
 	ui.Row().Style(style.Align(style.Center), style.Gap(4), style.MinWidth(0)).Children(func() {
-		label := ui.Text(name).Style(style.FontSize(size), style.FontWeight(600), style.TextColor(ink), style.SingleLine(lines == 1), style.MaxLines(lines), style.MinWidth(0), style.Shrink(1)).TooltipTruncated()
+		label := ui.Text(name).Style(style.FontSize(size), style.FontWeight(600), style.TextColor(ink), style.SingleLine(lines == 1), style.MaxLines(lines), style.MinWidth(0), style.Shrink(1))
+		a.trackHint(label, tr, false)
 		if lines > 1 {
 			label.Style(style.Font(titleFont))
 		}

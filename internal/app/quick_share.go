@@ -134,6 +134,7 @@ func (a *app) quickCardPreview(button ui.Element, d *shareDraft) {
 		size := ui.Current().Size().Peek()
 		scale := min(min(218, size.Width*0.32)/float32(w), min(268, size.Height*0.38)/float32(h))
 		a.previewPanel(panel)
+		a.musicTint(panel, d.track.Album.ImageURL)
 		panel.Style(s.Padding(6))
 		ui.Image(d.preview).Fit(ui.Contain).Style(s.Width(float32(w)*scale), s.Height(float32(h)*scale), s.Radius(7)).Label(T("Card Preview"))
 	})
@@ -194,7 +195,11 @@ func (a *app) quickShareButton(tr *music.Track, p palette, compact bool) {
 			if ready && !busy && !failed && d.preview != nil {
 				a.quickCardPreview(b, d)
 			} else {
-				b.Tooltip(hint)
+				if busy || failed {
+					b.Tooltip(hint)
+				} else {
+					a.templateHint(b, tr, hint)
+				}
 			}
 			return
 		}
@@ -214,8 +219,10 @@ func (a *app) quickShareButton(tr *music.Track, p palette, compact bool) {
 			}
 			if ready && !busy && !failed && d.preview != nil {
 				a.quickCardPreview(main, d)
-			} else if small || online || failed {
+			} else if busy || failed {
 				main.Tooltip(hint)
+			} else {
+				a.templateHint(main, tr, hint)
 			}
 			if ready {
 				main.Style(s.Background(p.accent), s.TextColor(p.onAccent), s.Hover(s.Background(pillHoverColor(p.accent))))

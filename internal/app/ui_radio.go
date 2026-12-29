@@ -327,7 +327,7 @@ func (a *app) radioCard(lib *library, compact bool) {
 				return
 			}
 			// 菜单绑定展示的单曲，沿用重复入队约定，不重新请求或替换整批漫游。
-			pageTitle(tr.Name).Style(s.FontSize(titleSize), s.MaxLines(2), s.LineHeight(1.2)).TooltipTruncated().ContextMenu(a.songItems(tr, ""))
+			a.trackHint(pageTitle(tr.Name).Style(s.FontSize(titleSize), s.MaxLines(2), s.LineHeight(1.2)).ContextMenu(a.songItems(tr, "")), tr, false)
 			if sub, isErr := a.playbackStatusText(pl.Feedback()); sub != "" {
 				color := p.muted
 				if isErr {

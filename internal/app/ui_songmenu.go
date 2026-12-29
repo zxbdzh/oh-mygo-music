@@ -101,27 +101,32 @@ func (a *app) playingSongMenu(tr *music.Track, p palette) {
 			})
 		}
 		ui.Row().Style(s.Gap(4)).Children(func() {
-			top := func(label string, icon *ui.SVG, run func()) {
-				button(label, run).Style(s.Height(56), s.Direction(s.Vertical), s.Gap(5), s.Grow(1), s.Basis(0)).Disabled(tr.Unavailable || lib == nil).Children(func() {
+			top := func(label string, icon *ui.SVG, run func()) ui.Element {
+				return button(label, run).Style(s.Height(56), s.Direction(s.Vertical), s.Gap(5), s.Grow(1), s.Basis(0)).Disabled(tr.Unavailable || lib == nil).Children(func() {
 					ui.Icon(icon).Style(s.Width(17), s.Height(17), s.TextColor(p.accent))
 					ui.Text(label).Style(s.FontSize(13), s.SingleLine(true))
 				})
 			}
-			top(T("Play Next"), iconPlayNext, func() { a.queueSong(tr, true) })
-			top(T("Add to Queue"), iconEnqueue, func() { a.queueSong(tr, false) })
+			next := top(T("Play Next"), iconPlayNext, func() { a.queueSong(tr, true) })
+			last := top(T("Add to Queue"), iconEnqueue, func() { a.queueSong(tr, false) })
+			if !tr.Unavailable {
+				a.enqueueHint(next, true)
+				a.enqueueHint(last, false)
+			}
 			if lib.can("similar") {
-				top(T("Similar Songs"), iconSimilar, func() { a.openSimilar(lib, *tr) })
+				similar := top(T("Similar Songs"), iconSimilar, func() { a.openSimilar(lib, *tr) })
+				a.similarHint(similar, tr, func() string { return T("Similar Songs") })
 			}
 		})
 		ui.Box().Style(s.Height(1), s.Background(pop.edge), s.Margin(3, 6))
 		row := func(title string, actions func()) {
 			ui.Row().Style(s.Align(s.Center), s.Gap(3)).Children(func() {
-				ui.Text(title).Style(s.Width(61), s.PaddingStart(8), s.TextColor(p.muted), s.FontSize(12))
+				ui.Text(title).Style(s.Width(70), s.SingleLine(true), s.PaddingStart(8), s.TextColor(p.muted), s.FontSize(12))
 				actions()
 			})
 		}
-		item := func(label, title string, run func()) {
-			button(label, run).Style(s.MinWidth(0), s.Shrink(1)).Children(func() {
+		item := func(label, title string, run func()) ui.Element {
+			return button(label, run).Style(s.MinWidth(0), s.Shrink(1)).Children(func() {
 				ui.Text(title).Style(s.FontSize(13), s.SingleLine(true), s.MinWidth(0), s.Shrink(1))
 			})
 		}
@@ -129,8 +134,9 @@ func (a *app) playingSongMenu(tr *music.Track, p palette) {
 			size := ui.Current().Size().Get()
 			return !a.nowPlaying.Get() || !regularPlayingPane(a.npPane.Get()) || !playingCoverVisible(size.Width, size.Height-playerBarHeight) || a.npDrawer.Get() != 0
 		}, func() {
-			row(T("Share Card…"), func() {
-				item(T("Edit lyric card"), T("Edit lyric card"), func() { a.openShare(*tr) })
+			row(T("Share Card"), func() {
+				edit := item(T("Edit lyric card"), T("Edit lyric card"), func() { a.openShare(*tr) })
+				a.templateHint(edit, tr, T("Edit lyric card"))
 			})
 		})
 		row(T("Copy"), func() {
@@ -175,10 +181,10 @@ func (a *app) playingSongMenu(tr *music.Track, p palette) {
 func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
 		lib := a.trackLib(tr)
-		m.Item(T("Play Next")).Icon(menuIcon(iconPlayNext)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
+		m.Item(T("Play Next")).Icon(menuIcon(iconPlayNext)).Tooltip(a.enqueueEstimate(true)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
 			a.queueSong(tr, true)
 		})
-		m.Item(T("Add to Queue")).Icon(menuIcon(iconEnqueue)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
+		m.Item(T("Add to Queue")).Icon(menuIcon(iconEnqueue)).Tooltip(a.enqueueEstimate(false)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
 			a.queueSong(tr, false)
 		})
 		// 灰显曲目不能直接点播，仍可从菜单选择来源提供的其他版本。

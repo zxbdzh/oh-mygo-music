@@ -849,7 +849,7 @@ func (a *app) queueWallTile(index int, current bool, size, scale float32) {
 		if current {
 			ink = p.accent
 		}
-		playbackTitleRow(track.Name, 14+scale*4, 1, ink, p)
+		a.playbackTitleRow(&track, 14+scale*4, 1, ink, p)
 		ui.Text(a.queueTrackDetail(&track, false)).Style(style.FontSize(12+scale*2), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
 	})
 	button.OnClick(func() {

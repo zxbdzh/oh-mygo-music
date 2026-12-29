@@ -231,6 +231,7 @@ func (a *app) sourceLink(ink s.Color, playingPage, iconOnly bool) {
 	}
 	label := Tf("Playing from %s", src.title)
 	b := pressGlass(ui.ButtonBase(), 4).Key("play-source").Style(s.Gap(5), s.Height(24), s.MinWidth(0), s.Shrink(1), s.Align(s.Center), s.Justify(s.Start), s.TextColor(ink), s.Hover(s.Background(a.pal.hover)), s.Radius(4)).Label(label).Tooltip(label)
+	a.originHint(b, label)
 	if playingPage {
 		b.Style(s.Padding(0, 8), s.Height(32))
 	}
