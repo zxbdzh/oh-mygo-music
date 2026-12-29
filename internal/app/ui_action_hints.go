@@ -133,7 +133,69 @@ func (a *app) enqueueEstimate(next bool) string {
 	return Tf("%s · %s", label, Tf("About %s after resuming", formatSleepClock(remaining)))
 }
 
-func (a *app) enqueueHint(button ui.Element, next bool) {
+// 数的是播放顺序中的位置（包括已播和当前项），不是底层切片下标。
+// 同一位置只算一次；重复选中和不同音源的同号歌曲都不能放大计数。
+func (a *app) queuedMatches(source string, tracks []music.Track) string {
+	order, _ := a.pl.PlayOrder()
+	if len(tracks) == 0 || len(order) == 0 || a.inAudiobook() {
+		return ""
+	}
+	wanted := make(map[trackKey]bool, len(tracks))
+	for i := range tracks {
+		tr := &tracks[i]
+		if tr.Unavailable || tr.ID == "" {
+			continue
+		}
+		src := tr.Source
+		if src == "" {
+			src = source
+		}
+		wanted[trackKey{src, tr.ID}] = false
+	}
+	queue := a.pl.Queue()
+	var positions []string
+	count, songs := 0, 0
+	for i, index := range order {
+		tr := &queue[index]
+		key := trackKey{tr.Source, tr.ID}
+		if key.source == "" {
+			key.source = a.id
+		}
+		seen, match := wanted[key]
+		if !match {
+			continue
+		}
+		if !seen {
+			wanted[key] = true
+			songs++
+		}
+		count++
+		if len(positions) < 6 {
+			positions = append(positions, fmt.Sprint(i+1))
+		}
+	}
+	if count == 0 {
+		return ""
+	}
+	where := strings.Join(positions, ", ")
+	if count > len(positions) {
+		where += "…"
+	}
+	if len(wanted) == 1 {
+		return Tf("Queue entries: %d · Positions: %s", count, where)
+	}
+	return Tf("In queue: %d songs · %d entries · Positions: %s", songs, count, where)
+}
+
+func (a *app) queueMenuHint(next bool, matches string) string {
+	text := a.enqueueEstimate(next)
+	if matches != "" {
+		text += "\n" + matches
+	}
+	return text
+}
+
+func (a *app) enqueueHint(button ui.Element, next bool, tracks ...music.Track) {
 	label := T("Add to Queue")
 	if next {
 		label = T("Play Next")
@@ -148,6 +210,11 @@ func (a *app) enqueueHint(button ui.Element, next bool) {
 			a.sleep.rev.Get()
 			return a.enqueueEstimate(next)
 		}).Style(s.FontSize(12), s.TextColor(darkPalette.muted), s.FontFeatures("tnum"))
+		// 位置只在队列变化时重算，播放进度刷新不重复扫长队列。
+		ui.Dynamic(func() {
+			a.ps.queueRev.Get()
+			hintLine(a.queuedMatches(a.id, tracks))
+		})
 	})
 }
 

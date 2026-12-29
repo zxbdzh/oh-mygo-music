@@ -2090,6 +2090,7 @@ func (a *app) wallBigPreview(tr *music.Track, pos int, entry uint64, r wallRect,
 			next.Children(func() {
 				ui.Text(T("Play Next")).Style(style.FontSize(btnText), style.FontWeight(600), style.TextColor(pal.deepInk))
 			})
+			a.enqueueHint(next, true, *tr)
 			next.OnClick(func() {
 				pl.PlayNext(*tr)
 				// 选完下一首不立刻换卡：指针静置一会儿再回到当前播放，

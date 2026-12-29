@@ -126,7 +126,7 @@ func (a *app) organizerDialog() {
 					if a.pl.Current() == nil {
 						label, glyph = T("Play in this order"), iconPlay
 					}
-					pillButton(glyph, label, p.accent, p.onAccent).OnClick(func() {
+					appendButton := pillButton(glyph, label, p.accent, p.onAccent).OnClick(func() {
 						if !d.current(a) || a.inAudiobook() {
 							return
 						}
@@ -145,6 +145,9 @@ func (a *app) organizerDialog() {
 						a.pl.EnqueueAll(tracks)
 						a.say(Tf("Added %s to queue", i18n.Songs(len(tracks))))
 					})
+					if a.pl.Current() != nil {
+						a.enqueueHint(appendButton, false, d.batch()...)
+					}
 				default:
 					hint(T("Preview only. No songs will be removed or moved."))
 					pillButton(nil, T("Close"), p.hover, p.text).OnClick(func() { open.Set(false) })

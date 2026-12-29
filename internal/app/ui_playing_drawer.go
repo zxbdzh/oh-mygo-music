@@ -329,6 +329,7 @@ func (a *app) similarPane(seed *music.Track) {
 					})
 					ui.Text(T("Play Next")).Style(s.FontSize(12), s.NoShrink(true), s.TextColor(link))
 				})
+				a.enqueueHint(b, true, tr)
 				b.OnClick(func() { a.pl.PlayNext(tr) })
 			}).Key(d).Style(s.Grow(1), s.MinHeight(0))
 		}

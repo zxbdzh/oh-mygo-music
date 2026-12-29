@@ -610,7 +610,7 @@ func (a *app) trackSelectionBar(tracks []music.Track) {
 			a.queueNotice(Tf("Added %s to queue", i18n.Songs(len(queued))))
 		})
 		if len(queued) > 0 {
-			a.enqueueHint(queueButton, false)
+			a.enqueueHint(queueButton, false, queued...)
 		}
 		// 分栏后的宽度可能只有半个窗口，次要操作收起文字但保留键盘焦点和读屏名称。
 		ui.DynamicOn(func() bool { return a.listWidth() < 970 }, func(compact bool) {
@@ -620,7 +620,10 @@ func (a *app) trackSelectionBar(tracks []music.Track) {
 				}
 				return actionButton(label).Style(style.FontSize(12), style.Padding(5, 9))
 			}
-			tool(iconPlayNext, T("Play Next")).Key("play-next-selected").Disabled(len(queued) == 0).OnClick(func() { a.pl.PlayNextAll(queued) })
+			next := tool(iconPlayNext, T("Play Next")).Key("play-next-selected").Disabled(len(queued) == 0).OnClick(func() { a.pl.PlayNextAll(queued) })
+			if len(queued) > 0 {
+				a.enqueueHint(next, true, queued...)
+			}
 			download := tool(iconDownload, T("Download Selected")).Key("download-selected").Disabled(len(selected) == 0).OnClick(func() { a.downloadBatch(selected) })
 			a.spaceHint(download, selected, nil)
 			a.batchAddButton(tool(iconPlus, T("Add to Playlist")), selected)
@@ -1101,7 +1104,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 			ui.Show(func() bool { return rested.Get() || row.FocusWithin() }, func() {
 				ui.Row().Key("search-tools").Style(style.Width(52), style.Align(style.Center)).Children(func() {
 					next := iconButton(iconPlayNext, 14, p.muted, T("Play Next")).Key("next").Style(style.Width(26)).OnClick(func() { a.queueSong(tr, true) })
-					a.enqueueHint(next, true)
+					a.enqueueHint(next, true, *tr)
 					share := iconButton(iconShareCard, 15, p.muted, T("Share Card…")).Key("share").Style(style.Width(26)).OnClick(func() { a.openShare(*tr) })
 					a.templateHint(share, tr, T("Share Card…"))
 				})

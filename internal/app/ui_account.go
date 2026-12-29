@@ -566,7 +566,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 					if droppable {
 						fadeLayer(p.accent.Alpha(0.16), func() bool { return over.Get() != "" }, 7)
 						ui.Show(func() bool { return over.Get() != "" }, func() {
-							a.dropBadge(b, over.Get()+" · "+pl.Name)
+							a.dropBadge(b, over.Get()+" · "+pl.Name, false)
 						})
 					}
 					// InView 在首帧画完才更新。切页重建时先用已有封面；未缓存的仍只在视口附近加载。
@@ -594,7 +594,15 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 
 // 从侧栏、推荐卡片或详情加入的都是整张歌单，不能受当前页筛选影响。
 func (a *app) queuePlaylistItem(m *ui.Menu, lib *library, id string) {
-	m.Item(T("Add to Queue")).Icon(menuIcon(iconEnqueue)).Disabled(lib.queuingPl[id] || id == "").OnClick(func() {
+	// 不为菜单展开触发分页。只有已经完整加载的歌单才给出确切的重复数。
+	var tracks []music.Track
+	if lib.neteaseLikedPlaylist(id) && lib.likedComplete() {
+		tracks = lib.likedList
+	} else if pl := lib.playlists[id]; pl != nil && (pl.TrackCount == len(pl.Tracks) || !lib.can("playlistTracks")) {
+		tracks = pl.Tracks
+	}
+	matches := a.queuedMatches(lib.id, tracks)
+	m.Item(T("Add to Queue")).Icon(menuIcon(iconEnqueue)).Tooltip(a.queueMenuHint(false, matches)).Disabled(lib.queuingPl[id] || id == "").OnClick(func() {
 		a.queuePlaylist(lib, id)
 	})
 }

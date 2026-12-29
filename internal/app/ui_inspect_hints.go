@@ -132,7 +132,7 @@ func (a *app) trackDrag(row ui.Element, tr *music.Track) {
 	}).Style(s.When(func() bool { return dragging.Get() == tr }, s.Opacity(.18)))
 }
 
-func (a *app) dropBadge(target ui.Element, label string) {
+func (a *app) dropBadge(target ui.Element, label string, queue bool) {
 	ui.AttachTo(target, ui.Placement{Side: ui.SideTop, Align: s.Center, Offset: 46}, func(panel ui.Element) {
 		panel.IgnoreInput(true).Style(hintSurface(10), s.Padding(8, 11), s.MaxWidth(288), s.Gap(9), s.Direction(s.Horizontal), s.Align(s.Center))
 		tr := ensureSignal(&a.intent.dragging).Peek()
@@ -143,6 +143,9 @@ func (a *app) dropBadge(target ui.Element, label string) {
 			ui.Text(label).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
 			if tr != nil {
 				hintLine(tr.Name)
+				if queue {
+					hintLine(a.queuedMatches(a.id, []music.Track{*tr}))
+				}
 			}
 		})
 	})
@@ -177,7 +180,7 @@ func (a *app) queueDrop(target ui.Element, own *music.Track, before uint64) {
 				a.ps.queueRev.Get()
 				order, at := a.pl.PlayOrder()
 				if before == 0 {
-					a.dropBadge(target, Tf("Drop at end · %d", len(order)+1))
+					a.dropBadge(target, Tf("Drop at end · %d", len(order)+1), true)
 					return
 				}
 				for i := at + 1; i < len(order); i++ {
@@ -185,7 +188,7 @@ func (a *app) queueDrop(target ui.Element, own *music.Track, before uint64) {
 						continue
 					}
 					ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Top(0), s.Left(4), s.Right(4), s.Height(2), s.Radius(1), s.Background(a.pal.accent))
-					a.dropBadge(target, Tf("Insert before · %d", i+1))
+					a.dropBadge(target, Tf("Insert before · %d", i+1), true)
 					return
 				}
 			})

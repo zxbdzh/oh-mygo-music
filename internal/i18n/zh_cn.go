@@ -2541,6 +2541,8 @@ var zhCN = map[string]string{
 	"Last request failed":                                   "上次请求失败",
 	"Limit %dp":                                             "上限 %dp",
 	"Queue position %d":                                     "队列第 %d 首",
+	"Queue entries: %d · Positions: %s": "队列中已有 %d 次 · 位置：%s",
+	"In queue: %d songs · %d entries · Positions: %s": "队列中已有 %d 首，共 %d 次 · 位置：%s",
 	"Around %s":                                             "预计 %s 播放",
 	"About %s after resuming":                              "继续播放后约 %s",
 	"Flat EQ · 0 dB":                                        "均衡器未启用 · 0 dB",

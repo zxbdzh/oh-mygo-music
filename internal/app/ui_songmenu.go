@@ -110,8 +110,8 @@ func (a *app) playingSongMenu(tr *music.Track, p palette) {
 			next := top(T("Play Next"), iconPlayNext, func() { a.queueSong(tr, true) })
 			last := top(T("Add to Queue"), iconEnqueue, func() { a.queueSong(tr, false) })
 			if !tr.Unavailable {
-				a.enqueueHint(next, true)
-				a.enqueueHint(last, false)
+				a.enqueueHint(next, true, *tr)
+				a.enqueueHint(last, false, *tr)
 			}
 			if lib.can("similar") {
 				similar := top(T("Similar Songs"), iconSimilar, func() { a.openSimilar(lib, *tr) })
@@ -182,10 +182,11 @@ func (a *app) playingSongMenu(tr *music.Track, p palette) {
 func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
 		lib := a.trackLib(tr)
-		m.Item(T("Play Next")).Icon(menuIcon(iconPlayNext)).Tooltip(a.enqueueEstimate(true)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
+		matches := a.queuedMatches(a.id, []music.Track{*tr})
+		m.Item(T("Play Next")).Icon(menuIcon(iconPlayNext)).Tooltip(a.queueMenuHint(true, matches)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
 			a.queueSong(tr, true)
 		})
-		m.Item(T("Add to Queue")).Icon(menuIcon(iconEnqueue)).Tooltip(a.enqueueEstimate(false)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
+		m.Item(T("Add to Queue")).Icon(menuIcon(iconEnqueue)).Tooltip(a.queueMenuHint(false, matches)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
 			a.queueSong(tr, false)
 		})
 		// 灰显曲目不能直接点播，仍可从菜单选择来源提供的其他版本。
