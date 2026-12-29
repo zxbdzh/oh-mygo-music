@@ -69,13 +69,13 @@ func (a *app) sleepHint(button ui.Element, tick *ui.Signal[int]) {
 }
 
 // 只读已确认的身份与诊断结果。主页刷新、切歌不能冒充账号刷新，更不能在悬停时登录。
-func (a *app) accountHint(button ui.Element, lib *library, label string) {
+func (a *app) accountHint(button ui.Element, lib *library, label string, beside ...ui.Element) {
 	ui.TooltipBase(button, label, func(panel ui.Element) {
-		if lib == nil || lib.id == local.ID {
+		if lib == nil {
 			return
 		}
-		a.previewPanel(panel)
-		panel.Style(s.MaxWidth(264), s.Gap(5))
+		a.previewPanel(panel, beside...)
+		panel.Style(s.Width(280), s.Gap(5))
 		ui.Dynamic(func() {
 			a.pageRev.Get()
 			if a.libOf(lib.id) != lib {
@@ -83,6 +83,10 @@ func (a *app) accountHint(button ui.Element, lib *library, label string) {
 			}
 			ui.Text(lib.name()).Style(s.FontSize(14), s.FontWeight(600), s.MaxLines(2))
 			if acc := lib.account; acc != nil {
+				if lib.id == local.ID {
+					a.historyRows(lib, 1)
+					return
+				}
 				hintLine(acc.Name)
 			}
 			status := T("No requests yet")
@@ -114,6 +118,7 @@ func (a *app) accountHint(button ui.Element, lib *library, label string) {
 			if at := lib.health.accountAt; !at.IsZero() {
 				hintLine(Tf("Last refresh: %s", at.Format("01-02 15:04")))
 			}
+			a.historyRows(lib, 1)
 		})
 	})
 }

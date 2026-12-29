@@ -730,7 +730,10 @@ func (a *app) sidebar() {
 
 func (a *app) navItem(icon *ui.SVG, label string, r route) {
 	selected := a.route.page == r.page && a.route.id == r.id
-	a.navButton(icon, label, selected).OnClick(func() { a.open(r) })
+	button := a.navButton(icon, label, selected).OnClick(func() { a.open(r) })
+	if r.page == pageLiked || r.page == pageRecent {
+		a.libraryHint(button, a.library, label, r.page)
+	}
 }
 
 func (a *app) navSelection(b ui.Element) {
@@ -1465,7 +1468,10 @@ func (a *app) sourceSwitcher() {
 				item.Style(s.Background(p.selectedTint()))
 			}
 			item.Children(func() {
-				label(lib)
+				// 提示挂在非聚焦内容上，键盘切换音源时 Esc 仍然一次关闭菜单。
+				content := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Align(s.Center), s.Gap(8))
+				a.accountHint(content, lib, lib.name(), panel)
+				content.Children(func() { label(lib) })
 				if lib == a.library {
 					ui.Icon(iconCheck).Style(s.Width(14), s.Height(14), s.TextColor(p.accent))
 				}

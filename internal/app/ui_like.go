@@ -112,6 +112,9 @@ func (a *app) askLiked(lib *library, ids []string) {
 				} else {
 					delete(lib.likesFailed, id)
 					lib.liked[id] = liked[id]
+					if !liked[id] {
+						delete(lib.likedCache.likedAt, id)
+					}
 				}
 				a.resolveShortcutLike(lib, id, err == nil)
 				a.finishHeartClick(lib, id, err == nil)
@@ -289,6 +292,14 @@ func (a *app) sendLike(lib *library, id string, write *likeWrite) {
 // likedChanged shows on the liked songs' page what was liked or unliked.
 func (a *app) likedChanged(lib *library, tr music.Track, like bool) {
 	lib.likeChecked[tr.ID] = time.Now()
+	if like {
+		if lib.likedCache.likedAt == nil {
+			lib.likedCache.likedAt = make(map[string]time.Time)
+		}
+		lib.likedCache.likedAt[tr.ID] = lib.likeChecked[tr.ID]
+	} else {
+		delete(lib.likedCache.likedAt, tr.ID)
+	}
 	lib.likedCache.growthTotal = 0
 	if lib.likedCache.refreshPending || lib.likedPaged.more {
 		lib.likedCache.refreshPending = true

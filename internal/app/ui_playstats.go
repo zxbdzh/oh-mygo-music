@@ -407,7 +407,7 @@ func (a *app) localStatisticsContent(sum playStatsSum, now time.Time, period pla
 	}
 	trend := func() {
 		values, labels, at := statsChartData(sum, period, now)
-		a.statsBars(T("Listening Trend"), Tf("Peak: %s", statsBarDuration(maxInt64(values))), values, labels, 82, at)
+		a.statsBars(T("Listening Trend"), Tf("Peak: %s", statsBarDuration(maxInt64(values))), values, labels, 82, at, a.trendHint(values, labels, period, now))
 	}
 	hours := sum.Hourly
 	if period == playStatsToday {
@@ -1112,10 +1112,10 @@ func statsBarDuration(ms int64) string {
 	return formatListenDuration(ms)
 }
 
-func (a *app) statsBars(title, note string, values []int64, labels []string, height float32, at int) {
+func (a *app) statsBars(title, note string, values []int64, labels []string, height float32, at int, hint ...func(ui.Element, int)) {
 	p := a.pal
 	header := ui.Column()
-	hot := statsPlot(values, labels, height, at, p.accent, p.accent.Alpha(0.58), p.hairline, p.muted)
+	hot := statsPlot(values, labels, height, at, p.accent, p.accent.Alpha(0.58), p.hairline, p.muted, hint...)
 	header.Children(func() {
 		ui.Dynamic(func() {
 			label := hot()
@@ -1131,7 +1131,7 @@ func (a *app) statsBars(title, note string, values []int64, labels []string, hei
 	})
 }
 
-func statsPlot(values []int64, labels []string, height float32, at int, strong, normal, grid, dim style.Color) func() string {
+func statsPlot(values []int64, labels []string, height float32, at int, strong, normal, grid, dim style.Color, hint ...func(ui.Element, int)) func() string {
 	c := ui.Current()
 	if len(values) == 0 {
 		return func() string { return "" }
@@ -1171,6 +1171,9 @@ func statsPlot(values []int64, labels []string, height float32, at int, strong, 
 				}
 			}
 			cell.OnHover(mark).OnFocus(mark).Style(style.Radius(4), style.Hover(style.Background(strong.Alpha(0.12))), style.FocusVisible(style.Background(strong.Alpha(0.12))))
+			if len(hint) > 0 {
+				hint[0](cell, i)
+			}
 			color := func() style.Color {
 				if i == hot.Get() || hot.Get() < 0 && value > 0 && value == maxValue {
 					return strong

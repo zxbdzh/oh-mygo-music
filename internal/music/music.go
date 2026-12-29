@@ -237,6 +237,8 @@ type Section struct {
 	// Kind is the source's stable name for this section. The app lays out a
 	// page of its own by kind, since a title is localized and may change.
 	Kind string `json:"kind,omitempty"`
+	// 仅用于来源明确返回的推荐理由，不从歌手或听歌历史推断。
+	Reason string `json:"reason,omitempty"`
 	// Filters 是排在内容之前的紧凑筛选栏，选中状态由音源提供。
 	Filters   []Link     `json:"filters,omitempty"`
 	Tracks    []Track    `json:"tracks,omitempty"`

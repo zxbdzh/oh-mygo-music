@@ -16,6 +16,7 @@ import (
 // 喜欢页要保留顺序和展示资料，不能只用普通歌单的 ID 集合。
 type likedSnapshot struct {
 	Tracks           []music.Track            `json:"tracks"`
+	LikedAt          map[string]time.Time     `json:"likedAt,omitempty"`
 	More             bool                     `json:"more"`
 	Total            int                      `json:"total"`
 	Fixed            map[string]int           `json:"fixed,omitempty"`
@@ -36,7 +37,8 @@ type likedCache struct {
 	tried, reading, requested bool
 	ready, stale              bool
 	fixed                     map[string]int
-	growthTotal               int // 自动检测到的新增总数；手动刷新始终完整读取。
+	likedAt                   map[string]time.Time // 仅记录来源确认成功的本机收藏，不用检查时间代替。
+	growthTotal               int                  // 自动检测到的新增总数；手动刷新始终完整读取。
 	waiting                   []string
 	scanActive                bool
 	scanPaused                bool
@@ -141,6 +143,7 @@ func (a *app) saveLikedCache(lib *library) {
 	c := &lib.likedCache
 	snapshot := likedSnapshot{
 		Tracks:           lib.likedList,
+		LikedAt:          maps.Clone(c.likedAt),
 		More:             lib.likedPaged.more,
 		Total:            lib.likedPaged.total,
 		Fixed:            maps.Clone(c.fixed),
@@ -226,6 +229,7 @@ func (a *app) restoreLikedCache(lib *library) {
 			}
 			if ok && lib.likedListRev == rev && !lib.likedPaged.loaded {
 				lib.likedList = saved.Tracks
+				c.likedAt = saved.LikedAt
 				lib.likedPaged = paged{loaded: true, more: saved.More, total: saved.Total}
 				lib.likedAt = time.Now()
 				c.ready, c.fixed = true, saved.Fixed

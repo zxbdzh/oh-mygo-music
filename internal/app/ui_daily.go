@@ -35,6 +35,14 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int) {
 			style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(dailyHeight), style.Padding(0, 20), style.Gap(16), style.Radius(dailyRadius),
 			style.Align(style.Center), style.TextColor(p.text), style.Background(p.subtle), style.Hover(style.Background(p.hover)),
 		)
+		a.discoveryHint(card, sec.Title, songs[0].Album.ImageURL, func() {
+			ui.Text(sec.Title).Style(style.FontSize(15), style.FontWeight(600), style.MaxLines(2))
+			hintLine(i18n.Songs(len(songs)))
+			hintLine(sec.Reason)
+			for i := range min(3, len(songs)) {
+				a.hintTrack(&songs[i], false)
+			}
+		})
 		card.Children(func() {
 			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(5)).Children(func() {
 				ui.Text(sec.Title).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()

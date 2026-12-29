@@ -201,7 +201,9 @@ func (a *app) homeRecent(recent []music.Track, cols int) {
 	if len(recent) == 0 {
 		return
 	}
-	a.homeHeading(T("Recently Played"), func() { a.open(route{page: pageRecent}) })
+	heading := ui.Box()
+	a.libraryHint(heading, a.library, T("Recently Played"), pageRecent)
+	heading.Children(func() { a.homeHeading(T("Recently Played"), func() { a.open(route{page: pageRecent}) }) })
 	rows := 3
 	if cols == 0 {
 		cols = min(6, a.columns(260))

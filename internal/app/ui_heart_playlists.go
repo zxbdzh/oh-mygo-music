@@ -27,20 +27,20 @@ func (lib *library) reconcileMembers(pl *music.Playlist) {
 }
 
 func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track, label func() string) {
-	if tr.ShowID != "" || !lib.can("addToPlaylist") || tr.Source != "" && tr.Source != lib.id {
-		return
+	manage := tr.ShowID == "" && lib.can("addToPlaylist") && (tr.Source == "" || tr.Source == lib.id)
+	if manage {
+		b.ContextMenu(func(_ *ui.Menu) {
+			if lib.signedOut() {
+				a.promptSignIn(lib)
+				return
+			}
+			if lib != a.libOf(lib.id) {
+				return
+			}
+			// 右键直接进入选择器，空菜单不会再显示一层弹出项。
+			a.openPlaylistPick(lib, "", *tr)
+		})
 	}
-	b.ContextMenu(func(_ *ui.Menu) {
-		if lib.signedOut() {
-			a.promptSignIn(lib)
-			return
-		}
-		if lib != a.libOf(lib.id) {
-			return
-		}
-		// 右键直接进入选择器，空菜单不会再显示一层弹出项。
-		a.openPlaylistPick(lib, "", *tr)
-	})
 	ui.TooltipBase(b, label, func(panel ui.Element) {
 		if lib.signedOut() || lib != a.libOf(lib.id) || ensureSignal(&a.playlistPick.open).Peek() {
 			return
@@ -55,6 +55,17 @@ func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track, label 
 		}
 		ui.Dynamic(func() {
 			a.pageRev.Get()
+			a.likesRev.Get()
+			hintLine(lib.name())
+			if at := lib.likedCache.likedAt[tr.ID]; lib.liked[tr.ID] && !at.IsZero() {
+				hintLine(Tf("Liked here on %s", at.Local().Format("2006-01-02")))
+			}
+			if at := a.recentAt[trackKey{lib.id, tr.ID}]; !at.IsZero() {
+				hintLine(T("Last played") + "  ·  " + at.Local().Format("01-02 15:04"))
+			}
+			if !manage {
+				return
+			}
 			lib.membersRev.Get()
 			a.aiRev.Get()
 			// 只查已知归属，长列表也只保留前三张封面。
@@ -87,6 +98,8 @@ func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track, label 
 				}
 			}
 		})
-		ui.Text(T("Right-click to manage playlists")).Style(s.FontSize(12), s.TextColor(p.muted))
+		if manage {
+			ui.Text(T("Right-click to manage playlists")).Style(s.FontSize(12), s.TextColor(p.muted))
+		}
 	})
 }
