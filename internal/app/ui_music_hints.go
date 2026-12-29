@@ -36,7 +36,7 @@ func (a *app) commentHint(button ui.Element, lib *library, kind, id string) {
 	if lib == nil || id == "" || kind == "song" && !lib.can("comments") {
 		return
 	}
-	ui.TooltipBase(button, T("Comments"), func(panel ui.Element) {
+	hoverTip(a, button, T("Comments"), func(panel ui.Element) {
 		cover := ""
 		if kind == "song" {
 			panel.Style(s.Y(-14))
@@ -124,7 +124,7 @@ func (a *app) sourcePosition(tr *music.Track) string {
 }
 
 func (a *app) originHint(button ui.Element, title string) {
-	ui.TooltipBase(button, title, func(panel ui.Element) {
+	hoverTip(a, button, title, func(panel ui.Element) {
 		a.previewPanel(panel)
 		panel.Style(s.MaxWidth(288))
 		ui.Dynamic(func() {
@@ -168,7 +168,7 @@ func (a *app) searchQualities(tr *music.Track) string {
 func (a *app) trackHint(anchor ui.Element, tr *music.Track, large bool) {
 	lib := a.trackLib(tr)
 	search := a.route.page == pageSearch && !large
-	ui.TooltipBase(anchor, tr.Name, func(panel ui.Element) {
+	hoverTip(a, anchor, tr.Name, func(panel ui.Element) {
 		a.revealHint(panel, tr.Name, func(panel ui.Element) {
 			a.previewPanel(panel)
 			a.musicTint(panel, tr.Album.ImageURL)
@@ -177,8 +177,9 @@ func (a *app) trackHint(anchor ui.Element, tr *music.Track, large bool) {
 				panel.Style(s.Width(232), s.Y(-9))
 				if tr.Album.ImageURL != "" {
 					a.cover(tr.Album.ImageURL, 400, 206, 8)
+					a.coverColors(tr.Album.ImageURL)
 				}
-				ui.Text(tr.Name).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(3))
+				a.hintTitle(tr.Name, 15)
 				hintLine(tr.ArtistNames())
 			} else {
 				a.hintHeading(tr.Name, tr.Album.ImageURL, tr.ArtistNames(), false)
@@ -196,6 +197,7 @@ func (a *app) trackHint(anchor ui.Element, tr *music.Track, large bool) {
 			hintLine(strings.TrimSpace(album + "  " + date))
 			if search {
 				hintLine(Tf("Available quality: %s", a.searchQualities(tr)))
+				a.sourceComparison(tr)
 			}
 			ui.Dynamic(func() {
 				a.likesRev.Get()

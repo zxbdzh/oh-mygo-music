@@ -788,9 +788,8 @@ func (a *app) transport(color, dim, on style.Color, size float32, neutral ...sty
 			if enabled {
 				shuffle, status = on, T("On")
 			}
-			barButton(iconButton(iconShuffle, modeSize, shuffle, T("Shuffle"))).Key("shuffle").Tooltip(Tf("%s · %s", T("Shuffle"), status)).Disabled(empty).OnClick(func() {
-				pl.ToggleShuffle()
-			})
+			button := barButton(iconButton(iconShuffle, modeSize, shuffle, T("Shuffle"))).Key("shuffle").Disabled(empty).OnClick(pl.ToggleShuffle)
+			a.shuffleHint(button, status)
 		})
 		back := barButton(iconButton(iconPrev, skip, color, prev)).Key("prev").Disabled(empty || book && at <= 0)
 		a.skipHint(back, true, prev)

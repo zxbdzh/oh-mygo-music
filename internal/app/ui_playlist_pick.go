@@ -284,7 +284,7 @@ func (a *app) playlistPickView() {
 							note = Tf("%d songs", pl.TrackCount)
 						}
 						added := group == 0
-						a.playlistPickRow(p, pl.ID, iconPlaylist, pl.ImageURL, pl.Name, note, added).OnClick(func() {
+						row := a.playlistPickRow(p, pl.ID, iconPlaylist, pl.ImageURL, pl.Name, note, added).OnClick(func() {
 							if !d.current(a) || !writableTarget(lib, pl.ID) || playlistHasTracks(lib, pl, d.tracks) || d.valid != nil && (!d.valid() || a.editable(pl.ID) == nil) {
 								d.open.Set(false)
 								a.say(T("The playlist changed. Open it again."))
@@ -302,6 +302,7 @@ func (a *app) playlistPickView() {
 								a.batchPlaylistTracks(lib, pid, tracks, false)
 							}
 						})
+					a.membershipHint(row, lib, pl, d.tracks)
 					}
 				}
 				if shown == 0 {

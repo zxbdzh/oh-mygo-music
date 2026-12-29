@@ -379,7 +379,8 @@ func (a *app) downloadPromptDialog() {
 			ui.Dynamic(func() {
 				d.rev.Get()
 				disabled := d.checking || !slices.ContainsFunc(d.items, func(item downloadPromptItem) bool { return item.included })
-				pillButton(nil, T("Download"), p.accent, p.onAccent).Key("confirm").Disabled(disabled).OnClick(confirm)
+				download := pillButton(nil, T("Download"), p.accent, p.onAccent).Key("confirm").Disabled(disabled).OnClick(confirm)
+				a.spaceHint(download, nil, d)
 			})
 		})
 	})

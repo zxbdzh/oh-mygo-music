@@ -19,7 +19,7 @@ func (a *app) listeningLeft() time.Duration {
 }
 
 func (a *app) speedHint(button ui.Element) {
-	ui.TooltipBase(button, T("Playback speed"), func(panel ui.Element) {
+	hoverTip(a, button, T("Playback speed"), func(panel ui.Element) {
 		a.previewPanel(panel)
 		panel.Style(s.Gap(4))
 		ui.Text(func() string {
@@ -38,7 +38,7 @@ func (a *app) speedHint(button ui.Element) {
 }
 
 func (a *app) sleepHint(button ui.Element, tick *ui.Signal[int]) {
-	ui.TooltipBase(button, T("Sleep Timer"), func(panel ui.Element) {
+	hoverTip(a, button, T("Sleep Timer"), func(panel ui.Element) {
 		a.previewPanel(panel)
 		panel.Style(s.Gap(4), s.MaxWidth(252))
 		ui.Text(func() string {
@@ -48,29 +48,33 @@ func (a *app) sleepHint(button ui.Element, tick *ui.Signal[int]) {
 			}
 			return Tf("%s · %s", T("Sleep Timer"), a.sleepStatusText())
 		}).Style(s.FontSize(14), s.FontWeight(600), s.FontFeatures("tnum"))
-		ui.Text(func() string {
+		ui.Dynamic(func() {
 			tick.Get()
-			deadline := a.sleep.deadline.Format("15:04")
-			if a.sleep.mode == sleepModeAtDeadline {
-				return Tf("Pauses at %s", deadline)
-			}
-			// 到点后可能换歌或暂停。仅当前曲确实会跨过截止时间时才推算曲尾。
-			a.ps.pos.Get()
 			a.ps.rev.Get()
-			if left := a.listeningLeft(); a.pl.Playing() && !a.pl.Remote() && left > a.sleepRemaining() {
-				return Tf("About %s to pause", a.currentTime().Add(left).Format("15:04"))
+			a.ps.queueRev.Get()
+			a.ps.playing.Get()
+			deadline := a.sleep.deadline.Format("15:04")
+			tr, end := a.sleepForecast()
+			switch {
+			case a.sleep.mode == sleepModeAtDeadline:
+				hintLine(Tf("Pauses at %s", deadline))
+			case tr != nil:
+				hintLine(Tf("About %s to pause", a.currentTime().Add(end).Format("15:04")))
+			case a.sleep.waitingForEnd:
+				hintLine(T("Track end"))
+			default:
+				hintLine(Tf("%s · %s", Tf("Timer ends at %s", deadline), T("After current track")))
 			}
-			if a.sleep.waitingForEnd {
-				return T("Track end")
+			if tr != nil {
+				hintLine(Tf("Expected at timer: %s", tr.Name))
 			}
-			return Tf("%s · %s", Tf("Timer ends at %s", deadline), T("After current track"))
-		}).Style(s.FontSize(12), s.TextColor(darkPalette.muted))
+		})
 	})
 }
 
 // 只读已确认的身份与诊断结果。主页刷新、切歌不能冒充账号刷新，更不能在悬停时登录。
 func (a *app) accountHint(button ui.Element, lib *library, label string, beside ...ui.Element) {
-	ui.TooltipBase(button, label, func(panel ui.Element) {
+	hoverTip(a, button, label, func(panel ui.Element) {
 		if lib == nil {
 			return
 		}
@@ -124,7 +128,7 @@ func (a *app) accountHint(button ui.Element, lib *library, label string, beside 
 }
 
 func (a *app) downloadHint(button ui.Element) {
-	ui.TooltipBase(button, T("Downloads"), func(panel ui.Element) {
+	hoverTip(a, button, T("Downloads"), func(panel ui.Element) {
 		a.previewPanel(panel)
 		panel.Style(s.Width(270))
 		expiry := ui.NewSignal(0)

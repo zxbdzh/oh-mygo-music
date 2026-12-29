@@ -527,9 +527,10 @@ func (a *app) playButtons(tracks []music.Track) {
 
 func (a *app) batchDownloadButtons(tracks []music.Track) {
 	if !a.trackSelectActive() && a.countDownloadable(tracks) > 0 {
-		a.collectionAction(iconDownload, T("Batch Download")).Key("batch-download").OnClick(func() {
+		download := a.collectionAction(iconDownload, T("Batch Download")).Key("batch-download").OnClick(func() {
 			a.downloadBatch(tracks)
 		})
+		a.spaceHint(download, tracks, nil)
 	}
 	// 有页内查找时，固定工具栏已提供多选入口，不能在推荐页头再放一份。
 	if a.localSearchKey() == "" {
@@ -611,7 +612,8 @@ func (a *app) trackSelectionBar(tracks []music.Track) {
 				return actionButton(label).Style(style.FontSize(12), style.Padding(5, 9))
 			}
 			tool(iconPlayNext, T("Play Next")).Key("play-next-selected").Disabled(len(queued) == 0).OnClick(func() { a.pl.PlayNextAll(queued) })
-			tool(iconDownload, T("Download Selected")).Key("download-selected").Disabled(len(selected) == 0).OnClick(func() { a.downloadBatch(selected) })
+			download := tool(iconDownload, T("Download Selected")).Key("download-selected").Disabled(len(selected) == 0).OnClick(func() { a.downloadBatch(selected) })
+			a.spaceHint(download, selected, nil)
 			a.batchAddButton(tool(iconPlus, T("Add to Playlist")), selected)
 			if a.route.page == pagePlaylist {
 				remove := tool(iconTrash, T("Remove from Playlist")).Key("remove-selected").

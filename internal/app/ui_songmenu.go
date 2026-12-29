@@ -159,7 +159,8 @@ func (a *app) playingSongMenu(tr *music.Track, p palette) {
 		if a.canDownload(tr) || tr.Album.ImageURL != "" {
 			row(T("Save"), func() {
 				if a.canDownload(tr) {
-					item(T("Download…"), T("Download Song"), func() { a.download(*tr) })
+					download := item(T("Download…"), T("Download Song"), func() { a.download(*tr) })
+					a.spaceHint(download, []music.Track{*tr}, nil)
 				}
 				if tr.Album.ImageURL != "" {
 					item(T("Save Cover…"), T("Save Cover…"), func() { a.saveCover(tr) })
