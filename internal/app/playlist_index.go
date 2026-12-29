@@ -20,6 +20,7 @@ import (
 type playlistMembership struct {
 	Pending       *playlistMembership `json:"pending,omitempty"`
 	Tracks        []music.Track       `json:"tracks,omitempty"`
+	Artwork       bool                `json:"artwork"`
 	IDs           map[string]bool
 	Offset, Total int
 	Summary       int // 上次侧栏给出的数量；有些音源不给或与详情统计口径不同。
@@ -258,7 +259,7 @@ func (a *app) confirmPlaylistMembers(lib *library, pid string, ids map[string]bo
 
 // 已发布给磁盘线程的行不再修改；翻页和本机增删都创建下一份快照。
 func membershipPage(lib *library, before *playlistMembership, tracks []music.Track, total, summary int) *playlistMembership {
-	row := &playlistMembership{IDs: make(map[string]bool, len(tracks)), Total: total, Summary: summary}
+	row := &playlistMembership{IDs: make(map[string]bool, len(tracks)), Total: total, Summary: summary, Artwork: true}
 	if before != nil {
 		row.IDs = maps.Clone(before.IDs)
 		row.Tracks = slices.Clone(before.Tracks)

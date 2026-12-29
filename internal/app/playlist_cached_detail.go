@@ -96,6 +96,10 @@ func (a *app) openIndexedPlaylist(lib *library, id string, play bool) bool {
 		a.showIndexedPlaylist(lib, id, row)
 	}
 	traceCollection(lib, "playlist.page", "memory", 0, len(row.Tracks), started, true)
+	if needsArtworkRepair(lib, row.Artwork, row.Tracks) && (row.Pending == nil || !row.Pending.Artwork) && idx.fetching != id {
+		// 只在进入该歌单时修复，不因打开收藏位置而重查所有歌单。
+		idx.refresh[id], idx.full[id] = true, true
+	}
 	if !row.complete() || idx.refresh[id] || row.Pending != nil {
 		if !idx.busy && idx.err == nil {
 			a.checkPlaylistIndex(lib, false)

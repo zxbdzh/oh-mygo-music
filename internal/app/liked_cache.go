@@ -3,8 +3,10 @@ package app
 import (
 	"encoding/json"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +18,7 @@ import (
 // 喜欢页要保留顺序和展示资料，不能只用普通歌单的 ID 集合。
 type likedSnapshot struct {
 	Tracks           []music.Track            `json:"tracks"`
+	Artwork          bool                     `json:"artwork"`
 	LikedAt          map[string]time.Time     `json:"likedAt,omitempty"`
 	More             bool                     `json:"more"`
 	Total            int                      `json:"total"`
@@ -112,15 +115,38 @@ func likedPublicURL(raw string) string {
 	return sharecard.PageURL(raw)
 }
 
+var neteaseImageHost = regexp.MustCompile(`^p[0-9]+\.music\.126\.net$`)
+
+// 网易云封面用 param 指定尺寸。仅重建公开 CDN 的固定模板，不保留签名、其他参数或片段。
+func cachedArtworkURL(raw string) string {
+	if !strings.ContainsAny(raw, "?#") {
+		return likedPublicURL(raw)
+	}
+	u, err := url.Parse(sharecard.PageURL(raw))
+	if err != nil || u.Scheme != "https" || !neteaseImageHost.MatchString(u.Host) || u.Query().Get("param") != "{size}y{size}" {
+		return ""
+	}
+	u.RawQuery = "param=%7Bsize%7Dy%7Bsize%7D"
+	u.Fragment, u.RawFragment = "", ""
+	return u.String()
+}
+
+// 旧快照没有尺寸模板。只修复旧格式，避免真正无封面的歌曲每次重启都触发刷新。
+func needsArtworkRepair(lib *library, current bool, tracks []music.Track) bool {
+	return lib.id == "netease" && !current && slices.ContainsFunc(tracks, func(tr music.Track) bool {
+		return tr.Album.ImageURL == ""
+	})
+}
+
 func cachedTracks(tracks []music.Track) []music.Track {
 	tracks = slices.Clone(tracks)
 	for i := range tracks {
 		tr := &tracks[i]
-		tr.URL, tr.Album.ImageURL = likedPublicURL(tr.URL), likedPublicURL(tr.Album.ImageURL)
+		tr.URL, tr.Album.ImageURL = likedPublicURL(tr.URL), cachedArtworkURL(tr.Album.ImageURL)
 		tr.Artists, tr.Album.Artists = slices.Clone(tr.Artists), slices.Clone(tr.Album.Artists)
 		for _, artists := range [][]music.Artist{tr.Artists, tr.Album.Artists} {
 			for j := range artists {
-				artists[j].ImageURL = likedPublicURL(artists[j].ImageURL)
+				artists[j].ImageURL = cachedArtworkURL(artists[j].ImageURL)
 			}
 		}
 	}
@@ -143,6 +169,7 @@ func (a *app) saveLikedCache(lib *library) {
 	c := &lib.likedCache
 	snapshot := likedSnapshot{
 		Tracks:           lib.likedList,
+		Artwork:          true,
 		LikedAt:          maps.Clone(c.likedAt),
 		More:             lib.likedPaged.more,
 		Total:            lib.likedPaged.total,
@@ -245,6 +272,11 @@ func (a *app) restoreLikedCache(lib *library) {
 				}
 				c.refreshTotal = saved.RefreshTotal
 				c.refreshOverrides = saved.RefreshOverrides
+				if needsArtworkRepair(lib, saved.Artwork, saved.Tracks) || needsArtworkRepair(lib, saved.Artwork, saved.RefreshTracks) {
+					// 先展示旧列表，进入喜欢页时沿用可暂停的刷新流程，成功前不替换旧数据。
+					c.refreshPending, c.refreshTracks = true, nil
+					c.refreshOffset, c.refreshTotal = 0, 0
+				}
 				a.syncLikedPage(lib, saved.Tracks, nil)
 				a.checkLikedCounts(lib)
 				bump(a.pageRev)
