@@ -81,7 +81,8 @@ func (a *app) lyricBookPage() {
 					ui.Text(picks[0].Track.Name).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.FontWeight(600), s.TextColor(p.text))
 					pillButton(nil, T("Cancel"), p.hover, p.text).OnClick(func() { picks = nil; bump(changed) })
 					label := Tf("Make card (%d)", len(picks))
-					pillButton(iconEditCard, label, p.text, p.bg).Label(label).OnClick(func() { a.shareSavedLyrics(slices.Clone(picks)) })
+					makeCard := pillButton(iconEditCard, label, p.text, p.bg).Label(label).OnClick(func() { a.shareSavedLyrics(slices.Clone(picks)) })
+					a.cardHint(makeCard, label, func() *shareDraft { return a.savedLyricsDraft(picks) })
 				})
 			}
 			if len(groups) == 0 {
@@ -133,7 +134,8 @@ func (a *app) lyricBookPage() {
 						}
 						a.markDone(copyKey)
 					})
-					iconButton(iconEditCard, 16, p.text, T("Edit lyric card")).Tooltip(T("Edit lyric card")).OnClick(func() { a.shareSavedLyrics([]*savedLyric{l}) })
+					edit := iconButton(iconEditCard, 16, p.text, T("Edit lyric card")).Tooltip(T("Edit lyric card")).OnClick(func() { a.shareSavedLyrics([]*savedLyric{l}) })
+					a.cardHint(edit, T("Edit lyric card"), func() *shareDraft { return a.savedLyricsDraft([]*savedLyric{l}) })
 					iconButton(iconHeartFill, 15, p.accent, T("Unsave this line")).Tooltip(T("Only this saved line. No undo; you can save it again.")).OnClick(func() { a.toggleSavedLyric(l) })
 				})
 			}

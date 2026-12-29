@@ -180,7 +180,7 @@ func (a *app) albumHint(anchor ui.Element, lib *library, al music.Album) {
 	if al.ID == "" || !lib.can("album") {
 		return
 	}
-	ui.TooltipBase(anchor, Tf("Go to Album: %s", al.Name), func(panel ui.Element) {
+	hoverTip(a, anchor, Tf("Go to Album: %s", al.Name), func(panel ui.Element) {
 		a.catalogPreview(panel, lib, hintKey{page: pageAlbum, id: al.ID}, al.ImageURL, func(h *catalogHint) {
 			url, date := al.ImageURL, al.Released
 			var tracks []music.Track
@@ -193,6 +193,8 @@ func (a *app) albumHint(anchor ui.Element, lib *library, al music.Album) {
 				}
 				tracks = d.Tracks
 			}
+			release := al
+			release.Released = date
 			if len(tracks) > 0 {
 				date = strings.TrimSpace(date + "  " + i18n.Songs(len(tracks)))
 			}
@@ -202,14 +204,17 @@ func (a *app) albumHint(anchor ui.Element, lib *library, al music.Album) {
 					if !ui.Current().Preferences().ReduceMotion {
 						disc.Style(s.Enter(s.X(-30)), ui.Animate(&ui.Transition{Pose: true, Animation: contentEase}))
 					}
-					disc.Children(func() { sleeveRecord(58, 30) })
+					disc.Children(func() {
+						a.spinningRecord(url, func() float32 { return 1 }).Style(s.Position(s.Absolute), s.Top(2), s.Left(34), s.Width(54), s.Height(54))
+					})
 					a.coverWith(url, 96, 58, 5, iconAlbum)
 				})
 				ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(3)).Children(func() {
-					ui.Text(al.Name).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(2))
+					a.hintTitle(al.Name, 15)
 					hintLine(date)
 				})
 			})
+			a.albumTimeline(release)
 			for i := range min(3, len(tracks)) {
 				a.hintTrack(&tracks[i], true)
 			}
@@ -225,7 +230,7 @@ func (a *app) hintHeading(name, url, note string, artist bool) {
 			a.coverWith(url, 96, 44, 7, iconPlaylist).Style(s.NoShrink(true))
 		}
 		ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(3)).Children(func() {
-			ui.Text(name).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(2))
+			a.hintTitle(name, 15)
 			if note != "" {
 				ui.Text(note).Style(s.FontSize(12), s.TextColor(darkPalette.muted), s.MaxLines(2))
 			}
@@ -241,7 +246,7 @@ func (a *app) playlistHint(anchor ui.Element, lib *library, pl *music.Playlist) 
 	if !lib.can("playlist") || len(pl.Tracks) > 0 || lib.neteaseLikedPlaylist(pl.ID) {
 		key.id = ""
 	}
-	ui.TooltipBase(anchor, pl.Name, func(panel ui.Element) {
+	hoverTip(a, anchor, pl.Name, func(panel ui.Element) {
 		a.catalogPreview(panel, lib, key, pl.ImageURL, func(h *catalogHint) {
 			detail := pl
 			if lib.neteaseLikedPlaylist(pl.ID) {
@@ -278,7 +283,7 @@ func (a *app) artistHint(anchor ui.Element, lib *library, ar music.Artist) {
 	if lib == nil || ar.ID == "" && ar.Description == "" && ar.ImageURL == "" {
 		return
 	}
-	ui.TooltipBase(anchor, ar.Name, func(panel ui.Element) {
+	hoverTip(a, anchor, ar.Name, func(panel ui.Element) {
 		key := hintKey{page: pageArtist, id: ar.ID}
 		if !lib.can("artist") {
 			key.id = ""

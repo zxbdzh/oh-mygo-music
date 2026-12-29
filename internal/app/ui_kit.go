@@ -393,14 +393,6 @@ func iconButtonDyn(icon func() *ui.SVG, size float32, color func() style.Color, 
 	return b
 }
 
-// 唱片放在封面背后，拖动和点击仍由原封面处理。
-func sleeveRecord(size, out float32) {
-	d := size * 0.94
-	ui.Box().Style(style.Position(style.Absolute), style.Top((size-d)/2), style.Left(size+out-d), style.Width(d), style.Height(d)).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
-		drawRecord(p, r, nil, 0)
-	})
-}
-
 // playButton is the icon button that plays and pauses, its icon turning
 // from one into the other.
 func (a *app) playButton(playing func() bool, size float32, color style.Color) ui.Element {
@@ -411,7 +403,7 @@ func (a *app) playButton(playing func() bool, size float32, color style.Color) u
 		}
 		return T("Play")
 	}
-	ui.TooltipBase(b, label, func(panel ui.Element) {
+	hoverTip(a, b, label, func(panel ui.Element) {
 		panel.Style(hintSurface(8), style.Padding(5, 9))
 		a.animateHint(panel)
 		key := "Space"

@@ -159,22 +159,33 @@ func (a *app) shareSavedLyrics(picks []*savedLyric) {
 	if len(picks) == 0 || a.leaveShareClip(func() { a.shareSavedLyrics(picks) }) {
 		return
 	}
+	d := a.savedLyricsDraft(picks)
+	if d == nil {
+		return
+	}
+	a.switchShareDraft(d)
+	a.loadShareCover(d)
+	a.requestShareRender()
+}
+
+func (a *app) savedLyricsDraft(picks []*savedLyric) *shareDraft {
+	if len(picks) == 0 {
+		return nil
+	}
 	first := picks[0]
 	if first.Track.Source != a.id || first.Listener != a.listener() {
-		return
+		return nil
 	}
 	// 用收藏快照制卡，歌词服务变更或不可用时仍保留原来的文字和时间。
 	d := &shareDraft{open: ui.NewSignal(true), track: first.Track, selected: make(map[int]bool), onlineMode: "full", onlineQuality: a.settings.Quality, cardOnline: strings.TrimSpace(a.settings.ShareServerURL) != ""}
 	for i, l := range picks {
 		if !first.sameSong(l) {
-			return
+			return nil
 		}
 		d.lines = append(d.lines, lyrics.Line{At: l.At, Text: l.Text, Translation: l.Translation})
 		d.selected[i] = true
 	}
 	slices.SortStableFunc(d.lines, func(x, y lyrics.Line) int { return cmp.Compare(x.At, y.At) })
 	d.position = d.lines[0].At
-	a.switchShareDraft(d)
-	a.loadShareCover(d)
-	a.requestShareRender()
+	return d
 }

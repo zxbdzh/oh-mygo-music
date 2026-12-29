@@ -80,7 +80,7 @@ func (a *app) historyHint(button ui.Element, forward bool) {
 	if forward {
 		label, key = T("Forward"), paletteShortcut("]")
 	}
-	ui.TooltipBase(button, label, func(panel ui.Element) {
+	hoverTip(a, button, label, func(panel ui.Element) {
 		stack := a.history
 		if forward {
 			stack = a.forward
@@ -138,7 +138,7 @@ func (a *app) enqueueHint(button ui.Element, next bool) {
 	if next {
 		label = T("Play Next")
 	}
-	ui.TooltipBase(button, label, func(panel ui.Element) {
+	hoverTip(a, button, label, func(panel ui.Element) {
 		a.previewPanel(panel)
 		panel.Style(s.MaxWidth(280), s.Gap(4))
 		ui.Text(label).Style(s.FontSize(13), s.FontWeight(600))
@@ -153,10 +153,7 @@ func (a *app) enqueueHint(button ui.Element, next bool) {
 
 // 模板预览只渲染本地快照，不改草稿、剪贴板或分享任务。首选已生成的成品。
 func (a *app) templateHint(button ui.Element, tr *music.Track, label string) {
-	ui.TooltipBase(button, label, func(panel ui.Element) {
-		a.previewPanel(panel)
-		a.musicTint(panel, tr.Album.ImageURL)
-		panel.Style(s.MaxWidth(224), s.Align(s.Center), s.Gap(6))
+	a.cardHint(button, label, func() *shareDraft {
 		d := &shareDraft{track: *tr, selected: map[int]bool{}}
 		if sameTrack(tr, a.pl.Current()) && tr.PlaybackID == a.pl.Current().PlaybackID {
 			d.lines, _ = a.pl.Lyrics()
@@ -164,6 +161,20 @@ func (a *app) templateHint(button ui.Element, tr *music.Track, label string) {
 				d.selected[i] = true
 			}
 		}
+		return d
+	})
+}
+
+func (a *app) cardHint(button ui.Element, label string, draft func() *shareDraft) {
+	hoverTip(a, button, label, func(panel ui.Element) {
+		d := draft()
+		if d == nil {
+			return
+		}
+		tr := &d.track
+		a.previewPanel(panel)
+		a.musicTint(panel, tr.Album.ImageURL)
+		panel.Style(s.MaxWidth(224), s.Align(s.Center), s.Gap(6))
 		card := a.shareImageCard(d)
 		preview := ui.NewSignal[*ui.Bitmap](nil)
 		ui.Text(shareTemplateName(card.Template)).Style(s.FontWeight(600), s.FontSize(13))
@@ -208,7 +219,7 @@ func (a *app) templateHint(button ui.Element, tr *music.Track, label string) {
 }
 
 func (a *app) effectsHint(button ui.Element) {
-	ui.TooltipBase(button, T("Sound and Quality"), func(panel ui.Element) {
+	hoverTip(a, button, T("Sound and Quality"), func(panel ui.Element) {
 		a.previewPanel(panel)
 		panel.Style(s.Width(244))
 		ui.Text(T("Sound and Quality")).Style(s.FontSize(14), s.FontWeight(600))
@@ -247,7 +258,7 @@ func (a *app) effectsHint(button ui.Element) {
 }
 
 func (a *app) todayHint(button ui.Element) {
-	ui.TooltipBase(button, T("Listening Stats"), func(panel ui.Element) {
+	hoverTip(a, button, T("Listening Stats"), func(panel ui.Element) {
 		a.previewPanel(panel)
 		panel.Style(s.Width(228))
 		ui.Text(Tf("%s · %s", T("Today"), T("Listening Stats"))).Style(s.FontSize(13), s.FontWeight(600))

@@ -241,15 +241,7 @@ func (a *app) coverTile(cover string, icon *ui.SVG, radius float32, play func(),
 			fn(art)
 		}
 		art.Children(func() {
-			c := ui.Current()
-			ui.Box().Style(style.Grow(1), style.Scale(func() float32 {
-				if hovered.Get() && !c.Preferences().ReduceMotion {
-					return 1.045
-				}
-				return 1
-			}), ui.Animate(&ui.Transition{Pose: true, Animation: contentEase})).Children(func() {
-				a.coverFillWith(cover, 400, 0, icon)
-			})
+			a.sleeveArt(art, cover, icon, hovered)
 			if play != nil {
 				a.coverPlayButton(hovered, play)
 			}

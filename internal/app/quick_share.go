@@ -14,11 +14,11 @@ import (
 var iconEditCard = strokeIcon(`<path d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5"/><path d="M18.4 3.6a1.8 1.8 0 0 1 2.5 2.5L12.5 14.5l-3 .8.8-3z"/>`)
 
 // 快捷制卡只截取点击时的播放内容，不覆盖正在编辑的寄语、剪辑和选句。
-func (a *app) startQuickShare(tr *music.Track, line *lyrics.Line, online bool) {
+func (a *app) quickCardDraft(tr *music.Track, line *lyrics.Line, online bool) *shareDraft {
 	if !sameTrack(tr, a.pl.Current()) || tr.PlaybackID != a.pl.Current().PlaybackID || a.quitting {
-		return
+		return nil
 	}
-	lines, loaded := a.pl.Lyrics()
+	lines, _ := a.pl.Lyrics()
 	d := &shareDraft{
 		open: ui.NewSignal(false), track: *tr, current: true, position: a.lyricPosition(),
 		lines: slices.Clone(lines), selected: make(map[int]bool), cardOnline: online,
@@ -30,13 +30,22 @@ func (a *app) startQuickShare(tr *music.Track, line *lyrics.Line, online bool) {
 			return l.At == line.At && l.Text == line.Text
 		})
 		if index < 0 {
-			return
+			return nil
 		}
 	}
 	if index >= 0 {
 		d.selected[index] = true
 	}
 	d.timingReliable = len(lines) > 0 && lines[len(lines)-1].At > 0
+	return d
+}
+
+func (a *app) startQuickShare(tr *music.Track, line *lyrics.Line, online bool) {
+	d := a.quickCardDraft(tr, line, online)
+	if d == nil {
+		return
+	}
+	_, loaded := a.pl.Lyrics()
 	a.sharePresentation(d)
 	delete(a.doneAt, "quick-card")
 	delete(a.doneAt, "quick-link")
@@ -106,7 +115,8 @@ func (a *app) lyricLineActions(row ui.Element, hot, paneMenuOpen *ui.Signal[bool
 				button(iconButton(icon, 14, white, label), label).OnClick(func() { a.toggleSavedLyric(item) })
 			})
 			button(a.doneIconButton("copy-line", iconCopy, 14, white, T("Copy Lyrics")), T("Copy Lyrics")).OnClick(func() { copyLine(l.Text) })
-			button(iconButton(iconCopyImage, 15, white, card), card).OnClick(makeCard)
+			preview := button(iconButton(iconCopyImage, 15, white, card), card).OnClick(makeCard)
+			a.cardHint(preview, card, func() *shareDraft { return a.quickCardDraft(tr, &l, online) })
 			more := button(iconButton(iconMore, 16, white, T("Lyric actions")), T("Lyric actions"))
 			if a.glassOn(ui.Current()) {
 				more.PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{Open: menuOpen})
@@ -125,7 +135,7 @@ func (a *app) lyricLineActions(row ui.Element, hot, paneMenuOpen *ui.Signal[bool
 
 // 悬停只展示已渲染的成品，预览层不拦截鼠标，也不触发上传。
 func (a *app) quickCardPreview(button ui.Element, d *shareDraft) {
-	ui.TooltipBase(button, T("Copy lyric card"), func(panel ui.Element) {
+	hoverTip(a, button, T("Copy lyric card"), func(panel ui.Element) {
 		w, h := d.preview.Size()
 		if w <= 0 || h <= 0 {
 			return
@@ -254,7 +264,7 @@ func (a *app) quickShareButton(tr *music.Track, p palette, compact bool) {
 				})
 				return
 			}
-			button(T("Edit lyric card")).Key("edit-card").Tooltip(T("Edit lyric card")).OnClick(func() {
+			edit := button(T("Edit lyric card")).Key("edit-card").Tooltip(T("Edit lyric card")).OnClick(func() {
 				if d != nil && d.cardSnapshot != nil && d.backgroundTask != nil && !d.backgroundTask.removed && a.findShareDraft(*tr, nil) == nil {
 					a.openBackgroundShare(d)
 					return
@@ -266,6 +276,7 @@ func (a *app) quickShareButton(tr *music.Track, p palette, compact bool) {
 					ui.Text(T("Edit")).Style(s.FontSize(13))
 				}
 			})
+			a.templateHint(edit, tr, T("Edit lyric card"))
 		})
 	})
 }
