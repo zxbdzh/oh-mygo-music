@@ -50,7 +50,7 @@ func (a *app) spaceHint(button ui.Element, tracks []music.Track, prompt *downloa
 			items, _ = a.collectDownloadPromptItems(tracks)
 		}
 		a.previewPanel(panel)
-		panel.Style(s.Width(290), s.Gap(5))
+		panel.Style(s.Width(hintWidth(290)), s.Gap(5))
 		ui.Text(T("Download")+"  ·  "+a.qualityDisplayName(quality)).Style(s.FontSize(14), s.FontWeight(600))
 		bytes, assumed, unknown := a.downloadEstimate(items, dir, quality)
 		if bytes > 0 || unknown == 0 {

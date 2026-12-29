@@ -139,10 +139,41 @@ func (a *app) musicTint(panel ui.Element, url string) {
 	}
 }
 
+// 按窗口可用空间收放内容，不缩放文字。只更新样式和条目数量，不卸载锚点。
+func hintRows() int {
+	size := ui.Current().Size().Get()
+	switch {
+	case size.Width < 960 || size.Height < 630:
+		return 2
+	case size.Width >= 1320 && size.Height >= 800:
+		return 4
+	default:
+		return 3
+	}
+}
+
+func hintWidth(base float32) func() float32 {
+	c := ui.Current()
+	return func() float32 {
+		w := c.Size().Get().Width
+		return min(max(1, w-16), base+min(46, max(-26, (w-1100)*.15)))
+	}
+}
+func hintVideoHeight(base float32) func() float32 {
+	width := hintWidth(base)
+	return func() float32 {
+		padding := float32(12)
+		if hintRows() == 2 {
+			padding = 9
+		}
+		return (width() - 2*padding) * 9 / 16
+	}
+}
 // 富提示也走 TooltipBase 的无输入图层，避免与普通提示重叠或抢走滚轮。
 func (a *app) previewPanel(panel ui.Element, beside ...ui.Element) {
 	a.npDarkGlass(panel)
-	panel.Style(hintSurface(12), s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(8), s.Padding(12))
+	panel.Style(hintSurface(12), s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(8), s.Padding(12),
+		s.When(func() bool { return hintRows() == 2 }, s.Padding(9), s.Gap(5)))
 	a.animateHint(panel, beside...)
 }
 
@@ -168,7 +199,7 @@ func (a *app) skipHint(button ui.Element, previous bool, label string) {
 					ui.Text(hint).Style(s.FontSize(13))
 					return
 				}
-				ui.Row().Style(s.Width(244), s.Align(s.Center), s.Gap(11)).Children(func() {
+				ui.Row().Style(s.Width(hintWidth(244)), s.Align(s.Center), s.Gap(11)).Children(func() {
 					a.cover(tr.Album.ImageURL, 120, 56, 8).Style(s.NoShrink(true))
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 						ui.Row().Style(s.Align(s.Center), s.FontSize(11), s.TextColor(darkPalette.muted)).Children(func() {

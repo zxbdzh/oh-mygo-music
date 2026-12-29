@@ -74,7 +74,7 @@ func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track, label 
 			for _, pl := range lib.mine {
 				if !pl.Fixed && playlistHasTracks(lib, pl, []music.Track{*tr}) {
 					count++
-					if count <= 3 {
+					if count <= hintRows() {
 						shown = append(shown, *lib.playlistDisplay(&pl))
 					}
 				}
@@ -85,7 +85,7 @@ func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track, label 
 			if count > 0 {
 				ui.Text(Tf("In playlists: %d", count)).Style(s.FontSize(12), s.TextColor(p.muted))
 				for _, pl := range shown {
-					ui.Row().Style(s.Width(196), s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Row().Style(s.Width(hintWidth(196)), s.Gap(8), s.Align(s.Center)).Children(func() {
 						if pl.ImageURL != "" {
 							a.cover(pl.ImageURL, 64, 26, 5)
 						} else {

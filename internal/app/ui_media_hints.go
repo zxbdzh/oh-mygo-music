@@ -39,9 +39,9 @@ func (a *app) mvHint(button ui.Element, label func() string) {
 		}
 		a.previewPanel(panel)
 		a.musicTint(panel, tr.Album.ImageURL)
-		panel.Style(s.Width(232), s.Gap(5))
+		panel.Style(s.Width(hintWidth(232)), s.Gap(5))
 		if image := mvThumbnail(b.Thumbnail); image != "" {
-			ui.Box().Style(s.Height(116), s.Radius(7), s.Overflow(s.Clip)).Children(func() {
+			ui.Box().Style(s.Height(hintVideoHeight(232)), s.Radius(7), s.Overflow(s.Clip)).Children(func() {
 				a.coverFillWith(image, 400, 7, iconVideo)
 			})
 		}
@@ -80,7 +80,7 @@ func (a *app) stageHint(button ui.Element, label func() string) {
 		}
 		a.previewPanel(panel)
 		a.musicTint(panel, a.pl.Current().Album.ImageURL)
-		panel.Style(s.Width(216), s.Gap(6))
+		panel.Style(s.Width(hintWidth(216)), s.Gap(6))
 		ui.Dynamic(func() {
 			a.stageTrialRev.Get()
 			style := stageStyleChoice(a.stageStyleFor(a.pl.Current()))
@@ -88,7 +88,7 @@ func (a *app) stageHint(button ui.Element, label func() string) {
 			id := stageStyleID(style.id)
 			frame := watchStagePreview(&stagePreviewMotion{}, ui.NewSignal(false), ui.NewSignal(id), ui.NewSignal(""))
 			still := stagePreviews()[style.id]
-			ui.Box().Style(s.Height(107), s.Radius(6), s.Overflow(s.Clip)).Children(func() {
+			ui.Box().Style(s.Height(hintVideoHeight(216)), s.Radius(6), s.Overflow(s.Clip)).Children(func() {
 				if still != nil {
 					ui.Image(still).Fit(ui.Cover).Style(s.Width(s.Fill), s.Height(s.Fill))
 				}
@@ -113,7 +113,7 @@ func (a *app) similarHint(button ui.Element, tr *music.Track, label func() strin
 	hoverTip(a, button, label, func(panel ui.Element) {
 		a.catalogPreview(panel, lib, hintKey{page: pageSimilar, id: tr.ID}, tr.Album.ImageURL, func(h *catalogHint) {
 			ui.Text(T("Similar Songs")).Style(s.FontSize(14), s.FontWeight(600))
-			for i := range min(3, len(h.similar)) {
+			for i := range min(hintRows(), len(h.similar)) {
 				a.hintTrack(&h.similar[i], false)
 			}
 			if len(h.similar) == 0 {

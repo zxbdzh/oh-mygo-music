@@ -14,7 +14,7 @@ func (a *app) discoveryHint(anchor ui.Element, title, cover string, draw func(),
 	hoverTip(a, anchor, title, func(panel ui.Element) {
 		a.previewPanel(panel, beside...)
 		a.musicTint(panel, cover)
-		panel.Style(s.Width(290), s.Gap(6))
+		panel.Style(s.Width(hintWidth(290)), s.Gap(6))
 		ui.Dynamic(draw)
 	})
 }
@@ -149,7 +149,7 @@ func (a *app) showHint(anchor ui.Element, lib *library, show *music.Show, episod
 			if total > 0 {
 				pos = min(total, pos)
 				ui.Box().Style(s.Height(3), s.Radius(2), s.Background(white.Alpha(.15))).Children(func() {
-					ui.Box().Style(s.Height(3), s.Radius(2), s.Width(254*float32(pos)/float32(total)), s.Background(white))
+					ui.Box().Style(s.Height(3), s.Radius(2), s.Width(s.Percent(100*float32(pos)/float32(total))), s.Background(white))
 				})
 				hintLine(clock(pos) + "  ·  " + Tf("Time left: %s", clock(total-pos)))
 			} else if pos > 0 {

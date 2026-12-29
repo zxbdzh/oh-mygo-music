@@ -21,7 +21,7 @@ var readOutputs = systemOutputs
 func (a *app) outputHint(button ui.Element, label string) {
 	hoverTip(a, button, label, func(panel ui.Element) {
 		a.previewPanel(panel)
-		panel.Style(s.Width(274), s.Gap(6))
+		panel.Style(s.Width(hintWidth(274)), s.Gap(6))
 		ui.Text(label).Style(s.FontWeight(600), s.FontSize(14))
 		if a.pl.Remote() {
 			hintLine(T("Played by the external player"))

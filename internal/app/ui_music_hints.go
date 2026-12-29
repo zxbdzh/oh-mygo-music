@@ -126,7 +126,7 @@ func (a *app) sourcePosition(tr *music.Track) string {
 func (a *app) originHint(button ui.Element, title string) {
 	hoverTip(a, button, title, func(panel ui.Element) {
 		a.previewPanel(panel)
-		panel.Style(s.MaxWidth(288))
+		panel.Style(s.MaxWidth(hintWidth(288)))
 		ui.Dynamic(func() {
 			a.ps.queueRev.Get()
 			tr := a.ps.track.Get()
@@ -172,11 +172,12 @@ func (a *app) trackHint(anchor ui.Element, tr *music.Track, large bool) {
 		a.revealHint(panel, tr.Name, func(panel ui.Element) {
 			a.previewPanel(panel)
 			a.musicTint(panel, tr.Album.ImageURL)
-			panel.Style(s.Width(276), s.Gap(6))
+			panel.Style(s.Width(hintWidth(276)), s.Gap(6))
 			if large {
-				panel.Style(s.Width(232), s.Y(-9))
+				panel.Style(s.Width(hintWidth(232)), s.Y(-9))
 				if tr.Album.ImageURL != "" {
-					a.cover(tr.Album.ImageURL, 400, 206, 8)
+					edge := hintWidth(206)
+					a.cover(tr.Album.ImageURL, 400, 206, 8).Style(s.Width(edge), s.Height(edge))
 					a.coverColors(tr.Album.ImageURL)
 				}
 				a.hintTitle(tr.Name, 15)

@@ -31,7 +31,7 @@ func (a *app) libraryHint(anchor ui.Element, lib *library, label string, page pa
 		a.likesRev.Get()
 		ui.Text(label).Style(s.FontSize(15), s.FontWeight(600))
 		if page == pageRecent {
-			a.historyRows(lib, 3)
+			a.historyRows(lib, hintRows())
 			return
 		}
 		list, pg := lib.likedList, lib.likedPaged
@@ -49,7 +49,7 @@ func (a *app) libraryHint(anchor ui.Element, lib *library, label string, page pa
 			hintLine(T("No cached results"))
 		}
 		// 来源列表按新增顺序展示，本机确认的收藏也会插在首位。
-		for i := range min(3, len(list)) {
+		for i := range min(hintRows(), len(list)) {
 			a.hintTrack(&list[i], false)
 		}
 	})

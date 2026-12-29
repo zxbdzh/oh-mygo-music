@@ -91,7 +91,7 @@ func (a *app) historyHint(button ui.Element, forward bool) {
 		name, cover := a.historyTarget(stack[len(stack)-1])
 		a.previewPanel(panel)
 		a.musicTint(panel, cover)
-		panel.Style(s.MaxWidth(276))
+		panel.Style(s.MaxWidth(hintWidth(276)))
 		hintKeys(label, key)
 		if cover != "" {
 			a.hintHeading(name, cover, "", false)
@@ -140,7 +140,7 @@ func (a *app) enqueueHint(button ui.Element, next bool) {
 	}
 	hoverTip(a, button, label, func(panel ui.Element) {
 		a.previewPanel(panel)
-		panel.Style(s.MaxWidth(280), s.Gap(4))
+		panel.Style(s.MaxWidth(hintWidth(280)), s.Gap(4))
 		ui.Text(label).Style(s.FontSize(13), s.FontWeight(600))
 		ui.Text(func() string {
 			a.ps.rev.Get()
@@ -174,7 +174,7 @@ func (a *app) cardHint(button ui.Element, label string, draft func() *shareDraft
 		tr := &d.track
 		a.previewPanel(panel)
 		a.musicTint(panel, tr.Album.ImageURL)
-		panel.Style(s.MaxWidth(224), s.Align(s.Center), s.Gap(6))
+		panel.Style(s.MaxWidth(hintWidth(224)), s.Align(s.Center), s.Gap(6))
 		card := a.shareImageCard(d)
 		preview := ui.NewSignal[*ui.Bitmap](nil)
 		ui.Text(shareTemplateName(card.Template)).Style(s.FontWeight(600), s.FontSize(13))
@@ -221,7 +221,7 @@ func (a *app) cardHint(button ui.Element, label string, draft func() *shareDraft
 func (a *app) effectsHint(button ui.Element) {
 	hoverTip(a, button, T("Sound and Quality"), func(panel ui.Element) {
 		a.previewPanel(panel)
-		panel.Style(s.Width(244))
+		panel.Style(s.Width(hintWidth(244)))
 		ui.Text(T("Sound and Quality")).Style(s.FontSize(14), s.FontWeight(600))
 		// 当前引擎不做分频增益。平直线只代表本应用，不推测外部设备的均衡器。
 		hintLine(T("Flat EQ · 0 dB"))
@@ -260,7 +260,7 @@ func (a *app) effectsHint(button ui.Element) {
 func (a *app) todayHint(button ui.Element) {
 	hoverTip(a, button, T("Listening Stats"), func(panel ui.Element) {
 		a.previewPanel(panel)
-		panel.Style(s.Width(228))
+		panel.Style(s.Width(hintWidth(228)))
 		ui.Text(Tf("%s · %s", T("Today"), T("Listening Stats"))).Style(s.FontSize(13), s.FontWeight(600))
 		if a.settings.PlayStatsOff {
 			hintLine(T("Off"))

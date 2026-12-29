@@ -58,7 +58,7 @@ func (a *app) albumSamples(lib *library, tracks []music.Track) []music.Track {
 		}
 		if a.listenTotals[trackKey{lib.id, tr.ID}].plays > 0 {
 			heard++
-		} else if len(unplayed) < 3 {
+		} else if len(unplayed) < 4 {
 			unplayed = append(unplayed, tr)
 		}
 	}

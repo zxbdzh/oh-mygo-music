@@ -43,7 +43,7 @@ func (a *app) queueHint(button ui.Element, title string) {
 			if tr, _ := a.pl.SkipPreview(false); tr != nil {
 				a.musicTint(panel, tr.Album.ImageURL)
 			}
-			panel.Style(s.Width(278), s.Y(-14))
+			panel.Style(s.Width(hintWidth(278)), s.Y(-14))
 			ui.Dynamic(func() {
 				a.ps.queueRev.Get()
 				order, at := a.pl.PlayOrder()
@@ -61,9 +61,9 @@ func (a *app) queueHint(button ui.Element, title string) {
 				if at+1 == len(order) {
 					ui.Text(T("End of queue")).Style(s.FontSize(12), s.TextColor(darkPalette.muted))
 				}
-				limit := 3
+				limit := hintRows()
 				if a.settings.HintDensity == "rich" {
-					limit = 5
+					limit = min(5, limit+2)
 				}
 				for _, index := range order[at+1 : min(at+1+limit, len(order))] {
 					a.hintTrack(&queue[index], false)
@@ -78,7 +78,7 @@ func (a *app) lyricsHint(button ui.Element, tr *music.Track) {
 		a.revealHint(panel, T("Lyrics"), func(panel ui.Element) {
 			a.previewPanel(panel)
 			a.musicTint(panel, tr.Album.ImageURL)
-			panel.Style(s.MaxWidth(320), s.Y(-14), s.Gap(5))
+			panel.Style(s.MaxWidth(hintWidth(320)), s.Y(-14), s.Gap(5))
 			tick := ui.NewSignal(0)
 			ui.Dynamic(func() {
 				tick.Get()
@@ -145,7 +145,7 @@ func (a *app) qualityHint(button ui.Element, tr *music.Track, stream *music.Stre
 	title := Tf("Actual quality: %s", a.streamQualityText(stream))
 	hoverTip(a, button, title, func(panel ui.Element) {
 		a.previewPanel(panel)
-		panel.Style(s.Width(220), s.Y(-lift), s.Gap(6))
+		panel.Style(s.Width(hintWidth(220)), s.Y(-lift), s.Gap(6))
 		ui.Text(title).Style(s.FontSize(14), s.FontWeight(600), s.MaxLines(2))
 		row := func(label, value string) {
 			if value == "" {

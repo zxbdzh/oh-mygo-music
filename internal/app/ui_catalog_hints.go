@@ -79,7 +79,7 @@ func catalogHintData(src music.Source, key hintKey) catalogHint {
 func (a *app) catalogPreview(panel ui.Element, lib *library, key hintKey, cover string, draw func(*catalogHint)) {
 	a.previewPanel(panel)
 	a.musicTint(panel, cover)
-	panel.Style(s.Width(278))
+	panel.Style(s.Width(hintWidth(278)))
 	epoch := lib.pageEpoch
 	current := func() bool { return a.libraryCurrent(lib, epoch) }
 	cached := func() *catalogHint {
@@ -216,7 +216,7 @@ func (a *app) albumHint(anchor ui.Element, lib *library, al music.Album) {
 			})
 			a.albumTimeline(release)
 			tracks = a.albumSamples(lib, tracks)
-			for i := range min(3, len(tracks)) {
+			for i := range min(hintRows(), len(tracks)) {
 				a.hintTrack(&tracks[i], true)
 			}
 		})
@@ -285,7 +285,7 @@ func (a *app) playlistHint(anchor ui.Element, lib *library, pl *music.Playlist) 
 			}
 			a.playlistStack(pl.Name, url, note, detail.Tracks)
 			a.overlapHint(lib, detail)
-			for i := range min(3, len(detail.Tracks)) {
+			for i := range min(hintRows(), len(detail.Tracks)) {
 				a.hintTrack(&detail.Tracks[i], false)
 			}
 		})
@@ -328,7 +328,7 @@ func (a *app) artistHint(anchor ui.Element, lib *library, ar music.Artist) {
 					label = T("Top songs")
 				}
 				ui.Text(label).Style(s.FontSize(11), s.FontWeight(600), s.TextColor(darkPalette.muted))
-				for i := range min(3, len(songs)) {
+				for i := range min(hintRows(), len(songs)) {
 					a.hintTrack(&songs[i], true)
 				}
 			}

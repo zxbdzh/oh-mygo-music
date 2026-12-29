@@ -53,7 +53,7 @@ func (a *app) searchHistoryHint(row ui.Element, query string) {
 func (a *app) videoHint(anchor ui.Element, w *videoWork) {
 	a.discoveryHint(anchor, w.Track.Name, w.Track.Album.ImageURL, func() {
 		if bmp := a.videoWorkThumbnail(w); bmp != nil {
-			ui.Image(bmp).Fit(ui.Contain).Style(s.Width(266), s.Height(150), s.Radius(7), s.Background(darkPalette.bg))
+			ui.Image(bmp).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(hintVideoHeight(290)), s.Radius(7), s.Background(darkPalette.bg))
 		}
 		ui.Text(w.Track.Name).Style(s.FontSize(14), s.FontWeight(600), s.MaxLines(2))
 		for i, v := range w.Versions {
@@ -84,8 +84,8 @@ func (a *app) settingHint(anchor ui.Element, title string, kind settingPreview) 
 		ui.Row().Style(s.Gap(10)).Children(func() {
 			for i, label := range []string{T("Off"), T("On")} {
 				on := i == 1
-				ui.Column().Style(s.Width(128), s.Align(s.Center), s.Gap(5)).Children(func() {
-					ui.Box().Style(s.Width(128), s.Height(76), s.Radius(9), s.Background(s.Hex("#14151b")), s.Overflow(s.Clip), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center), s.Gap(5)).Children(func() {
+					ui.Box().Style(s.Width(s.Fill), s.Height(76), s.Radius(9), s.Background(s.Hex("#14151b")), s.Overflow(s.Clip), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 						if kind == previewLyrics {
 							for j, line := range []string{T("Previous line"), T("Current line"), T("Next line")} {
 								text := ui.Text(line).Style(s.FontSize(12), s.SingleLine(true), s.TextColor(white))

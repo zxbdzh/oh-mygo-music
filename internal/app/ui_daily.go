@@ -39,7 +39,7 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int) {
 			ui.Text(sec.Title).Style(style.FontSize(15), style.FontWeight(600), style.MaxLines(2))
 			hintLine(i18n.Songs(len(songs)))
 			hintLine(sec.Reason)
-			for i := range min(3, len(songs)) {
+			for i := range min(hintRows(), len(songs)) {
 				a.hintTrack(&songs[i], false)
 			}
 		})

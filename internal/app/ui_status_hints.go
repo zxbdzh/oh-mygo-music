@@ -79,7 +79,7 @@ func (a *app) accountHint(button ui.Element, lib *library, label string, beside 
 			return
 		}
 		a.previewPanel(panel, beside...)
-		panel.Style(s.Width(280), s.Gap(5))
+		panel.Style(s.Width(hintWidth(280)), s.Gap(5))
 		ui.Dynamic(func() {
 			a.pageRev.Get()
 			if a.libOf(lib.id) != lib {
@@ -130,7 +130,7 @@ func (a *app) accountHint(button ui.Element, lib *library, label string, beside 
 func (a *app) downloadHint(button ui.Element) {
 	hoverTip(a, button, T("Downloads"), func(panel ui.Element) {
 		a.previewPanel(panel)
-		panel.Style(s.Width(270))
+		panel.Style(s.Width(hintWidth(270)))
 		expiry := ui.NewSignal(0)
 		ui.Dynamic(func() {
 			a.tasksRev.Get()
