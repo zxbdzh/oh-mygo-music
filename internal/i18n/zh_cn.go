@@ -959,6 +959,7 @@ var zhCN = map[string]string{
 	"Top songs":                                      "热门歌曲",
 	"Next line":                                      "下一句",
 	"Interlude %s · Next line in %ds": "间奏 %s · %d 秒后进入下一句",
+	"Interlude · %s left": "间奏 · 剩余 %s",
 	"Liked here on %s": "本机收藏于 %s",
 	"Compared with last year: %s": "比去年同期 %s",
 	"Queue only. No undo; you can add it again.": "只移出待播，不能撤销，可重新入队。",

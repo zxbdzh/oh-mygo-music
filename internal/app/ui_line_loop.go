@@ -84,8 +84,9 @@ func (a *app) lineLoopControl(p palette) {
 		} else if a.loopStart.Get() == nil {
 			return
 		}
+		ui.OnCleanup(func() { a.barScrub.loopButton = ui.Element{} })
 		ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(-31), s.Justify(s.Center)).PassThrough(true).Children(func() {
-			pressGlass(ui.ButtonBase(), 15).Label(T("Stop lyric loop")).Tooltip(T("Stop lyric loop")).Style(s.Background(p.text), s.TextColor(p.bg), s.Radius(15), s.Height(28), s.PaddingX(11), s.Gap(7), s.Align(s.Center)).OnClick(a.stopLineLoop).Children(func() {
+			pressGlass(ui.ButtonBase(), 15).Ref(&a.barScrub.loopButton).Label(T("Stop lyric loop")).Tooltip(T("Stop lyric loop")).Style(s.Background(p.text), s.TextColor(p.bg), s.Radius(15), s.Height(28), s.PaddingX(11), s.Gap(7), s.Align(s.Center)).OnClick(a.stopLineLoop).Children(func() {
 				ui.Icon(iconRepeat).Style(s.Width(14), s.Height(14))
 				ui.Text(label).Style(s.FontSize(12), s.FontWeight(600))
 				ui.Icon(iconX).Style(s.Width(12), s.Height(12))

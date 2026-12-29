@@ -33,9 +33,9 @@ type scrubState struct {
 	dwelled *ui.Signal[bool]
 	cancel  func()
 	// above 是预览气泡要让开的那一排控件（底栏的播放键），没有就贴着条上方。
-	above   ui.Element
-	wave    []float32
-	waveFor *music.Stream
+	above, loopButton ui.Element
+	wave              []float32
+	waveFor           *music.Stream
 }
 
 func (st *scrubState) init() {
@@ -199,6 +199,21 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 			})
 		})
 	})
+	// 播放时只绘制已算好的标记，不逐帧扫描歌词和收藏库。
+	var marks scrubMarks
+	ui.Effect(func() {
+		if !hot.Get() {
+			marks = scrubMarks{}
+			return
+		}
+		a.ps.lyricsRev.Get()
+		a.settingsRev.Get()
+		a.pageRev.Get()
+		ensureSignal(&a.book.rev).Get()
+		lines, _ := pl.Lyrics()
+		marks = a.timelineMarks(a.ps.track.Get(), lines, a.ps.dur.Get())
+		s.Repaint()
+	})
 	// Repaint when animations or playback state change.
 	ui.Effect(func() {
 		thick.Get()
@@ -214,6 +229,9 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		st.dwelled.Get()
 		a.ps.lyricsRev.Get()
 		a.ps.lineLoop.Get()
+		if st == &a.barScrub {
+			a.loopStart.Get()
+		}
 		s.Repaint()
 	})
 
@@ -257,6 +275,7 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		} else if dur > 0 {
 			p.Fill(played, fill, thick/2)
 		}
+		marks.draw(p, r, pl.Duration(), fill, knob)
 		if loop := a.ps.lineLoop.Peek(); loop.Lines > 0 && dur > 0 {
 			lo := r.X + r.W*float32(loop.Start.Seconds()/dur)
 			hi := r.X + r.W*float32(loop.End.Seconds()/dur)
@@ -302,7 +321,7 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 			if st.held.Peek() {
 				aim = float32(st.v.Peek() / dur)
 			}
-			a.scrubPreview(p, r, st, min(max(aim, 0), 1), shown.Peek())
+			a.scrubPreview(p, r, st, marks, min(max(aim, 0), 1), shown.Peek())
 		}
 	})
 	return s
@@ -334,8 +353,8 @@ const (
 )
 
 // scrubPreview 画出进度预览：气泡贴着指针停在条的上方，里面是目标时间和那一刻
-// 在唱的一句，间奏或没有歌词时只有时间。它只是画出来的，不动播放和当前歌词。
-func (a *app) scrubPreview(p *ui.Painter, r ui.Rect, st *scrubState, aim, shown float32) {
+// 在唱的一句。间奏、循环与收藏点只补充读数，不吸附指针或改变跳播位置。
+func (a *app) scrubPreview(p *ui.Painter, r ui.Rect, st *scrubState, marks scrubMarks, aim, shown float32) {
 	tr := a.pl.Current()
 	at := secs(float64(aim) * a.pl.Duration().Seconds())
 	lines, _ := a.pl.Lyrics()
@@ -344,7 +363,14 @@ func (a *app) scrubPreview(p *ui.Painter, r ui.Rect, st *scrubState, aim, shown 
 	text := previewLyric(lines, pos)
 	const pad, gap = 10, 9
 	face := style.FontSize(13)
-	clockLay := p.ShapeText(clock(at), style.Of(style.FontSize(12), style.FontWeight(600), style.FontFeatures("tnum")), 0)
+	clockFace := style.Of(style.FontSize(12), style.FontWeight(600), style.FontFeatures("tnum"))
+	clockLay := p.ShapeText(clock(at), clockFace, 0)
+	if label := marks.label(at, a.ps.lineLoop.Peek()); label != "" {
+		withLabel := p.ShapeText(clock(at)+"  ·  "+label, clockFace, 0)
+		if withLabel.Width+pad*2 <= r.W {
+			clockLay = withLabel
+		}
+	}
 	lay := p.ShapeText("", face, 0)
 	w := pad*2 + clockLay.Width
 	// 气泡不宽过进度条：一句太长只留第一行，句尾加省略号，放不下就只留时间。
@@ -384,6 +410,10 @@ func (a *app) scrubPreview(p *ui.Painter, r ui.Rect, st *scrubState, aim, shown 
 		wave = false
 	}
 	x := min(max(r.X+r.W*aim-w/2, r.X), max(r.X, r.X+r.W-w))
+	// 只有与循环按钮水平相交时才抬高，保留关闭按钮和未完成选区的提示。
+	if button := st.loopButton.LayoutBounds(); button.H > 0 && x < button.X+button.W && x+w > button.X {
+		top = min(top, button.Y)
+	}
 	box := ui.Rect{X: x, Y: top - scrubPreviewLift - h, W: w, H: h}
 	c := popoverColors(true)
 	p.Shadow(box, 8, 0, 2, 8, -2, style.RGBA(0, 0, 0, 0.18*shown))
