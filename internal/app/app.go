@@ -636,6 +636,8 @@ type app struct {
 	recentTracks     []music.Track // 本机已实际听过的记录，按来源和歌曲编号去重
 	recentAt         map[trackKey]time.Time
 	recentGeneration uint64
+	listenTotals     map[trackKey]listenTotal
+	listenWrites     uint64
 	statsRecap       statsRecapState
 	// clearStatsConfirm 是设置页里“清空听歌统计”的二次确认状态。
 	clearStatsConfirm bool

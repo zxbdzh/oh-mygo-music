@@ -215,6 +215,7 @@ func (a *app) albumHint(anchor ui.Element, lib *library, al music.Album) {
 				})
 			})
 			a.albumTimeline(release)
+			a.albumListening(lib, tracks)
 			for i := range min(3, len(tracks)) {
 				a.hintTrack(&tracks[i], true)
 			}
@@ -273,6 +274,7 @@ func (a *app) playlistHint(anchor ui.Element, lib *library, pl *music.Playlist) 
 				url = pl.ImageURL
 			}
 			a.playlistStack(pl.Name, url, note, detail.Tracks)
+			a.overlapHint(lib, detail)
 			for i := range min(3, len(detail.Tracks)) {
 				a.hintTrack(&detail.Tracks[i], false)
 			}

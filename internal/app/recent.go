@@ -60,8 +60,13 @@ func recentDay(at, now time.Time) int {
 
 func (a *app) loadListeningHistory() {
 	generation := a.recentGeneration
+	writes := a.listenWrites
 	go func() {
 		events, _ := readPlayStats()
+		totals := make(map[trackKey]listenTotal)
+		for _, ev := range events {
+			countListen(totals, ev)
+		}
 		var tracks []music.Track
 		dates := make(map[trackKey]time.Time)
 		for i := len(events) - 1; i >= 0 && len(tracks) < recentLimit; i-- {
@@ -89,6 +94,12 @@ func (a *app) loadListeningHistory() {
 			if generation != a.recentGeneration {
 				return // 清除记录期间完成的读取不能把旧记录放回来。
 			}
+			// 刚好跨过一次结算时重新取一致的快照，不能双算或覆盖刚听完的一首。
+			if writes != a.listenWrites {
+				a.loadListeningHistory()
+				return
+			}
+			a.listenTotals = totals
 			a.setRecent(mergeRecent(a.recentTracks, tracks), dates)
 			if a.route.page == pageHome || a.route.page == pageRecent {
 				bump(a.pageRev)

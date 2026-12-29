@@ -125,10 +125,7 @@ func (a *app) lyricsHint(button ui.Element, tr *music.Track) {
 					}
 				}
 				if current != "" {
-					ui.Text(current).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(3))
-					if translation := lines[i].Translation; translation != "" && translation != current {
-						ui.Text(translation).Style(s.FontSize(13), s.TextColor(darkPalette.muted), s.MaxLines(2))
-					}
+					a.languageHint(tr, current, lines[i].Romanization, lines[i].Translation)
 				}
 				for _, line := range lines[i+1:] {
 					if strings.TrimSpace(line.Text) != "" && !lyrics.IsCredit(line.Text) {
