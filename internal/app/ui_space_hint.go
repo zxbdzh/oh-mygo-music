@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -71,22 +70,18 @@ func (a *app) spaceHint(button ui.Element, tracks []music.Track, prompt *downloa
 		// 只读卷信息；移出时不再回填，不创建目录也不访问下载任务。
 		free := ui.NewSignal("")
 		ui.Show(func() bool { return free.Get() != "" }, func() { hintLine(free.Get()) })
-		active := true
-		ui.OnCleanup(func() { active = false })
-		ui.OnCleanup(ui.Current().After(120*time.Millisecond, func() {
-			go func() {
-				available, ok := diskAvailable(dir)
-				a.post(func() {
-					if !active || !ok {
-						return
-					}
-					text := Tf("Free space: %s", fmt.Sprintf("%.1f GiB", float64(available)/(1<<30)))
-					if bytes > float64(available) {
-						text += "  ·  " + T("May not fit")
-					}
-					free.Set(text)
-				})
-			}()
-		}))
+		a.loadHintOnce(func() func() {
+			available, ok := diskAvailable(dir)
+			return func() {
+				if !ok {
+					return
+				}
+				text := Tf("Free space: %s", fmt.Sprintf("%.1f GiB", float64(available)/(1<<30)))
+				if bytes > float64(available) {
+					text += "  ·  " + T("May not fit")
+				}
+				free.Set(text)
+			}
+		})
 	})
 }

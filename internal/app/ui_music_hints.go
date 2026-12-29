@@ -221,6 +221,7 @@ func (a *app) trackHint(anchor ui.Element, tr *music.Track, large bool) {
 				hintLine(strings.Join(meta, " · "))
 			})
 			a.listeningHint(lib, tr)
+			a.cacheHint(lib, tr)
 			if songs := a.collaborations(lib, tr); len(songs) > 0 {
 				hintLine(T("More collaborations"))
 				for i := range songs {

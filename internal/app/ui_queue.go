@@ -116,6 +116,9 @@ func (a *app) queueDrawerButton(p palette) {
 		return 1 + 0.7*k*(1-k)
 	}))
 	a.queueHint(button, title)
+	if !a.inAudiobook() {
+		a.queueDrop(button, nil, 0)
+	}
 	button.OnClick(func() {
 		if a.nowPlaying.Peek() {
 			if a.npPane.Peek() == paneWallGrid {
@@ -528,7 +531,8 @@ func (a *app) queueRows(state *queueViewState, ink s.Color) {
 		}), s.Padding(0, 8, 0, 8), s.Gap(6), s.Radius(9), s.Align(s.Center))
 		if !chapters {
 			row.ContextMenu(a.songItems(&track, ""))
-			row.Drag(&track)
+			a.trackDrag(row, &track)
+			a.queueDrop(row, &track, entryID)
 		}
 		if a.queueOpening[entryID] {
 			// 展开时内容不溢出还没长够的行。

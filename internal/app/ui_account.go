@@ -527,16 +527,27 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 				b.Style(style.Pressed(style.Scale(0.987)), roundBtnTransition)
 				// 曲目行拖到自己的歌单上松手就加入：固定歌单和已保存的歌单不收。
 				droppable := mine && !pl.Fixed && a.can("addToPlaylist")
-				over := ui.NewSignal(false)
+				over := ui.NewSignal("")
 				if droppable {
+					lib, epoch := a.library, a.pageEpoch
+					accept := func(tr *music.Track) bool {
+						return tr != nil && tr.ID != "" && a.library == lib && a.libraryCurrent(lib, epoch) && !lib.signedOut() && (tr.Source == "" || tr.Source == lib.id)
+					}
 					b.OnDrop(func(tr *music.Track, _ ui.Point) {
-						// 侧栏只列当前来源的歌单，别的来源的歌不能直接放进去。
-						if a.trackLib(tr) == a.library {
-							a.addTo(a.library, pl.ID, tr)
+						if accept(tr) {
+							a.addTo(lib, pl.ID, tr)
 						}
 					})
 					b.OnDragOver(func(tr *music.Track, in bool) {
-						over.Set(in && a.trackLib(tr) == a.library)
+						switch {
+						case !in || !accept(tr):
+							over.Set("")
+						case playlistHasTracks(lib, *pl, []music.Track{*tr}):
+							over.Set(T("Already added"))
+						default:
+							// 来源负责最终排序，不能把没有位置参数的写入说成置顶或追加。
+							over.Set(T("Add to Playlist"))
+						}
 					})
 				}
 				if selected {
@@ -553,7 +564,10 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 				}
 				b.Children(func() {
 					if droppable {
-						fadeLayer(p.accent.Alpha(0.16), over.Get, 7)
+						fadeLayer(p.accent.Alpha(0.16), func() bool { return over.Get() != "" }, 7)
+						ui.Show(func() bool { return over.Get() != "" }, func() {
+							a.dropBadge(b, over.Get()+" · "+pl.Name)
+						})
 					}
 					// InView 在首帧画完才更新。切页重建时先用已有封面；未缓存的仍只在视口附近加载。
 					slot := ui.Box().Style(style.Width(26), style.Height(26), style.NoShrink(true))

@@ -485,6 +485,7 @@ func (a *app) volumeButton(color style.Color) {
 		a.volumeOpen.Set(!a.volumeOpen.Peek())
 	})
 	b.OnScroll(a.scrollVolume)
+	a.outputHint(b, T("Volume"))
 	// 弹层跟着它压着的表面取色：深色播放页上是深色的，文字和滑杆也换成播放页那一档。
 	dark := a.npDarkSurface()
 	p := a.pal
@@ -641,7 +642,7 @@ func volumeIcon(v float64) *ui.SVG {
 // muteButton is the speaker, which mutes and unmutes.
 func (a *app) muteButton(color style.Color) {
 	v := a.volumeSignal()
-	iconButtonDyn(func() *ui.SVG {
+	speaker := iconButtonDyn(func() *ui.SVG {
 		if v.Get() == 0 {
 			return iconMute
 		}
@@ -649,6 +650,7 @@ func (a *app) muteButton(color style.Color) {
 	}, 16, func() style.Color { return color }, func() string { return T("Mute") }).Key("mute").OnClick(func() {
 		a.toggleMute()
 	})
+	a.outputHint(speaker, T("Mute"))
 }
 
 // volumeSlider is a slim slider with the speaker before it, which mutes.

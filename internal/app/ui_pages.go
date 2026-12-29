@@ -594,7 +594,8 @@ func (a *app) trackSelectionBar(tracks []music.Track) {
 		ui.ButtonBase().Key("select-all").Role(ui.RoleCheckBox).Checked(allSelected).Label(label).Tooltip(label).
 			Disabled(len(tracks) == 0).Style(style.Padding(5), style.Radius(5), style.Hover(style.Background(p.hover))).
 			OnClick(func() { a.setTracksSelected(tracks, !allSelected) }).Children(func() { a.trackSelectionMark(allSelected) })
-		ui.Text(Tf("%d selected", len(selected))).Style(style.FontSize(12.5), style.FontWeight(600), style.TextColor(p.text))
+		count := ui.Text(Tf("%d selected", len(selected))).Style(style.FontSize(12.5), style.FontWeight(600), style.TextColor(p.text))
+		a.selectionHint(count, tracks, selected)
 		ui.Spacer()
 		// 所有批量操作只看当前结果。给入队副本补齐音源，不改动曲库或复制清单。
 		queued := playable(selected)
@@ -917,7 +918,7 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 	if selecting {
 		row.Role(ui.RoleCheckBox).Checked(selected).FocusRing(true)
 	} else {
-		row.Drag(tr)
+		a.trackDrag(row, tr)
 	}
 	var playHint string
 	if !selecting && !tr.Unavailable {

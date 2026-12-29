@@ -6,6 +6,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"mygo-music/internal/music"
 )
 
 // 仅记录本窗口的最后两次移动，不接管滚轮、拖动、焦点或菜单键。
@@ -13,9 +15,13 @@ type hintIntent struct {
 	point, delta ui.Point
 	at           time.Time
 	busy         *ui.Signal[bool]
+	dragging     *ui.Signal[*music.Track]
 	cancel       func()
 }
 
+func (h *hintIntent) suppressed() bool {
+	return h.busy.Get() || h.dragging != nil && h.dragging.Get() != nil
+}
 func (h *hintIntent) pause(c *ui.Context) {
 	if h.busy == nil {
 		return
@@ -86,7 +92,7 @@ func (h *hintIntent) clearPath(r ui.Rect, width float32, now time.Time) ui.Rect 
 func hoverTip[V ui.StringValue](a *app, anchor ui.Element, label V, draw func(ui.Element)) {
 	ui.TooltipBase(anchor, label, func(panel ui.Element) {
 		if a.intent.busy != nil && ui.Current() == a.winCtx {
-			panel.Hidden(a.intent.busy.Get)
+			panel.Hidden(a.intent.suppressed)
 		}
 		if a.settings.HintDensity == "compact" {
 			return // 使用原生文字，保留读屏说明。
@@ -97,7 +103,7 @@ func hoverTip[V ui.StringValue](a *app, anchor ui.Element, label V, draw func(ui
 		}
 		// 空内容会被 MyGo 补成普通提示，常驻空容器避免停稳后出现两份文字。
 		ui.Box().Children(func() {
-			ui.Show(func() bool { return !a.intent.busy.Get() }, func() {
+			ui.Show(func() bool { return !a.intent.suppressed() }, func() {
 				box := ui.Box()
 				box.Children(func() { draw(box) })
 			})
