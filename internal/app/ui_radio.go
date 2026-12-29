@@ -266,9 +266,10 @@ func (a *app) stationGrid(stations []music.Station) {
 					a.stationCard(st)
 					continue
 				}
-				a.coverChoice(a.pal, iconRadio, st.ImageURL, st.Name, st.Description).
+				card := a.coverChoice(a.pal, iconRadio, st.ImageURL, st.Name, st.Description).
 					Key(st.ID).Style(s.Background(a.pal.subtle), s.Hover(s.Background(a.pal.hover)), hoverColor120).
 					OnClick(func() { a.playStation(a.library, st) })
+				a.stationHint(card, a.library, st)
 			}
 		})
 	})
@@ -277,9 +278,10 @@ func (a *app) stationGrid(stations []music.Station) {
 // stationCard is a station's cover over its name: a click plays it.
 func (a *app) stationCard(st *music.Station) {
 	lib := a.library
-	a.coverCardWith(st.Name, st.ImageURL, iconRadio, st.Description, func() { a.playStation(lib, st) }).OnClick(func() {
+	card := a.coverCardWith(st.Name, st.ImageURL, iconRadio, st.Description, func() { a.playStation(lib, st) }).OnClick(func() {
 		a.playStation(lib, st)
 	})
+	a.stationHint(card, lib, st)
 }
 
 // radioCard shows the song the station plays, or how to start the first.
@@ -300,7 +302,9 @@ func (a *app) radioCard(lib *library, compact bool) {
 	}
 	first := &lib.stations[min(a.stationAt, len(lib.stations)-1)]
 	ui.Row().Key("radio-card").Style(s.Radius(16), s.Background(p.subtle), s.Padding(pad), s.Gap(pad), s.Align(s.Center)).Children(func() {
-		a.radioCovers(tr, first.ImageURL, size)
+		art := ui.Box()
+		a.stationHint(art, lib, first)
+		art.Children(func() { a.radioCovers(tr, first.ImageURL, size) })
 		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(8)).Children(func() {
 			label := first.Name
 			if onRadio {

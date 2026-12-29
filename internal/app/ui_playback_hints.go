@@ -93,15 +93,33 @@ func (a *app) lyricsHint(button ui.Element, tr *music.Track) {
 				}
 				pos := a.lyricPosition()
 				i := lyrics.Index(lines, pos)
-				// 只在换句或长间奏起点刷新；移出提示后不再预约。
-				if a.ps.playing.Get() && i+1 < len(lines) {
-					next := lines[i+1].At
-					if i >= 0 && next-lines[i].End > 4*time.Second && pos < lines[i].End+time.Second {
-						next = lines[i].End + time.Second
-					}
-					scheduleIn(tick, time.Duration(float64(next-pos)/max(0.5, a.pl.Speed()))+20*time.Millisecond)
-				}
 				current := previewLyric(lines, pos)
+				prev := i - 1
+				if current == "" {
+					prev = i
+				}
+				for ; prev >= 0; prev-- {
+					if line := lines[prev]; strings.TrimSpace(line.Text) != "" && !lyrics.IsCredit(line.Text) {
+						hintLine(clock(line.At) + "  ·  " + line.Text)
+						break
+					}
+				}
+				// 只在长间奏期间按秒刷新，普通歌词仍只在换句时更新。
+				if i+1 < len(lines) {
+					next := lines[i+1].At
+					if i >= 0 && next-lines[i].End > 4*time.Second {
+						if pos < lines[i].End+time.Second {
+							next = lines[i].End + time.Second
+						} else {
+							left := (next - pos + time.Second - 1) / time.Second
+							ui.Text(Tf("Interlude %s · Next line in %ds", clock(next-lines[i].End), int(left))).Style(s.FontSize(14), s.FontFeatures("tnum"))
+							next -= (left - 1) * time.Second
+						}
+					}
+					if a.ps.playing.Get() {
+						scheduleIn(tick, time.Duration(float64(next-pos)/max(0.5, a.pl.Speed()))+20*time.Millisecond)
+					}
+				}
 				if current != "" {
 					ui.Text(current).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(3))
 					if translation := lines[i].Translation; translation != "" && translation != current {

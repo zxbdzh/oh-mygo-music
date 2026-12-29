@@ -158,6 +158,7 @@ func (a *app) alternativesView() {
 					for i, track := range d.tracks {
 						row := ui.ButtonBase().Key(i).Style(s.Width(s.Fill), s.Height(s.Fill), s.Direction(s.Vertical), s.Align(s.Start), s.Padding(8), s.Radius(6), s.Gap(3)).Label(track.Name)
 						row.Style(s.Hover(s.Background(p.hover)))
+						a.versionHint(row, &track)
 						row.Children(func() {
 							ui.Text(track.Name).Style(s.FontSize(13), s.FontWeight(600), s.SingleLine(true))
 							var meta []string

@@ -543,14 +543,13 @@ func (a *app) roamStation(lib *library, st *music.Station, compact bool) {
 	}
 	tile.Children(func() {
 		if compact {
-			a.coverChoice(p, iconRadio, st.ImageURL, st.Name, source).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Hover(s.Background(p.hover))).OnClick(play)
+			card := a.coverChoice(p, iconRadio, st.ImageURL, st.Name, source).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Hover(s.Background(p.hover))).OnClick(play)
+			a.stationHint(card, lib, st)
 			add()
 			return
 		}
 		card := a.coverTile(st.ImageURL, iconRadio, 12, play).Label(st.Name).OnClick(play)
-		if st.Description != "" {
-			card.Tooltip(st.Description)
-		}
+		a.stationHint(card, lib, st)
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Basis(0), s.Gap(2)).Children(func() {
 				ui.Text(st.Name).Style(s.FontSize(14), s.FontWeight(600), s.SingleLine(true)).TooltipTruncated()

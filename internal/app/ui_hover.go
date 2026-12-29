@@ -45,7 +45,7 @@ type hintFlow struct {
 	closed time.Time
 }
 
-func (a *app) animateHint(panel ui.Element) {
+func (a *app) animateHint(panel ui.Element, beside ...ui.Element) {
 	c := ui.Current()
 	if c != a.winCtx {
 		return
@@ -73,6 +73,15 @@ func (a *app) animateHint(panel ui.Element) {
 			center := (size.Height - playerBarHeight) / 2
 			if r.Y < center+42 && r.Y+r.H > center-42 && r.X < size.Width*0.52 && size.Width-r.W-12 >= size.Width*0.52 {
 				target.X = size.Width - r.W - 12
+			}
+		}
+		// 菜单上下都是其他可点项，横向放得下时把浮层让到菜单外。
+		if len(beside) > 0 {
+			b := beside[0].Bounds()
+			if b.X+b.W+24+r.W <= size.Width-4 {
+				target.X = b.X + b.W + 24
+			} else if b.X >= r.W+28 {
+				target.X = b.X - r.W - 24
 			}
 		}
 		dx, dy := from.box.Center().X-target.Center().X, from.box.Center().Y-target.Center().Y
@@ -125,10 +134,10 @@ func (a *app) musicTint(panel ui.Element, url string) {
 }
 
 // 富提示也走 TooltipBase 的无输入图层，避免与普通提示重叠或抢走滚轮。
-func (a *app) previewPanel(panel ui.Element) {
+func (a *app) previewPanel(panel ui.Element, beside ...ui.Element) {
 	a.npDarkGlass(panel)
 	panel.Style(hintSurface(12), s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(8), s.Padding(12))
-	a.animateHint(panel)
+	a.animateHint(panel, beside...)
 }
 
 // 内容在提示真正展开时才取，扫过按钮不加载封面。手动切歌的目标与自然连播不一定相同。

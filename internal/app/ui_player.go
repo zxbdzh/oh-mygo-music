@@ -1336,7 +1336,8 @@ func (a *app) playbackTitleRow(tr *music.Track, size float32, lines int, ink sty
 			label.Style(style.Font(titleFont))
 		}
 		if version != "" {
-			ui.Text(version).TooltipTruncated().Style(style.FontSize(11), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(68), style.NoShrink(true), style.Padding(0, 3), style.BorderWidth(1), style.BorderColor(p.hairline), style.Radius(3))
+			badge := ui.Text(version).Style(style.FontSize(11), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(68), style.NoShrink(true), style.Padding(0, 3), style.BorderWidth(1), style.BorderColor(p.hairline), style.Radius(3))
+			a.versionHint(badge, tr)
 		}
 	})
 }

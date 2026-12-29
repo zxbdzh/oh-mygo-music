@@ -369,6 +369,9 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 		a.coverWith(cover, 96, 40, 6, iconPodcast)
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			title := ui.Text(tr.Name).Style(style.FontSize(13.5), style.FontWeight(500), style.SingleLine(true))
+			if !selecting {
+				a.showHint(title, a.library, d.show, tr)
+			}
 			if playing {
 				title.Style(style.TextColor(p.accent))
 			}
@@ -503,7 +506,8 @@ func (a *app) showsPage() {
 func (a *app) showCard(show *music.Show) {
 	id := show.ID
 	lib := a.library
-	a.coverCardWith(show.Name, show.ImageURL, iconPodcast, show.Publisher, func() { a.playShow(lib, id) }).OnClick(func() {
+	card := a.coverCardWith(show.Name, show.ImageURL, iconPodcast, show.Publisher, func() { a.playShow(lib, id) }).OnClick(func() {
 		a.open(route{page: pageShow, id: id})
 	})
+	a.showHint(card, lib, show, nil)
 }

@@ -622,9 +622,10 @@ func (a *app) trackSelectionBar(tracks []music.Track) {
 			tool(iconDownload, T("Download Selected")).Key("download-selected").Disabled(len(selected) == 0).OnClick(func() { a.downloadBatch(selected) })
 			a.batchAddButton(tool(iconPlus, T("Add to Playlist")), selected)
 			if a.route.page == pagePlaylist {
-				tool(iconTrash, T("Remove from Playlist")).Key("remove-selected").
+				remove := tool(iconTrash, T("Remove from Playlist")).Key("remove-selected").
 					Disabled(len(selected) == 0 || a.playlistBatchBusy || !a.can("removeFromPlaylist") || a.signedOut() || a.editable(a.route.id) == nil).
 					OnClick(func() { a.batchPlaylistTracks(a.library, a.route.id, selected, true) })
+				remove.Tooltip(i18n.Songs(len(selected)) + " · " + T("This playlist only. No undo; you can add the songs again."))
 			}
 			tool(iconCopy, T("Copy Track List")).Key("copy-selected").Disabled(len(selected) == 0).OnClick(func() { a.copyTrackList(selected) })
 			tool(iconX, T("Cancel Selection")).Key("cancel-selection").OnClick(a.exitTrackSelect)
@@ -1020,7 +1021,10 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 					a.trackHint(songName, tr, false)
 				}
 				if version != "" {
-					ui.Text(version).Style(style.FontSize(11), style.TextColor(p.muted), style.Padding(0, 4), style.Radius(3), style.SingleLine(true), style.MaxWidth(80), style.BorderWidth(1), style.BorderColor(p.hairline), style.NoShrink(true))
+					badge := ui.Text(version).Style(style.FontSize(11), style.TextColor(p.muted), style.Padding(0, 4), style.Radius(3), style.SingleLine(true), style.MaxWidth(80), style.BorderWidth(1), style.BorderColor(p.hairline), style.NoShrink(true))
+					if !selecting {
+						a.versionHint(badge, tr)
+					}
 				}
 			})
 			// 窄窗没有独立专辑列，搜索结果仍要能分清同名的不同场次。

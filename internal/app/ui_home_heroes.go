@@ -20,7 +20,8 @@ func (a *app) homeEntries() {
 	ui.Row().Style(s.Height(32), s.Align(s.Center), s.Gap(8)).Children(func() {
 		if station {
 			st := &lib.stations[0]
-			capsuleButton(iconWaveform, st.Name, p.subtle, p.text).Style(s.Height(32), s.MaxWidth(200)).OnClick(func() { a.playStation(lib, st) })
+			button := capsuleButton(iconWaveform, st.Name, p.subtle, p.text).Style(s.Height(32), s.MaxWidth(200)).OnClick(func() { a.playStation(lib, st) })
+			a.stationHint(button, lib, st)
 		}
 		if lib.signedOut() {
 			capsuleButton(iconUser, T("Sign In"), p.text, p.bg).Style(s.Height(32)).OnClick(func() { a.promptSignIn(lib) })
@@ -116,7 +117,7 @@ func (a *app) homeStations() {
 		for i := range min(3, len(lib.stations)) {
 			st := &lib.stations[i]
 			hovered := ui.NewSignal(false)
-			ui.ButtonBase().Key(st.ID).Label(st.Name).OnHover(hovered.Set).OnClick(func() { a.playStation(lib, st) }).
+			card := ui.ButtonBase().Key(st.ID).Label(st.Name).OnHover(hovered.Set).OnClick(func() { a.playStation(lib, st) }).
 				Style(s.Align(s.Center), s.Gap(12), s.Padding(8), s.Radius(12), s.Background(p.subtle), s.Hover(s.Background(p.hover)),
 					s.Y(func() float32 { return -2 * b2f(hovered.Get()) }), pillBtnTransition).
 				Children(func() {
@@ -126,6 +127,7 @@ func (a *app) homeStations() {
 						ui.Text(st.Description).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true))
 					})
 				})
+			a.stationHint(card, lib, st)
 		}
 	})
 }

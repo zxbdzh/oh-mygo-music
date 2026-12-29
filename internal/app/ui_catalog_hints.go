@@ -17,6 +17,7 @@ import (
 type catalogHint struct {
 	key      hintKey
 	album    *music.AlbumPage
+	show     *music.ShowPage
 	comments *music.CommentPage
 	similar  []music.Track
 	lines    []lyrics.Line
@@ -55,6 +56,10 @@ func catalogHintData(src music.Source, key hintKey) catalogHint {
 		if text, err := src.Lyrics(key.id); err == nil {
 			result.lines = lyrics.FromSource(text)
 		}
+	case key.page == pageShow:
+		if d, err := src.Show(key.id, 0); err == nil && d != nil && (d.Show.ID == "" || d.Show.ID == key.id) {
+			result.show = d
+		}
 	case key.page == pageAlbum:
 		if d, err := src.Album(key.id); err == nil && d != nil && (d.Album.ID == "" || d.Album.ID == key.id) {
 			result.album = d
@@ -91,6 +96,14 @@ func (a *app) catalogPreview(panel ui.Element, lib *library, key hintKey, cover 
 		case key.page == pageSimilar:
 			if d := lib.similar[key.id]; d != nil && (d.loaded || d.loading) {
 				return &catalogHint{similar: d.tracks}
+			}
+		case key.page == pageShow:
+			if d := lib.shows[key.id]; d != nil && (d.show != nil || d.page.loading) {
+				h := &catalogHint{}
+				if d.show != nil {
+					h.show = &music.ShowPage{Show: *d.show, Episodes: d.episodes}
+				}
+				return h
 			}
 		case key.page == pageAlbum:
 			if d := lib.albums[key.id]; d != nil && (d.album != nil || d.loading) {
@@ -149,6 +162,7 @@ func (a *app) catalogPreview(panel ui.Element, lib *library, key hintKey, cover 
 						if current() && lib.hover == h {
 							h.artist, h.playlist, h.album, h.comments = data.artist, data.playlist, data.album, data.comments
 							h.similar, h.lines = data.similar, data.lines
+							h.show = data.show
 							h.ready.Set(true)
 						}
 					})
@@ -182,7 +196,20 @@ func (a *app) albumHint(anchor ui.Element, lib *library, al music.Album) {
 			if len(tracks) > 0 {
 				date = strings.TrimSpace(date + "  " + i18n.Songs(len(tracks)))
 			}
-			a.hintHeading(al.Name, url, date, false)
+			ui.Row().Style(s.Align(s.Center), s.Gap(12)).Children(func() {
+				ui.Box().Style(s.Width(88), s.Height(58), s.NoShrink(true)).Children(func() {
+					disc := ui.Box().Style(s.Position(s.Absolute), s.Width(58), s.Height(58))
+					if !ui.Current().Preferences().ReduceMotion {
+						disc.Style(s.Enter(s.X(-30)), ui.Animate(&ui.Transition{Pose: true, Animation: contentEase}))
+					}
+					disc.Children(func() { sleeveRecord(58, 30) })
+					a.coverWith(url, 96, 58, 5, iconAlbum)
+				})
+				ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(3)).Children(func() {
+					ui.Text(al.Name).Style(s.FontSize(15), s.FontWeight(600), s.MaxLines(2))
+					hintLine(date)
+				})
+			})
 			for i := range min(3, len(tracks)) {
 				a.hintTrack(&tracks[i], true)
 			}
