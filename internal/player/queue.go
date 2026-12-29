@@ -406,18 +406,7 @@ func (p *Player) EnqueueMix(tracks []music.Track, mix map[uint64]bool) {
 		return
 	}
 	p.commitTransitions()
-	p.cancelTransitionPreparation()
-	p.dropAhead()
 	p.ensureQueueIDs()
-	base := len(p.queue)
-	added := make([]int, len(playable))
-	for i, tr := range playable {
-		tr.PlaybackID = "" // 新入队是独立位置，不继承别处的播放版本
-		p.nextQueueID++
-		p.queue = append(p.queue, tr)
-		p.queueIDs = append(p.queueIDs, p.nextQueueID)
-		added[i] = base + i
-	}
 	// 只调整播放顺序，不重建队列或改变当前条目，手动插入始终优先。
 	pos := len(p.order)
 	if mix != nil {
@@ -429,6 +418,36 @@ func (p *Player) EnqueueMix(tracks []music.Track, mix map[uint64]bool) {
 			}
 			pos++
 		}
+	}
+	p.enqueueAt(playable, pos)
+}
+
+// EnqueueBefore 以队列条目而非歌曲 ID 定位。拖动期间若目标已经播放或被移除，不能退化成追加。
+func (p *Player) EnqueueBefore(track music.Track, before uint64) bool {
+	if p.chapters || track.Unavailable || p.track == nil || before == 0 {
+		return false
+	}
+	p.commitTransitions()
+	index := p.queuedIndex(before)
+	pos := slices.Index(p.order, index)
+	if index < 0 || p.at < 0 || pos <= p.at {
+		return false
+	}
+	p.enqueueAt([]music.Track{track}, pos)
+	return true
+}
+
+func (p *Player) enqueueAt(playable []music.Track, pos int) {
+	p.cancelTransitionPreparation()
+	p.dropAhead()
+	base := len(p.queue)
+	added := make([]int, len(playable))
+	for i, tr := range playable {
+		tr.PlaybackID = "" // 新入队是独立位置，不继承别处的播放版本
+		p.nextQueueID++
+		p.queue = append(p.queue, tr)
+		p.queueIDs = append(p.queueIDs, p.nextQueueID)
+		added[i] = base + i
 	}
 	p.order = slices.Insert(slices.Clone(p.order), pos, added...)
 	if p.remote != nil {

@@ -217,6 +217,40 @@ func TestNormGain(t *testing.T) {
 	}
 }
 
+// 悬停只接受完整且匹配录音的缓存，不像播放那样延长淘汰时间。
+func TestExploreCachedBytes(t *testing.T) {
+	c := NewCache(t.TempDir(), 4096)
+	tr := music.Track{Source: "s", ID: "1", PlaybackID: "edition-a"}
+	st := &music.Stream{Type: "mp3", PlaybackID: tr.PlaybackID}
+	f := c.part(st)
+	if _, err := f.Write(make([]byte, 120)); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	path, ok := c.keep(tr.Source, tr.ID, "high", st, f.Name(), 120)
+	if !ok {
+		t.Fatal("cache fixture failed")
+	}
+	old := time.Unix(1700000000, 0)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if c.CachedBytes(tr, "standard") != 120 || c.CachedBytes(tr, "lossless") != 0 {
+		t.Fatal("incorrect quality fallback")
+	}
+	if info, err := os.Stat(path); err != nil || !info.ModTime().Equal(old) {
+		t.Fatal("hover refreshed the cache")
+	}
+	tr.PlaybackID = "edition-b"
+	if c.CachedBytes(tr, "high") != 0 {
+		t.Fatal("showed a different recording")
+	}
+	tr.PlaybackID = "edition-a"
+	if err := os.Truncate(path, 119); err != nil || c.CachedBytes(tr, "high") != 0 {
+		t.Fatal("accepted a truncated file")
+	}
+}
+
 // The cache gives back what it kept, at the quality asked for or a better
 // one, and drops what was played longest ago once over its limit.
 func TestCache(t *testing.T) {

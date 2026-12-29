@@ -705,6 +705,22 @@ func TestEnqueueAllAppendsAfterPlayOrder(t *testing.T) {
 	}
 }
 
+// 拖放前后即使随机队列里有同名条目，也只插在指定位置；过期目标不能改成队尾。
+func TestExploreInsertBefore(t *testing.T) {
+	p := &Player{}
+	p.Cue([]music.Track{{ID: "playing"}, {ID: "twice"}, {ID: "twice"}})
+	p.order = []int{0, 2, 1}
+	id := p.QueueEntryID(1)
+	track := music.Track{ID: "new", PlaybackID: "old"}
+	if !p.EnqueueBefore(track, id) || !reflect.DeepEqual(p.order, []int{0, 2, 3, 1}) || p.Current().ID != "playing" || p.Queue()[3].PlaybackID != "" {
+		t.Fatalf("inserted at the wrong position: %v", p.order)
+	}
+	p.RemoveQueued(id)
+	if p.EnqueueBefore(track, id) || p.EnqueueBefore(track, p.QueueEntryID(0)) || len(p.Queue()) != 3 {
+		t.Fatal("accepted obsolete or already playing target")
+	}
+}
+
 // 按展示位置移除会跳过当前项；清空待播只留下已播和正在播的歌。
 func TestRemovePlacedAndClearUpcoming(t *testing.T) {
 	p := &Player{}

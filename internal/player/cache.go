@@ -26,6 +26,19 @@ type Cache struct {
 	limit int64 // in bytes; 0 keeps nothing
 }
 
+// CachedBytes 与播放查找复用完整性校验，但不更新淘汰顺序，也不返回文件路径或音源凭据。
+func (c *Cache) CachedBytes(t music.Track, quality string) int64 {
+	f, stream, ok := c.find(t.Source, t.ID, quality)
+	if !ok {
+		return 0
+	}
+	defer f.Close()
+	if t.PlaybackID != "" && stream.PlaybackID != t.PlaybackID {
+		return 0
+	}
+	return stream.Size
+}
+
 // CachedClipPath 只用完整且身份可核对的缓存，返回实际录音供完成剪辑时固定版本。
 func (c *Cache) CachedClipPath(t music.Track, quality string) (string, string) {
 	f, stream, ok := c.find(t.Source, t.ID, quality)
