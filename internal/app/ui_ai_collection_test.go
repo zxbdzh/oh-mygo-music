@@ -143,6 +143,10 @@ func testOtherPlaylist(t *testing.T) {
 	if o.canChoose("a") || o.canChoose("b") || !o.canChoose("c") || o.canAdd("d") || !o.canChoose("d") {
 		t.Fatal("the picker must exclude added and pending playlists but allow new destinations")
 	}
+	// 选择器会先核对目标歌单，未提供详情意味着查询失败，不能模拟成可写的空歌单。
+	fake(a).playlist = func(id string) (*music.Playlist, error) {
+		return &music.Playlist{ID: id}, nil
+	}
 	added := make(chan string, 1)
 	fake(a).addTo = func(id string, ids []string) error { added <- id + ids[0]; return nil }
 	tt := ui.NewTester(a.view, 880, 580)

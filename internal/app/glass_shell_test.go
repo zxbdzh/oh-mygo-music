@@ -210,6 +210,9 @@ func TestAccentSwitchKeepsPlayback(t *testing.T) {
 	tt.SetDark(false)
 	settled(tt)
 	before := a.themes[0].Accent
+	// 悬停选项把强调色推到了小窗首屏下方，先滚动设置内容区。
+	tt.Scroll(ui.Point{X: 470, Y: 270}, 0, 230)
+	settled(tt)
 	clickShortcut(t, tt, T("Jade"))
 	settled(tt)
 	if a.themes[0].Accent == before || a.themes[0].Accent != a.settings.accentPreset().light {
@@ -319,6 +322,9 @@ func TestCoverBackdropStylePreviewsAndSaves(t *testing.T) {
 	main.SetPreferences(ui.Preferences{ReduceMotion: true, ReduceTransparency: true})
 	a.settingsPage = "general"
 	prefs := ui.NewTester(a.settingsView, 780, 800)
+	settled(prefs)
+	// 预设和模糊滑杆必须在同一可点击区域内，各平台字体行高不同。
+	prefs.Scroll(ui.Point{X: 390, Y: 380}, 0, 380)
 	settled(prefs)
 	sample := func() color.RGBA {
 		settled(main)

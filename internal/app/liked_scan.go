@@ -251,6 +251,9 @@ func (a *app) failLikedScan(lib *library, err error, refreshing bool) {
 		lib.likedFresh = false
 		a.endRefresh("liked:" + lib.id)
 		a.refreshFailed(route{page: pageLiked, src: lib.id}, T("Couldn't refresh your liked songs"), func() { a.retryLikedScan(lib) })
+	} else if a.library == lib && a.route.page == pageLiked && !lib.likedPaged.loaded {
+		// 只有当前页首次加载失败才展示音源原因，后台续查不能弹出登录或设置。
+		lib.likedPaged.err = a.problem(lib, err, T("Couldn't load your liked songs"), "Liked Songs")
 	} else {
 		lib.likedPaged.err = T("Couldn't load your liked songs")
 	}
