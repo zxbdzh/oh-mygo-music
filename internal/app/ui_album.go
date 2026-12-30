@@ -106,6 +106,11 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 	}
 	actions := func() {
 		a.playButtons(tracks)
+		if len(d.album.Tracks) > 0 && !a.trackSelectActive() {
+			// 搜索和排序只影响当前视图，分享始终取原始专辑顺序。
+			lib, page := a.library, d.album
+			a.collectionAction(iconShareCard, T("Share Album")).Key("share-album").OnClick(func() { a.openAlbumShare(lib, page) })
+		}
 		a.resourceCommentsButton("album", al.ID, al.Name)
 		if a.can("saveAlbum") {
 			icon, label := iconPlus, TC("Save", "library")

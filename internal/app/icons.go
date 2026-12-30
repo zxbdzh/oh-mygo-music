@@ -47,6 +47,7 @@ var (
 	iconDownload  = strokeIcon(`<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v3h16v-3"/>`)
 	iconSaveCover = strokeIcon(`<rect x="2.5" y="3.5" width="13" height="12" rx="2.5"/><circle cx="7" cy="8" r="1.4"/><path d="M19 9.5v8.6"/><path d="m16 15.6 3 3 3-3"/>`)
 	iconDown      = strokeIcon(`<path d="m6 9 6 6 6-6"/>`)
+	iconUp        = strokeIcon(`<path d="m6 15 6-6 6 6"/>`)
 	iconBack      = strokeIcon(`<path d="m15 18-6-6 6-6"/>`)
 	iconForward   = strokeIcon(`<path d="m9 18 6-6-6-6"/>`)
 	iconNote      = strokeIcon(`<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>`)
