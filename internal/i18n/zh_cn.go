@@ -1430,6 +1430,8 @@ var zhCN = map[string]string{
 	"Back to current song":                                                                                          "回到正在播放",
 	"Close music assistant":                                                                                         "关闭音乐助理",
 
+	"AI Classify": "AI 分类",
+	"AI suggestions": "AI 建议",
 	"AI Playlist Suggestion":                 "AI 歌单建议",
 	"AI Playlist Suggestions":                "AI 歌单建议",
 	"Enable AI Suggestions":                  "启用 AI 歌单建议",

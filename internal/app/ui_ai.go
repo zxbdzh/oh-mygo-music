@@ -111,10 +111,13 @@ func aiStageStatus(stage aiBarStage) string {
 }
 
 // openAISuggestion asks the configured model which own playlist fits tr.
-func (a *app) openAISuggestion(tr *music.Track) {
+func (a *app) openAISuggestion(tr *music.Track) { a.startAISuggestion(tr, true) }
+
+// startAISuggestion asks the configured model which own playlist fits tr, showing its own dialog or leaving the result for the caller to show. The request it returns belongs to the caller until it finishes.
+func (a *app) startAISuggestion(tr *music.Track, show bool) context.Context {
 	lib := a.trackLib(tr)
 	if lib == nil || !lib.can("addToPlaylist") {
-		return
+		return nil
 	}
 	if d := &a.aiSuggestion; d.request != nil {
 		d.cancel()
@@ -126,7 +129,9 @@ func (a *app) openAISuggestion(tr *music.Track) {
 		open: ensureSignal(&a.aiSuggestion.open), busy: true, track: *tr, lib: lib, account: req.account, request: ctx,
 		stage: req.stage, query: req.query, cancel: cancel,
 	}
-	a.aiSuggestion.open.Set(true)
+	if show {
+		a.aiSuggestion.open.Set(true)
+	}
 	bump(a.aiRev)
 	go func() {
 		defer cancel()
@@ -161,6 +166,7 @@ func (a *app) openAISuggestion(tr *music.Track) {
 			a.finishAISuggestion(ctx, pick, name, err == nil && name != "")
 		})
 	}()
+	return ctx
 }
 
 // finishAISuggestion settles the manual dialog, and the folded task if the

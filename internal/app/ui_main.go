@@ -230,6 +230,14 @@ func (a *app) mainView() {
 	a.whatsNewDialogView()
 	a.downloadPromptDialog()
 	a.recognitionDialog()
+	// 弹窗关闭时，属于它的 AI 请求一并作废，结果不会晚到后改写已关闭的列表。
+	// 监听放在弹窗分支之外：分支随关闭一并卸载，挂在里面的监听不会再收到关闭。
+	ui.Watch(ensureSignal(&a.playlistPick.open).Get, func(shown, was bool) {
+		d := &a.playlistPick
+		if was && !shown && d.ai && a.aiSuggestion.request == d.aiRequest {
+			a.dropAISuggestion()
+		}
+	})
 	ui.Show(ensureSignal(&a.playlistPick.open), a.playlistPickView)
 	a.roamConfigView()
 	a.shortcutsHelpView()

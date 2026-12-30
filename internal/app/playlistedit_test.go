@@ -1,9 +1,13 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,6 +140,90 @@ func TestAddSongToPlaylist(t *testing.T) {
 	if got := wait(t, calls, "the adding"); got != (add{"11", "2"}) {
 		t.Errorf("added %+v, want song 2 to playlist 11", got)
 	}
+}
+
+// AI 分类在选择面板里给出带理由的建议；确认前不写入，关闭面板后它的请求也作废。
+func TestPlaylistPickAIClassify(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{
+			"choices": []any{map[string]any{"message": map[string]any{
+				"content": `{"playlist_id":"11","confidence":0.9,"reason":"适合睡前"}`,
+			}}},
+		})
+	}))
+	defer srv.Close()
+
+	type add struct{ pid, song string }
+	calls := make(chan add, 1)
+	a := editTestApp()
+	a.settings.AIEnabled = true
+	a.settings.AIBaseURL = srv.URL
+	a.settings.AIModel = "m"
+	a.playlists["11"] = &music.Playlist{ID: "11", Mine: true}
+	fake(a).addTo = func(pid string, songs []string) error { calls <- add{pid, songs[0]}; return nil }
+	ch := posts(a)
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	a.openPlaylistPick(a.library, "", a.playlists["10"].Tracks[1])
+	tt.Frame()
+	if err := tt.Click(T("AI Classify")); err != nil {
+		t.Fatalf("%v; the dialog shows %q", err, tt.Texts())
+	}
+	until(t, ch, func() bool { return !a.aiSuggestion.busy })
+	tt.Frame()
+	texts := strings.Join(tt.Texts(), "\n")
+	if !strings.Contains(texts, T("AI suggestions")) || !strings.Contains(texts, "适合睡前") {
+		t.Fatalf("dialog texts = %q", texts)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("wrote before confirming: %d", len(calls))
+	}
+	if err := tt.Click("睡前"); err != nil {
+		t.Fatalf("%v; the dialog shows %q", err, tt.Texts())
+	}
+	until(t, ch, func() bool { return len(calls) > 0 })
+	if got := <-calls; got != (add{"11", "2"}) {
+		t.Errorf("added %+v, want song 2 to playlist 11", got)
+	}
+	if a.aiSuggestion.request != nil {
+		t.Error("the dialog's request outlived it")
+	}
+}
+
+// 对照带 AI 建议的歌单选择面板。
+func TestPlaylistPickAIFrame(t *testing.T) {
+	dir := framesDir(t)
+	lang := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	defer i18n.SetLanguage(lang)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{
+			"choices": []any{map[string]any{"message": map[string]any{
+				"content": `{"choices":[{"playlist_id":"11","confidence":0.9,"reason":"适合睡前"},{"playlist_id":"12","confidence":0.4,"reason":"也能通勤"}]}`,
+			}}},
+		})
+	}))
+	defer srv.Close()
+	a := editTestApp()
+	a.settings.AIEnabled = true
+	a.settings.AIBaseURL = srv.URL
+	a.settings.AIModel = "m"
+
+	a.settings.AISmartCollection = true
+	a.mine = append(a.mine, music.Playlist{ID: "12", Name: "燃曲", Mine: true}, music.Playlist{ID: "13", Name: "纯音乐", Mine: true})
+	for _, pl := range a.mine[1:] {
+		a.playlists[pl.ID] = &pl
+	}
+	ch := posts(a)
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.SetDark(true)
+	settled(tt)
+	a.openPlaylistPick(a.library, "", a.playlists["10"].Tracks[1])
+	tt.Frame()
+	clickDownloadUI(t, tt, T("AI Classify"))
+	until(t, ch, func() bool { return !a.aiSuggestion.busy })
+	settled(tt)
+	saveFrame(t, dir, "playlist-pick-ai.png", tt.Image())
 }
 
 // 最近添加目标仅在同一个账号内提升，搜索、删除和固定歌单都不能产生重复项。
