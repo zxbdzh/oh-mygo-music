@@ -30,15 +30,22 @@ type Album struct {
 	Saved bool `json:"saved,omitempty"`
 }
 
+// WorkCredits 是音源或文件明确提供的署名，不从歌词、标题或专辑艺人猜测。
+type WorkCredits struct {
+	Writers   []Artist `json:"writers,omitempty"`
+	Producers []Artist `json:"producers,omitempty"`
+}
+
 type Track struct {
 	ID string `json:"id"`
 	// Source is the ID of the source the track came from, which it plays
 	// through. The source's own answers leave it out; it's filled in for them.
-	Source   string   `json:"source,omitempty"`
-	Name     string   `json:"name"`
-	Artists  []Artist `json:"artists,omitempty"`
-	Album    Album    `json:"album"`
-	Duration int64    `json:"duration"` // milliseconds
+	Source   string       `json:"source,omitempty"`
+	Name     string       `json:"name"`
+	Artists  []Artist     `json:"artists,omitempty"`
+	Credits  *WorkCredits `json:"workCredits,omitempty"`
+	Album    Album        `json:"album"`
+	Duration int64        `json:"duration"` // milliseconds
 	// 仅为音源明确列出的本曲可用档位，不能用客户端的全局偏好代替。
 	Qualities []string `json:"qualities,omitempty"`
 	// PlayCount is how many times the listener played the track, for a source

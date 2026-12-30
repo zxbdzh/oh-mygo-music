@@ -242,6 +242,9 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 		}
 		a.saveCoverItem(m, tr)
 		// Its artists', album's and show's pages, those the source has.
+		if tr.ShowID == "" && lib != nil && (tr.Source == "" || tr.Source == lib.id) && len(tr.Artists) > 0 && (len(tr.Artists) > 1 || tr.Credits != nil) {
+			m.Item(T("Collaborations")).Icon(menuIcon(iconCollab)).OnClick(func() { a.openCollaborations(lib, tr.Artists[0], tr) })
+		}
 		linked := tr.Album.ID != "" && lib.can("album") || tr.ShowID != "" && lib.can("show")
 		for _, ar := range tr.Artists {
 			linked = linked || ar.ID != "" && lib.can("artist")

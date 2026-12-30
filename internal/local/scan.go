@@ -162,7 +162,7 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 		if old != nil {
 			current[f.path] = old.entry
 		}
-		if old == nil || old.Size != f.size || old.Mod != f.mod || !coverKept(old.Cover, covers) {
+		if old == nil || !old.CreditsRead || old.Size != f.size || old.Mod != f.mod || !coverKept(old.Cover, covers) {
 			fresh = append(fresh, f)
 			continue
 		}
@@ -368,6 +368,7 @@ func (s *Source) readFile(file found) (entry, bool) {
 	e := entry{
 		Path: file.path, Size: file.size, Mod: file.mod,
 		Title: t.title, Artist: t.artist, Album: t.album, AlbumArtist: t.albumArtist,
+		Credits: t.credits, CreditsRead: true,
 		Year: t.year, Track: t.track, Disc: t.disc,
 		Sidecar: file.sidecar,
 		Gain:    t.gain, Peak: t.peak,
@@ -417,6 +418,7 @@ func nameOfFile(path string) (title, artist string) {
 // tags is what a file's tags say.
 type tags struct {
 	title, artist, album, albumArtist string
+	credits                           *music.WorkCredits
 	year, track, disc                 int
 	gain, peak                        float64
 	lyrics                            string
@@ -461,6 +463,7 @@ func readTags(f *os.File, typ string, size int64) (t tags) {
 	t.track, _ = m.Track()
 	t.disc, _ = m.Disc()
 	raw := m.Raw()
+	t.credits = fileCredits(raw)
 	t.year = yearOf(m.Year(), raw)
 	t.gain, t.peak = replayGain(raw)
 	t.lyrics = m.Lyrics()
@@ -470,6 +473,33 @@ func readTags(f *os.File, typ string, size int64) (t tags) {
 	t.lyrics = decodeLegacy(t.lyrics)
 	t.picture = m.Picture()
 	return t
+}
+
+// 沿用文件索引，旧记录在正常扫描时补齐一次；不因增加可选字段而清空旧曲库。
+func fileCredits(raw map[string]any) *music.WorkCredits {
+	var credits music.WorkCredits
+	for key, value := range raw {
+		if field, ok := value.(*tag.Comm); ok {
+			key, value = field.Description, field.Text
+		}
+		var dst *[]music.Artist
+		switch strings.ToLower(strings.TrimSpace(key)) {
+		case "tcom", "tcm", "composer", "©wrt", "text", "txt", "lyricist", "songwriter":
+			dst = &credits.Writers
+		case "producer":
+			dst = &credits.Producers
+		default:
+			continue
+		}
+		s, _ := value.(string)
+		for _, name := range splitArtists(cleanTag(s)) {
+			*dst = append(*dst, music.Artist{ID: makeID("artist", strings.ToLower(name)), Name: name})
+		}
+	}
+	if len(credits.Writers)+len(credits.Producers) == 0 {
+		return nil
+	}
+	return &credits
 }
 
 func cleanTag(s string) string {

@@ -393,7 +393,7 @@ func (a *app) open(r route) {
 	a.history, a.forward = append(a.history, a.route), nil
 	// 只有打开新入口才按层级入场；同页筛选和异步刷新不重播切页动画。
 	switch r.page {
-	case pagePlaylist, pageAlbum, pageArtist, pageShow, pageSimilar, pageSection:
+	case pagePlaylist, pageAlbum, pageArtist, pageCollabs, pageShow, pageSimilar, pageSection:
 		a.enterPage(18, r)
 	default:
 		a.enterPage(0, r)
@@ -502,6 +502,12 @@ func (a *app) load(r route) {
 		a.loadPlaylist(lib, r.id, false)
 	case pageSearch:
 		a.loadSearch(r, false)
+	case pageCollabs:
+		if lib.id == local.ID {
+			a.loadBrowse(lib, "songs", false)
+		} else if r.id != "" && lib.can("artist") {
+			a.loadArtist(lib, r.id)
+		}
 	case pageArtist:
 		a.loadArtist(lib, r.id)
 	case pageAlbum:
@@ -1071,6 +1077,8 @@ func (a *app) content() {
 		a.stationsPage()
 	case pageRoam:
 		a.roamPage()
+	case pageCollabs:
+		a.collaborationPage()
 	case pageArtist:
 		a.artistPage()
 	case pageAlbum:

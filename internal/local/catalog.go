@@ -20,14 +20,16 @@ type entry struct {
 	Size int64  `json:"size"`
 	Mod  int64  `json:"mod"` // in nanoseconds since 1970
 
-	Title       string `json:"title"`
-	Artist      string `json:"artist,omitempty"` // as the tag has it
-	Album       string `json:"album,omitempty"`
-	AlbumArtist string `json:"albumArtist,omitempty"`
-	Year        int    `json:"year,omitempty"`
-	Track       int    `json:"track,omitempty"`
-	Disc        int    `json:"disc,omitempty"`
-	Duration    int64  `json:"duration,omitempty"` // milliseconds
+	Title       string             `json:"title"`
+	Artist      string             `json:"artist,omitempty"` // as the tag has it
+	Album       string             `json:"album,omitempty"`
+	AlbumArtist string             `json:"albumArtist,omitempty"`
+	Credits     *music.WorkCredits `json:"workCredits,omitempty"`
+	CreditsRead bool               `json:"creditsRead,omitempty"`
+	Year        int                `json:"year,omitempty"`
+	Track       int                `json:"track,omitempty"`
+	Disc        int                `json:"disc,omitempty"`
+	Duration    int64              `json:"duration,omitempty"` // milliseconds
 
 	Cover   string `json:"cover,omitempty"`   // the picture inside, once kept
 	Sidecar string `json:"sidecar,omitempty"` // the picture beside it
@@ -267,7 +269,7 @@ func (al *album) public() music.Album {
 // public is the track as it's answered. Its picture is the album's if it has
 // none of its own, and it has one without an album too.
 func (it *item) public() music.Track {
-	t := music.Track{ID: it.id, Source: ID, Name: it.Title, Artists: it.artists, Duration: it.Duration}
+	t := music.Track{ID: it.id, Source: ID, Name: it.Title, Artists: it.artists, Credits: it.Credits, Duration: it.Duration}
 	if it.album != nil {
 		t.Album = it.album.public()
 	}

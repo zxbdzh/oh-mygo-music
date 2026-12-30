@@ -58,6 +58,7 @@ func probeCaps(src music.Source) map[string]bool {
 type library struct {
 	lyricBatch                              lyricBatch
 	localRecords, savedRecords              recordView
+	connections                             collabState
 	playlistFilter, albumFilter, showFilter *ui.Signal[string]
 	playlistGroup                           *ui.Signal[int]
 
@@ -181,6 +182,8 @@ func (l *library) forget() {
 
 func (l *library) forgetPages() {
 	l.pageEpoch++
+	l.connections = collabState{}
+	l.localRecords, l.savedRecords = recordView{}, recordView{}
 	l.hover = nil
 	l.lyricBatch.stop()
 	l.lyricBatch = lyricBatch{rev: l.lyricBatch.rev}

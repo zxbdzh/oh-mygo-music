@@ -218,6 +218,21 @@ func albumNamed(t *testing.T, s *Source, name string) []music.Album {
 	return out
 }
 
+// 本地曲库要保留明确的词曲和制作署名，不能把专辑歌手当作制作人。
+func TestCollabFileCredits(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "credits.mp3"), mp3With(t, [2]string{"TIT2", "Solo"}, [2]string{"TPE1", "A"}, [2]string{"TCOM", "B / C"}, [2]string{"TEXT", "D"}, [2]string{"TXXX:PRODUCER", "E"}))
+	write(t, filepath.Join(dir, "second.flac"), flacWith(t, nil, "TITLE=Band", "ARTIST=B", "COMPOSER=A", "PRODUCER=F"))
+	s := scanned(t, dir)
+	first, second := songNamed(t, s, "Solo"), songNamed(t, s, "Band")
+	if first.Credits == nil || len(first.Credits.Writers) != 3 || len(first.Credits.Producers) != 1 || first.Credits.Producers[0].Name != "E" {
+		t.Fatalf("ID3: %+v", first.Credits)
+	}
+	if second.Credits == nil || len(second.Credits.Writers) != 1 || second.Credits.Writers[0].ID != first.Artists[0].ID || len(second.Credits.Producers) != 1 {
+		t.Fatalf("FLAC: %+v", second.Credits)
+	}
+}
+
 // The tags of both kinds of file end up on the track.
 func TestScanReadsTags(t *testing.T) {
 	dir := t.TempDir()
