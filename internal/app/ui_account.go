@@ -565,8 +565,10 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 				b.Children(func() {
 					if droppable {
 						fadeLayer(p.accent.Alpha(0.16), func() bool { return over.Get() != "" }, 7)
-						ui.Show(func() bool { return over.Get() != "" }, func() {
-							a.dropBadge(b, over.Get()+" · "+pl.Name, false)
+						ui.DynamicOn(over.Get, func(label string) {
+							if label != "" {
+								a.dropBadge(b, label+" · "+pl.Name, false)
+							}
 						})
 					}
 					// InView 在首帧画完才更新。切页重建时先用已有封面；未缓存的仍只在视口附近加载。

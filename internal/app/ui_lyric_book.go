@@ -18,17 +18,16 @@ func (a *app) lyricBookPage() {
 	a.scrollPage(func() {
 		// 折叠只属于当前页面。筛选、勾选导致行重建时，保留每首歌的展开状态。
 		open := make(map[lyricSongKey]*ui.Signal[bool])
+		panelFor := func(key lyricSongKey) *ui.Signal[bool] {
+			if open[key] == nil {
+				open[key] = ui.NewSignal(true)
+			}
+			return open[key]
+		}
 		visible := ui.NewMemoFunc(func() [][]*savedLyric {
 			a.pageRev.Get()
 			ensureSignal(&a.book.rev).Get()
-			groups := a.book.groups(a.id, a.listener(), strings.ToLower(strings.TrimSpace(query.Get())), tab.Get())
-			for _, lines := range groups {
-				key := lines[0].songKey()
-				if len(lines) > 1 && open[key] == nil {
-					open[key] = ui.NewSignal(true)
-				}
-			}
-			return groups
+			return a.book.groups(a.id, a.listener(), strings.ToLower(strings.TrimSpace(query.Get())), tab.Get())
 		}, nil)
 		ui.Row().Style(s.Align(s.Center), s.Gap(12), s.MarginBottom(16)).Children(func() {
 			pageTitle(T("Saved lyrics")).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true))
@@ -36,7 +35,7 @@ func (a *app) lyricBookPage() {
 				var panels []*ui.Signal[bool]
 				for _, lines := range visible.Get() {
 					if len(lines) > 1 {
-						panels = append(panels, open[lines[0].songKey()])
+						panels = append(panels, panelFor(lines[0].songKey()))
 					}
 				}
 				if len(panels) == 0 {
@@ -150,7 +149,7 @@ func (a *app) lyricBookPage() {
 					lineRow(l, true)
 					continue
 				}
-				a.lyricSongPanel(lines, open[l.songKey()], lineRow)
+				a.lyricSongPanel(lines, panelFor(l.songKey()), lineRow)
 			}
 		})
 	})

@@ -163,7 +163,8 @@ func (a *app) lyricMatchContent(d *lyricMatchState, p palette) {
 				return lyrics.Index(lines, a.lyricPosition())
 			})
 			ui.ScrollView().Key("lyrics-preview").Style(s.MinHeight(0), s.Grow(1), s.Gap(12)).Children(func() {
-				initial := current.Get()
+				// 只在打开时定位一次，后续播放仅更新行高亮，不打断手动滚动。
+				initial := current.Peek()
 				for i, line := range lines {
 					row := ui.Row().Key(i).Style(s.Gap(10), s.Align(s.Start))
 					if i == initial {

@@ -48,10 +48,15 @@ func (a *app) collabCanvas(g *collabMap, state *ui.Signal[collabView], w, h floa
 		}
 		from := last
 		last = positions
-		fraction := ui.NewAnimated(1, ui.Animation{Duration: 320 * time.Millisecond, Ease: ui.EaseOut})
+		// 换中心才播放一次过渡；选作品或首次打开时直接使用最终坐标。
+		var fraction *ui.Animated
 		if from != nil && from[view.center] != middle {
-			fraction.Jump(0)
-			fraction.Set(1)
+			fraction = ui.Keyframes([]ui.Keyframe{
+				{Value: 0},
+				{At: 320 * time.Millisecond, Value: 1, Ease: ui.EaseOut},
+			})
+		} else {
+			fraction = ui.NewAnimated(1, ui.Animation{})
 		}
 		position := func(id string, v collabView, t float32) ui.Point {
 			pt := positions[id]

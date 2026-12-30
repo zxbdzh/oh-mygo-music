@@ -69,7 +69,7 @@ func (a *app) spaceHint(button ui.Element, tracks []music.Track, prompt *downloa
 		hintLine(Tf("Folder: %s", dir))
 		// 只读卷信息；移出时不再回填，不创建目录也不访问下载任务。
 		free := ui.NewSignal("")
-		ui.Show(func() bool { return free.Get() != "" }, func() { hintLine(free.Get()) })
+		ui.DynamicOn(free.Get, hintLine)
 		a.loadHintOnce(func() func() {
 			available, ok := diskAvailable(dir)
 			return func() {
