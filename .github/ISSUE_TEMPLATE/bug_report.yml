@@ -1,0 +1,42 @@
+name: 问题反馈 / Bug report
+description: 报告Oh MyGo Music中可复现的问题。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这是公开的 Issue。** 请用演示内容，不要上传音乐文件、账号、登录凭据、私人歌单或完整日志。
+  - type: input
+    id: area
+    attributes:
+      label: 涉及的功能
+      placeholder: 播放、歌词、曲库、音源插件或窗口操作
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 使用环境
+      description: 操作系统与架构、播放器版本、音源类型和插件版本
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 如何复现
+      description: 用演示歌曲描述从选曲到出现异常的步骤。与歌词有关时请注明单语或双语。
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际发生了什么
+      description: 写出看到的现象和出现频率。附图前请遮住私人信息。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 你期望发生什么
+      placeholder: 例如暂停后应停在原来的歌词位置。
+    validations:
+      required: true
