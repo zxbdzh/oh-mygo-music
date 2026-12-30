@@ -498,7 +498,7 @@ func (a *app) shareFooter(draft *shareDraft, sheet *shareSheet, width float32) {
 		if width >= 940 {
 			title += "   " + mode + " · " + quality
 		}
-		button := a.shareAction(title, iconDown, locked, false).Label(T("Listening Link")).Description(mode + " · " + quality).
+		button := a.shareAction(title, iconUp, locked, false).Label(T("Listening Link")).Description(mode + " · " + quality).
 			OnClick(func() { sheet.links.Set(!sheet.links.Peek()) })
 		a.popover(button, sheet.links, func(panel ui.Element) {
 			panel.Style(style.Width(296), style.Padding(10), style.Radius(14), style.Gap(4), style.Background(p.bg), style.BorderWidth(1), style.BorderColor(p.hairline))
