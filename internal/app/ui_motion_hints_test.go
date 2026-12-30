@@ -154,7 +154,7 @@ func TestMotionHintRestAndScroll(t *testing.T) {
 	tt.MoveTo(pos)
 	tt.Frame()
 	if !a.intent.busy.Peek() || tt.HasText(tracks[1].Name) {
-		t.Fatalf("fast motion: busy=%v point=%v delta=%v target=%v visible=%v", a.intent.busy.Peek(), a.intent.point, a.intent.delta, pos, tt.HasText(tracks[1].Name))
+		t.Fatalf("fast motion: busy=%v point=%v target=%v visible=%v", a.intent.busy.Peek(), a.intent.point, pos, tt.HasText(tracks[1].Name))
 	}
 	settled(tt)
 	if a.intent.busy.Peek() || !tt.HasText(tracks[1].Name) {
@@ -169,18 +169,6 @@ func TestMotionHintRestAndScroll(t *testing.T) {
 	settled(tt)
 	if a.intent.busy.Peek() || a.pl.Current().ID != tracks[0].ID {
 		t.Fatal("scroll changed playback or left hints suspended")
-	}
-}
-
-// 预览避开指针前进方向，窄窗没有可用空间时不强行移出边界。
-func TestMotionHintClearPath(t *testing.T) {
-	h := hintIntent{point: ui.Point{X: 440, Y: 160}, delta: ui.Point{Y: 6}}
-	r := ui.Rect{X: 300, Y: 180, W: 260, H: 100}
-	if moved := h.clearPath(r, 900, h.at); moved.X < 450 || moved.X+moved.W > 900 {
-		t.Fatalf("still on pointer path: %+v", moved)
-	}
-	if moved := h.clearPath(r, 900, h.at.Add(time.Second)); moved != r {
-		t.Fatal("stale motion still displaced preview")
 	}
 }
 

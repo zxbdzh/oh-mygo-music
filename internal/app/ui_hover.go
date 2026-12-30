@@ -67,7 +67,6 @@ func (a *app) animateHint(panel ui.Element, beside ...ui.Element) {
 		}
 		target := r
 		size := c.Size().Peek()
-		target = a.intent.clearPath(target, size.Width, f.Now)
 		// 菜单上下都是其他可点项，横向放得下时把浮层让到菜单外。
 		if len(beside) > 0 {
 			b := beside[0].Bounds()

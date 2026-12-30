@@ -12,6 +12,7 @@ import (
 
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/lyrics"
+	"mygo-music/internal/music"
 )
 
 // 指针停在下一首期间插队，预览要换成插入的歌，点击时才切歌。
@@ -291,4 +292,37 @@ func saveHoverFrame(t *testing.T, tt *ui.Tester, name string) {
 	if closeErr != nil {
 		t.Fatal(closeErr)
 	}
+}
+
+// 歌词页上方的歌单面板里，行提示必须留在行旁；曾被整块挪到窗口右边缘。
+func TestDialogHintStaysBesideItsRow(t *testing.T) {
+	a := editTestApp()
+	a.mine = append(a.mine, music.Playlist{ID: "12", Name: "燃曲", Mine: true})
+	for _, pl := range a.mine[1:] {
+		a.playlists[pl.ID] = &pl
+	}
+	a.pl.Cue(a.playlists["10"].Tracks)
+	a.pl.SetLyrics(lyrics.Build("[00:00.00]穿过山谷的列车\n[00:10.00]第二句歌词\n[00:20.00]第三句歌词", ""))
+	a.nowPlaying.Set(true)
+	a.npPane.Set(paneLyrics)
+	tt := ui.NewTester(a.view, 1920, 1044)
+	tt.SetDark(true)
+	settled(tt)
+	a.openPlaylistPick(a.library, "", a.playlists["10"].Tracks[1])
+	tt.Frame()
+	settled(tt)
+	row, ok := tt.Find("燃曲")
+	if !ok {
+		t.Fatal(tt.Texts())
+	}
+	tt.MoveTo(row.Center())
+	settled(tt)
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok {
+		t.Fatal("悬停歌单行没有提示")
+	}
+	if tip.Bounds.X > row.X+row.W || tip.Bounds.X+tip.Bounds.W < row.X {
+		t.Fatalf("提示离开了所在行：tip %v row %v", tip.Bounds, row)
+	}
+	saveHoverFrame(t, tt, "hover-playlist-row")
 }
