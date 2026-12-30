@@ -97,6 +97,8 @@ func TestHomeHeroesFrames(t *testing.T) {
 	without(a, "isLiked")
 	a.account = &music.Account{ID: "1", Name: "Alex"}
 	fake(a).info.Name = "网易云音乐"
+	other, _ := addOther(a)
+	other.info.Name = "本地音乐"
 	tracks := framesTracks(a)
 	a.recentTracks = tracks
 	a.pl.Cue(tracks)
@@ -120,6 +122,24 @@ func TestHomeHeroesFrames(t *testing.T) {
 			settled(tt)
 			saveFrame(t, dir, fmt.Sprintf("home-%.0f-dark-%t.png", size[0], dark), tt.Image())
 		}
+	}
+}
+
+// 宽窗点击预览末行后应接着播放未展示的历史曲目。
+func TestHomeSideColumnRecentPreview(t *testing.T) {
+	a := newTestApp()
+	without(a, "isLiked")
+	tracks := framesTracks(a)
+	a.recentTracks = tracks
+	a.pl.Cue(tracks)
+	a.pl.Hold(35 * time.Second)
+	a.playSource = &playSource{r: route{page: pageRecent, src: a.id}, title: T("Recently Played")}
+	tt := ui.NewTester(a.view, 1243, 790)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	settled(tt)
+	clickShortcut(t, tt, tracks[3].Name)
+	if next, ok := a.pl.UpNext(); !ok || next.ID != tracks[4].ID || a.pl.Current().ID != tracks[3].ID {
+		t.Fatal("preview truncated or reordered the history queue")
 	}
 }
 

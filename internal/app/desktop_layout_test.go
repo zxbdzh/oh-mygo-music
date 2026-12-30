@@ -2,12 +2,14 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"mygo-music/internal/i18n"
+	"mygo-music/internal/music"
 )
 
 // 拖排只在松手后落盘；隐藏入口仍能从更多页面打开，重置不改变队列。
@@ -93,4 +95,39 @@ func TestDesktopLayoutFrames(t *testing.T) {
 	clickShortcut(t, tt, T("Playback bar"))
 	settled(tt)
 	saveFrame(t, dir, "layout-bar.png", tt.Image())
+}
+
+// 主动显示电台后应能直接进入，不再经过“更多页面”。
+func TestSidebarExplicitStation(t *testing.T) {
+	a := newTestApp()
+	a.settings.Layout.Hidden = map[string]bool{"stations": false}
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	clickShortcut(t, tt, T("Radio"))
+	if a.route.page != pageStations {
+		t.Fatal("explicit station shortcut did not open the source's radio")
+	}
+}
+
+// 880×580 首屏不滚动即可点第三张个人歌单，避免被侧栏工具区遮住。
+func TestCompactSidebarShowsThreePlaylists(t *testing.T) {
+	a, _ := navigationApp()
+	a.home = &music.Browse{Sections: []music.Section{{Title: "New", Tracks: []music.Track{song("t", "Tune")}}}}
+	addOther(a)
+	for i := 0; i < 5; i++ {
+		a.mine = append(a.mine, music.Playlist{ID: fmt.Sprint(i), Name: fmt.Sprintf("Sidebar list %d", i+1), Mine: true})
+	}
+	a.playlists["2"] = &a.mine[2]
+	tt := ui.NewTester(a.view, 880, 580)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	settled(tt)
+	third, ok := tt.Find(a.mine[2].Name)
+	tools, _ := tt.Find(T("Downloads"))
+	if !ok || third.X >= narrowNavWidth || third.Y+third.H > tools.Y {
+		t.Fatalf("third playlist outside sidebar: %+v, tools at %+v", third, tools)
+	}
+	clickShortcut(t, tt, a.mine[2].Name)
+	if a.route.page != pagePlaylist || a.route.id != "2" {
+		t.Fatalf("opened %+v instead of third playlist", a.route)
+	}
 }

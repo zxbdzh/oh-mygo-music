@@ -59,6 +59,8 @@ func TestLyricCenterBatch(t *testing.T) {
 	tt := ui.NewTester(a.view, 880, 580)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled(tt)
+	clickShare(t, tt, T("More pages"))
+	settled(tt)
 	clickShare(t, tt, T("Lyrics manager"))
 	settled(tt)
 	clickShare(t, tt, Tf("Link this page (%d)", 1))

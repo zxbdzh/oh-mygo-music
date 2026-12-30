@@ -214,6 +214,8 @@ func TestNavigationIsTheSidebar(t *testing.T) {
 	}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
+	clickShortcut(t, tt, T("More pages"))
+	settled(tt)
 	if err := tt.Click("My FM"); err != nil {
 		t.Fatal(err)
 	}

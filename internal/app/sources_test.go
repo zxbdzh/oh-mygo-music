@@ -394,6 +394,8 @@ func TestHiddenWithoutCapability(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			a := newTestApp()
 			loaded(a)
+			// 直接显示这两个次级入口，避免折叠状态掩盖能力变化。
+			a.settings.Layout.Hidden = map[string]bool{"stations": false, "shows": false}
 			if c.set != nil {
 				c.set(a)
 			}

@@ -16,6 +16,14 @@ type desktopLayout struct {
 	Hidden map[string]bool     `json:"hidden,omitempty"`
 }
 
+// 常用浏览和个人收藏先露出，低频入口仍能从“更多页面”和布局设置访问。
+func (l desktopLayout) isHidden(key string) bool {
+	if hidden, set := l.Hidden[key]; set {
+		return hidden
+	}
+	return key == "roam" || key == "stations" || key == "shows" || key == "savedLyrics" || key == "manager"
+}
+
 const barKeys = "bar"
 
 var layoutGroups = map[string][]string{
@@ -102,7 +110,7 @@ func (a *app) layoutNavigation() (top, source, hidden []sidebarItem) {
 		var result []sidebarItem
 		for _, key := range keys {
 			if item, ok := items[key]; ok {
-				if layout.Hidden[key] {
+				if layout.isHidden(key) {
 					hidden = append(hidden, item)
 				} else {
 					result = append(result, item)
@@ -239,7 +247,7 @@ func (a *app) layoutRows(block settingsBlock, group string) {
 					}
 				})
 				ui.Text(name).Style(s.Grow(1), s.FontSize(13), s.TextColor(p.text))
-				visible := !layout.Hidden[key]
+				visible := !layout.isHidden(key)
 				switchSetting(&visible, "", func() {
 					layout.Hidden = maps.Clone(layout.Hidden)
 					if layout.Hidden == nil {

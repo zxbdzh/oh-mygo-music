@@ -10,19 +10,13 @@ import (
 	"mygo-music/internal/music"
 )
 
-// 登录、添加目录和电台是音源入口，封面墙跟随实际推荐内容。
+// 电台在首页内容区展示，登录与添加目录只在需要时作为快捷入口。
 func (a *app) homeEntries() {
 	p, lib := a.pal, a.library
-	station := len(lib.stations) > 0
-	if !station && !lib.signedOut() && lib.id != local.ID {
+	if !lib.signedOut() && lib.id != local.ID {
 		return
 	}
-	ui.Row().Style(s.Height(32), s.Align(s.Center), s.Gap(8)).Children(func() {
-		if station {
-			st := &lib.stations[0]
-			button := capsuleButton(iconWaveform, st.Name, p.subtle, p.text).Style(s.Height(32), s.MaxWidth(200)).OnClick(func() { a.playStation(lib, st) })
-			a.stationHint(button, lib, st)
-		}
+	ui.Row().Style(s.Height(32), s.MarginBottom(12), s.Align(s.Center), s.Gap(8)).Children(func() {
 		if lib.signedOut() {
 			capsuleButton(iconUser, T("Sign In"), p.text, p.bg).Style(s.Height(32)).OnClick(func() { a.promptSignIn(lib) })
 		} else if lib.id == local.ID {
@@ -36,23 +30,27 @@ func (a *app) homeHero(tr *music.Track) {
 	hovered := ui.NewSignal(false)
 	p := a.pal
 	top, bottom := a.insets()
-	// 矮窗在入口和底栏之间留出三行历史，宽高变化时不切掉主封面。
-	height := func() float32 {
-		return min(252, max(156, ui.Current().Size().Get().Height-top-bottom-pageGap-274))
+	// 矮窗先给登录或添加目录的入口留位，再给三行最近播放和底部渐隐留足高度。
+	if a.library.signedOut() || a.id == local.ID {
+		top += 44
 	}
-	pad := func() float32 { return height() / 8 }
-	full := []s.Attr{s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Radius(16)}
-	hero := ui.Row().Key("resume").Style(s.Height(height), s.Margin(12, 0, 0, 0), s.Radius(16), s.Align(s.Center), s.Gap(24), s.PaddingX(pad), s.TextColor(p.text), s.Background(p.subtle))
+	height := func() float32 {
+		return min(258, max(156, ui.Current().Size().Get().Height-top-bottom-pageGap-242))
+	}
+	pad := func() float32 { return height() * .11 }
+	hero := ui.Row().Key("resume").Style(s.Height(height), s.Radius(14), s.Align(s.Center), s.Gap(20), s.PaddingX(pad), s.TextColor(p.text), s.Background(p.subtle))
 	hero.ContextMenu(a.songItems(tr, ""))
 	hero.Children(func() {
-		// 只在主题底色上叠少量封面色，浅色模式沿用正文对比度。
-		if a.settings.CoverBackdrop {
-			ui.Box().Style(full...).Style(s.Background(func() s.Color {
-				if art := a.art.watch(sized(tr.Album.ImageURL, 600), false); art != nil && !art.failed {
-					return art.tint.Alpha(.12)
+		// 复用方封面的取色，靠封面的一侧更浓，文字一侧保留主题对比度。
+		if a.settings.CoverBackdrop && tr.Album.ImageURL != "" {
+			ui.DynamicOn(func() *artwork { return a.art.watch(sized(tr.Album.ImageURL, 600), false) }, func(art *artwork) {
+				if art == nil || art.failed {
+					return
 				}
-				return s.Transparent
-			})).PassThrough(true)
+				ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0)).PassThrough(true).Draw(func(cp *ui.Painter, r ui.Rect) {
+					cp.FillGradient(r, ui.LinearGradient{Angle: 90, From: art.tint.Alpha(.06), To: art.tint.Alpha(.42)}, 14)
+				})
+			})
 		}
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -67,7 +65,7 @@ func (a *app) homeHero(tr *music.Track) {
 					return kicker
 				}).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true))
 			})
-			a.trackHint(pageTitle(tr.Name).Style(s.Margin(4, 0, 0, 0), s.FontSize(func() float32 { return min(38, 16+height()*0.08) }), s.FontWeight(600), s.SingleLine(true)), tr)
+			a.trackHint(ui.Text(tr.Name).Style(s.MarginTop(6), s.FontSize(func() float32 { return min(40, 15+height()*.095) }), s.FontWeight(700), s.LetterSpacing(-.8), s.SingleLine(true)), tr)
 			sub := tr.ArtistNames()
 			if tr.Album.Name != "" {
 				if sub != "" {
@@ -112,7 +110,7 @@ func (a *app) homeStations() {
 	if len(lib.stations) == 0 {
 		return
 	}
-	a.homeHeading(T("Stations"), func() { a.open(route{page: pageStations}) })
+	a.homeHeading(T("Stations"), func() { a.open(route{page: pageStations}) }, 24)
 	ui.Box().Style(s.Columns(s.Repeat(3, s.Fr(1))), s.GapX(16)).Children(func() {
 		for i := range min(3, len(lib.stations)) {
 			st := &lib.stations[i]

@@ -684,7 +684,8 @@ func (a *app) sidebar() {
 			}
 			// 常用入口随歌单滚走，只有当前音源停在品牌下方。
 			ui.Column().Style(s.Position(s.Sticky), s.Top(0), s.NoShrink(true), s.Background(func() s.Color { return sidebarSurface(c.Theme()) }),
-				s.MarginTop(sidebarSize(8, 1)), s.PaddingTop(2), s.PaddingBottom(sidebarSize(6, 1))).Children(func() {
+				s.MarginTop(sidebarSize(9, 4)), s.PaddingTop(sidebarSize(9, 5)), s.PaddingBottom(sidebarSize(5, 2)),
+				s.BorderWidth(1, 0, 0, 0), s.BorderColor(p.hairline)).Children(func() {
 				a.sourceSwitcher()
 				// 吸顶音源下方给一层渐隐：歌单滚上来时不硬切在音源行下面。
 				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(-14), s.Height(14), s.Opacity(func() float32 {
@@ -703,8 +704,24 @@ func (a *app) sidebar() {
 				a.navItem(n.icon, n.label, n.route)
 			}
 			if len(hidden) > 0 {
-				more := ui.NewSignal(false)
-				a.navButton(iconMore, T("More pages"), false).OnClick(func() { more.Set(!more.Peek()) })
+				// 从“更多”进入后仍显示当前页的位置，返回常用页时再收起。
+				active := false
+				for _, n := range hidden {
+					if a.route.page == n.route.page && a.route.id == n.route.id {
+						active = true
+						break
+					}
+				}
+				more := ui.NewSignal(active)
+				a.navButton(iconMore, T("More pages"), false).Role(ui.RoleDisclosure).Expanded(more).OnClick(func() { more.Set(!more.Peek()) }).Children(func() {
+					ui.Spacer()
+					ui.Icon(func() *ui.SVG {
+						if more.Get() {
+							return iconDown
+						}
+						return iconForward
+					}).Style(s.Width(12), s.Height(12), s.TextColor(p.muted))
+				})
 				ui.Show(more.Get, func() {
 					for _, n := range hidden {
 						a.navItem(n.icon, n.label, n.route)
