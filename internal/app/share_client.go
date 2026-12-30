@@ -67,6 +67,7 @@ func loadShareServiceToken(serverURL string) (string, error) {
 }
 
 type shareMetadata struct {
+	AlbumTracks         []albumTrack      `json:"albumTracks,omitempty"`
 	Title               string            `json:"title"`
 	Artists             string            `json:"artists"`
 	SourceID            string            `json:"sourceId"`
@@ -191,12 +192,13 @@ func shareRemoteAudioFromStream(track music.Track, stream *music.Stream) *shareR
 }
 
 type shareResult struct {
-	ID      string `json:"id"`
-	Status  string `json:"status"`
-	URL     string `json:"url,omitempty"`
-	Expires string `json:"expiresAt,omitempty"`
-	Error   string `json:"error,omitempty"`
-	reused  bool   // 仅描述本次查询命中，不是服务端返回的字段。
+	ID              string `json:"id"`
+	Status          string `json:"status"`
+	URL             string `json:"url,omitempty"`
+	Expires         string `json:"expiresAt,omitempty"`
+	Error           string `json:"error,omitempty"`
+	CompletedTracks int    `json:"completedTracks,omitempty"`
+	reused          bool   // 仅描述本次查询命中，不是服务端返回的字段。
 }
 
 func (r *shareResult) gone() bool { return r.Status == "revoked" || r.Status == "expired" }
@@ -254,6 +256,8 @@ func retryableShareError(err error) bool {
 
 func shareFailureStatus(err error, fallback string) string {
 	switch {
+	case errors.Is(err, errAlbumVersion):
+		return T("Update the share service to share albums.")
 	case errors.Is(err, errShareCardVersion):
 		return T("Card layout not confirmed. Update the share service or use the original link.")
 	case errors.Is(err, errShareUnavailable):
@@ -369,14 +373,14 @@ func (c *shareClient) create(
 	if err != nil {
 		return nil, err
 	}
-	if err := checkCardResponse(response, metadata.CardLayout != nil); err != nil {
+	if err := checkShareResponse(response, metadata); err != nil {
 		return nil, err
 	}
 	var result shareResult
 	if err := decodeShareResponse(response, &result); err != nil {
 		return nil, err
 	}
-	if result.Status == "ready" || result.Status == "processing" {
+	if (len(metadata.AlbumTracks) > 0 && result.Status == "uploading") || result.Status == "ready" || result.Status == "processing" {
 		return &result, nil
 	}
 	if result.gone() {
@@ -393,7 +397,7 @@ func (c *shareClient) create(
 			_ = decodeShareResponse(coverResponse, nil)
 		}
 	}
-	if result.Status == "fetching" {
+	if len(metadata.AlbumTracks) > 0 || result.Status == "fetching" {
 		// 服务端正在按直链下载，音频不再经过客户端。
 		return &result, nil
 	}
@@ -417,11 +421,11 @@ func (c *shareClient) uploadAudioFor(
 	if err != nil {
 		return nil, err
 	}
-	return c.uploadAudioFile(ctx, id, audioPath, onProgress)
+	return c.uploadAudioFile(ctx, path.Join("/api/shares", id, "audio"), audioPath, onProgress)
 }
 
 func (c *shareClient) uploadAudioFile(
-	ctx context.Context, id, audioPath string, onProgress func(written, total int64),
+	ctx context.Context, route, audioPath string, onProgress func(written, total int64),
 ) (*shareResult, error) {
 	audio, err := os.Open(audioPath)
 	if err != nil {
@@ -436,7 +440,7 @@ func (c *shareClient) uploadAudioFile(
 	if onProgress != nil && info.Size() > 0 {
 		body = &shareProgressReader{reader: audio, total: info.Size(), report: onProgress}
 	}
-	response, err := c.request(ctx, http.MethodPut, path.Join("/api/shares", id, "audio"),
+	response, err := c.request(ctx, http.MethodPut, route,
 		body, info.Size(), shareMediaType(audioPath), nil)
 	if err != nil {
 		return nil, err
@@ -500,7 +504,7 @@ func (c *shareClient) reuse(ctx context.Context, metadata shareMetadata, cover [
 		return nil, err
 	}
 	// 老请求可在没有复用接口时新建，带公开排版的请求不能把缺少回执当作未命中。
-	if err := checkCardResponse(response, metadata.CardLayout != nil); err != nil {
+	if err := checkShareResponse(response, metadata); err != nil {
 		return nil, err
 	}
 	if response.StatusCode == http.StatusNoContent || response.StatusCode == http.StatusNotFound {
@@ -511,7 +515,7 @@ func (c *shareClient) reuse(ctx context.Context, metadata shareMetadata, cover [
 	if err := decodeShareResponse(response, &result); err != nil {
 		return nil, err
 	}
-	if result.Status != "ready" || result.ID == "" || result.URL == "" {
+	if result.Status != "ready" || result.ID == "" || result.URL == "" || result.CompletedTracks != len(metadata.AlbumTracks) {
 		return nil, errors.New("share service returned an invalid reusable share")
 	}
 	result.reused = true
@@ -581,6 +585,17 @@ func (c *shareClient) request(
 
 var errShareCardVersion = errors.New("share service did not confirm the card layout")
 
+var errAlbumVersion = errors.New("album sharing not supported")
+
+func checkShareResponse(r *http.Response, metadata shareMetadata) error {
+	// 旧服务可能忽略未知字段，必须明确确认专辑协议后才能上传第一首。
+	if len(metadata.AlbumTracks) > 0 && r.Header.Get("X-MyGo-Album") != "1" &&
+		(r.StatusCode/100 == 2 || r.StatusCode == 400 || r.StatusCode == 404 || r.StatusCode == 422) {
+		r.Body.Close()
+		return errAlbumVersion
+	}
+	return checkCardResponse(r, metadata.CardLayout != nil)
+}
 func checkCardResponse(r *http.Response, required bool) error {
 	if required && r.Header.Get("X-MyGo-Card-Layout") != "1" &&
 		(r.StatusCode/100 == 2 || r.StatusCode == http.StatusNotFound || r.StatusCode == http.StatusBadRequest || r.StatusCode == http.StatusUnprocessableEntity) {

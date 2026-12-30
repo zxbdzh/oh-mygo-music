@@ -982,6 +982,14 @@ var zhCN = map[string]string{
 
 	"Share Card…":                                                       "分享卡片…",
 	"Share Card":                                                        "分享卡片",
+
+	"Share Album":                                                            "分享专辑",
+	"Create Album Link":                                                      "生成专辑链接",
+	"Upload all tracks. Only share audio you have permission to distribute.": "将上传整张专辑，仅限有权分享的音频。",
+	"Album link unavailable. You can still save the card.":                   "该专辑无法完整上传，仍可保存卡片。",
+	"Update the share service to share albums.":                              "请先更新分享服务，再分享专辑。",
+	"Track %d of %d":                                                         "第 %d / %d 首",
+
 	"Listen Mode":                                                       "收听模式",
 	"Default View":                                                      "默认打开",
 	"Full Song":                                                         "整首歌曲",

@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	xdraw "golang.org/x/image/draw"
 
+	"mygo-music/internal/i18n"
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 	"mygo-music/internal/sharecard"
@@ -31,6 +32,7 @@ type shareEdits struct {
 type shareDraft struct {
 	open                    *ui.Signal[bool]
 	track                   music.Track
+	album                   *albumShare
 	position                time.Duration
 	current                 bool
 	openAdvisor             bool
@@ -151,7 +153,7 @@ func (a *app) findShareDraft(track music.Track, task *backgroundTask) *shareDraf
 		if task != nil {
 			return d.backgroundTask == task && d.cardSnapshot == nil
 		}
-		return track.ID != "" && d.track.Source == track.Source && d.track.ID == track.ID &&
+		return d.album == nil && track.ID != "" && d.track.Source == track.Source && d.track.ID == track.ID &&
 			(track.PlaybackID == "" || d.track.PlaybackID == track.PlaybackID)
 	}
 	if a.sharing != nil && matches(a.sharing) {
@@ -394,6 +396,14 @@ func (a *app) shareImageCard(draft *shareDraft) sharecard.Card {
 		Lines:   sharecard.SelectForCard(a.shareLines(draft), draft.selected, !p.hideTranslation, edits.highlight, edits.breaks),
 		Message: strings.TrimSpace(edits.message), Byline: byline,
 	}
+	if draft.album != nil {
+		card.Lines = []sharecard.Line{{Text: T("Album") + " · " + i18n.Songs(len(draft.album.tracks))}}
+		// 短标题放在封面下方，长标题仍由页脚负责省略，不让曲名挤掉二维码。
+		if len([]rune(card.Title)) <= 32 {
+			card.Lines[0].Translation = card.Lines[0].Text
+			card.Lines[0].Text, card.Lines[0].Highlight = card.Title, true
+		}
+	}
 	p.appearance(&card)
 	return card
 }
@@ -556,7 +566,7 @@ func (a *app) prioritizeShareThumbs(d *shareDraft, ids []string) {
 // 切换模板保留已生成的 PNG、落点和容量状态，中断后只补尚未完成的模板。
 func (a *app) fillShareThumbs(draft *shareDraft, serial int, card sharecard.Card, preview []byte) {
 	// 面板已关闭或内容又变了：这次填充整体作废。
-	if !ensureSignal(&draft.open).Get() || serial != draft.renderSerial {
+	if draft.album != nil || !ensureSignal(&draft.open).Get() || serial != draft.renderSerial {
 		return
 	}
 	draft.stopThumbFill()

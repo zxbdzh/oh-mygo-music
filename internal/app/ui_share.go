@@ -67,6 +67,10 @@ func (a *app) shareDialog() {
 				}
 			}
 			sheet := draft.sheet
+			if draft.album != nil {
+				a.albumShareDialog(draft, backdrop, panel)
+				return
+			}
 			// 助理只切换本次打开的页面，保留尚未确认的编辑或试排。
 			if draft.openAdvisor {
 				draft.openAdvisor = false

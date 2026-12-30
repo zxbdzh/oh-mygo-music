@@ -73,6 +73,10 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		source = lib.src
 	}
 	canDownload := a.canDownload(&draft.track)
+	album := draft.album
+	if album != nil {
+		canDownload = album.available(a)
+	}
 	metadata.CoverHash = ""
 	if len(cover) > 0 {
 		metadata.CoverHash = fmt.Sprintf("%x", sha256.Sum256(cover))
@@ -169,9 +173,11 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 		{label: T("Save PNG"), icon: iconDownload, run: func() { a.deliverBackgroundShare(draft, shareOutputSaveImage) }, disabled: func() bool {
 			return draft.exporting || !a.shareImageReady(draft)
 		}},
-		{label: T("Export to Stage Video"), icon: iconVideo, run: func() {
+	}
+	if album == nil {
+		task.actions = append(task.actions, backgroundTaskAction{label: T("Export to Stage Video"), icon: iconVideo, run: func() {
 			a.openShareVideoPublish(task, track, &metadata)
-		}},
+		}})
 	}
 	draft.closeSheet()
 	go a.trackBackgroundShareElapsed(ctx, task, generation)
@@ -198,6 +204,11 @@ func (a *app) publishOnlineShare(draft *shareDraft) {
 				}
 			}
 		})
+		if album != nil {
+			result, err := a.uploadAlbum(ctx, album, client, idempotencyKey, metadata, cover, task, generation)
+			a.finishOnlineShare(draft, result, err, generation, requestSnapshot)
+			return
+		}
 		tempDir, err := os.MkdirTemp("", "mygo-share-")
 		if err != nil {
 			a.finishOnlineShare(draft, nil, err, generation, requestSnapshot)
@@ -421,6 +432,9 @@ func (a *app) sharePublishFinished(draft *shareDraft) {
 	if editor := a.findShareDraft(draft.track, draft.backgroundTask); editor != nil {
 		editor.onlinePublishing, editor.onlineError, editor.status = false, draft.onlineError, draft.status
 		editor.onlineURL, editor.onlineID = draft.onlineURL, draft.onlineID
+		if draft.album != nil {
+			editor.cardOnline = draft.cardOnline
+		}
 		editor.onlinePublishedRevision, editor.onlinePublishedSnapshot = draft.onlinePublishedRevision, draft.onlinePublishedSnapshot
 		editor.onlineRequestKey, editor.onlineRequestSnapshot = draft.onlineRequestKey, draft.onlineRequestSnapshot
 		if a.sharing == editor && ensureSignal(&editor.open).Peek() {
@@ -459,6 +473,9 @@ func (a *app) finishOnlineShare(draft *shareDraft, result *shareResult, err erro
 				task.update(generation, state, draft.status)
 			}
 			return
+		}
+		if draft.album != nil {
+			draft.cardOnline = true
 		}
 		draft.onlineURL = result.URL
 		draft.onlineID = result.ID
@@ -534,6 +551,9 @@ func (draft *shareDraft) lineInClip(index int, start, end int64) bool {
 func (a *app) onlineShareMetadata(draft *shareDraft) (shareMetadata, error) {
 	if draft.metadata != nil && draft.cardSnapshot != nil {
 		return *draft.metadata, nil
+	}
+	if draft.album != nil {
+		return draft.album.metadata, nil
 	}
 	presentation := a.sharePresentation(draft)
 	lines := a.shareLines(draft)
