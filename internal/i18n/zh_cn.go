@@ -2,6 +2,25 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"Loading avatars…":      "正在补查头像…",
+	"Avatar loading paused": "头像补查已暂停",
+	"Collaborations": "合作星图",
+	"Co-performers":  "合唱",
+	"Songwriters":    "词曲",
+	"Producers":      "制作人",
+	"Loaded songs from this source · Select a line for songs or an artist to recenter": "仅当前音源已加载的歌曲 · 点线看作品，点头像换中心",
+	"Previous view":                       "上一步",
+	"Return to first artist":              "回到最初的歌手",
+	"Zoom in on map":                      "放大星图",
+	"Zoom out of map":                     "缩小星图",
+	"No matching credits in loaded songs": "已加载的歌曲中没有这类合作署名",
+	"Change pair":                         "换组合",
+	"Save as playlist":                    "存为歌单",
+	"Center on %s":                        "以%s为中心",
+
+	"No playable songs in this selection": "所选内容没有可播放的歌曲",
+	"Deselect All":                        "全不选",
+
 	"Liked songs": "喜欢的歌",
 	"Saved albums": "收藏专辑",
 

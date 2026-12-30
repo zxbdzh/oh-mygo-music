@@ -295,6 +295,11 @@ func (a *app) artistHeader(d *artistData, split bool) {
 		if len(songs) > 0 {
 			a.playButtons(songs)
 		}
+		if ar.ID != "" || ar.Name != "" {
+			a.collectionAction(iconCollab, T("Collaborations")).OnClick(func() {
+				a.openCollaborations(lib, *ar, nil)
+			})
+		}
 		if a.can("followArtist") {
 			icon, label := iconPlus, T("Follow")
 			if ar.Following {

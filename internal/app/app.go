@@ -361,6 +361,7 @@ const (
 	pageDiscover
 	pageLyricBook
 	pageLyricCenter
+	pageCollabs
 )
 
 type route struct {
