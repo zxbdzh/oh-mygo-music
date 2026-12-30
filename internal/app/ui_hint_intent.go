@@ -11,11 +11,11 @@ import (
 
 // 仅记录本窗口的最后两次移动，不接管滚轮、拖动、焦点或菜单键。
 type hintIntent struct {
-	point, delta ui.Point
-	at           time.Time
-	busy         *ui.Signal[bool]
-	dragging     *ui.Signal[*music.Track]
-	cancel       func()
+	point    ui.Point
+	at       time.Time
+	busy     *ui.Signal[bool]
+	dragging *ui.Signal[*music.Track]
+	cancel   func()
 }
 
 func (h *hintIntent) suppressed() bool {
@@ -43,10 +43,8 @@ func (h *hintIntent) move(c *ui.Context, x, y float32) {
 		return
 	}
 	h.point, h.at = ui.Point{X: x, Y: y}, now
-	h.delta = ui.Point{}
 	// 单次跨按钮移动保留相邻切换；连续快速掠过才延后，过滤静止时的像素抖动。
 	if dt > 0 && dt < 80*time.Millisecond {
-		h.delta = ui.Point{X: dx, Y: dy}
 		d := max(abs32(dx), abs32(dy))
 		if d >= 4 && d > 340*float32(dt.Seconds()) {
 			h.pause(c)
@@ -66,25 +64,6 @@ func (a *app) watchHintScroll(scroll *ui.ScrollState) {
 		}
 		first = false
 	})
-}
-
-// 预测接下来约一个按钮的路径。只在挡住去路且侧面有足够空间时横移。
-func (h *hintIntent) clearPath(r ui.Rect, width float32, now time.Time) ui.Rect {
-	d := max(abs32(h.delta.X), abs32(h.delta.Y))
-	if d < 2 || now.Sub(h.at) > 500*time.Millisecond {
-		return r
-	}
-	x, y := h.point.X+48*h.delta.X/d, h.point.Y+48*h.delta.Y/d
-	if x < r.X-6 || x > r.X+r.W+6 || y < r.Y-6 || y > r.Y+r.H+6 {
-		return r
-	}
-	right, left := max(x, h.point.X)+18, min(x, h.point.X)-18-r.W
-	if right+r.W < width-4 && (h.delta.X <= 0 || left < 4) {
-		r.X = right
-	} else if left >= 4 {
-		r.X = left
-	}
-	return r
 }
 
 // 共用 MyGo 原生提示层。移动期间不挂载详情，避免扫过触发专辑补查或卡片渲染。
