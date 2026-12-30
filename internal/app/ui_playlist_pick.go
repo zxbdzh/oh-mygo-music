@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"sync"
@@ -9,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mozillazg/go-pinyin"
 
+	"mygo-music/internal/ai"
 	"mygo-music/internal/music"
 )
 
@@ -67,6 +69,9 @@ type playlistPickState struct {
 	valid     func() bool
 	epoch     uint64
 	listener  string
+	// ai 记录本次弹窗是否请求过 AI 分类及那次请求，结果只认自己的。
+	ai        bool
+	aiRequest context.Context
 }
 
 // openPlaylistPick asks which playlist to put tracks in.
@@ -197,6 +202,27 @@ func (a *app) playlistPickView() {
 			s.Background(surface), s.BorderWidth(1), s.BorderColor(p.hairline), s.Shadow(s.BoxShadow{Y: 24, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, 0.4)}))
 		ui.Row().Key("title").Style(s.Gap(10), s.Align(s.Center)).Children(func() {
 			ui.Text(T("Add to Playlist")).Style(s.FontSize(16), s.FontWeight(700), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true))
+			// AI 只给单曲分类；建议直接排进下面的列表，不另开弹窗。
+			if len(d.tracks) == 1 && a.settings.AIEnabled && a.settings.aiReady(a.settings.AICollectionModel) && lib.can("addToPlaylist") && !lib.signedOut() {
+				ui.Dynamic(func() {
+					a.aiRev.Get()
+					aiState := &a.aiSuggestion
+					busy := d.ai && aiState.request == d.aiRequest && aiState.busy
+					label := T("AI Classify")
+					if busy {
+						label = aiStageStatus(aiState.stage)
+					}
+					capsuleButton(iconSparkles, label, p.hover, p.text).Key("ai-classify").Disabled(busy).OnClick(func() {
+						if !d.current(a) {
+							return
+						}
+						tr := d.tracks[0]
+						if ctx := a.startAISuggestion(&tr, false); ctx != nil {
+							d.aiRequest, d.ai = ctx, true
+						}
+					})
+				})
+			}
 			if len(d.tracks) == 1 && lib.can("playlist") {
 				ui.Dynamic(func() {
 					a.pageRev.Get()
@@ -236,6 +262,7 @@ func (a *app) playlistPickView() {
 		ui.Dynamic(func() {
 			a.pageRev.Get()
 			lib.membersRev.Get()
+			a.aiRev.Get()
 			query := strings.ToLower(strings.TrimSpace(input.Get()))
 			shown := 0
 			ui.ScrollView().Key("playlists").Style(s.Height(func() float32 {
@@ -260,6 +287,54 @@ func (a *app) playlistPickView() {
 					})
 				}
 				choices, recent := a.playlistTargets(lib, query)
+				// 点击逻辑只有一份：AI 建议和普通歌单都走同一处确认与写入。
+				pickRow := func(pl music.Playlist, note string, added bool) {
+					shown++
+					row := a.playlistPickRow(p, pl.ID, iconPlaylist, pl.ImageURL, pl.Name, note, added).OnClick(func() {
+						if !d.current(a) || !writableTarget(lib, pl.ID) || playlistHasTracks(lib, pl, d.tracks) || d.valid != nil && (!d.valid() || a.editable(pl.ID) == nil) {
+							d.open.Set(false)
+							a.say(T("The playlist changed. Open it again."))
+							return
+						}
+						pid := pl.ID
+						tracks := slices.Clone(d.tracks)
+						ensureSignal(&d.open).Set(false)
+						if len(tracks) == 1 {
+							if d.offer != nil && !d.offer.canChoose(pid) {
+								return
+							}
+							a.pickCheckedPlaylist(*d, pid)
+						} else {
+							a.batchPlaylistTracks(lib, pid, tracks, false)
+						}
+					})
+					a.membershipHint(row, lib, pl, d.tracks)
+				}
+				suggested := map[string]bool{}
+				if aiState := &a.aiSuggestion; d.ai && aiState.request == d.aiRequest && !aiState.busy {
+					if aiState.failed {
+						ui.Text(T("Couldn't guess a playlist. Choose one yourself.")).Style(s.Padding(8, 12, 4, 12), s.FontSize(13), s.TextColor(p.muted))
+					} else {
+						d.offer = aiState.offer
+						if aiState.pick.PlaylistID != "" {
+							ui.Text(T("AI suggestions")).Style(s.Padding(8, 12, 4, 12), s.FontSize(12), s.FontWeight(600), s.TextColor(p.muted))
+							for _, pick := range append([]ai.Suggestion{aiState.pick}, aiState.pick.Alternatives...) {
+								i := slices.IndexFunc(choices, func(pl music.Playlist) bool { return pl.ID == pick.PlaylistID })
+								if i < 0 || suggested[choices[i].ID] {
+									continue
+								}
+								pl := choices[i]
+								suggested[pl.ID] = true
+								note := strings.TrimSpace(pick.Reason)
+								if note == "" {
+									note = Tf("%d percent confident", int(pick.Confidence*100))
+								}
+								added := pl.ID == d.pid || playlistHasTracks(lib, pl, d.tracks) || d.offer != nil && (d.offer.added[pl.ID] || d.offer.pending[pl.ID])
+								pickRow(pl, note, added)
+							}
+						}
+					}
+				}
 				var groups [3][]music.Playlist
 				for i, pl := range choices {
 					group := 2
@@ -279,31 +354,14 @@ func (a *app) playlistPickView() {
 						ui.Text(heading).Style(s.Padding(8, 12, 4, 12), s.FontSize(12), s.FontWeight(600), s.TextColor(p.muted))
 					}
 					for _, pl := range lists {
-						shown++
+						if suggested[pl.ID] {
+							continue
+						}
 						note := ""
 						if pl.TrackCount > 0 {
 							note = Tf("%d songs", pl.TrackCount)
 						}
-						added := group == 0
-						row := a.playlistPickRow(p, pl.ID, iconPlaylist, pl.ImageURL, pl.Name, note, added).OnClick(func() {
-							if !d.current(a) || !writableTarget(lib, pl.ID) || playlistHasTracks(lib, pl, d.tracks) || d.valid != nil && (!d.valid() || a.editable(pl.ID) == nil) {
-								d.open.Set(false)
-								a.say(T("The playlist changed. Open it again."))
-								return
-							}
-							pid := pl.ID
-							tracks := slices.Clone(d.tracks)
-							ensureSignal(&d.open).Set(false)
-							if len(tracks) == 1 {
-								if d.offer != nil && !d.offer.canChoose(pid) {
-									return
-								}
-								a.pickCheckedPlaylist(*d, pid)
-							} else {
-								a.batchPlaylistTracks(lib, pid, tracks, false)
-							}
-						})
-					a.membershipHint(row, lib, pl, d.tracks)
+						pickRow(pl, note, group == 0)
 					}
 				}
 				if shown == 0 {
