@@ -2,13 +2,109 @@ package app
 
 import (
 	"context"
+	"crypto/tls"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"mygo-music/internal/ghmirror"
 )
+
+type updateTransport func(*http.Request) (*http.Response, error)
+
+func (f updateTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// 回归：直连被之前的失败暂时排除后，最后一个镜像 DNS 失败曾让安装包无路可下。
+func TestMirrorDownloadFallback(t *testing.T) {
+	const repo = "zxbdzh/oh-mygo-music"
+	const direct = "https://github.com/" + repo + "/releases/download/v1.5.1/mygo-music-1.5.1-windows-amd64.tar.gz"
+	const prefix = "https://ghfast.top/"
+	const mirror = prefix + direct
+	const cdn = "https://release-assets.githubusercontent.com/example?signature=temporary"
+	dns := &net.DNSError{Name: "ghfast.top", Err: "no such host", IsNotFound: true}
+	cert := &tls.CertificateVerificationError{Err: errors.New("untrusted certificate")}
+	for _, tc := range []struct {
+		name                 string
+		mirrorErr, directErr error
+		want                 []string
+		wantErr              error
+	}{
+		{"dns", dns, nil, []string{mirror, direct}, nil},
+		{"release-cdn", dns, nil, []string{mirror, direct, cdn}, nil},
+		{"foreign-redirect", dns, nil, []string{mirror, direct}, errUpdateRedirect},
+		{"healthy", nil, nil, []string{mirror}, nil},
+		{"offline", dns, net.ErrClosed, []string{mirror, direct}, net.ErrClosed},
+		{"direct-first", dns, net.ErrClosed, []string{direct, mirror}, net.ErrClosed},
+		{"cancel", context.Canceled, nil, []string{mirror}, context.Canceled},
+		{"limited", dns, nil, []string{mirror}, dns},
+		{"certificate", cert, nil, []string{mirror}, cert},
+		{"downgrade", errUpdateRedirect, nil, []string{mirror}, errUpdateRedirect},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, prefixes, pool := updateHTTP, updateMirrorPrefixes, ghmirror.Downloads
+			t.Cleanup(func() { updateHTTP, updateMirrorPrefixes, ghmirror.Downloads = client, prefixes, pool })
+			updateMirrorPrefixes = ghmirror.Prefixes{prefix}
+			ghmirror.Downloads = new(ghmirror.Pool)
+			switch tc.name {
+			case "direct-first":
+				ghmirror.Downloads.Success(direct)
+			case "limited":
+				ghmirror.Downloads.Observe(direct, &http.Response{StatusCode: http.StatusTooManyRequests})
+			default:
+				ghmirror.Downloads.Failure(direct)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var got []string
+			redirect := func(to string) *http.Response {
+				return &http.Response{StatusCode: 302, Header: http.Header{"Location": {to}}, Body: http.NoBody}
+			}
+			updateHTTP = &http.Client{CheckRedirect: client.CheckRedirect, Transport: updateTransport(func(r *http.Request) (*http.Response, error) {
+				got = append(got, r.URL.String())
+				err := tc.directErr
+				switch r.URL.String() {
+				case mirror:
+					err = tc.mirrorErr
+				case direct:
+					if tc.name == "release-cdn" {
+						return redirect(cdn), nil
+					}
+					if tc.name == "foreign-redirect" {
+						return redirect("https://example.com/file"), nil
+					}
+				}
+				switch err {
+				case context.Canceled:
+					cancel()
+				case errUpdateRedirect:
+					return redirect("http://github.com/file"), nil
+				}
+				if err != nil {
+					return nil, err
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("archive"))}, nil
+			})}
+			body, err := (mirrorSource{repo: repo}).Open(ctx, direct)
+			if body != nil {
+				defer body.Close()
+				data, readErr := io.ReadAll(body)
+				if readErr != nil || string(data) != "archive" {
+					t.Fatalf("archive: %q, %v", data, readErr)
+				}
+			}
+			if !errors.Is(err, tc.wantErr) || (body == nil) != (tc.wantErr != nil) || !slices.Equal(got, tc.want) {
+				t.Fatalf("requests %v, err %v; want %v, %v", got, err, tc.want, tc.wantErr)
+			}
+		})
+	}
+}
 
 // 镜像前缀按原地址整段挂在后面，非 https 的地址不加。
 func TestMirrorURLs(t *testing.T) {
@@ -282,10 +378,21 @@ func TestMirrorSourceManifestUsesPlatformAsset(t *testing.T) {
 	}
 }
 
-// 清单可能被镜像篡改，非 GitHub 资产的下载地址一律拒绝。
+// 清单可能被镜像篡改，非本仓库的发布资产必须在发出请求前拒绝。
 func TestMirrorSourceOpenRejectsForeignHost(t *testing.T) {
+	client := updateHTTP
+	defer func() { updateHTTP = client }()
+	updateHTTP = &http.Client{Transport: updateTransport(func(r *http.Request) (*http.Response, error) {
+		t.Errorf("unexpected request to %s", r.URL)
+		return nil, net.ErrClosed
+	})}
 	for _, u := range []string{
-		"http://github.com/x/y/releases/download/v1/f",
+		"http://github.com/o/n/releases/download/v1/f",
+		"https://github.com/x/y/releases/download/v1/f",
+		"https://github.com/o/n/releases/download/../f",
+		"https://github.com/o/n/releases/download/v1/%2fother",
+		"https://ghfast.top/https://github.com/o/n/releases/download/v1/f",
+		"https://github.com/o/n/archive/v1/f",
 		"https://127.0.0.1/file",
 		"https://example.com/file",
 	} {
