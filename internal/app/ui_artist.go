@@ -350,10 +350,12 @@ func (a *app) artistHeader(d *artistData, tabs func()) {
 		}
 		return collectionArtSize()
 	}
-	ui.Box().Key("artist-hero").Style(style.Margin(0, 12, 12, 12), style.Radius(12), style.Overflow(style.Clip)).Children(func() {
-		a.collectionWash(ar.ImageURL, 12, 270)
+	// 高度不够时收紧视觉区下方的留白，正文首屏才有完整曲目。
+	ui.Box().Key("artist-hero").Style(style.Margin(0, 12, 8, 12), style.Radius(12), style.Overflow(style.Clip)).Children(func() {
+		a.collectionWash(ar.ImageURL)
 		ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Padding(func() style.Edges {
-			if compactCollection() {
+			// 高度不够时收紧视觉区的上下留白，正文首屏才有完整曲目。
+			if compactCollection() || artistShowcaseTier() > 0 {
 				return style.Pad(8)
 			}
 			return style.Pad(12)
@@ -384,7 +386,12 @@ func (a *app) artistHeader(d *artistData, tabs func()) {
 					title()
 					info()
 					if bio := artistBio(d); bio != "" {
-						ui.Text(bio).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2)).TooltipTruncated()
+						// 高度不够时简介只留一行，给正文让位。
+						ui.Show(func() bool { return artistShowcaseTier() == 0 }, func() {
+							ui.Text(bio).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2)).TooltipTruncated()
+						}, func() {
+							ui.Text(bio).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
+						})
 					}
 					collectionActionRow(actions)
 				})

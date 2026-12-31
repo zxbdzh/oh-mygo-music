@@ -39,11 +39,10 @@ func collectionPanelActionRow(actions func()) {
 	ui.Row().Style(style.NoShrink(true), style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Center), style.GapY(6), style.MarginTop(16)).Children(actions)
 }
 
-// collectionWash 在当前容器里铺一层封面色渐变，只染封面附近，文字和操作仍用主题色。
-// 起点和终点都是透明，靠近起点处最浓，容器上下边不会出现硬线；angle 是渐变方向
-// （度，自上顺时针）：180 从上往下，0 从下往上，90 从左往右，270 从右往左。
-// 容器需自带圆角和 Overflow(Clip)。
-func (a *app) collectionWash(url string, radius, angle float32) {
+// collectionWash 在当前容器里铺一层封面色，四边都渐隐到透明。
+// 在单位正方形里画显式半径的圆，再用 Painter.Transform 拉成内接椭圆。
+// 横向头图：椭圆宽 min(r.W*.64, r.H*2.8)、高占满整行、左对齐；竖向左栏：铺满容器。
+func (a *app) collectionWash(url string) {
 	if !a.settings.CoverBackdrop || url == "" {
 		return
 	}
@@ -52,12 +51,24 @@ func (a *app) collectionWash(url string, radius, angle float32) {
 			return
 		}
 		ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
-			p.FillGradient(r, ui.LinearGradient{Angle: angle, Stops: []ui.GradientStop{
-				{Color: style.Transparent, At: 0},
-				{Color: art.tint.Alpha(.20), At: .16},
-				{Color: art.tint.Alpha(.10), At: .5},
-				{Color: style.Transparent, At: 1},
-			}}, radius)
+			if r.W <= 0 || r.H <= 0 {
+				return
+			}
+			const unit = 100
+			w, peak := r.W, float32(.26)
+			cx, cy := float32(.5), float32(.52)
+			if r.H <= r.W {
+				w, peak, cy = min(r.W*.64, r.H*2.8), .14, .5
+			}
+			reach := min(cx, 1-cx, cy, 1-cy)
+			p.Transform(ui.Matrix{A: w / unit, D: r.H / unit, X: r.X, Y: r.Y}, func() {
+				p.FillRadialGradient(ui.Rect{W: unit, H: unit}, ui.RadialGradient{Center: ui.Point{X: cx, Y: cy}, Radius: unit * reach, Stops: []ui.GradientStop{
+					{Color: art.tint.Alpha(peak), At: 0},
+					{Color: art.tint.Alpha(peak * .54), At: .5},
+					{Color: art.tint.Alpha(peak * .23), At: .8},
+					{Color: style.Transparent, At: 1},
+				}}, 0)
+			})
 		})
 	})
 }

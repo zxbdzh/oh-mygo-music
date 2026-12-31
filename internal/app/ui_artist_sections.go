@@ -141,6 +141,20 @@ func artistLatestAlbum(albums []music.Album) (music.Album, bool) {
 	return latest, true
 }
 
+// artistShowcaseTier 按窗口高度给概览分档：0 宽裕，1 和 2 逐步收紧。
+// 1243×790 原样只给正文首行留 15px；收紧后首屏至少留出一首完整可点的曲目。
+// 窄窗分支不画概览，880×580 的六首不受影响。
+func artistShowcaseTier() int {
+	h := ui.Current().Size().Get().Height
+	switch {
+	case h >= 860:
+		return 0
+	case h >= 720:
+		return 1
+	}
+	return 2
+}
+
 // artistShowcase 是页头下方的概览：热门曲预览、最新发行和已加载的合作人。
 // 窄窗不画，列表里至少五首完整曲目可见；热门只来自音源单独给出的 HotTracks，不拿普通曲目顺序冒充。
 func (a *app) artistShowcase(d *artistData) {
@@ -161,42 +175,52 @@ func (a *app) artistShowcaseRows(d *artistData) {
 	if len(hot) == 0 && len(partners) == 0 {
 		return
 	}
-	ui.Column().Key("artist-showcase").Style(style.Margin(0, 12, 4, 12), style.Gap(12)).Children(func() {
-		// 没有热门曲时最新发行不单独占一整排，回到完整列表里看。
-		if len(hot) > 0 {
-			ui.Row().Style(style.Gap(24), style.Align(style.Start)).Children(func() {
-				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
-					a.section(T("Top songs")).Style(style.Margin(0, 0, 6, 0))
-					for i := range min(5, len(hot)) {
-						a.artistHotRow(d, hot, i)
+	// 高度不够时收紧概览：热门行数和最新发行预览一起缩，正文首屏至少留出一首完整曲目。
+	ui.DynamicOn(artistShowcaseTier, func(tier int) {
+		rows, cover, rowHeight := 5, float32(196), float32(44)
+		switch tier {
+		case 1:
+			rows, cover, rowHeight = 4, 140, 40
+		case 2:
+			rows, cover, rowHeight = 3, 120, 40
+		}
+		ui.Column().Key("artist-showcase").Style(style.Margin(0, 12, 4, 12), style.Gap(12)).Children(func() {
+			// 没有热门曲时最新发行不单独占一整排，回到完整列表里看。
+			if len(hot) > 0 {
+				ui.Row().Style(style.Gap(24), style.Align(style.Start)).Children(func() {
+					ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
+						a.section(T("Top songs")).Style(style.Margin(0, 0, 6, 0))
+						for i := range min(rows, len(hot)) {
+							a.artistHotRow(d, hot, i, rowHeight)
+						}
+					})
+					if newest {
+						ui.Column().Style(style.Width(cover), style.NoShrink(true)).Children(func() {
+							a.section(T("Newest") + " · " + T("Albums")).Style(style.Margin(0, 0, 6, 0))
+							a.albumCard(&latest)
+						})
 					}
 				})
-				if newest {
-					ui.Column().Style(style.Width(196), style.NoShrink(true)).Children(func() {
-						a.section(T("Newest") + " · " + T("Albums")).Style(style.Margin(0, 0, 6, 0))
-						a.albumCard(&latest)
-					})
-				}
-			})
-		}
-		if len(partners) > 0 {
-			ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
-				// 合作人一行只作展示，星图入口在页头。
-				ui.Text(T("Collaborations")).Style(a.collectionKindStyle(), style.NoShrink(true))
-				for i := range min(3, len(partners)) {
-					a.artistPartner(partners[i])
-				}
-			})
-		}
+			}
+			if len(partners) > 0 {
+				ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
+					// 合作人一行只作展示，星图入口在页头。
+					ui.Text(T("Collaborations")).Style(a.collectionKindStyle(), style.NoShrink(true))
+					for i := range min(3, len(partners)) {
+						a.artistPartner(partners[i])
+					}
+				})
+			}
+		})
 	})
 }
 
 // artistHotRow 是热门曲预览的一行：点行从热门列表播放，右键菜单与完整列表一致。
-func (a *app) artistHotRow(d *artistData, hot []music.Track, i int) {
+func (a *app) artistHotRow(d *artistData, hot []music.Track, i int, height float32) {
 	p := a.pal
 	tr := &hot[i]
 	row := ui.ButtonBase().Key("artist-hot-"+tr.ID+"-"+strconv.Itoa(i)).Label(tr.Name).ContextMenu(a.songItems(tr, "")).
-		Style(style.Height(44), style.Gap(10), style.Padding(0, 8), style.Radius(6), style.Align(style.Center),
+		Style(style.Height(height), style.Gap(10), style.Padding(0, 8), style.Radius(6), style.Align(style.Center),
 			style.Hover(style.Background(p.hover)))
 	row.Disabled(tr.Unavailable)
 	row.OnClick(func() {

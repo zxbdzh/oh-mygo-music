@@ -149,7 +149,7 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
 				// 染色只铺在封面与标题这一带，四周留内边距，文字和操作仍用主题色；无图或关掉封面氛围时这一层不画。
 				ui.Box().Style(style.Position(style.Relative), style.Radius(16), style.Overflow(style.Clip), style.Padding(12, 12, 14, 12)).Children(func() {
-					a.collectionWash(url, 16, 180)
+					a.collectionWash(url)
 					art := ui.Box().Style(style.Width(func() float32 { return width() - 24 }), style.AspectRatio(1), style.Radius(albumCoverRadius), a.coverShadow(url), style.Overflow(style.Clip))
 					a.flyHeader(art, url, albumCoverRadius)
 					art.Children(func() {
@@ -171,7 +171,7 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 	size, gap := playlistCoverLayout(ui.Untrack(compactCollection))
 	ui.Box().Style(style.Position(style.Relative), style.Radius(12), style.Overflow(style.Clip)).Children(func() {
 		// 横向页头的染色只覆盖封面和标题这一带，向下淡出，列表仍是主题纯色。
-		a.collectionWash(url, 12, 180)
+		a.collectionWash(url)
 		ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.Padding(6, 12, 8, 12)).Children(func() {
 			cover := a.cover(url, 600, size, albumCoverRadius)
 			a.flyHeader(cover, url, albumCoverRadius)
