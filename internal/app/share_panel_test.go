@@ -232,7 +232,10 @@ func TestShareEditMessageWithoutLyrics(t *testing.T) {
 
 // 四个外观开关落到设置和渲染出的卡片上，换模板不改变它们。
 func TestShareAppearanceSwitchesReachCardAndSettings(t *testing.T) {
-	a, draft, tester, posted := panelApp(t)
+	a, draft, tester, posted := openPanelApp(t, "First")
+	// 只看主预览、设置和模板切换：把缩略图限定在当前模板，免得每次改外观都重画九张，
+	// 渲染一多就可能撑过 runPost 的等待。
+	draft.thumbOrder = []string{a.sharePresentation(draft).template}
 	until(t, posted, func() bool { tester.Frame(); return len(draft.png) > 0 })
 	before := draft.png
 	clickShare(t, tester, "Appearance")
