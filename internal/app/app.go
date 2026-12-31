@@ -684,6 +684,7 @@ type app struct {
 	// bars, which show their scroll edges then.
 	underTop, underBottom bool
 	previewFlow           hintFlow
+	hintAnchor            ui.Rect // 正在显示的提示挂在哪块命中区上
 	intent                hintIntent
 	barScrub              scrubState
 	npScrub               scrubState

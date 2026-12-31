@@ -27,10 +27,23 @@ func hintSurface(radius float32) s.Attr {
 	return s.Of(hintLook(radius), hintFade())
 }
 
-// 上一块预览是否刚收起：相邻目标之间直接换内容，不重播入场动效。
+// 紧邻指两块命中区的间距不超过一个控件的缝隙：菜单行和工具栏按钮实测 1–10px，隔一行就在 30px 以上。
+const hintNeighbourGap = 24
+
+func hintNeighbours(was, now ui.Rect) bool {
+	if was.W <= 0 || was.H <= 0 || now.W <= 0 || now.H <= 0 {
+		return false
+	}
+	gap := max(max(was.X-(now.X+now.W), now.X-(was.X+was.W)), max(was.Y-(now.Y+now.H), now.Y-(was.Y+was.H)))
+	return gap <= hintNeighbourGap
+}
+
+// 上一块预览是否刚收起、且新目标紧邻它：两者之间直接换内容，不重播入场动效。
+// 快速移向无关目标不算，仍按移动速度抑制，避免扫过时触发补查或卡片渲染。
 func (a *app) hintJustClosed(c *ui.Context) bool {
 	closed := a.previewFlow.closed
-	return c == a.winCtx && !closed.IsZero() && !c.Now().Before(closed) && c.Now().Sub(closed) < 210*time.Millisecond
+	return c == a.winCtx && !closed.IsZero() && !c.Now().Before(closed) && c.Now().Sub(closed) < 210*time.Millisecond &&
+		hintNeighbours(a.previewFlow.anchor, a.hintAnchor)
 }
 
 // 只显示当前窗口确实可用的命令，动态注册失败的全局组合键不作提示。
@@ -55,6 +68,7 @@ func (a *app) registeredHint(action shortcutAction) string {
 // 只留上一次的窗口坐标，不跨重建持有控件。两个窗口不共用动效。
 type hintFlow struct {
 	box    ui.Rect
+	anchor ui.Rect
 	closed time.Time
 }
 
@@ -81,7 +95,7 @@ func (a *app) animateHint(panel ui.Element, beside ...ui.Element) {
 	}
 	ui.OnCleanup(func() {
 		if shown.W > 0 {
-			a.previewFlow = hintFlow{shown, c.Now()}
+			a.previewFlow = hintFlow{box: shown, anchor: a.hintAnchor, closed: c.Now()}
 		}
 	})
 	// 只在短距离连续移入时滑动。远距离跳转、跨栏和精简动效都直接落位。

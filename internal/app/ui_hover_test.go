@@ -383,3 +383,24 @@ func TestSourceMenuHintSwitchesWithoutBlanks(t *testing.T) {
 	}
 	saveHoverFrame(t, tt, "hover-source-row")
 }
+
+// 快速移向无关目标时详情仍要保持隐藏：只有紧邻的目标之间才直接换内容。
+func TestHintStaysSuppressedForUnrelatedTarget(t *testing.T) {
+	a, tracks := extraHintPlayer(t)
+	a.route = route{page: pageHome, src: a.id}
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	next := barButtonBounds(t, tt, T("Next")).Center()
+	captureHint(t, tt, next, "unrelated-before")
+	tt.MoveTo(ui.Point{X: next.X - 12, Y: next.Y})
+	// MoveTo 自带一帧（16ms），两次移动之间不再额外推进时钟。
+	tt.MoveTo(barButtonBounds(t, tt, T("Queue")).Center())
+	tt.Frame()
+	if !a.intent.busy.Peek() || tt.HasText(tracks[2].Name) {
+		t.Fatalf("fast move to an unrelated target drew its details: busy=%v", a.intent.busy.Peek())
+	}
+	settled(tt)
+	if a.intent.busy.Peek() || !tt.HasText(tracks[2].Name) {
+		t.Fatal("stayed hidden after resting")
+	}
+}
