@@ -138,12 +138,22 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 		ui.Column().Style(style.Width(width), style.MaxHeight(func() float32 { return size.Get().Height - top - bottom - 2*pageGap }),
 			style.AlignSelf(style.Start), style.NoShrink(true), style.Margin(top+pageGap, 0, bottom+pageGap, pagePad), style.TextColor(p.text)).Children(func() {
 			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
-				art := ui.Box().Style(style.Width(width), style.AspectRatio(1), style.Radius(albumCoverRadius), a.coverShadow(url), style.Overflow(style.Clip))
-				a.flyHeader(art, url, albumCoverRadius)
-				art.Children(func() { a.coverFillWith(url, 600, albumCoverRadius, iconAlbum) })
-				ui.Text(kind).Style(a.collectionKindStyle(), style.Margin(16, 0, 5, 0)).TooltipTruncated()
-				ui.Text(al.Name).Style(collectionTitleStyle(26), style.LineHeight(1.22), style.MaxLines(2)).TooltipTruncated()
-				ui.Column().Style(style.MarginTop(8), style.Gap(5)).Children(info)
+				// 染色只铺在封面与标题这一带，四周留内边距，文字和操作仍用主题色；无图或关掉封面氛围时这一层不画。
+				ui.Box().Style(style.Position(style.Relative), style.Radius(16), style.Overflow(style.Clip), style.Padding(12, 12, 14, 12)).Children(func() {
+					a.collectionWash(url, 16, 180)
+					art := ui.Box().Style(style.Width(func() float32 { return width() - 24 }), style.AspectRatio(1), style.Radius(albumCoverRadius), a.coverShadow(url), style.Overflow(style.Clip))
+					a.flyHeader(art, url, albumCoverRadius)
+					art.Children(func() {
+						zoom := ui.Box().Style(style.Grow(1))
+						if !ui.Current().Preferences().ReduceMotion {
+							zoom.Style(style.Hover(style.Scale(1.025)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
+						}
+						zoom.Children(func() { a.coverFillWith(url, 600, albumCoverRadius, iconAlbum) })
+					})
+					ui.Text(kind).Style(a.collectionKindStyle(), style.Margin(16, 0, 5, 0)).TooltipTruncated()
+					ui.Text(al.Name).Style(collectionTitleStyle(26), style.LineHeight(1.22), style.MaxLines(2)).TooltipTruncated()
+					ui.Column().Style(style.MarginTop(8), style.Gap(5)).Children(info)
+				})
 			})
 			collectionPanelActionRow(actions)
 		})
