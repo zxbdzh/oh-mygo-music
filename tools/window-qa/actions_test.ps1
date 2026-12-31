@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 $MainTitle = 'QA Dev'
 $script:Calls = [Collections.Generic.List[object]]::new()
 $script:Scene = @{}; $script:Offset = 0; $script:Expanded = $false; $script:Page = 0; $script:ById = @{}
+$script:TreeReads = 0; $script:MenuShown = $false
 $script:Win = [pscustomobject]@{ id = 1; title = $MainTitle; kind = 'content'; visible = $true; focused = $false
   bounds = [pscustomobject]@{ x = 0; y = 0; width = 880; height = 580 }
   contentBounds = [pscustomobject]@{ x = 0; y = 0; width = 880; height = 580 } }
@@ -32,6 +33,25 @@ function New-Tree {
   if ($script:Scene.Decoy) { $nodes += New-Node '1009' 'button' '最近播放' 0 320 200 36 @('focusable') @('press') 'playlist-42' }
   if ($script:Scene.Dialog) { $nodes += New-Node '1008' 'dialog' '确认' 240 200 400 180 @() @() 'modal' }
   if ($script:Scene.Typing) { $nodes += New-Node '1005' 'textField' '搜索' 200 60 300 32 @('focusable') @('focus', 'setValue') }
+  # 普通控件场景（Gen）：大整数 ID 用 2^53+1，double 装不下，用来验证 ID 不丢精度。
+  if ($script:Scene.Gen) {
+    $nodes += New-Node '9007199254740993' 'button' '播放全部' 220 150 160 36 @('focusable') @('press', 'focus') 'play-all'
+    $nodes += New-Node '2002' 'menuItem' '播放全部' 220 200 160 36 @('focusable') @('press') 'play-all-menu'
+    $nodes += New-Node '2003' 'button' '下载' 220 250 120 36 @('focusable') @('press') 'dl-1'
+    $nodes += New-Node '2004' 'button' '下载' 360 250 120 36 @('focusable') @('press') 'dl-2'
+    $nodes += New-Node '2005' 'button' '删除' 220 300 120 36 @('focusable', 'disabled') @('press') 'del'
+    $nodes += New-Node '2006' 'text' '说明' 220 350 300 24 @() @() 'hint'
+    $nodes += New-Node '2007' 'menuButton' '更多操作' 220 400 140 36 @('focusable') @('press') 'more-actions'
+  }
+  # Stale：第二次读树时目标已消失，用来验证动作前重新检查、失效目标不发动作。
+  if ($script:Scene.Stale -and $script:TreeReads -ge 2) {
+    $nodes = @($nodes | Where-Object { $_.id -ne '9007199254740993' })
+  }
+  # Relabel：第二次读树时目标 ID 还在但标签已变，用来验证动作前重新检查、目标变了不发动作。
+  if ($script:Scene.Relabel -and $script:TreeReads -ge 2) {
+    foreach ($n in $nodes) { if ("$($n.key)" -ceq 'play-all') { $n.label = '已改名' } }
+  }
+  if ($script:MenuShown) { $nodes += New-Node '2008' 'menu' '菜单' 240 420 200 120 @() @() 'popup-menu' }
   # 第一个完整行带 posInSet，且 y>=145、y+height<=contentBounds.height-90（580-90=490）。
   0..5 | ForEach-Object {
     $nodes += [pscustomobject]@{ id = "90$($_ + 1)"; parent = '900'; role = 'listItem'; label = "占位行 $($script:Offset + $_ + 1)"
@@ -40,7 +60,9 @@ function New-Tree {
   $script:ById = @{}; foreach ($n in $nodes) { $script:ById[$n.id] = $n }
   [pscustomobject]@{ window = 1; focus = $(if ($script:Scene.Typing) { '1005' } else { $null }); nodes = $nodes } }
 function Test-Hit($Call, $NodeId) {  # act 只认 ID；input 按坐标落在元素范围内
-  $p = $Call.params; $b = $script:ById[$NodeId].bounds
+  $p = $Call.params; $node = $script:ById[$NodeId]
+  if (-not $node) { return $false }  # 目标已不在树里：不算命中，让用例正常报 FAIL
+  $b = $node.bounds
   if ($Call.method -eq 'act') { return ("$($p.id)" -eq $NodeId) }
   foreach ($e in @($p.events)) {
     if ($e.type -in 'click', 'pointerDown', 'pointerUp' -and $e.x -ge $b.x -and $e.x -le ($b.x + $b.width) -and
@@ -52,9 +74,13 @@ function Invoke-App([string]$Method, $Params) {
   $script:Calls.Add($call)
   switch ($Method) {
     'windows' { [pscustomobject]@{ windows = @($script:Win) } }
-    'tree' { New-Tree }
+    'tree' { $script:TreeReads++; New-Tree }
     'idle' { [pscustomobject]@{} }
-    'act' { if (Test-Hit $call '1001') { $script:Expanded = $true } else { $script:Page++ }; [pscustomobject]@{} }  # 导航后正文换页
+    'act' {
+      if (Test-Hit $call '1001') { $script:Expanded = $true }
+      elseif ((Test-Hit $call '1002') -or (Test-Hit $call '1003') -or (Test-Hit $call '1004')) { $script:Page++ }  # 导航后正文换页
+      elseif ($script:Scene.MenuOpen -and (Test-Hit $call '2007')) { $script:MenuShown = $true }  # 普通控件：树不变，或只多出菜单
+      [pscustomobject]@{} }
     'input' {
       $sentDy = [int](@($Params.events | Where-Object { $_.type -eq 'wheel' })[0].dy)
       # Frozen：滚动后第一行 posInSet 不变，用来验证「无变化就拒绝、不重试」。
@@ -86,9 +112,11 @@ $decoyExtra = { param($SentCalls, $ResultJson, $WantDy)
 function Run-Case($CaseName, $CaseArgs, $Scene = @{}, $ExpectOk = $true, $ExpectedCount = 0, $TargetId = '', $WantDy = 0, $StartOffset = 0, $Extra = $null) {
   Assert-Stubs
   $script:Scene = $Scene; $script:Offset = $StartOffset; $script:Expanded = $false; $script:Page = 0
+  $script:TreeReads = 0; $script:MenuShown = $false
   $script:Win.focused = [bool]$Scene.Focused; $script:Calls.Clear()
   $errText = ''; $resultJson = ''
   try { $resultJson = Invoke-QAAction @CaseArgs } catch { $errText = $_.Exception.Message }
+  $script:LastError = $errText; $script:LastTarget = $TargetId
   Assert-Stubs
   $sent = @($script:Calls | Where-Object { $_.method -in 'act', 'input', 'menu', 'eval' })
   $hit = @($sent | Where-Object { -not $TargetId -or (Test-Hit $_ $TargetId) })
@@ -113,5 +141,40 @@ Run-Case '弹窗拒绝' @{ Action = 'click'; Label = '更多页面'; Window = 1 
 Run-Case '0 像素拒绝' @{ Action = 'page-down'; Pixels = 0; Window = 1 } @{} $false
 Run-Case '负像素拒绝' @{ Action = 'page-down'; Pixels = -300; Window = 1 } @{} $false
 Run-Case '无变化反馈拒绝（不重试）' @{ Action = 'page-down'; Pixels = 300; Window = 1 } @{ Frozen = $true } $false 1
+
+# ---- 任意可点击控件：-Label / -Key / -Id / -Role 组合精确 AND，-Preview 只列候选 ----
+# 这些用例针对尚未落盘的扩展接口；接口名或参数名不同会在此直接失败，不会静默通过。
+$bigIdText = '9007199254740993'  # 2^53+1：double 装不下，用来验证 ID 不丢精度
+$bigIdExtra = { param($SentCalls, $ResultJson, $WantDy)
+  $actCall = @($SentCalls | Where-Object { $_.method -eq 'act' })[0]
+  $sentId = if ($actCall) { "$($actCall.params.id)" } else { '<未发送>' }
+  $sentType = if ($actCall -and $actCall.params.id) { $actCall.params.id.GetType().Name } else { '-' }
+  Check '大整数 ID 按字符串原样发送' ($null -ne $actCall -and $actCall.params.id -is [string] -and
+    $actCall.params.id -ceq $bigIdText) "实际 $sentId ($sentType)" }
+$ambigExtra = { param($SentCalls, $ResultJson, $WantDy)
+  Check '歧义报错给出可消歧的 id 与 role' ("$script:LastError" -match $bigIdText -and
+    "$script:LastError" -match '2002' -and "$script:LastError" -match 'menuItem') "实际：$script:LastError" }
+$previewExtra = { param($SentCalls, $ResultJson, $WantDy)
+  $text = "$ResultJson"
+  Check 'Preview 不泄露原文' ($text -notmatch '下载') $text
+  $parsed = $null; try { $parsed = $text | ConvertFrom-Json } catch { $parsed = $null }
+  Check 'Preview count 解析为 2' ($null -ne $parsed -and $parsed.count -eq 2) $text
+  $firstWidth = if ($parsed) { $parsed.candidates[0].bounds.width } else { $null }
+  Check 'Preview candidates[0].bounds.width 解析为数值 120' ($firstWidth -is [ValueType] -and [double]$firstWidth -eq 120) "实际 $firstWidth" }
+$menuExtra = { param($SentCalls, $ResultJson, $WantDy) Check '打开菜单后不误报失败' $script:MenuShown }
+Run-Case 'click -Key（普通控件，发送一次）' @{ Action = 'click'; Key = 'play-all'; Window = 1 } @{ Gen = $true } $true 1 $bigIdText 0 0 $bigIdExtra
+Run-Case 'click -Id（大整数 ID 不丢精度）' @{ Action = 'click'; Id = $bigIdText; Window = 1 } @{ Gen = $true } $true 1 $bigIdText 0 0 $bigIdExtra
+Run-Case 'click -Label 同名（button 与 menuItem）歧义拒绝' @{ Action = 'click'; Label = '播放全部'; Window = 1 } @{ Gen = $true } $false 0 '' 0 0 $ambigExtra
+Run-Case 'click -Label -Role 组合定位' @{ Action = 'click'; Label = '播放全部'; Role = 'button'; Window = 1 } @{ Gen = $true } $true 1 $bigIdText 0 0 $bigIdExtra
+Run-Case 'click -Label -Key 组合定位' @{ Action = 'click'; Label = '下载'; Key = 'dl-2'; Window = 1 } @{ Gen = $true } $true 1 '2004'
+Run-Case 'click 普通控件后树不变也不报错' @{ Action = 'click'; Key = 'dl-1'; Window = 1 } @{ Gen = $true } $true 1 '2003'
+Run-Case 'click 打开菜单不误报失败' @{ Action = 'click'; Key = 'more-actions'; Window = 1 } @{ Gen = $true; MenuOpen = $true } $true 1 '2007' 0 0 $menuExtra
+Run-Case 'click 禁用控件拒绝' @{ Action = 'click'; Key = 'del'; Window = 1 } @{ Gen = $true } $false
+Run-Case 'click 非 press 控件拒绝' @{ Action = 'click'; Key = 'hint'; Window = 1 } @{ Gen = $true } $false
+Run-Case 'click 失效 ID 拒绝（动作前重新检查）' @{ Action = 'click'; Id = $bigIdText; Window = 1 } @{ Gen = $true; Stale = $true } $false
+Run-Case 'click 目标 ID 还在但标签已变（动作前重新检查）拒绝' @{ Action = 'click'; Id = $bigIdText; Window = 1 } @{ Gen = $true; Relabel = $true } $false
+Run-Case 'click 不给选择器拒绝' @{ Action = 'click'; Window = 1 } @{ Gen = $true } $false
+Run-Case 'click -Preview 零输入' @{ Action = 'click'; Label = '下载'; Preview = $true; Window = 1 } @{ Gen = $true } $true 0 '' 0 0 $previewExtra
+Run-Case 'back 不接受 -Id' @{ Action = 'back'; Id = '1003'; Window = 1 } @{} $false
 Write-Host "失败 $script:Fails 项"
 if ($script:Fails) { exit 2 }

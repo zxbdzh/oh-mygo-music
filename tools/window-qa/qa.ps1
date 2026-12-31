@@ -10,7 +10,7 @@
 #   capture   手动跑一次 WGC 截图；不需要 socket、不需要窗口 ID，普通 Dev 也可用
 #   compare   同一轮里框架截图（socket）+ WGC 截图，输出两张 PNG
 #   inspect   常驻动作：不带私有内容的摘要（无需有歌）
-#   click     常驻动作：只点侧栏白名单里的只读导航 / 「更多页面」收展（-Label）
+#   click     常驻动作：按下控件（-Label / -Key / -Id 至少一个，-Role 可选，-Preview 只列候选）
 #   back      常驻动作：顶部历史返回
 #   forward   常驻动作：顶部历史前进
 #   page-down 常驻动作：主列表向下滚一屏（-Pixels 正整数，超出一屏按一屏封顶）
@@ -30,8 +30,13 @@ param(
   # 工具产物目录：默认本用户 LocalAppData 私有目录，按项目根路径隔离（固定不变）。
   [string]$OutDir = '',
   [string]$ShotRoot = 'F:/tmp/ego/shots/mygo-music/window-qa',
-  # click 必填：只接受白名单里的侧栏只读导航 / 「更多页面」收展。
+  # click 选择器：至少给一个，组合按 AND 精确匹配；ID 按字符串比对（64 位十进制不转浮点）。
   [string]$Label = '',
+  [string]$Key = '',
+  [string]$Id = '',
+  [string]$Role = '',
+  # click 只列匹配的可用候选 id / role / bounds 与数量，不发动作、不回原文。
+  [switch]$Preview,
   # page-down / page-up 可选：缺省按可用高度的一屏；显式 0 或负数在发请求前拒绝。
   [Nullable[int]]$Pixels = $null
 )
@@ -265,6 +270,12 @@ function Invoke-Wgc([string]$PngPath) {
   if (-not (Test-Path $PngPath)) { Fail "capture.exe 没有写出 $PngPath" }
 }
 
+# 选择器参数只属于 click。任何其它动作（含 prepare / start / capture 等旧动作）带上它们
+# 都在执行任何动作前拒绝，避免用户以为在预览。
+if ($Action -ne 'click' -and ($Preview -or $Label -or $Key -or $Id -or $Role)) {
+  Fail "$Action 不接受 -Label / -Key / -Id / -Role / -Preview（这些只属于 click）"
+}
+
 switch ($Action) {
   'prepare' {
     if (-not (Test-Path (Join-Path $Root 'e2e_windows.go'))) { Fail "缺少 $Root\e2e_windows.go" }
@@ -356,7 +367,17 @@ switch ($Action) {
     if (-not (Test-Path $lib)) { Fail "缺少 $lib" }
     . $lib
     try {
-      Invoke-QAAction -Action $Action -Label $Label -Pixels $Pixels -Window $Window
+      $params = @{
+        Action = $Action
+        Label  = $Label
+        Key    = $Key
+        Id     = $Id
+        Role   = $Role
+        Pixels = $Pixels
+        Window = $Window
+      }
+      if ($Preview) { $params.Preview = $true }
+      Invoke-QAAction @params
     } catch {
       Fail "动作 $Action 失败：$($_.Exception.Message)"
     }
