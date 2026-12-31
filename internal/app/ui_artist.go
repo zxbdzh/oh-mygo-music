@@ -193,6 +193,13 @@ func (a *app) artistPage() {
 		a.artistTab = d.tab
 	}()
 	// 歌手页不再分出左栏面板：视觉区、概览和列表同在一列，内容占满宽度。
+	tab := d.tab
+	switch {
+	case len(d.page.Tracks) == 0:
+		tab = artistAlbums
+	case len(d.page.Albums) == 0:
+		tab = artistSongs
+	}
 	// 歌曲与专辑的切换：宽窗留在页头下方，窄窗并入视觉区，省下一整行。
 	tabs := func() {
 		if len(d.page.Tracks) > 0 && len(d.page.Albums) > 0 {
@@ -204,7 +211,10 @@ func (a *app) artistPage() {
 	}
 	header := func() {
 		a.artistHeader(d, tabs)
-		a.artistShowcase(d)
+		// 概览只在歌曲页给一次，专辑页不再重复热门和最新发行。
+		if tab != artistAlbums {
+			a.artistShowcase(d)
+		}
 		ui.Show(func() bool { return !compactCollection() }, func() {
 			if len(d.page.Tracks) > 0 && len(d.page.Albums) > 0 {
 				ui.Box().Style(style.Margin(0, 12, 10, 12), style.AlignSelf(style.Start)).Children(tabs)
@@ -212,13 +222,6 @@ func (a *app) artistPage() {
 				a.section(T("Songs")).Style(style.Margin(0, 12, 10, 12))
 			}
 		})
-	}
-	tab := d.tab
-	switch {
-	case len(d.page.Tracks) == 0:
-		tab = artistAlbums
-	case len(d.page.Albums) == 0:
-		tab = artistSongs
 	}
 	if tab == artistAlbums {
 		a.scrollPage(func() {
@@ -303,8 +306,7 @@ func (a *app) artistHeader(d *artistData, tabs func()) {
 		// 窄窗只留播放键，星图和关注进同一行的图标位；宽窗照常给出文字按钮。
 		if compactCollection() {
 			if len(songs) > 0 {
-				// 播放键默认撑满父容器；这里给它确定宽度，和其余图标排在同一行。
-				ui.Box().Style(style.Width(132), style.NoShrink(true)).Children(func() { a.playButtons(songs) })
+				a.playButtons(songs)
 			}
 			if ar.ID != "" || ar.Name != "" {
 				iconButton(iconCollab, 16, p.muted, T("Collaborations")).Key("collaborations").OnClick(func() {
@@ -326,7 +328,7 @@ func (a *app) artistHeader(d *artistData, tabs func()) {
 			a.playButtons(songs)
 		}
 		if ar.ID != "" || ar.Name != "" {
-			// 星图入口只留这一处，概览里不再重复。
+			// 星图入口只留这一处，合作人那一行只作展示。
 			a.collectionAction(iconCollab, T("Collaborations")).OnClick(func() {
 				a.openCollaborations(lib, *ar, nil)
 			})
@@ -360,7 +362,9 @@ func (a *app) artistHeader(d *artistData, tabs func()) {
 				a.coverFillWith(ar.ImageURL, 600, 10, iconUser)
 			})
 			title := func() {
-				ui.Text(ar.Name).Style(collectionTitleStyle(min(30, max(26, size()*.21+5))), style.SingleLine(true)).TooltipTruncated()
+				ui.Dynamic(func() {
+					ui.Text(ar.Name).Style(collectionTitleStyle(min(30, max(26, size()*.21+5))), style.SingleLine(true)).TooltipTruncated()
+				})
 			}
 			// 跨过窄窗断点时整栏重建：窄窗把名字、操作和歌曲/专辑切换压进两行，列表里留出五首完整曲目。
 			ui.DynamicOn(compactCollection, func(compact bool) {

@@ -64,6 +64,10 @@ func TestArtistHotPreviewPlaysFromHotTracks(t *testing.T) {
 	if q := a.pl.Queue(); len(q) != len(hot) {
 		t.Fatalf("hot preview queued %d songs, want the hot list", len(q))
 	}
+	// 来源位置记的是这首歌在页面曲目里的下标，不是热门列表里的位置。
+	if a.playSource == nil || a.playSource.row != 1 {
+		t.Fatalf("play source row = %+v, want the row in the page tracks", a.playSource)
+	}
 }
 
 // 日期不可比时页面不声称最新：缺日期或只有年份都不出最新发行，有完整日期才按日期取。
