@@ -102,14 +102,23 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 				}
 			}).Style(style.FontSize(14), style.FontWeight(600), style.MaxLines(2)).Tooltip(artistNames(al.Artists))
 		}
-		meta := []string{i18n.Songs(len(d.album.Tracks))}
-		if al.Released != "" {
-			meta = append([]string{al.Released}, meta...)
-		}
+		// 发行日期和「曲数 · 时长」各是一整块：窄分栏里日期单独一行，数字和单位不拆开。
+		parts := []string{i18n.Songs(len(d.album.Tracks))}
 		if duration := detailDuration(len(d.album.Tracks), d.album.Tracks); duration != "" {
-			meta = append(meta, duration)
+			parts = append(parts, duration)
 		}
-		ui.Text(strings.Join(meta, " · ")).Style(a.collectionMetaStyle())
+		stats := strings.Join(parts, " · ")
+		if al.Released == "" {
+			ui.Text(stats).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
+			return
+		}
+		// 窄分栏：日期一行，曲数与完整时长一行；宽栏仍连成一行。
+		ui.Show(func() bool { return split && detailPanelWidth() < albumMetaNarrow }, func() {
+			ui.Text(al.Released).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
+			ui.Text(stats).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
+		}, func() {
+			ui.Text(al.Released + " · " + stats).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
+		})
 	}
 	actions := func() {
 		a.playButtons(tracks)
@@ -178,6 +187,9 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 
 // albumCoverRadius 是专辑封面的圆角：比歌单更方，接近作品原图的比例。
 const albumCoverRadius = 9
+
+// albumMetaNarrow 是分栏左栏放不下「日期 · 曲数 · 时长」一行的宽度；窄于它时日期单独一行。
+const albumMetaNarrow = 240
 
 // toggleAlbumSaved saves an album or lets it go, at once in the app and then
 // with its source, going back if it refuses.
