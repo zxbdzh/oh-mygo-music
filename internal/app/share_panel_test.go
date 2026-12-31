@@ -20,7 +20,7 @@ import (
 func panelApp(t *testing.T) (*app, *shareDraft, *ui.Tester, chan func()) {
 	t.Helper()
 	a, draft, tester, posted := openPanelApp(t, "First")
-	until(t, posted, func() bool { tester.Frame(); return len(draft.thumbs) == shareFeaturedCount })
+	untilShare(t, tester, posted, draft, "thumbnails", func() bool { return len(draft.thumbs) == shareFeaturedCount })
 	return a, draft, tester, posted
 }
 
@@ -74,11 +74,11 @@ func TestShareThumbnailSwitchesTemplate(t *testing.T) {
 // 方形候选必须使用实际导出画幅，切回竖版后不能复用方图或旧容量。
 func TestShareSquareThumbnailsMatchExport(t *testing.T) {
 	a, draft, tester, posted := openPanelApp(t, strings.Repeat("A", 12))
-	until(t, posted, func() bool { tester.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tester, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	// 十二行在黑胶竖版有空间，方形的封面与页脚之间却放不下。
 	draft.edits.breaks = map[int]string{0: strings.Repeat("A\n", 11) + "A"}
 	clickShare(t, tester, "1:1")
-	until(t, posted, func() bool { tester.Frame(); return len(draft.thumbs)+len(draft.thumbCapacity) == shareFeaturedCount })
+	untilShare(t, tester, posted, draft, "thumbnails", func() bool { return len(draft.thumbs)+len(draft.thumbCapacity) == shareFeaturedCount })
 	if !draft.thumbCapacity["vinyl"] || draft.thumbs["vinyl"] != nil {
 		t.Fatal("a portrait thumbnail hid the square vinyl capacity error")
 	}
@@ -103,7 +103,7 @@ func TestShareSquareThumbnailsMatchExport(t *testing.T) {
 	if draft.previews != nil || draft.thumbs != nil || draft.thumbCapacity != nil {
 		t.Fatal("switching ratio kept square previews")
 	}
-	until(t, posted, func() bool { tester.Frame(); return draft.thumbs["vinyl"] != nil || draft.thumbCapacity["vinyl"] })
+	untilShare(t, tester, posted, draft, "thumbnails", func() bool { return draft.thumbs["vinyl"] != nil || draft.thumbCapacity["vinyl"] })
 	if draft.thumbs["vinyl"] == nil {
 		t.Fatal("a square capacity error hid the portrait vinyl thumbnail")
 	}
@@ -112,7 +112,7 @@ func TestShareSquareThumbnailsMatchExport(t *testing.T) {
 // 寄语、署名和码位改变图片，但不污染线上快照或复制原文。
 func TestSharePrivateEditsStayLocal(t *testing.T) {
 	a, draft, tester, posted := openPanelApp(t, "First")
-	until(t, posted, func() bool { tester.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tester, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	before := draft.png
 	if ready := draft.previews[draft.presentation.template]; len(ready.data) == 0 || &ready.data[0] != &before[0] {
 		t.Fatal("the main preview was not reusable until its thumbnail arrived")
@@ -131,7 +131,7 @@ func TestSharePrivateEditsStayLocal(t *testing.T) {
 	if draft.thumbs != nil || draft.previews != nil || len(draft.png) != 0 {
 		t.Fatal("old image still available while editing")
 	}
-	until(t, posted, func() bool { tester.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tester, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	card := draft.thumbSource
 	if bytes.Equal(before, draft.png) || card.Message != "My message" || !strings.Contains(card.Byline, "12.24") || !strings.Contains(card.Byline, "Someone") ||
 		len(card.Lines) != 1 || card.Lines[0].Highlight || card.Lines[0].Text != "First" {
@@ -157,7 +157,7 @@ func clickShare(t *testing.T, tt *ui.Tester, label string) {
 // 重点与断行是公开排版，必须各自触发链接重验，但不能改词或误触选句。
 func TestShareEditSelectedLyric(t *testing.T) {
 	a, draft, tt, posted := openPanelApp(t, "First")
-	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tt, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	clickShare(t, tt, "Select lyric 2")
 	draft.onlineURL, draft.onlinePublishedRevision = "https://share.example/s/old", draft.onlineRevision
 	clickShare(t, tt, "Highlight lyric 2")
@@ -194,7 +194,7 @@ func TestShareEditSelectedLyric(t *testing.T) {
 // 无歌词也能加寄语；超限不能保存，取消清除保留原稿，重新应用清除才移除落款与日期。
 func TestShareEditMessageWithoutLyrics(t *testing.T) {
 	a, draft, tt, posted := openPanelApp(t, "First")
-	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tt, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	draft.lines, draft.selected = nil, nil
 	a.requestShareRender()
 	tt.Frame()
@@ -212,7 +212,7 @@ func TestShareEditMessageWithoutLyrics(t *testing.T) {
 	tt.Type("灯塔")
 	clickShare(t, tt, "Show Today's Date")
 	clickShare(t, tt, "Apply")
-	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tt, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	if draft.thumbSource.Message != "一路顺风" || !strings.HasPrefix(draft.thumbSource.Byline, "灯塔") || draft.edits.date == "" || draft.onlineRevision != revision {
 		t.Fatalf("message did not reach the image independently: %+v", draft.edits)
 	}
@@ -232,8 +232,11 @@ func TestShareEditMessageWithoutLyrics(t *testing.T) {
 
 // 四个外观开关落到设置和渲染出的卡片上，换模板不改变它们。
 func TestShareAppearanceSwitchesReachCardAndSettings(t *testing.T) {
-	a, draft, tester, posted := panelApp(t)
-	until(t, posted, func() bool { tester.Frame(); return len(draft.png) > 0 })
+	a, draft, tester, posted := openPanelApp(t, "First")
+	// 只看主预览、设置和模板切换：把缩略图限定在当前模板，免得每次改外观都重画九张，
+	// 渲染一多就可能撑过 runPost 的等待。
+	draft.thumbOrder = []string{a.sharePresentation(draft).template}
+	untilShare(t, tester, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	before := draft.png
 	clickShare(t, tester, "Appearance")
 	for _, step := range []struct {
@@ -246,7 +249,7 @@ func TestShareAppearanceSwitchesReachCardAndSettings(t *testing.T) {
 		{"Text Size", []string{"Large"}},
 	} {
 		chooseShareMenuItem(t, tester, step.field, step.path...)
-		until(t, posted, func() bool { tester.Frame(); return len(draft.png) > 0 && !draft.rendering })
+		untilShare(t, tester, posted, draft, "first image", func() bool { return len(draft.png) > 0 && !draft.rendering })
 	}
 	if a.settings.CardPalette != "monochrome" || a.settings.CardFont != "serif" || a.settings.CardAlignment != "left" || a.settings.CardTextSize != "large" {
 		t.Fatalf("appearance choices did not reach the settings: %+v", a.settings)
@@ -259,7 +262,7 @@ func TestShareAppearanceSwitchesReachCardAndSettings(t *testing.T) {
 	if err := tester.Click("Poster"); err != nil {
 		t.Fatal(err)
 	}
-	until(t, posted, func() bool { tester.Frame(); return len(draft.png) > 0 && !draft.rendering })
+	untilShare(t, tester, posted, draft, "first image", func() bool { return len(draft.png) > 0 && !draft.rendering })
 	presentation := a.sharePresentation(draft)
 	if presentation.palette != "monochrome" || presentation.font != "serif" || presentation.alignment != "left" || presentation.textSize != "large" {
 		t.Fatalf("changing the template reset the appearance: %+v", presentation)
@@ -284,7 +287,7 @@ func TestShareThumbsInvalidateOnContentChange(t *testing.T) {
 	if draft.thumbs != nil {
 		t.Fatal("changing the selection kept the old thumbnails")
 	}
-	until(t, posted, func() bool { tester.Frame(); return len(draft.thumbs) == shareFeaturedCount })
+	untilShare(t, tester, posted, draft, "thumbnails", func() bool { return len(draft.thumbs) == shareFeaturedCount })
 	if len(draft.thumbCapacity) != 0 {
 		t.Fatalf("short lyrics did not fit every template: %v", draft.thumbCapacity)
 	}
@@ -303,7 +306,7 @@ func TestShareReopenAfterLyricsArrivedWhileClosed(t *testing.T) {
 	if draft.loading {
 		t.Fatal("reopened draft is waiting for a result that already arrived")
 	}
-	until(t, posted, func() bool { tester.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tester, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	if draft.thumbSource.Message != "Keep this note" || len(draft.thumbSource.Lines) != 1 {
 		t.Fatal("reopened preview lost the message or the loaded lyrics")
 	}
@@ -331,7 +334,7 @@ func TestShareThumbsDiscardStaleAndClosedFills(t *testing.T) {
 func TestShareThumbsKeepCapacityState(t *testing.T) {
 	// 直接打开超长歌词，不先等一整轮随后会被丢弃的普通缩略图。
 	a, draft, tester, posted := openPanelApp(t, strings.Repeat("A long lyric ", 200))
-	until(t, posted, func() bool { tester.Frame(); return len(draft.thumbs)+len(draft.thumbCapacity) == shareFeaturedCount })
+	untilShare(t, tester, posted, draft, "thumbnails", func() bool { return len(draft.thumbs)+len(draft.thumbCapacity) == shareFeaturedCount })
 	if !draft.thumbCapacity["vinyl"] || draft.thumbs["vinyl"] != nil {
 		t.Fatal("Vinyl did not keep its capacity placeholder")
 	}
@@ -359,7 +362,7 @@ func TestCopyTitleAndLinkWritesTitleAndLink(t *testing.T) {
 	var copied string
 	copyText = func(text string) error { copied = text; return nil }
 	defer func() { copyText = previous }()
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Copy Title and Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -389,7 +392,7 @@ func TestCopyTitleAndLinkFromPublishedTaskMarksDone(t *testing.T) {
 	copyText = func(text string) error { copied = text; return nil }
 	defer func() { copyText = previous }()
 
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Copy Title and Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -441,11 +444,11 @@ func TestShareReopenedEditsKeepPublishedImage(t *testing.T) {
 	for _, when := range []string{"during", "after"} {
 		t.Run(when, func(t *testing.T) {
 			a, tester, posted, uploads := onlineCardOutputApp(t)
-			until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+			untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 			original := a.sharing
 			original.edits = shareEdits{message: "For you", breaks: map[int]string{1: "A\nB"}}
 			a.requestShareRender()
-			until(t, posted, func() bool { tester.Frame(); return len(original.png) > 0 })
+			untilShare(t, tester, posted, original, "first image", func() bool { return len(original.png) > 0 })
 			if err := tester.Click("Create Listen Link"); err != nil {
 				t.Fatal(err)
 			}
@@ -464,7 +467,7 @@ func TestShareReopenedEditsKeepPublishedImage(t *testing.T) {
 			editor.edits.message = "Changed"
 			delete(editor.edits.breaks, 1)
 			a.requestShareRender()
-			until(t, posted, func() bool { tester.Frame(); return len(editor.png) > 0 })
+			untilShare(t, tester, posted, editor, "first image", func() bool { return len(editor.png) > 0 })
 			if editor.thumbSource.Message != "Changed" || len(original.png) == 0 || bytes.Equal(editor.png, original.png) || original.edits.breaks[1] == "" || original.cardSnapshot.Message != "For you" {
 				t.Fatal("edited card reused or mutated the published snapshot")
 			}
@@ -478,7 +481,7 @@ func TestShareReopenedEditsKeepPublishedImage(t *testing.T) {
 // 发布后的快照带着四个外观开关：后台任务复制或保存的图片仍是用户选的样子。
 func TestPublishedSnapshotKeepsAppearance(t *testing.T) {
 	a, tester, posted, _ := onlineCardOutputApp(t)
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	clickShare(t, tester, "Appearance")
 	for _, step := range []struct {
 		field string
@@ -492,7 +495,7 @@ func TestPublishedSnapshotKeepsAppearance(t *testing.T) {
 		chooseShareMenuItem(t, tester, step.field, step.path...)
 	}
 	// 开关改动会触发重渲染，渲染期间输出按钮不可用，等它稳定后再点。
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 && !a.sharing.rendering })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 && !a.sharing.rendering })
 	if err := tester.Click("Copy Title and Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -513,7 +516,7 @@ func TestCopyTitleAndLinkFromPublishedTaskStaysUndoneOnFailure(t *testing.T) {
 	copyText = func(string) error { return errors.New("clipboard unavailable") }
 	defer func() { copyText = previous }()
 
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Copy Title and Link"); err != nil {
 		t.Fatal(err)
 	}
