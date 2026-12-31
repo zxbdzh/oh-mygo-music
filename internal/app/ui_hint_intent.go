@@ -74,10 +74,16 @@ func hoverTip[V ui.StringValue](a *app, anchor ui.Element, label V, draw func(ui
 		if ui.Current() == a.winCtx && anchor.Valid() {
 			a.hintAnchor = anchor.Bounds()
 		}
+		c := ui.Current()
 		// 紧邻目标之间只是换内容：按移动速度整块隐藏会让菜单里每换一行都空一两帧。
-		just := a.hintJustClosed(ui.Current())
-		if a.intent.busy != nil && ui.Current() == a.winCtx && !just {
-			panel.Hidden(a.intent.suppressed)
+		// 豁免只持续到切换窗口结束，之后照常响应抑制，否则这张提示再也收不起来。
+		exempt := ui.NewSignal(false)
+		if left := a.hintSwitchLeft(c); left > 0 {
+			exempt.Set(true)
+			ui.OnCleanup(c.After(left, func() { exempt.Set(false) }))
+		}
+		if a.intent.busy != nil && c == a.winCtx {
+			panel.Hidden(func() bool { return !exempt.Get() && a.intent.suppressed() })
 		}
 		if a.settings.HintDensity == "compact" {
 			return // 使用原生文字，保留读屏说明。
@@ -88,7 +94,7 @@ func hoverTip[V ui.StringValue](a *app, anchor ui.Element, label V, draw func(ui
 		}
 		// 空内容会被 MyGo 补成普通提示，常驻空容器避免停稳后出现两份文字。
 		ui.Box().Children(func() {
-			ui.Show(func() bool { return just || !a.intent.suppressed() }, func() {
+			ui.Show(func() bool { return exempt.Get() || !a.intent.suppressed() }, func() {
 				box := ui.Box()
 				box.Children(func() { draw(box) })
 			})

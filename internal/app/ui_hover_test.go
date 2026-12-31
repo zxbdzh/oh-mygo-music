@@ -404,3 +404,40 @@ func TestHintStaysSuppressedForUnrelatedTarget(t *testing.T) {
 		t.Fatal("stayed hidden after resting")
 	}
 }
+
+// 紧邻切换的豁免只在切换窗口内有效：停稳后在同一锚点上快速移动，这张提示仍要整块收起。
+func TestNeighbourHintExemptionExpires(t *testing.T) {
+	a, _ := extraHintPlayer(t)
+	a.route = route{page: pageHome, src: a.id}
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	previous, play := barButtonBounds(t, tt, T("Previous")), barButtonBounds(t, tt, T("Play/Pause"))
+	if gap := play.X - (previous.X + previous.W); gap < 0 || gap > hintNeighbourGap {
+		t.Fatalf("测试没有覆盖紧邻按钮：gap=%v", gap)
+	}
+	tt.MoveTo(previous.Center())
+	settled(tt)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("悬停上一首没有提示")
+	}
+	tt.MoveTo(play.Center())
+	settled(tt)
+	if !tt.HasText("Space") {
+		t.Fatal("切到紧邻的播放键没有显示按键提示")
+	}
+	// 指针留在播放键上快速移动：豁免已经过期，提示必须收起。
+	tt.MoveTo(ui.Point{X: play.Center().X - 12, Y: play.Center().Y})
+	// MoveTo 自带一帧（16ms），两次移动之间不再额外推进时钟。
+	tt.MoveTo(play.Center())
+	tt.Frame()
+	if !a.intent.busy.Peek() {
+		t.Fatal("快速移动没有触发抑制")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok || tt.HasText("Space") {
+		t.Fatal("豁免过期后提示仍没有收起")
+	}
+	settled(tt)
+	if a.intent.busy.Peek() || !tt.HasText("Space") {
+		t.Fatal("停稳后没有恢复提示")
+	}
+}

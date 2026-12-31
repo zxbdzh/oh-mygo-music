@@ -27,6 +27,9 @@ func hintSurface(radius float32) s.Attr {
 	return s.Of(hintLook(radius), hintFade())
 }
 
+// 上一块预览收起后这么久之内，紧邻目标之间直接换内容。
+const hintSwitchWindow = 210 * time.Millisecond
+
 // 紧邻指两块命中区的间距不超过一个控件的缝隙：菜单行和工具栏按钮实测 1–10px，隔一行就在 30px 以上。
 const hintNeighbourGap = 24
 
@@ -42,8 +45,16 @@ func hintNeighbours(was, now ui.Rect) bool {
 // 快速移向无关目标不算，仍按移动速度抑制，避免扫过时触发补查或卡片渲染。
 func (a *app) hintJustClosed(c *ui.Context) bool {
 	closed := a.previewFlow.closed
-	return c == a.winCtx && !closed.IsZero() && !c.Now().Before(closed) && c.Now().Sub(closed) < 210*time.Millisecond &&
+	return c == a.winCtx && !closed.IsZero() && !c.Now().Before(closed) && c.Now().Sub(closed) < hintSwitchWindow &&
 		hintNeighbours(a.previewFlow.anchor, a.hintAnchor)
+}
+
+// hintSwitchLeft 是紧邻豁免还剩多久；不是紧邻切换时为 0。
+func (a *app) hintSwitchLeft(c *ui.Context) time.Duration {
+	if !a.hintJustClosed(c) {
+		return 0
+	}
+	return hintSwitchWindow - c.Now().Sub(a.previewFlow.closed)
 }
 
 // 只显示当前窗口确实可用的命令，动态注册失败的全局组合键不作提示。
