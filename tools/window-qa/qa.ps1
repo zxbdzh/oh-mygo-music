@@ -15,6 +15,8 @@
 #   forward   常驻动作：顶部历史前进
 #   page-down 常驻动作：主列表向下滚一屏（-Pixels 正整数，超出一屏按一屏封顶）
 #   page-up   常驻动作：主列表向上滚一屏
+#   type      常驻动作：向文本字段写入文字（-Label / -Key / -Id 至少一个，-Text 或 -Clear）
+#   drag      常驻动作：从控件中心拖到另一控件中心（-Label 起点 -ToLabel 终点，其余选择器同理）
 # 常驻动作的实现在 actions.ps1（纯函数库），这里只做入口与参数转发。
 #
 # 环境变量只在本次脚本进程（及 start 派生的子进程）里设置，不写用户/系统环境，
@@ -23,7 +25,7 @@
 param(
   [Parameter(Mandatory, Position = 0)]
   [ValidateSet('prepare', 'start', 'serve', 'windows', 'tree', 'capture', 'compare',
-    'inspect', 'click', 'back', 'forward', 'page-down', 'page-up')]
+    'inspect', 'click', 'back', 'forward', 'page-down', 'page-up', 'type', 'drag')]
   [string]$Action,
   # tree / compare 可选：不给时只在「唯一可见窗口」时自动选中。
   [int]$Window = 0,
@@ -37,6 +39,15 @@ param(
   [string]$Role = '',
   # click 只列匹配的可用候选 id / role / bounds 与数量，不发动作、不回原文。
   [switch]$Preview,
+  # type：要写入的文字（不按回车；输出里不回显）；-Replace 覆盖已有内容，-Clear 清空。
+  [string]$Text = '',
+  [switch]$Replace,
+  [switch]$Clear,
+  # drag：终点的选择器，组合按 AND 精确匹配；起点沿用上面的 -Label / -Key / -Id / -Role。
+  [string]$ToLabel = '',
+  [string]$ToKey = '',
+  [string]$ToId = '',
+  [string]$ToRole = '',
   # page-down / page-up 可选：缺省按可用高度的一屏；显式 0 或负数在发请求前拒绝。
   [Nullable[int]]$Pixels = $null
 )
@@ -270,10 +281,17 @@ function Invoke-Wgc([string]$PngPath) {
   if (-not (Test-Path $PngPath)) { Fail "capture.exe 没有写出 $PngPath" }
 }
 
-# 选择器参数只属于 click。任何其它动作（含 prepare / start / capture 等旧动作）带上它们
-# 都在执行任何动作前拒绝，避免用户以为在预览。
-if ($Action -ne 'click' -and ($Preview -or $Label -or $Key -or $Id -or $Role)) {
-  Fail "$Action 不接受 -Label / -Key / -Id / -Role / -Preview（这些只属于 click）"
+# 选择器参数只属于 click / type / drag。任何其它动作（含 prepare / start / capture 等旧动作）
+# 带上它们都在执行任何动作前拒绝，避免用户以为在预览。
+$selectorActions = @('click', 'type', 'drag')
+if ($selectorActions -notcontains $Action -and ($Preview -or $Label -or $Key -or $Id -or $Role)) {
+  Fail "$Action 不接受 -Label / -Key / -Id / -Role / -Preview（这些只属于 click / type / drag）"
+}
+if ($Action -ne 'type' -and ($Text -or $Replace -or $Clear)) {
+  Fail "$Action 不接受 -Text / -Replace / -Clear（这些只属于 type）"
+}
+if ($Action -ne 'drag' -and ($ToLabel -or $ToKey -or $ToId -or $ToRole)) {
+  Fail "$Action 不接受 -ToLabel / -ToKey / -ToId / -ToRole（这些只属于 drag）"
 }
 
 switch ($Action) {
@@ -361,7 +379,7 @@ switch ($Action) {
     Write-Host 'qa: 两张图是先后两次抓取，不是同一帧；内容不同属正常，判读时以各自窗口为准'
   }
 
-  { $_ -in 'inspect', 'click', 'back', 'forward', 'page-down', 'page-up' } {
+  { $_ -in 'inspect', 'click', 'back', 'forward', 'page-down', 'page-up', 'type', 'drag' } {
     # actions.ps1 只是函数库：复用本脚本的 Invoke-App / Resolve-MainWindow / $MainTitle。
     $lib = Join-Path $PSScriptRoot 'actions.ps1'
     if (-not (Test-Path $lib)) { Fail "缺少 $lib" }
@@ -374,9 +392,16 @@ switch ($Action) {
         Id     = $Id
         Role   = $Role
         Pixels = $Pixels
+        Text    = $Text
+        ToLabel = $ToLabel
+        ToKey   = $ToKey
+        ToId    = $ToId
+        ToRole  = $ToRole
         Window = $Window
       }
       if ($Preview) { $params.Preview = $true }
+      if ($Replace) { $params.Replace = $true }
+      if ($Clear) { $params.Clear = $true }
       Invoke-QAAction @params
     } catch {
       Fail "动作 $Action 失败：$($_.Exception.Message)"
