@@ -4,6 +4,7 @@
 # 直接复用 qa.ps1 里的 Invoke-App / Resolve-MainWindow / Get-Windows / $MainTitle。
 # 只走 MyGo 自动化通道，不发系统键鼠、不抢前台。
 
+# 输入与拖拽（type / drag）的实现在 input.ps1，由本文件按需 dot-source 后转发参数。
 # 主窗口必须唯一、未最小化（最小化时 bounds 会被移到 -30000 之外）、不在前台。
 function Get-QaWindow([int]$Window) {
   $target = Resolve-MainWindow $Window
@@ -152,13 +153,44 @@ function Invoke-QAAction {
     [string]$Role = '',
     [switch]$Preview,
     [Nullable[int]]$Pixels = $null,
+    [string]$Text = '',
+    [string]$ToLabel = '',
+    [string]$ToKey = '',
+    [string]$ToId = '',
+    [string]$ToRole = '',
+    [switch]$Replace,
+    [switch]$Clear,
     [int]$Window = 0
   )
 
   # 未知动作先拒绝，绝不让它落到滚动分支。
-  $known = @('inspect', 'click', 'back', 'forward', 'page-down', 'page-up')
+  $known = @('inspect', 'click', 'back', 'forward', 'page-down', 'page-up', 'type', 'drag')
   if ($known -notcontains $Action) { throw "未知动作：$Action（只支持 $($known -join ' / ')）" }
 
+  # 输入与拖拽走独立库：参数原样转发，由库先校验参数再读树。
+  if ($Action -in 'type', 'drag') {
+    if ($null -ne $Pixels) { throw "$Action 不接受 -Pixels。" }
+    $inputLib = Join-Path $PSScriptRoot 'input.ps1'
+    if (-not (Test-Path $inputLib)) { throw "缺少 $inputLib" }
+    . $inputLib
+    $p = @{
+      Action  = $Action
+      Label   = $Label
+      Key     = $Key
+      Id      = $Id
+      Role    = $Role
+      Text    = $Text
+      ToLabel = $ToLabel
+      ToKey   = $ToKey
+      ToId    = $ToId
+      ToRole  = $ToRole
+      Replace = [bool]$Replace
+      Clear   = [bool]$Clear
+      Window  = $Window
+    }
+    if ($Preview) { $p.Preview = $true }
+    return (Invoke-QAInput $p | ConvertTo-Json -Compress -Depth 6)
+  }
   # 侧栏导航快捷语义用的名字与 role；其它控件一律走普通选择器。
   $navNames = @('更多页面', 'More pages', '最近播放', 'Recently Played')
   $roles = @{
@@ -178,6 +210,9 @@ function Invoke-QAAction {
     if (-not ($Label -or $Key -or $Id)) { throw 'click 必须至少给 -Label、-Key、-Id 之一。' }
   } elseif ($Label -or $Key -or $Id -or $Role -or $Preview) {
     throw "$Action 不接受 -Label / -Key / -Id / -Role / -Preview。"
+  }
+  if ($Text -or $ToLabel -or $ToKey -or $ToId -or $ToRole -or $Replace -or $Clear) {
+    throw "$Action 不接受 -Text / -ToLabel / -ToKey / -ToId / -ToRole / -Replace / -Clear。"
   }
   if (-not $scrolling -and $null -ne $Pixels) { throw "$Action 不接受 -Pixels。" }
   if ($scrolling -and $null -ne $Pixels -and $Pixels -le 0) { throw '-Pixels 必须是正整数。' }
