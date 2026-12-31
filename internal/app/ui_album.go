@@ -71,14 +71,21 @@ func (a *app) albumPage() {
 		a.trackSkeleton(s, false, func() { a.playlistHeaderSkeleton(s) })
 		return
 	}
+	sections := []func(){}
+	if credits := a.albumCreditsSection(d); credits != nil {
+		sections = append(sections, credits)
+	}
 	a.collectionRows(func() []music.Track { return d.album.Tracks }, func(tracks []music.Track, split bool) {
 		a.albumHeader(d, tracks, split)
-	})
+	}, sections...)
 }
 
+// albumHeader 是专辑页的专属构图：完整方封面、封面附近的局部染色、作品名与发行信息。
+// 不改公共栏宽与曲目列表，只在现有可用宽度内排版；分享、评论、收藏和筛选入口保持原样。
 func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 	p := a.pal
 	al := &d.album.Album
+	url := al.ImageURL
 	info := func() {
 		if len(al.Artists) > 0 {
 			ui.RichText(func() {
@@ -102,7 +109,7 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 		if duration := detailDuration(len(d.album.Tracks), d.album.Tracks); duration != "" {
 			meta = append(meta, duration)
 		}
-		ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2))
+		ui.Text(strings.Join(meta, " · ")).Style(a.collectionMetaStyle())
 	}
 	actions := func() {
 		a.playButtons(tracks)
@@ -122,22 +129,55 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 			})
 		}
 	}
+	kind := a.library.name() + " · " + T("Album")
 	if split {
-		a.detailPanel(al.ImageURL, a.library.name()+" · "+T("Album"), al.Name, info, actions)
+		top, bottom := a.insets()
+		size := ui.Current().Size()
+		// 封面始终是完整的正方形，占满左栏可用宽度；窗口太矮时由栏内滚动兜底，不压扁封面。
+		width := func() float32 { return detailPanelWidth() }
+		ui.Column().Style(style.Width(width), style.MaxHeight(func() float32 { return size.Get().Height - top - bottom - 2*pageGap }),
+			style.AlignSelf(style.Start), style.NoShrink(true), style.Margin(top+pageGap, 0, bottom+pageGap, pagePad), style.TextColor(p.text)).Children(func() {
+			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+				// 染色只铺在封面与标题这一带，四周留内边距，文字和操作仍用主题色；无图或关掉封面氛围时这一层不画。
+				ui.Box().Style(style.Position(style.Relative), style.Radius(16), style.Overflow(style.Clip), style.Padding(12, 12, 14, 12)).Children(func() {
+					a.collectionWash(url, 16, 180)
+					art := ui.Box().Style(style.Width(func() float32 { return width() - 24 }), style.AspectRatio(1), style.Radius(albumCoverRadius), a.coverShadow(url), style.Overflow(style.Clip))
+					a.flyHeader(art, url, albumCoverRadius)
+					art.Children(func() {
+						zoom := ui.Box().Style(style.Grow(1))
+						if !ui.Current().Preferences().ReduceMotion {
+							zoom.Style(style.Hover(style.Scale(1.025)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
+						}
+						zoom.Children(func() { a.coverFillWith(url, 600, albumCoverRadius, iconAlbum) })
+					})
+					ui.Text(kind).Style(a.collectionKindStyle(), style.Margin(16, 0, 5, 0)).TooltipTruncated()
+					ui.Text(al.Name).Style(collectionTitleStyle(26), style.LineHeight(1.22), style.MaxLines(2)).TooltipTruncated()
+					ui.Column().Style(style.MarginTop(8), style.Gap(5)).Children(info)
+				})
+			})
+			collectionPanelActionRow(actions)
+		})
 		return
 	}
 	size, gap := playlistCoverLayout(ui.Untrack(compactCollection))
-	ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.PaddingY(6), style.Margin(0, 12, 8, 12)).Children(func() {
-		cover := a.cover(al.ImageURL, 600, size, 9)
-		a.flyHeader(cover, al.ImageURL, 9)
-		cover.Style(style.NoShrink(true), a.coverShadow(al.ImageURL))
-		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
-			ui.Text(al.Name).Style(style.Font(titleFont), style.FontSize(26), style.FontWeight(600), style.LetterSpacing(-0.4), style.SingleLine(true)).TooltipTruncated()
-			info()
-			ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center), style.MarginTop(2)).Children(actions)
+	ui.Box().Style(style.Position(style.Relative), style.Radius(12), style.Overflow(style.Clip)).Children(func() {
+		// 横向页头的染色只覆盖封面和标题这一带，向下淡出，列表仍是主题纯色。
+		a.collectionWash(url, 12, 180)
+		ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.Padding(6, 12, 8, 12)).Children(func() {
+			cover := a.cover(url, 600, size, albumCoverRadius)
+			a.flyHeader(cover, url, albumCoverRadius)
+			cover.Style(style.NoShrink(true), a.coverShadow(url))
+			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Text(al.Name).Style(collectionTitleStyle(26), style.SingleLine(true)).TooltipTruncated()
+				info()
+				collectionActionRow(actions)
+			})
 		})
 	})
 }
+
+// albumCoverRadius 是专辑封面的圆角：比歌单更方，接近作品原图的比例。
+const albumCoverRadius = 9
 
 // toggleAlbumSaved saves an album or lets it go, at once in the app and then
 // with its source, going back if it refuses.
