@@ -40,7 +40,7 @@ func collectionPanelActionRow(actions func()) {
 }
 
 // collectionWash 在当前容器里铺一层封面色渐变，只染封面附近，文字和操作仍用主题色。
-// 两端都收到透明，靠近起点处最浓，避免容器上下边出现硬线；angle 是渐变方向
+// 起点和终点都是透明，靠近起点处最浓，容器上下边不会出现硬线；angle 是渐变方向
 // （度，自上顺时针）：180 从上往下，0 从下往上，90 从左往右，270 从右往左。
 // 容器需自带圆角和 Overflow(Clip)。
 func (a *app) collectionWash(url string, radius, angle float32) {
@@ -51,13 +51,33 @@ func (a *app) collectionWash(url string, radius, angle float32) {
 		if art == nil || art.failed {
 			return
 		}
-		// 起止都留一点颜色，容器内的上下边不出现硬线；中间这段渐隐下去。
 		ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
 			p.FillGradient(r, ui.LinearGradient{Angle: angle, Stops: []ui.GradientStop{
 				{Color: style.Transparent, At: 0},
 				{Color: art.tint.Alpha(.20), At: .16},
 				{Color: art.tint.Alpha(.10), At: .5},
+				{Color: style.Transparent, At: 1},
 			}}, radius)
+		})
+	})
+}
+
+// collectionGlow 在当前容器里从封面背后向外铺一圈封面色，四周都收到透明，没有矩形边。
+// center 是最浓处的位置（占容器宽高的比例），容器需自带圆角和 Overflow(Clip)。
+func (a *app) collectionGlow(url string, center ui.Point) {
+	if !a.settings.CoverBackdrop || url == "" {
+		return
+	}
+	ui.DynamicOn(func() *artwork { return a.art.watch(sized(url, 600), false) }, func(art *artwork) {
+		if art == nil || art.failed {
+			return
+		}
+		ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
+			p.FillRadialGradient(r, ui.RadialGradient{Center: center, Stops: []ui.GradientStop{
+				{Color: art.tint.Alpha(.22), At: 0},
+				{Color: art.tint.Alpha(.12), At: .45},
+				{Color: style.Transparent, At: 1},
+			}}, 0)
 		})
 	})
 }
