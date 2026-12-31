@@ -32,7 +32,7 @@ func (a *app) splitDetail() bool {
 			return false
 		}
 		fallthrough
-	case pagePlaylist, pageAlbum, pageArtist, pageShow, pageSimilar, pageLiked:
+	case pagePlaylist, pageAlbum, pageShow, pageSimilar, pageLiked:
 		// 分栏按实际可用宽度决定，不能把拖宽的侧栏也算进曲目列。
 		size := ui.Current().Size().Get()
 		return size.Height >= 550 && size.Width-a.sidebarWidth(size.Width)-3*pagePad-detailPanelWidth() >= 416

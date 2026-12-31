@@ -1,0 +1,122 @@
+package app
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"mygo-music/internal/music"
+)
+
+// showcaseApp 是一位歌手的页面：普通曲目之外另有热门曲、简介、带日期的专辑和合作署名。
+func showcaseApp() *app {
+	a := newTestApp()
+	ar := music.Artist{ID: "7", Name: "林屿", ImageURL: "cover:0", Description: "独立民谣"}
+	duet := music.Artist{ID: "9", Name: "周野"}
+	writer := music.Artist{ID: "10", Name: "徐安"}
+	var tracks, hot []music.Track
+	for i, name := range []string{"退潮以后", "风吹过夏天", "城市日记", "夜色漫长", "旧港", "晚风来信"} {
+		tr := music.Track{ID: string(rune('a' + i)), Name: name, Artists: []music.Artist{ar},
+			Album: music.Album{ID: "8", Name: "蓝色时刻", ImageURL: "cover:1"}, Duration: 240000}
+		tracks = append(tracks, tr)
+		if i < 2 {
+			hot = append(hot, tr)
+		}
+	}
+	// 合作署名只在已加载的曲目里：同唱两首，词曲一首。
+	tracks[0].Artists = append(tracks[0].Artists, duet)
+	tracks[1].Artists = append(tracks[1].Artists, duet)
+	tracks[2].Credits = &music.WorkCredits{Writers: []music.Artist{writer}}
+	a.artists["7"] = &artistData{page: &music.ArtistPage{
+		Artist: ar, Tracks: tracks, HotTracks: hot, Description: "来自海边的乐队",
+		Albums: []music.Album{
+			{ID: "20", Name: "旧港", Released: "2024-03-01"},
+			{ID: "21", Name: "蓝色时刻", Released: "2026-10-01"},
+		},
+	}}
+	a.open(route{page: pageArtist, src: "fake", id: "7"})
+	return a
+}
+
+// 热门预览只列音源单独给出的热门曲，点其中一首从热门列表播放；普通曲目顺序不作热度。
+func TestArtistHotPreviewPlaysFromHotTracks(t *testing.T) {
+	a := showcaseApp()
+	hot := a.artists["7"].page.HotTracks
+	tt := ui.NewTester(a.view, 1440, 900)
+	settled(tt)
+	if !tt.HasText(T("Top songs")) {
+		t.Fatalf("no hot songs section: %q", tt.Texts())
+	}
+	// 合作人只在已加载的署名里数，不发请求。
+	if !tt.HasText("周野") || !tt.HasText("徐安") {
+		t.Fatalf("no partners from loaded credits: %q", tt.Texts())
+	}
+	// 第三首只在普通曲目里，不作热门。
+	if _, ok := tt.Find("城市日记"); !ok {
+		t.Fatal("the ordinary songs are gone")
+	}
+	if err := tt.Click(hot[1].Name); err != nil {
+		t.Fatalf("the second hot song is not in the preview: %v", err)
+	}
+	if cur := a.pl.Current(); cur == nil || cur.ID != hot[1].ID {
+		t.Fatalf("hot preview played %+v", cur)
+	}
+	if q := a.pl.Queue(); len(q) != len(hot) {
+		t.Fatalf("hot preview queued %d songs, want the hot list", len(q))
+	}
+}
+
+// 日期不可比时页面不声称最新：缺日期或只有年份都不出最新发行，有完整日期才按日期取。
+func TestArtistLatestAlbumNeedsComparableDates(t *testing.T) {
+	albums := []music.Album{{ID: "1", Name: "甲", Released: "2024-03-01"}, {ID: "2", Name: "乙", Released: "2026-10-01"}}
+	if latest, ok := artistLatestAlbum(albums); !ok || latest.ID != "2" {
+		t.Fatalf("latest = %+v, %v", latest, ok)
+	}
+	if _, ok := artistLatestAlbum([]music.Album{{ID: "1", Released: "2026"}, {ID: "2", Released: "2024-03-01"}}); ok {
+		t.Fatal("a year-only date was taken as comparable")
+	}
+	if _, ok := artistLatestAlbum([]music.Album{{ID: "1", Released: "2026-10-01"}, {ID: "2"}}); ok {
+		t.Fatal("a missing date was taken as comparable")
+	}
+	a := showcaseApp()
+	a.artists["7"].page.Albums[0].Released = "2024"
+	tt := ui.NewTester(a.view, 1440, 900)
+	settled(tt)
+	if tt.HasText(T("Newest")) {
+		t.Fatalf("the page claimed a latest release with a year-only date: %q", tt.Texts())
+	}
+}
+
+// 缩小到 880×580 仍能直接点到第五首，页头和概览不把列表挤出窗口。
+func TestArtistFifthSongReachableWhenNarrow(t *testing.T) {
+	a := showcaseApp()
+	tracks := a.artists["7"].page.Tracks
+	tt := ui.NewTester(a.view, 2560, 1392)
+	settled(tt)
+	tt.Resize(880, 580)
+	settled(tt)
+	row, ok := tt.AccessByRole(ui.RoleGroup, tracks[4].Name)
+	if !ok || row.Offscreen || row.Bounds.Y+row.Bounds.H > 580-playerBarHeight {
+		t.Fatalf("fifth song obscured: %+v", row)
+	}
+	tt.ClickAt(row.Bounds.Center())
+	if cur := a.pl.Current(); cur == nil || cur.ID != tracks[4].ID {
+		t.Fatalf("picked the fifth song, playing %+v", cur)
+	}
+}
+
+// 歌手页不再分出左栏，页头的星图入口仍能打开合作星图。
+func TestArtistPageHasNoPanelAndOpensCollabs(t *testing.T) {
+	a := showcaseApp()
+	if a.splitDetail() {
+		t.Fatal("the artist page still splits a panel off")
+	}
+	tt := ui.NewTester(a.view, 1440, 900)
+	settled(tt)
+	if err := tt.Click(T("Collaborations")); err != nil {
+		t.Fatal(err)
+	}
+	if a.route.page != pageCollabs || a.route.id != "7" {
+		t.Fatalf("collaborations opened %+v", a.route)
+	}
+}
