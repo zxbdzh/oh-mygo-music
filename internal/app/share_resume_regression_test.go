@@ -20,7 +20,7 @@ func TestShareResumeUnappliedInput(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			a, draft, tt, posted := openPanelApp(t, "First")
-			until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+			untilShare(t, tt, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 			clickShare(t, tt, start)
 			clickShare(t, tt, field)
 			tt.Key(ui.Cmd, ui.KeyA)
@@ -50,7 +50,7 @@ func TestShareResumeUnappliedInput(t *testing.T) {
 func TestShareReuseRestoredLayout(t *testing.T) {
 	a, tt, posted, _ := onlineCardOutputApp(t)
 	draft := a.sharing
-	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tt, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	a.publishOnlineShare(draft)
 	awaitShareSucceeded(t, a, tt, posted)
 	draft.backgroundTask.open()
@@ -72,7 +72,7 @@ func TestShareReuseRestoredLayout(t *testing.T) {
 func TestShareReuseDetectsMetadataChange(t *testing.T) {
 	a, tt, posted, _ := onlineCardOutputApp(t)
 	draft := a.sharing
-	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tt, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	a.publishOnlineShare(draft)
 	awaitShareSucceeded(t, a, tt, posted)
 	draft.backgroundTask.open()
@@ -95,7 +95,7 @@ func TestSharePermanentReuseErrorDoesNotRetry(t *testing.T) {
 		return true
 	})
 	draft := a.sharing
-	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tt, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	a.publishOnlineShare(draft)
 	awaitShareFailed(t, a, tt, posted)
 	if draft.status != T("Share details were rejected. Open to edit before retrying.") {
@@ -112,7 +112,7 @@ func TestShareReopenReusesPreview(t *testing.T) {
 	before, thumb := draft.png, draft.thumbs["vinyl"]
 	clickShare(t, tt, "Close Share Card")
 	a.openShare(draft.track)
-	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tt, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	if &before[0] != &draft.png[0] || draft.thumbs["vinyl"] != thumb {
 		t.Fatal("reopening discarded the current rendered previews")
 	}
@@ -121,7 +121,7 @@ func TestShareReopenReusesPreview(t *testing.T) {
 // 切换歌曲也保留未应用的输入；取消仍会丢弃这份输入，不会悄悄写进成品。
 func TestShareResumeInputAfterSongSwitch(t *testing.T) {
 	a, draft, tt, posted := openPanelApp(t, "First")
-	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tt, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	clickShare(t, tt, "Add Message")
 	clickShare(t, tt, "Message")
 	tt.Type("Still writing")
@@ -162,7 +162,7 @@ func TestShareProgressFollowsServerPhase(t *testing.T) {
 		return false
 	})
 	draft := a.sharing
-	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tt, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	a.publishOnlineShare(draft)
 	for _, phase := range []string{"Share service is downloading audio…", "Processing online share…"} {
 		until(t, posted, func() bool { return draft.status == T(phase) })

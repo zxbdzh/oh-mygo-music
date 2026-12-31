@@ -12,7 +12,7 @@ import (
 // 同目录项已切换录音时不得恢复旧切点；显式选回原版时仍能拿回原稿。
 func TestShareRecordingSwitch(t *testing.T) {
 	a, d, tt, posted := openPanelApp(t, "First")
-	until(t, posted, func() bool { tt.Frame(); return len(d.png) > 0 })
+	untilShare(t, tt, posted, d, "first image", func() bool { return len(d.png) > 0 })
 	d.track.PlaybackID, d.clipStart, d.clipEnd = "old", 10, 20
 	current := d.track
 	current.PlaybackID = "new"
@@ -26,13 +26,13 @@ func TestShareRecordingSwitch(t *testing.T) {
 	if a.sharing != d || d.track.PlaybackID != "old" || d.clipEnd != 20 {
 		t.Fatal("explicit original recording lost its cut")
 	}
-	until(t, posted, func() bool { tt.Frame(); return len(d.png) > 0 })
+	untilShare(t, tt, posted, d, "first image", func() bool { return len(d.png) > 0 })
 }
 
 // 切歌后回到未发布的卡片，寄语、重点句和断行应当属于原曲，不串到另一首歌。
 func TestShareEditsSurviveSongSwitch(t *testing.T) {
 	a, draft, tt, posted := openPanelApp(t, "First")
-	until(t, posted, func() bool { tt.Frame(); return len(draft.png) > 0 })
+	untilShare(t, tt, posted, draft, "first image", func() bool { return len(draft.png) > 0 })
 	draft.edits = shareEdits{message: "Hello", highlight: 1, breaks: map[int]string{0: "Fi\nrst"}}
 	a.requestShareRender()
 	a.openShare(music.Track{Source: "other", ID: draft.track.ID})
@@ -43,13 +43,13 @@ func TestShareEditsSurviveSongSwitch(t *testing.T) {
 	if a.sharing.edits.message != "Hello" || a.sharing.edits.highlight != 1 || a.sharing.edits.breaks[0] != "Fi\nrst" {
 		t.Fatal("switching songs lost the local edits")
 	}
-	until(t, posted, func() bool { tt.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tt, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 }
 
 // 无论从任务还是歌曲重开，都应接回已应用的寄语，不改任务里那张原图。
 func TestShareTaskKeepsAppliedMessage(t *testing.T) {
 	a, tt, posted, _ := onlineCardOutputApp(t)
-	until(t, posted, func() bool { tt.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tt, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	original := a.sharing
 	clickShare(t, tt, "Create Listen Link")
 	awaitShareSucceeded(t, a, tt, posted)
@@ -67,7 +67,7 @@ func TestShareTaskKeepsAppliedMessage(t *testing.T) {
 	a.openShare(music.Track{ID: "another", Source: "fake"})
 	a.openShare(original.track)
 	t.Cleanup(a.sharing.closeSheet)
-	until(t, posted, func() bool { tt.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tt, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if a.sharing.thumbSource.Message != "Just for you" || bytes.Equal(a.sharing.png, original.png) || original.cardSnapshot.Message != "" {
 		t.Fatal("the editor did not keep its own version of the task image")
 	}
@@ -76,7 +76,7 @@ func TestShareTaskKeepsAppliedMessage(t *testing.T) {
 // 改变在线选项再发布要新建任务，不能覆盖第一份结果的图片或打开入口。
 func TestShareRepublishKeepsFirstTask(t *testing.T) {
 	a, tt, posted, _ := onlineCardOutputApp(t)
-	until(t, posted, func() bool { tt.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tt, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	first := a.sharing
 	clickShare(t, tt, "Create Listen Link")
 	awaitShareSucceeded(t, a, tt, posted)
@@ -84,7 +84,7 @@ func TestShareRepublishKeepsFirstTask(t *testing.T) {
 	task.open()
 	tt.Frame()
 	chooseShareMenuItem(t, tt, "Audio Quality", "Lossless")
-	until(t, posted, func() bool { tt.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tt, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	clickShare(t, tt, "Create Listen Link")
 	awaitShareSucceeded(t, a, tt, posted)
 	if len(a.backgroundTasks) != 2 || a.sharing.backgroundTask == task || task.state != backgroundTaskSucceeded {
@@ -92,7 +92,7 @@ func TestShareRepublishKeepsFirstTask(t *testing.T) {
 	}
 	task.open()
 	t.Cleanup(a.sharing.closeSheet)
-	until(t, posted, func() bool { tt.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tt, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if a.sharing.onlineURL != first.onlineURL || !bytes.Equal(a.sharing.png, first.png) {
 		t.Fatal("opening the old task returned the new publication")
 	}
@@ -101,7 +101,7 @@ func TestShareRepublishKeepsFirstTask(t *testing.T) {
 // 同一在线请求在途时，另一张只改了寄语的卡片不应被替换、关闭或重复上传。
 func TestShareDuplicateKeepsEditorOpen(t *testing.T) {
 	a, tt, posted, uploads := onlineCardOutputApp(t)
-	until(t, posted, func() bool { tt.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tt, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	first := a.sharing
 	other := &shareDraft{open: ui.NewSignal(true), track: first.track, onlineMode: first.onlineMode, onlineQuality: first.onlineQuality,
 		cardOnline: true, edits: shareEdits{message: "Another image"}}
@@ -121,7 +121,7 @@ func TestShareDuplicateKeepsEditorOpen(t *testing.T) {
 // 另一张图片正在生成同一链接时，重试不能把原任务挂在处理中或丢掉原图。
 func TestShareRetryWhileSameLinkIsRunning(t *testing.T) {
 	a, tt, posted, _ := onlineCardOutputApp(t)
-	until(t, posted, func() bool { tt.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tt, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	first := a.sharing
 	first.edits.message = "First image"
 	a.publishOnlineShare(first)
@@ -145,7 +145,7 @@ func TestShareRetryKeepsEditor(t *testing.T) {
 	for _, result := range []string{"cancel", "success"} {
 		t.Run(result, func(t *testing.T) {
 			a, tt, posted, _ := onlineCardOutputApp(t)
-			until(t, posted, func() bool { tt.Frame(); return len(a.sharing.png) > 0 })
+			untilShare(t, tt, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 			original := a.sharing
 			a.publishOnlineShare(original)
 			task := original.backgroundTask

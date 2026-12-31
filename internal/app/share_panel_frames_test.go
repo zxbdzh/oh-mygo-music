@@ -120,9 +120,9 @@ func TestSharePanelFrames(t *testing.T) {
 			{"字号", []string{"大"}},
 		} {
 			chooseShareMenuItem(t, tester, step.field, step.path...)
-			until(t, posted, func() bool { tester.Frame(); return draft.preview != nil && !draft.rendering })
+			untilShare(t, tester, posted, draft, "preview", func() bool { return draft.preview != nil && !draft.rendering })
 		}
-		until(t, posted, func() bool { tester.Frame(); return len(draft.thumbs)+len(draft.thumbCapacity) == shareFeaturedCount })
+		untilShare(t, tester, posted, draft, "thumbnails", func() bool { return len(draft.thumbs)+len(draft.thumbCapacity) == shareFeaturedCount })
 		settled(tester)
 		saveFrame(t, dir, "share-panel-switches.png", tester.Image())
 	})
@@ -139,7 +139,7 @@ func TestSharePanelFrames(t *testing.T) {
 		draft.lines = append(draft.lines, lyrics.Line{Text: strings.Repeat("A long lyric ", 200)})
 		draft.selected = map[int]bool{0: true, 2: true, 3: true}
 		a.requestShareRender()
-		until(t, posted, func() bool { tester.Frame(); return len(draft.thumbCapacity) > 0 })
+		untilShare(t, tester, posted, draft, "thumbnails", func() bool { return len(draft.thumbCapacity) > 0 })
 		// 悬停在放不下的模板上，让「文字太多」的提示出现。
 		for _, template := range cardTemplates {
 			if draft.thumbCapacity[template.id] {
@@ -159,7 +159,7 @@ func TestSharePanelFrames(t *testing.T) {
 		copied := false
 		copyText = func(string) error { copied = true; return nil }
 		defer func() { copyText = previous }()
-		until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+		untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 		if err := tester.Click(T("Copy Title and Link")); err != nil {
 			t.Fatal(err)
 		}
