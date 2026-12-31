@@ -100,8 +100,13 @@ func (a *app) animateHint(panel ui.Element, beside ...ui.Element) {
 			} else if b.X >= r.W+28 {
 				target.X = b.X - r.W - 24
 			}
+			// 内容多少只改变卡片向下展开的部分，顶部固定贴着菜单，避免高度变化带着整卡上下跳。
+			target.Y = min(max(b.Y, 4), max(4, size.Height-r.H-4))
 		}
 		dx, dy := from.box.Center().X-target.Center().X, from.box.Center().Y-target.Center().Y
+		if len(beside) > 0 {
+			dy = from.box.Y - target.Y
+		}
 		k := float32(0)
 		if !c.Preferences().ReduceMotion && !from.closed.IsZero() && begin.Sub(from.closed) >= 0 && begin.Sub(from.closed) < 210*time.Millisecond && abs32(dx) <= 210 && abs32(dy) <= 110 {
 			k = 1 - clamp01(float32(f.Now.Sub(begin))/float32(145*time.Millisecond))

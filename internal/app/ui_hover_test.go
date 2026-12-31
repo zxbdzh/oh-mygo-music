@@ -327,22 +327,38 @@ func TestDialogHintStaysBesideItsRow(t *testing.T) {
 	saveHoverFrame(t, tt, "hover-playlist-row")
 }
 
-// 音源菜单里换一行，提示不能先压在菜单上再跳开，也不能整块消失一两帧。
+// 音源菜单里换行提示不卡在菜单上，平台账号信息不同时卡片顶部也不跳。
 func TestSourceMenuHintSwitchesWithoutBlanks(t *testing.T) {
 	a := newTestApp()
-	_, other := addOther(a)
+	_, lib := addOther(a)
+	lib.account = &music.Account{ID: "listener", Name: "Listener"}
+	lib.health.accountAt = time.Date(2026, 12, 30, 15, 30, 0, 0, time.Local)
+	lib.health.last.at = lib.health.accountAt
+	tr := framesTracks(a)[0]
+	tr.Source = lib.id
+	lib.recent = []music.Track{tr}
+	a.recentAt = map[trackKey]time.Time{{lib.id, tr.ID}: lib.health.accountAt}
+
 	tt := ui.NewTester(a.view, 880, 580)
 	settled(tt)
 	if err := tt.Click(T("Switch Music Source")); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
-	first, second := find(t, tt, a.name()), find(t, tt, other.name())
+	first, second := find(t, tt, a.name()), find(t, tt, lib.name())
 	tt.MoveTo(first.Center())
 	settled(tt)
 	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
 		t.Fatal("悬停第一行没有提示")
 	}
+	outside := ui.Point{X: 850, Y: 550}
+	tt.MoveTo(outside)
+	settled(tt)
+	firstBox := a.previewFlow.box
+
+	// 重入第一行后直接切到第二行，确认相邻卡片在换内容时顶部位置不变。
+	tt.MoveTo(first.Center())
+	settled(tt)
 	tt.MoveTo(second.Center())
 	for range 12 {
 		if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
@@ -353,6 +369,17 @@ func TestSourceMenuHintSwitchesWithoutBlanks(t *testing.T) {
 			t.Fatal("提示在落位前压在了菜单上")
 		}
 		tt.Advance(16 * time.Millisecond)
+	}
+	settled(tt)
+	saveHoverFrame(t, tt, "hover-source-row-height")
+	tt.MoveTo(outside)
+	settled(tt)
+	secondBox := a.previewFlow.box
+	if firstBox.H == secondBox.H {
+		t.Fatalf("测试没有覆盖不同高度：first=%v second=%v", firstBox, secondBox)
+	}
+	if abs32(firstBox.Y-secondBox.Y) > 1 {
+		t.Fatalf("内容高度变化移动了卡片顶部：first=%v second=%v", firstBox, secondBox)
 	}
 	saveHoverFrame(t, tt, "hover-source-row")
 }
