@@ -96,11 +96,61 @@ function Test-QaCurrent($View, $Button, [string]$Name) {
   return $title.Count -gt 0
 }
 
+# 可点候选：窗口内容区内、可见（非 offscreen）、未禁用、有 press、宽高为正。
+function Get-QaPressable($View) {
+  @($View.nodes | Where-Object {
+      $_.actions -contains 'press' -and $_.states -notcontains 'disabled' -and
+      $_.bounds.width -gt 0 -and $_.bounds.height -gt 0 -and
+      $_.bounds.x -ge 0 -and $_.bounds.y -ge 0 -and
+      ($_.bounds.x + $_.bounds.width) -le $View.size.width -and
+      ($_.bounds.y + $_.bounds.height) -le $View.size.height
+    })
+}
+
+# 普通控件选择器：给了哪几项就按 AND 精确匹配；ID 按字符串比对，不做数值转换。
+# 没有 id、id 为 0 或不是十进制数字串的节点一律不算候选。
+function Select-QaTargets($View, [string]$Label, [string]$Key, [string]$Id, [string]$Role) {
+  @(Get-QaPressable $View | Where-Object {
+      (Test-QaSendable $View $_) -and
+      (-not $Label -or ([string]$_.label) -ceq $Label) -and
+      (-not $Key -or ([string]$_.key) -ceq $Key) -and
+      (-not $Id -or ([string]$_.id) -ceq $Id) -and
+      (-not $Role -or ([string]$_.role) -ceq $Role)
+    })
+}
+
+# 目标必须整个落在窗口内容区内，且 id 是可发送的十进制数字串（预览与发送口径一致）。
+function Test-QaSendable($View, $Node) {
+  $Node.id -and ([string]$Node.id) -match '^[0-9]+$' -and ([string]$Node.id) -ne '0' -and
+  $Node.bounds.width -gt 0 -and $Node.bounds.height -gt 0 -and
+  $Node.bounds.x -ge 0 -and $Node.bounds.y -ge 0 -and
+  ($Node.bounds.x + $Node.bounds.width) -le $View.size.width -and
+  ($Node.bounds.y + $Node.bounds.height) -le $View.size.height
+}
+# 候选只回 id / role / bounds，不回 label、key 等原文。
+function New-QaCandidate($Node) {
+  # bounds 逐字段重建为对象，避免被序列化成字符串或带上无关字段。
+  [ordered]@{
+    id     = [string]$Node.id
+    role   = $Node.role
+    bounds = [ordered]@{
+      x      = $Node.bounds.x
+      y      = $Node.bounds.y
+      width  = $Node.bounds.width
+      height = $Node.bounds.height
+    }
+  }
+}
+
 function Invoke-QAAction {
   [CmdletBinding()]
   param(
     [Parameter(Mandatory)][string]$Action,
     [string]$Label = '',
+    [string]$Key = '',
+    [string]$Id = '',
+    [string]$Role = '',
+    [switch]$Preview,
     [Nullable[int]]$Pixels = $null,
     [int]$Window = 0
   )
@@ -109,7 +159,7 @@ function Invoke-QAAction {
   $known = @('inspect', 'click', 'back', 'forward', 'page-down', 'page-up')
   if ($known -notcontains $Action) { throw "未知动作：$Action（只支持 $($known -join ' / ')）" }
 
-  # 精确白名单：只认侧栏已知只读导航与「更多页面」收展，role 各自固定。
+  # 侧栏导航快捷语义用的名字与 role；其它控件一律走普通选择器。
   $navNames = @('更多页面', 'More pages', '最近播放', 'Recently Played')
   $roles = @{
     '更多页面'        = 'disclosure'
@@ -124,13 +174,10 @@ function Invoke-QAAction {
   $scrolling = $Action -in 'page-down', 'page-up'
 
   # 参数组合先校验，不合规就在发请求前拒绝。
-  $name = ''
   if ($Action -eq 'click') {
-    if (-not $Label) { throw 'click 必须给 -Label。' }
-    $name = $navNames | Where-Object { $_ -ieq $Label } | Select-Object -First 1
-    if (-not $name) { throw "不在白名单内：$Label（只允许 $($navNames -join ' / ')）" }
-  } elseif ($Label) {
-    throw "$Action 不接受 -Label。"
+    if (-not ($Label -or $Key -or $Id)) { throw 'click 必须至少给 -Label、-Key、-Id 之一。' }
+  } elseif ($Label -or $Key -or $Id -or $Role -or $Preview) {
+    throw "$Action 不接受 -Label / -Key / -Id / -Role / -Preview。"
   }
   if (-not $scrolling -and $null -ne $Pixels) { throw "$Action 不接受 -Pixels。" }
   if ($scrolling -and $null -ne $Pixels -and $Pixels -le 0) { throw '-Pixels 必须是正整数。' }
@@ -151,32 +198,78 @@ function Invoke-QAAction {
         })
     }
     'click' {
-      $role = $roles[$name]
-      $b = Get-QaButton $v @($name) $role $sidebar $true
-      if ($role -eq 'disclosure') {
-        $was = $b.states -contains 'expanded'
-        $null = Invoke-App 'act' @{ window = $v.win.id; id = [string]$b.id; action = 'press' }
-        $after = Get-QaSettled $Window
-        if ($after.win.id -ne $v.win.id) { throw '主窗口已变化，停止。' }
-        $now = (Get-QaButton $after @($name) $role $sidebar $true).states -contains 'expanded'
-        if ($now -eq $was) { throw '「更多页面」收展状态没有变化，停止。' }
-        $result.label = $name
-        $result.expanded = $now
-      } else {
-        if (Test-QaCurrent $v $b $name) {
-          # 同页再点没有意义，也不该为了凑一次跳转而乱点。
-          $result.label = $name
-          $result.skipped = $true
+      # 旧快捷语义：只给 -Label 且是已知侧栏导航时，按导航规则匹配（role 固定、侧栏区域、
+      # key=label），同名歌单因此点不到；显式给了其它选择器就按普通控件。
+      $shortcut = $null
+      if ($Label -and -not $Key -and -not $Id -and -not $Role) {
+        $shortcut = $navNames | Where-Object { $_ -ieq $Label } | Select-Object -First 1
+      }
+      if ($shortcut) {
+        $role = $roles[$shortcut]
+        if ($Preview) {
+          # 预览同样只列窗口边界内、确实可发送的候选；实际点击逻辑不变。
+          $cands = @(Find-QaButtons $v @($shortcut) $role $sidebar $true | Where-Object { Test-QaSendable $v $_ })
+          $result.count = $cands.Count
+          $result.candidates = @($cands | ForEach-Object { New-QaCandidate $_ })
           break
         }
-        $before = Get-QaSignature $v
-        $null = Invoke-App 'act' @{ window = $v.win.id; id = [string]$b.id; action = 'press' }
-        $after = Get-QaSettled $Window
-        if ($after.win.id -ne $v.win.id) { throw '主窗口已变化，停止。' }
-        if ((Get-QaSignature $after) -ceq $before) { throw '未证实跳转，请 inspect，不重试。' }
-        $result.label = $name
-        $result.changed = $true
+        $b = Get-QaButton $v @($shortcut) $role $sidebar $true
+        if ($role -eq 'disclosure') {
+          $was = $b.states -contains 'expanded'
+          $null = Invoke-App 'act' @{ window = $v.win.id; id = [string]$b.id; action = 'press' }
+          $after = Get-QaSettled $Window
+          if ($after.win.id -ne $v.win.id) { throw '主窗口已变化，停止。' }
+          $now = (Get-QaButton $after @($shortcut) $role $sidebar $true).states -contains 'expanded'
+          if ($now -eq $was) { throw '「更多页面」收展状态没有变化，停止。' }
+          $result.label = $shortcut
+          $result.expanded = $now
+        } else {
+          if (Test-QaCurrent $v $b $shortcut) {
+            # 同页再点没有意义，也不该为了凑一次跳转而乱点。
+            $result.label = $shortcut
+            $result.skipped = $true
+            break
+          }
+          $before = Get-QaSignature $v
+          $null = Invoke-App 'act' @{ window = $v.win.id; id = [string]$b.id; action = 'press' }
+          $after = Get-QaSettled $Window
+          if ($after.win.id -ne $v.win.id) { throw '主窗口已变化，停止。' }
+          if ((Get-QaSignature $after) -ceq $before) { throw '未证实跳转，请 inspect，不重试。' }
+          $result.label = $shortcut
+          $result.changed = $true
+        }
+        break
       }
+
+      # 普通控件：选择器按 AND 精确匹配，只在唯一命中时发送一次 act press。
+      $cands = @(Select-QaTargets $v $Label $Key $Id $Role)
+      if ($Preview) {
+        # 只列候选 id / role / bounds 与数量，不发动作、不回原文；零匹配就返回 count=0。
+        $result.count = $cands.Count
+        $result.candidates = @($cands | ForEach-Object { New-QaCandidate $_ })
+        break
+      }
+      if ($cands.Count -ne 1) {
+        $ids = @($cands | ForEach-Object { "$($_.id)/$($_.role)" }) -join ', '
+        throw "匹配到 $($cands.Count) 个控件，不猜；可用 -Preview 核对，或用这些 id / role 消歧：$ids"
+      }
+      $target = $cands[0]
+      # 发送前重新取窗口与树，用同样的全条件再查一遍：仍唯一，且 id / role / key / label
+      # 与第一次完全相同才发；只按 ID 相同不够安全。
+      $again = Get-QaView $Window
+      $recheck = @(Select-QaTargets $again $Label $Key $Id $Role)
+      if ($again.win.id -ne $v.win.id -or $recheck.Count -ne 1 -or
+          [string]$recheck[0].id -cne [string]$target.id -or
+          [string]$recheck[0].role -cne [string]$target.role -or
+          [string]$recheck[0].key -cne [string]$target.key -or
+          [string]$recheck[0].label -cne [string]$target.label) {
+        throw '发送前窗口或目标已变化，不发送。'
+      }
+      # 只报告已发送：不核对页面是否变化，打开菜单或弹窗不算失败，也不重放。
+      $null = Invoke-App 'act' @{ window = $v.win.id; id = [string]$target.id; action = 'press' }
+      $result.id = [string]$target.id
+      $result.role = $target.role
+      $result.sent = $true
     }
     { $_ -in 'back', 'forward' } {
       $names = if ($Action -eq 'back') { $back } else { $forward }
@@ -233,5 +326,6 @@ function Invoke-QAAction {
     }
     default { throw "未知动作：$Action" }
   }
-  $result | ConvertTo-Json -Compress
+  # 深度必须够：候选里的 bounds 是嵌套对象，默认深度 2 会把它截断成字符串并报警告。
+  $result | ConvertTo-Json -Compress -Depth 6
 }
