@@ -77,9 +77,9 @@ func hoverTip[V ui.StringValue](a *app, anchor ui.Element, label V, draw func(ui
 		c := ui.Current()
 		// 紧邻目标之间只是换内容：按移动速度整块隐藏会让菜单里每换一行都空一两帧。
 		// 豁免只持续到切换窗口结束，之后照常响应抑制，否则这张提示再也收不起来。
-		exempt := ui.NewSignal(false)
-		if left := a.hintSwitchLeft(c); left > 0 {
-			exempt.Set(true)
+		left := a.hintSwitchLeft(c)
+		exempt := ui.NewSignal(left > 0)
+		if left > 0 {
 			ui.OnCleanup(c.After(left, func() { exempt.Set(false) }))
 		}
 		if a.intent.busy != nil && c == a.winCtx {
