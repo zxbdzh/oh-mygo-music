@@ -192,51 +192,57 @@ func (a *app) artistPage() {
 		}
 		a.artistTab = d.tab
 	}()
-	a.detailPage(func() { a.artistHeader(d, true) }, func(split bool) {
-		header := func() {
-			if !split {
-				a.artistHeader(d, false)
-			}
+	// 歌手页不再分出左栏面板：视觉区、概览和列表同在一列，内容占满宽度。
+	// 歌曲与专辑的切换：宽窗留在页头下方，窄窗并入视觉区，省下一整行。
+	tabs := func() {
+		if len(d.page.Tracks) > 0 && len(d.page.Albums) > 0 {
+			a.browseTabs(&d.tab, func(i int) {
+				d.tab = i
+				bump(a.pageRev)
+			}, T("Songs"), T("Albums")).Key("tab")
+		}
+	}
+	header := func() {
+		a.artistHeader(d, tabs)
+		a.artistShowcase(d)
+		ui.Show(func() bool { return !compactCollection() }, func() {
 			if len(d.page.Tracks) > 0 && len(d.page.Albums) > 0 {
-				a.browseTabs(&d.tab, func(i int) {
-					d.tab = i
-					bump(a.pageRev)
-				}, T("Songs"), T("Albums")).Key("tab").Style(style.Margin(0, 12, 10, 12), style.AlignSelf(style.Start))
+				ui.Box().Style(style.Margin(0, 12, 10, 12), style.AlignSelf(style.Start)).Children(tabs)
 			} else if len(d.page.Tracks) > 0 {
 				a.section(T("Songs")).Style(style.Margin(0, 12, 10, 12))
 			}
-		}
-		tab := d.tab
-		switch {
-		case len(d.page.Tracks) == 0:
-			tab = artistAlbums
-		case len(d.page.Albums) == 0:
-			tab = artistSongs
-		}
-		if tab == artistAlbums {
-			a.scrollPage(func() {
-				header()
-				a.albumGrid(d.page.Albums)
-				if len(d.page.Albums) == 0 {
-					a.empty(T("No albums"))
-				}
-				if rows := a.resourceSectionRows(d.page.Sections); len(rows) != 0 {
-					ui.Column().Key("artist-sections").Style(style.Margin(28, 0, 0, 0)).Children(func() {
-						for _, row := range rows {
-							row()
-						}
-					})
-				}
-			})
-			return
-		}
-		// 没有专辑时只显示歌曲列表，推荐仍需有可达的入口。
-		if len(d.page.Albums) == 0 {
-			a.trackRows(d.page.Tracks, true, header, a.resourceSectionRows(d.page.Sections)...)
-			return
-		}
-		a.trackRows(d.page.Tracks, true, header)
-	})
+		})
+	}
+	tab := d.tab
+	switch {
+	case len(d.page.Tracks) == 0:
+		tab = artistAlbums
+	case len(d.page.Albums) == 0:
+		tab = artistSongs
+	}
+	if tab == artistAlbums {
+		a.scrollPage(func() {
+			header()
+			a.albumGrid(d.page.Albums)
+			if len(d.page.Albums) == 0 {
+				a.empty(T("No albums"))
+			}
+			if rows := a.resourceSectionRows(d.page.Sections); len(rows) != 0 {
+				ui.Column().Key("artist-sections").Style(style.Margin(28, 0, 0, 0)).Children(func() {
+					for _, row := range rows {
+						row()
+					}
+				})
+			}
+		})
+		return
+	}
+	// 没有专辑时只显示歌曲列表，推荐仍需有可达的入口。
+	if len(d.page.Albums) == 0 {
+		a.trackRows(d.page.Tracks, true, header, a.resourceSectionRows(d.page.Sections)...)
+		return
+	}
+	a.trackRows(d.page.Tracks, true, header)
 }
 
 // scrollPage scrolls a page of cards and rows, inset as one of tracks is:
@@ -272,7 +278,9 @@ func (a *app) empty(msg string, actions ...emptyAction) {
 	})
 }
 
-func (a *app) artistHeader(d *artistData, split bool) {
+// artistHeader 是歌手页的视觉区：方头像、名字、资料、简介和操作行。
+// 头像按方框裁切不拉伸；没有图时由 coverFillWith 画类别图标占位。
+func (a *app) artistHeader(d *artistData, tabs func()) {
 	p := a.pal
 	ar := &d.page.Artist
 	songs := d.page.Tracks
@@ -288,14 +296,37 @@ func (a *app) artistHeader(d *artistData, split bool) {
 			meta = append(meta, Tf("%d albums", n))
 		}
 		if len(meta) > 0 {
-			ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(13), style.TextColor(p.muted))
+			ui.Text(strings.Join(meta, " · ")).Style(a.collectionMetaStyle())
 		}
 	}
 	actions := func() {
+		// 窄窗只留播放键，星图和关注进同一行的图标位；宽窗照常给出文字按钮。
+		if compactCollection() {
+			if len(songs) > 0 {
+				// 播放键默认撑满父容器；这里给它确定宽度，和其余图标排在同一行。
+				ui.Box().Style(style.Width(132), style.NoShrink(true)).Children(func() { a.playButtons(songs) })
+			}
+			if ar.ID != "" || ar.Name != "" {
+				iconButton(iconCollab, 16, p.muted, T("Collaborations")).Key("collaborations").OnClick(func() {
+					a.openCollaborations(lib, *ar, nil)
+				})
+			}
+			if a.can("followArtist") {
+				icon, label := iconPlus, T("Follow")
+				if ar.Following {
+					icon, label = iconCheck, T("Following")
+				}
+				iconButton(icon, 16, p.muted, label).Key("follow").OnClick(func() {
+					a.toggleFollow(lib, d)
+				})
+			}
+			return
+		}
 		if len(songs) > 0 {
 			a.playButtons(songs)
 		}
 		if ar.ID != "" || ar.Name != "" {
+			// 星图入口只留这一处，概览里不再重复。
 			a.collectionAction(iconCollab, T("Collaborations")).OnClick(func() {
 				a.openCollaborations(lib, *ar, nil)
 			})
@@ -310,28 +341,57 @@ func (a *app) artistHeader(d *artistData, split bool) {
 			})
 		}
 	}
-	kind := lib.name() + " · " + T("Artist")
-	if split {
-		a.detailPanel(ar.ImageURL, kind, ar.Name, info, actions)
-		return
+	// 窄窗收紧头像和留白，列表里至少五首完整曲目可见。
+	size := func() float32 {
+		if compactCollection() {
+			return 64
+		}
+		return collectionArtSize()
 	}
-	size := collectionArtSize
-	ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Margin(0, 12, 12, 12)).Children(func() {
-		ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(999), a.coverShadow(ar.ImageURL)).Children(func() {
-			a.coverFillWith(ar.ImageURL, 600, 999, iconUser)
-		})
-		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
-			ui.Text(kind).Style(style.FontSize(12), style.TextColor(p.muted), style.FontWeight(600), style.SingleLine(true))
-			ui.Text(ar.Name).Style(style.Font(titleFont), style.FontSize(func() float32 { return min(30, max(26, size()*.21+5)) }), style.FontWeight(600), style.LetterSpacing(-0.6), style.SingleLine(true)).TooltipTruncated()
-			info()
-			ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(6), style.MarginTop(4)).Children(actions)
+	ui.Box().Key("artist-hero").Style(style.Margin(0, 12, 12, 12), style.Radius(12), style.Overflow(style.Clip)).Children(func() {
+		a.collectionWash(ar.ImageURL, 12, 270)
+		ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Padding(func() style.Edges {
+			if compactCollection() {
+				return style.Pad(8)
+			}
+			return style.Pad(12)
+		})).Children(func() {
+			ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(10), a.coverShadow(ar.ImageURL)).Children(func() {
+				a.coverFillWith(ar.ImageURL, 600, 10, iconUser)
+			})
+			title := func() {
+				ui.Text(ar.Name).Style(collectionTitleStyle(min(30, max(26, size()*.21+5))), style.SingleLine(true)).TooltipTruncated()
+			}
+			// 跨过窄窗断点时整栏重建：窄窗把名字、操作和歌曲/专辑切换压进两行，列表里留出五首完整曲目。
+			ui.DynamicOn(compactCollection, func(compact bool) {
+				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
+					if compact {
+						ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+							ui.Box().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(title)
+							ui.Row().Style(style.NoShrink(true), style.Gap(2), style.Align(style.Center)).Children(actions)
+						})
+						ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+							ui.Box().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(info)
+							ui.Box().Style(style.NoShrink(true)).Children(tabs)
+						})
+						return
+					}
+					ui.Text(lib.name() + " · " + T("Artist")).Style(a.collectionKindStyle())
+					title()
+					info()
+					if bio := artistBio(d); bio != "" {
+						ui.Text(bio).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2)).TooltipTruncated()
+					}
+					collectionActionRow(actions)
+				})
+			})
 		})
 	})
 }
 
 func (a *app) artistHeaderSkeleton(s shimmer) {
 	ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Padding(12, 16), style.When(compactCollection, style.PaddingY(6))).Children(func() {
-		s.bone(999).Style(style.Width(collectionArtSize), style.Height(collectionArtSize))
+		s.bone(10).Style(style.Width(collectionArtSize), style.Height(collectionArtSize))
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(4)).Children(func() {
 			s.text(12, 1.3).Style(style.Width(24))
 			s.text(30, 1.2).Style(style.Width(style.Percent(32)))
