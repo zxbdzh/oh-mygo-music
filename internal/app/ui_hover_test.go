@@ -326,3 +326,118 @@ func TestDialogHintStaysBesideItsRow(t *testing.T) {
 	}
 	saveHoverFrame(t, tt, "hover-playlist-row")
 }
+
+// 音源菜单里换行提示不卡在菜单上，平台账号信息不同时卡片顶部也不跳。
+func TestSourceMenuHintSwitchesWithoutBlanks(t *testing.T) {
+	a := newTestApp()
+	_, lib := addOther(a)
+	lib.account = &music.Account{ID: "listener", Name: "Listener"}
+	lib.health.accountAt = time.Date(2026, 12, 30, 15, 30, 0, 0, time.Local)
+	lib.health.last.at = lib.health.accountAt
+	tr := framesTracks(a)[0]
+	tr.Source = lib.id
+	lib.recent = []music.Track{tr}
+	a.recentAt = map[trackKey]time.Time{{lib.id, tr.ID}: lib.health.accountAt}
+
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	if err := tt.Click(T("Switch Music Source")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	first, second := find(t, tt, a.name()), find(t, tt, lib.name())
+	tt.MoveTo(first.Center())
+	settled(tt)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("悬停第一行没有提示")
+	}
+	outside := ui.Point{X: 850, Y: 550}
+	tt.MoveTo(outside)
+	settled(tt)
+	firstBox := a.previewFlow.box
+
+	// 重入第一行后直接切到第二行，确认相邻卡片在换内容时顶部位置不变。
+	tt.MoveTo(first.Center())
+	settled(tt)
+	tt.MoveTo(second.Center())
+	for range 12 {
+		if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+			t.Fatal("换行时提示整块消失了")
+		}
+		// 落位前不能先画在菜单上：行内文字右侧的空白处应仍是菜单底色。
+		if p := tt.Image().RGBAAt(int(first.X+first.W+20), int(first.Y+first.H/2)); p.R < 90 && p.G < 90 && p.B < 90 {
+			t.Fatal("提示在落位前压在了菜单上")
+		}
+		tt.Advance(16 * time.Millisecond)
+	}
+	settled(tt)
+	saveHoverFrame(t, tt, "hover-source-row-height")
+	tt.MoveTo(outside)
+	settled(tt)
+	secondBox := a.previewFlow.box
+	if firstBox.H == secondBox.H {
+		t.Fatalf("测试没有覆盖不同高度：first=%v second=%v", firstBox, secondBox)
+	}
+	if abs32(firstBox.Y-secondBox.Y) > 1 {
+		t.Fatalf("内容高度变化移动了卡片顶部：first=%v second=%v", firstBox, secondBox)
+	}
+	saveHoverFrame(t, tt, "hover-source-row")
+}
+
+// 快速移向无关目标时详情仍要保持隐藏：只有紧邻的目标之间才直接换内容。
+func TestHintStaysSuppressedForUnrelatedTarget(t *testing.T) {
+	a, tracks := extraHintPlayer(t)
+	a.route = route{page: pageHome, src: a.id}
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	next := barButtonBounds(t, tt, T("Next")).Center()
+	captureHint(t, tt, next, "unrelated-before")
+	tt.MoveTo(ui.Point{X: next.X - 12, Y: next.Y})
+	// MoveTo 自带一帧（16ms），两次移动之间不再额外推进时钟。
+	tt.MoveTo(barButtonBounds(t, tt, T("Queue")).Center())
+	tt.Frame()
+	if !a.intent.busy.Peek() || tt.HasText(tracks[2].Name) {
+		t.Fatalf("fast move to an unrelated target drew its details: busy=%v", a.intent.busy.Peek())
+	}
+	settled(tt)
+	if a.intent.busy.Peek() || !tt.HasText(tracks[2].Name) {
+		t.Fatal("stayed hidden after resting")
+	}
+}
+
+// 紧邻切换的豁免只在切换窗口内有效：停稳后在同一锚点上快速移动，这张提示仍要整块收起。
+func TestNeighbourHintExemptionExpires(t *testing.T) {
+	a, _ := extraHintPlayer(t)
+	a.route = route{page: pageHome, src: a.id}
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	previous, play := barButtonBounds(t, tt, T("Previous")), barButtonBounds(t, tt, T("Play/Pause"))
+	if gap := play.X - (previous.X + previous.W); gap < 0 || gap > hintNeighbourGap {
+		t.Fatalf("测试没有覆盖紧邻按钮：gap=%v", gap)
+	}
+	tt.MoveTo(previous.Center())
+	settled(tt)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("悬停上一首没有提示")
+	}
+	tt.MoveTo(play.Center())
+	settled(tt)
+	if !tt.HasText("Space") {
+		t.Fatal("切到紧邻的播放键没有显示按键提示")
+	}
+	// 指针留在播放键上快速移动：豁免已经过期，提示必须收起。
+	tt.MoveTo(ui.Point{X: play.Center().X - 12, Y: play.Center().Y})
+	// MoveTo 自带一帧（16ms），两次移动之间不再额外推进时钟。
+	tt.MoveTo(play.Center())
+	tt.Frame()
+	if !a.intent.busy.Peek() {
+		t.Fatal("快速移动没有触发抑制")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok || tt.HasText("Space") {
+		t.Fatal("豁免过期后提示仍没有收起")
+	}
+	settled(tt)
+	if a.intent.busy.Peek() || !tt.HasText("Space") {
+		t.Fatal("停稳后没有恢复提示")
+	}
+}

@@ -11,12 +11,50 @@ import (
 const hintDelay = 280 * time.Millisecond
 
 // 固定深色读数面，浅色曲库切进深色播放页时不闪白。只淡入，换目标时旧提示立即让位。
-func hintSurface(radius float32) s.Attr {
+func hintLook(radius float32) s.Attr {
 	pop := popoverColors(true)
 	return s.Of(s.Background(pop.fill), s.TextColor(darkPalette.text), s.Radius(radius),
 		s.BorderWidth(1), s.BorderColor(pop.edge),
-		s.Shadow(s.BoxShadow{Y: 2, Blur: 8, Spread: -2, Color: s.RGBA(0, 0, 0, 0.18)}),
-		s.Enter(s.Opacity(0)), ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 90 * time.Millisecond}}))
+		s.Shadow(s.BoxShadow{Y: 2, Blur: 8, Spread: -2, Color: s.RGBA(0, 0, 0, 0.18)}))
+}
+
+// 只淡入，换目标时旧提示立即让位。
+func hintFade() s.Attr {
+	return s.Of(s.Enter(s.Opacity(0)), ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 90 * time.Millisecond}}))
+}
+
+func hintSurface(radius float32) s.Attr {
+	return s.Of(hintLook(radius), hintFade())
+}
+
+// 上一块预览收起后这么久之内，紧邻目标之间直接换内容。
+const hintSwitchWindow = 210 * time.Millisecond
+
+// 紧邻指两块命中区的间距不超过一个控件的缝隙：菜单行和工具栏按钮实测 1–10px，隔一行就在 30px 以上。
+const hintNeighbourGap = 24
+
+func hintNeighbours(was, now ui.Rect) bool {
+	if was.W <= 0 || was.H <= 0 || now.W <= 0 || now.H <= 0 {
+		return false
+	}
+	gap := max(max(was.X-(now.X+now.W), now.X-(was.X+was.W)), max(was.Y-(now.Y+now.H), now.Y-(was.Y+was.H)))
+	return gap <= hintNeighbourGap
+}
+
+// 上一块预览是否刚收起、且新目标紧邻它：两者之间直接换内容，不重播入场动效。
+// 快速移向无关目标不算，仍按移动速度抑制，避免扫过时触发补查或卡片渲染。
+func (a *app) hintJustClosed(c *ui.Context) bool {
+	closed := a.previewFlow.closed
+	return c == a.winCtx && !closed.IsZero() && !c.Now().Before(closed) && c.Now().Sub(closed) < hintSwitchWindow &&
+		hintNeighbours(a.previewFlow.anchor, a.hintAnchor)
+}
+
+// hintSwitchLeft 是紧邻豁免还剩多久；不是紧邻切换时为 0。
+func (a *app) hintSwitchLeft(c *ui.Context) time.Duration {
+	if !a.hintJustClosed(c) {
+		return 0
+	}
+	return hintSwitchWindow - c.Now().Sub(a.previewFlow.closed)
 }
 
 // 只显示当前窗口确实可用的命令，动态注册失败的全局组合键不作提示。
@@ -41,6 +79,7 @@ func (a *app) registeredHint(action shortcutAction) string {
 // 只留上一次的窗口坐标，不跨重建持有控件。两个窗口不共用动效。
 type hintFlow struct {
 	box    ui.Rect
+	anchor ui.Rect
 	closed time.Time
 }
 
@@ -54,9 +93,20 @@ func (a *app) animateHint(panel ui.Element, beside ...ui.Element) {
 	var shown ui.Rect
 	pose := ui.NewSignal(s.Transform{})
 	panel.Style(ui.LivePose(pose.Get))
+	// 首帧先按 MyGo 的原生位置（以锚点居中、夹进窗口）画，会压在菜单上闪一下；落位后再显示。
+	var placed *ui.Signal[bool]
+	if len(beside) > 0 {
+		placed = ui.NewSignal(false)
+		panel.Style(ui.LiveOpacity(func() float32 {
+			if placed.Get() {
+				return 1
+			}
+			return 0
+		}))
+	}
 	ui.OnCleanup(func() {
 		if shown.W > 0 {
-			a.previewFlow = hintFlow{shown, c.Now()}
+			a.previewFlow = hintFlow{box: shown, anchor: a.hintAnchor, closed: c.Now()}
 		}
 	})
 	// 只在短距离连续移入时滑动。远距离跳转、跨栏和精简动效都直接落位。
@@ -75,8 +125,13 @@ func (a *app) animateHint(panel ui.Element, beside ...ui.Element) {
 			} else if b.X >= r.W+28 {
 				target.X = b.X - r.W - 24
 			}
+			// 内容多少只改变卡片向下展开的部分，顶部固定贴着菜单，避免高度变化带着整卡上下跳。
+			target.Y = min(max(b.Y, 4), max(4, size.Height-r.H-4))
 		}
 		dx, dy := from.box.Center().X-target.Center().X, from.box.Center().Y-target.Center().Y
+		if len(beside) > 0 {
+			dy = from.box.Y - target.Y
+		}
 		k := float32(0)
 		if !c.Preferences().ReduceMotion && !from.closed.IsZero() && begin.Sub(from.closed) >= 0 && begin.Sub(from.closed) < 210*time.Millisecond && abs32(dx) <= 210 && abs32(dy) <= 110 {
 			k = 1 - clamp01(float32(f.Now.Sub(begin))/float32(145*time.Millisecond))
@@ -87,6 +142,9 @@ func (a *app) animateHint(panel ui.Element, beside ...ui.Element) {
 		y := min(max(target.Y+dy*k, 4), max(4, size.Height-r.H-4))
 		shown = ui.Rect{X: x, Y: y, W: r.W, H: r.H}
 		pose.Set(s.Transform{X: x - r.X, Y: y - r.Y, Scale: scale})
+		if placed != nil {
+			placed.Set(true)
+		}
 		// 展开期间 LayoutBounds 仍是插值尺寸，记到动画结束才能作为下一块的起点。
 		return k > 0 || !c.Preferences().ReduceMotion && f.Now.Sub(begin) < 180*time.Millisecond
 	})
@@ -95,7 +153,7 @@ func (a *app) animateHint(panel ui.Element, beside ...ui.Element) {
 // 初次停留先显示动作名。已在同一工具栏上连续查看时，直接切换到完整内容。
 func (a *app) revealHint(panel ui.Element, label string, detail func(ui.Element)) {
 	c := ui.Current()
-	if a.settings.HintDensity == "rich" || c == a.winCtx && !a.previewFlow.closed.IsZero() && !c.Now().Before(a.previewFlow.closed) && c.Now().Sub(a.previewFlow.closed) < 210*time.Millisecond {
+	if a.settings.HintDensity == "rich" || a.hintJustClosed(c) {
 		detail(panel)
 		return
 	}
@@ -143,10 +201,16 @@ func hintVideoHeight(base float32) func() float32 {
 		return (width() - 2*padding) * 9 / 16
 	}
 }
+
 // 富提示也走 TooltipBase 的无输入图层，避免与普通提示重叠或抢走滚轮。
 func (a *app) previewPanel(panel ui.Element, beside ...ui.Element) {
 	a.npDarkGlass(panel)
-	panel.Style(hintSurface(12), s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(8), s.Padding(12),
+	// 旧卡已经让位，再从透明淡入会留下一两帧空白，看起来就是一闪。
+	look := hintLook(12)
+	if !a.hintJustClosed(ui.Current()) {
+		look = s.Of(look, hintFade())
+	}
+	panel.Style(look, s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(8), s.Padding(12),
 		s.When(func() bool { return hintRows() == 2 }, s.Padding(9), s.Gap(5)))
 	a.animateHint(panel, beside...)
 }
