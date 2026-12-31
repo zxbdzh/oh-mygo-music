@@ -126,7 +126,6 @@ func (a *app) coverShadow(url string) style.Attr {
 	})
 }
 
-
 // 歌单左栏：封面和标题连成一块局部取色，文字和按钮仍在主题色上；整栏不加卡片底。
 // 取色从封面背后向外柔和散开并收尽，文字不贴着任何矩形色块。
 func (a *app) playlistPanel(url, kind, title string, info, actions func()) {
@@ -135,7 +134,7 @@ func (a *app) playlistPanel(url, kind, title string, info, actions func()) {
 	size := ui.Current().Size()
 	width := detailPanelWidth
 	height := func() float32 { return size.Get().Height - top - bottom - 2*pageGap }
-	cover := func() float32 { return min(width(), max(96, height()-240)) }
+	cover := func() float32 { return min(width(), max(96, height()-264)) }
 	// 栏越宽标题越大，封面上限 208 时字号落在 22–30 之间。
 	font := func() float32 { return min(30, max(22, width()*.11+6)) }
 	ui.Column().Style(style.Width(width), style.MaxHeight(height), style.AlignSelf(style.Start), style.NoShrink(true),
@@ -158,9 +157,9 @@ func (a *app) playlistPanel(url, kind, title string, info, actions func()) {
 					}
 					art.Children(func() { a.coverFillWith(url, 600, 10, iconNote) })
 				})
-				ui.Text(kind).Style(a.collectionKindStyle(), style.Margin(18, 0, 6, 0)).TooltipTruncated()
+				ui.Text(kind).Style(a.collectionKindStyle(), style.Margin(14, 0, 5, 0)).TooltipTruncated()
 				ui.Text(title).Style(collectionTitleStyleDyn(font), style.LineHeight(1.2), style.MaxLines(2)).TooltipTruncated()
-				ui.Column().Style(style.MarginTop(10), style.Gap(6), style.FontSize(13)).Children(info)
+				ui.Column().Style(style.MarginTop(8), style.Gap(4), style.FontSize(13)).Children(info)
 			})
 		})
 		collectionPanelActionRow(actions)
