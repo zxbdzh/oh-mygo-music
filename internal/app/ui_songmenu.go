@@ -71,8 +71,12 @@ func (a *app) queueSong(tr *music.Track, next bool) {
 		track.Source = a.trackLib(tr).id
 	}
 	if next {
+		// 没有当前曲时 PlayNext 会直接开播，不能再提示等待下一首。
+		hadCurrent := a.pl.Current() != nil
 		a.pl.PlayNext(track)
-		a.queueNotice(T("Playing next"))
+		if hadCurrent {
+			a.queueNotice(T("Playing next"))
+		}
 	} else {
 		a.pl.EnqueueAll([]music.Track{track})
 		a.queueNotice(T("Added to the queue"))
