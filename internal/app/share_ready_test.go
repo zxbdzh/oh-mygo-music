@@ -13,7 +13,7 @@ import (
 func TestShareOnlineImageRequiresLink(t *testing.T) {
 	a, tt, posted, _ := onlineCardOutputApp(t)
 	d := a.sharing
-	until(t, posted, func() bool { tt.Frame(); return len(d.png) > 0 })
+	untilShare(t, tt, posted, d, "first image", func() bool { return len(d.png) > 0 })
 	for _, label := range []string{"Copy Image", "Save PNG"} {
 		if button, ok := tt.AccessNamed(label); !ok || !button.Disabled {
 			t.Errorf("%s available without a listening link", label)
@@ -36,7 +36,7 @@ func TestShareRecoversTransientVerification(t *testing.T) {
 		return false
 	})
 	d := a.sharing
-	until(t, posted, func() bool { tt.Frame(); return len(d.png) > 0 })
+	untilShare(t, tt, posted, d, "first image", func() bool { return len(d.png) > 0 })
 	clickShare(t, tt, "Create Listen Link")
 	awaitShareSucceeded(t, a, tt, posted)
 	prev := copyImage
@@ -101,7 +101,7 @@ func TestShareTransientCreateAndPoll(t *testing.T) {
 		return true
 	})
 	d := a.sharing
-	until(t, posted, func() bool { tt.Frame(); return len(d.png) > 0 })
+	untilShare(t, tt, posted, d, "first image", func() bool { return len(d.png) > 0 })
 	clickShare(t, tt, "Create Listen Link")
 	until(t, posted, func() bool { tt.Frame(); return !d.onlinePublishing && !d.rendering })
 	if !a.shareImageReady(d) || creates.Load() != 2 || polls.Load() != 2 || uploads.Load() != 0 {

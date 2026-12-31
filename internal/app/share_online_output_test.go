@@ -38,7 +38,7 @@ func TestOnlineShareKeepCanceledSubmission(t *testing.T) {
 		return false
 	})
 	first := a.sharing
-	until(t, posted, func() bool { tt.Frame(); return len(first.png) > 0 })
+	untilShare(t, tt, posted, first, "first image", func() bool { return len(first.png) > 0 })
 	a.publishOnlineShare(first)
 	task := first.backgroundTask
 	task.cancel()
@@ -58,7 +58,7 @@ func TestOnlineShareKeepCanceledSubmission(t *testing.T) {
 func TestOnlineShareDisconnectedSource(t *testing.T) {
 	a, tt, posted, uploads := onlineCardOutputApp(t)
 	d := a.sharing
-	until(t, posted, func() bool { tt.Frame(); return len(d.png) > 0 })
+	untilShare(t, tt, posted, d, "first image", func() bool { return len(d.png) > 0 })
 	d.track.Source = "disconnected"
 	var requested atomic.Bool
 	fake(a).stream = func(string, string) (*music.Stream, error) {
@@ -86,7 +86,7 @@ func TestOnlineShareFailedUpdateKeepsPriorLink(t *testing.T) {
 		return false
 	})
 	first := a.sharing
-	until(t, posted, func() bool { tt.Frame(); return len(first.png) > 0 })
+	untilShare(t, tt, posted, first, "first image", func() bool { return len(first.png) > 0 })
 	a.publishOnlineShare(first)
 	awaitShareSucceeded(t, a, tt, posted)
 	first.backgroundTask.open()
@@ -120,7 +120,7 @@ func TestOnlineShareRetryExpiredKey(t *testing.T) {
 		return false
 	})
 	d := a.sharing
-	until(t, posted, func() bool { tt.Frame(); return len(d.png) > 0 })
+	untilShare(t, tt, posted, d, "first image", func() bool { return len(d.png) > 0 })
 	a.publishOnlineShare(d)
 	awaitShareFailed(t, a, tt, posted)
 	card := d.cardSnapshot
@@ -142,7 +142,7 @@ func TestOnlineShareEditorDeliveryRetry(t *testing.T) {
 		return false
 	})
 	first := a.sharing
-	until(t, posted, func() bool { tt.Frame(); return len(first.png) > 0 })
+	untilShare(t, tt, posted, first, "first image", func() bool { return len(first.png) > 0 })
 	first.edits.message = "Submitted"
 	a.publishOnlineShare(first)
 	awaitShareSucceeded(t, a, tt, posted)
@@ -151,7 +151,7 @@ func TestOnlineShareEditorDeliveryRetry(t *testing.T) {
 	editor := a.sharing
 	editor.edits.message = "Editing"
 	a.requestShareRender()
-	until(t, posted, func() bool { tt.Frame(); return len(editor.png) > 0 })
+	untilShare(t, tt, posted, editor, "first image", func() bool { return len(editor.png) > 0 })
 	failed.Store(true)
 	clickShare(t, tt, "Copy Image")
 	awaitShareFailed(t, a, tt, posted)
@@ -173,7 +173,7 @@ func TestOnlineCardReusesShareAfterReopening(t *testing.T) {
 	var copied string
 	copyText = func(text string) error { copied = text; return nil }
 	defer func() { copyText = previous }()
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	track := a.sharing.track
 	if err := tester.Click("Copy Listen Link"); err != nil {
 		t.Fatal(err)
@@ -185,7 +185,7 @@ func TestOnlineCardReusesShareAfterReopening(t *testing.T) {
 	until(t, posted, func() bool { tester.Frame(); return copied != "" })
 	first := copied
 	a.openShare(track)
-	until(t, posted, func() bool { tester.Frame(); return a.sharing != nil && len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return a.sharing != nil && len(a.sharing.png) > 0 })
 	delete(a.library.caps, "stream")
 	fake(a).stream = func(string, string) (*music.Stream, error) {
 		return nil, errors.New("reuse must not need the original audio")
@@ -218,7 +218,7 @@ func TestOnlineCardReplacesExpiredOrRevokedLink(t *testing.T) {
 	var copied string
 	copyText = func(text string) error { copied = text; return nil }
 	defer func() { copyText = previous }()
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Copy Listen Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestOnlineCardReuseFailureRestoresControlsWithoutCopyingStaleLink(t *testin
 	var copied string
 	copyText = func(text string) error { copied = text; return nil }
 	defer func() { copyText = previous }()
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Copy Listen Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestCopyShareCardPublishesAndEncodesListeningLink(t *testing.T) {
 	previous := copyImage
 	copyImage = func(data []byte) error { copied <- data; return nil }
 	defer func() { copyImage = previous }()
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +327,7 @@ func TestOnlineCardCopyRetriesAfterAudioFailure(t *testing.T) {
 	defer func() { copyImage = previous }()
 	stream := fake(a).stream
 	fake(a).stream = func(string, string) (*music.Stream, error) { return nil, errors.New("audio unavailable") }
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +376,7 @@ func TestOnlineCardRunsInBackgroundUntilExplicitCopy(t *testing.T) {
 		a.shareDialog()
 		a.backgroundTasksLayer()
 	}, 1200, 850)
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -433,7 +433,7 @@ func TestOnlineCardLookupLeavesUnderlyingActionsAvailable(t *testing.T) {
 		a.shareDialog()
 		a.backgroundTasksLayer()
 	}, 1200, 850)
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Copy Listen Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -467,7 +467,7 @@ func TestCopyListenLinkAndSaveCardReusePublishedShare(t *testing.T) {
 	oldDialog := saveCardAs
 	saveCardAs = func(*app, string, string) (string, error) { return path, nil }
 	defer func() { saveCardAs = oldDialog }()
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if uploads.Load() != 0 {
 		t.Fatal("opening the share dialog uploaded audio without an action")
 	}
@@ -507,9 +507,9 @@ func TestCardLinkTargetAndChangedSelectionKeepCorrectQRCode(t *testing.T) {
 	previous := copyImage
 	copyImage = func(data []byte) error { copied <- data; return nil }
 	defer func() { copyImage = previous }()
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	chooseShareMenuItem(t, tester, "Card Link", "Original Song Page")
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Copy Image"); err != nil {
 		t.Fatal(err)
 	}
@@ -519,7 +519,7 @@ func TestCardLinkTargetAndChangedSelectionKeepCorrectQRCode(t *testing.T) {
 		t.Fatal("original-song card uploaded audio")
 	}
 	chooseShareMenuItem(t, tester, "Card Link", "Online Listening Link")
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +531,7 @@ func TestCardLinkTargetAndChangedSelectionKeepCorrectQRCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	chooseShareMenuItem(t, tester, "Audio Quality", "Lossless")
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 && !a.sharing.rendering })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 && !a.sharing.rendering })
 	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -551,14 +551,14 @@ func TestCopyImageWithReadyOnlineLinkCopiesWithoutNewTask(t *testing.T) {
 	previous := copyImage
 	copyImage = func(data []byte) error { copied <- data; return nil }
 	defer func() { copyImage = previous }()
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
 	awaitShareSucceeded(t, a, tester, posted)
 	tasks := len(a.backgroundTasks)
 	a.openShare(a.sharing.track)
-	until(t, posted, func() bool { tester.Frame(); return ensureSignal(&a.sharing.open).Peek() && len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return ensureSignal(&a.sharing.open).Peek() && len(a.sharing.png) > 0 })
 	if err := tester.Click("Copy Image"); err != nil {
 		t.Fatal(err)
 	}
@@ -614,7 +614,7 @@ func TestRevokedTaskCopyFailsThenEditorRepublishes(t *testing.T) {
 	previous := copyText
 	copyText = func(text string) error { copied = text; return nil }
 	defer func() { copyText = previous }()
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -628,7 +628,7 @@ func TestRevokedTaskCopyFailsThenEditorRepublishes(t *testing.T) {
 		t.Fatal("revoked task copied a link or left its editor open")
 	}
 	a.openShare(a.sharing.track)
-	until(t, posted, func() bool { tester.Frame(); return ensureSignal(&a.sharing.open).Peek() && len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return ensureSignal(&a.sharing.open).Peek() && len(a.sharing.png) > 0 })
 	if err := tester.Click("Copy Listen Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -657,7 +657,7 @@ func TestBackgroundShareResultRechecksRevocationBeforeCopy(t *testing.T) {
 	copied := false
 	copyText = func(string) error { copied = true; return nil }
 	defer func() { copyText = previous }()
-	until(t, posted, func() bool { tester.Frame(); return len(a.sharing.png) > 0 })
+	untilShare(t, tester, posted, a.sharing, "first image", func() bool { return len(a.sharing.png) > 0 })
 	if err := tester.Click("Create Listen Link"); err != nil {
 		t.Fatal(err)
 	}
@@ -881,7 +881,7 @@ func TestShareOnlineCardLinkFrame(t *testing.T) {
 		tester := ui.NewTesterWith(func() { context := ui.Current(); a.pal = paletteFor(context.Theme()); a.shareDialog() }, float32(size.width), float32(size.height), ui.TesterOptions{Dark: size.dark})
 		tester.Frame()
 		a.requestShareRender()
-		until(t, posted, func() bool { tester.Frame(); return a.sharing.preview != nil })
+		untilShare(t, tester, posted, a.sharing, "preview", func() bool { return a.sharing.preview != nil })
 		settled(tester)
 		saveFrame(t, directory, size.name, tester.Image())
 		a.sharing.onlinePublishing = true
