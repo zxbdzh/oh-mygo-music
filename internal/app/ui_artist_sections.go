@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -112,7 +113,8 @@ func (a *app) artistPartner(p artistPartner) {
 		ui.Box().Style(style.Width(40), style.Height(40), style.NoShrink(true), style.Radius(999)).Children(func() {
 			a.coverFillWith(ar.ImageURL, 160, 999, iconUser)
 		})
-		ui.Column().Style(style.Gap(1)).Children(func() {
+		ui.Column().Style(style.Width(96), style.Gap(1)).Children(func() {
+			// 名字和数量各限一行并截断，长名不把这一行撑宽。
 			ui.Text(ar.Name).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true)).TooltipTruncated()
 			ui.Text(i18n.Songs(p.works)).Style(style.FontSize(12), style.TextColor(a.pal.muted), style.SingleLine(true))
 		})
@@ -156,20 +158,19 @@ func (a *app) artistShowcaseRows(d *artistData) {
 	hot := d.page.HotTracks
 	latest, newest := artistLatestAlbum(d.page.Albums)
 	partners := artistPartners(d, a.route.src)
-	if len(hot) == 0 && !newest && len(partners) == 0 {
+	if len(hot) == 0 && len(partners) == 0 {
 		return
 	}
 	ui.Column().Key("artist-showcase").Style(style.Margin(0, 12, 4, 12), style.Gap(12)).Children(func() {
-		if len(hot) > 0 || newest {
+		// 没有热门曲时最新发行不单独占一整排，回到完整列表里看。
+		if len(hot) > 0 {
 			ui.Row().Style(style.Gap(24), style.Align(style.Start)).Children(func() {
-				if len(hot) > 0 {
-					ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
-						a.section(T("Top songs")).Style(style.Margin(0, 0, 6, 0))
-						for i := range min(5, len(hot)) {
-							a.artistHotRow(hot, i)
-						}
-					})
-				}
+				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
+					a.section(T("Top songs")).Style(style.Margin(0, 0, 6, 0))
+					for i := range min(5, len(hot)) {
+						a.artistHotRow(d, hot, i)
+					}
+				})
 				if newest {
 					ui.Column().Style(style.Width(196), style.NoShrink(true)).Children(func() {
 						a.section(T("Newest") + " · " + T("Albums")).Style(style.Margin(0, 0, 6, 0))
@@ -179,8 +180,10 @@ func (a *app) artistShowcaseRows(d *artistData) {
 			})
 		}
 		if len(partners) > 0 {
-			ui.Row().Style(style.Gap(18), style.Align(style.Center)).Children(func() {
-				for i := range min(4, len(partners)) {
+			ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
+				// 合作人一行只作展示，星图入口在页头。
+				ui.Text(T("Collaborations")).Style(a.collectionKindStyle(), style.NoShrink(true))
+				for i := range min(3, len(partners)) {
 					a.artistPartner(partners[i])
 				}
 			})
@@ -189,15 +192,24 @@ func (a *app) artistShowcaseRows(d *artistData) {
 }
 
 // artistHotRow 是热门曲预览的一行：点行从热门列表播放，右键菜单与完整列表一致。
-func (a *app) artistHotRow(hot []music.Track, i int) {
+func (a *app) artistHotRow(d *artistData, hot []music.Track, i int) {
 	p := a.pal
 	tr := &hot[i]
-	row := ui.ButtonBase().Key("artist-hot-"+tr.ID).Label(tr.Name).ContextMenu(a.songItems(tr, "")).
+	row := ui.ButtonBase().Key("artist-hot-"+tr.ID+"-"+strconv.Itoa(i)).Label(tr.Name).ContextMenu(a.songItems(tr, "")).
 		Style(style.Height(44), style.Gap(10), style.Padding(0, 8), style.Radius(6), style.Align(style.Center),
 			style.Hover(style.Background(p.hover)))
+	row.Disabled(tr.Unavailable)
 	row.OnClick(func() {
-		if !tr.Unavailable {
-			a.playTrackFrom(a.playSourceName(), hot, i)
+		// 队列仍是热门列表，来源位置记这首在页面曲目里的下标，找不到就指回页头。
+		a.playTrackFrom(a.playSourceName(), hot, i)
+		if a.playSource != nil {
+			a.playSource.row = -1
+			for j := range d.page.Tracks {
+				if sameTrack(&d.page.Tracks[j], tr) {
+					a.playSource.row = j
+					break
+				}
+			}
 		}
 	})
 	row.Children(func() {
