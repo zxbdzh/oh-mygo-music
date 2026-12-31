@@ -326,3 +326,33 @@ func TestDialogHintStaysBesideItsRow(t *testing.T) {
 	}
 	saveHoverFrame(t, tt, "hover-playlist-row")
 }
+
+// 音源菜单里换一行，提示不能先压在菜单上再跳开，也不能整块消失一两帧。
+func TestSourceMenuHintSwitchesWithoutBlanks(t *testing.T) {
+	a := newTestApp()
+	_, other := addOther(a)
+	tt := ui.NewTester(a.view, 880, 580)
+	settled(tt)
+	if err := tt.Click(T("Switch Music Source")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	first, second := find(t, tt, a.name()), find(t, tt, other.name())
+	tt.MoveTo(first.Center())
+	settled(tt)
+	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		t.Fatal("悬停第一行没有提示")
+	}
+	tt.MoveTo(second.Center())
+	for range 12 {
+		if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+			t.Fatal("换行时提示整块消失了")
+		}
+		// 落位前不能先画在菜单上：行内文字右侧的空白处应仍是菜单底色。
+		if p := tt.Image().RGBAAt(int(first.X+first.W+20), int(first.Y+first.H/2)); p.R < 90 && p.G < 90 && p.B < 90 {
+			t.Fatal("提示在落位前压在了菜单上")
+		}
+		tt.Advance(16 * time.Millisecond)
+	}
+	saveHoverFrame(t, tt, "hover-source-row")
+}
