@@ -9,23 +9,39 @@
 #   tree      打印控件树；默认只在唯一可见主窗口时选中，可用 -Window 指定
 #   capture   手动跑一次 WGC 截图；不需要 socket、不需要窗口 ID，普通 Dev 也可用
 #   compare   同一轮里框架截图（socket）+ WGC 截图，输出两张 PNG
+#   inspect   常驻动作：不带私有内容的摘要（无需有歌）
+#   click     常驻动作：只点侧栏白名单里的只读导航 / 「更多页面」收展（-Label）
+#   back      常驻动作：顶部历史返回
+#   forward   常驻动作：顶部历史前进
+#   page-down 常驻动作：主列表向下滚一屏（-Pixels 正整数，超出一屏按一屏封顶）
+#   page-up   常驻动作：主列表向上滚一屏
+# 常驻动作的实现在 actions.ps1（纯函数库），这里只做入口与参数转发。
 #
 # 环境变量只在本次脚本进程（及 start 派生的子进程）里设置，不写用户/系统环境，
 # 不改全局 go.work，不碰共享缓存。
 [CmdletBinding()]
 param(
   [Parameter(Mandatory, Position = 0)]
-  [ValidateSet('prepare', 'start', 'serve', 'windows', 'tree', 'capture', 'compare')]
+  [ValidateSet('prepare', 'start', 'serve', 'windows', 'tree', 'capture', 'compare',
+    'inspect', 'click', 'back', 'forward', 'page-down', 'page-up')]
   [string]$Action,
   # tree / compare 可选：不给时只在「唯一可见窗口」时自动选中。
   [int]$Window = 0,
   # 工具产物目录：默认本用户 LocalAppData 私有目录，按项目根路径隔离（固定不变）。
   [string]$OutDir = '',
-  [string]$ShotRoot = 'F:/tmp/ego/shots/mygo-music/window-qa'
+  [string]$ShotRoot = 'F:/tmp/ego/shots/mygo-music/window-qa',
+  # click 必填：只接受白名单里的侧栏只读导航 / 「更多页面」收展。
+  [string]$Label = '',
+  # page-down / page-up 可选：缺省按可用高度的一屏；显式 0 或负数在发请求前拒绝。
+  [Nullable[int]]$Pixels = $null
 )
 
 $ErrorActionPreference = 'Stop'
 # 本脚本派生的每一棵进程树都固定 CGO_ENABLED=0：验收构建不依赖 cgo，行为可复现。
+# 脚本进程固定 UTF8：hc 在中文路径下按控制台默认编码（gb2312）输出会乱码，
+# 会让「是否已有 Dev」的判定读到错路径。
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$OutputEncoding = [Text.UTF8Encoding]::new($false)
 $env:CGO_ENABLED = '0'
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -332,5 +348,17 @@ switch ($Action) {
     Write-Host "qa: 框架截图 $fw（窗口 $($target.id)）"
     Write-Host "qa: WGC 截图  $wgc（Dev 可见主窗口）"
     Write-Host 'qa: 两张图是先后两次抓取，不是同一帧；内容不同属正常，判读时以各自窗口为准'
+  }
+
+  { $_ -in 'inspect', 'click', 'back', 'forward', 'page-down', 'page-up' } {
+    # actions.ps1 只是函数库：复用本脚本的 Invoke-App / Resolve-MainWindow / $MainTitle。
+    $lib = Join-Path $PSScriptRoot 'actions.ps1'
+    if (-not (Test-Path $lib)) { Fail "缺少 $lib" }
+    . $lib
+    try {
+      Invoke-QAAction -Action $Action -Label $Label -Pixels $Pixels -Window $Window
+    } catch {
+      Fail "动作 $Action 失败：$($_.Exception.Message)"
+    }
   }
 }
