@@ -238,6 +238,11 @@ func (a *app) syncPlayer() {
 	prevTrack := ps.track.Peek()
 	prevPos := ps.pos.Peek()
 	tr := pl.Current()
+	if d := a.autoSwitch; d != nil && !a.playbackSwitchCurrent(d) {
+		d.deadline.Stop()
+		a.autoSwitch = nil
+		bump(a.candidatesRev)
+	}
 	// 切歌时即使还没有歌词，也要结束上一首的手动阅读。
 	if !sameTrack(prevTrack, tr) {
 		if prevTrack != nil {
@@ -362,6 +367,7 @@ const (
 	pageLyricBook
 	pageLyricCenter
 	pageCollabs
+	pageAppFavorites
 )
 
 type route struct {
@@ -658,6 +664,7 @@ type app struct {
 	playbackDetailsSource  string
 	playbackDetailsFailure string
 	playbackSwitch         *playbackSwitchDialog
+	autoSwitch             *playbackSwitchDialog
 	alternatives           *alternativeState
 
 	radioStarting string // the radio asked for its first songs, or ""
@@ -1014,9 +1021,11 @@ func Run() error {
 			return a.betterLyricsOverrides.Get(a.betterLyricsSongKey(track))
 		}
 		a.pl.MatchLyrics = a.autoMatchLyrics
+		a.pl.LyricOffset = a.lyricOffset
 		a.pl.Quiet = func(fn func()) { mygo.RunOnMain(fn) }
 		a.pl.Source = a.sourceByID
 		a.pl.Failed = a.sourceFailed
+		a.pl.FindReplacement = a.findReplacement
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
 		a.pl.Transitions = func() player.TransitionSettings { return a.settings.playbackTransitions() }
@@ -1133,6 +1142,10 @@ func Run() error {
 		// or the tray's brings it back. A Linux desktop without a tray
 		// has neither, so there closing it quits.
 		a.win.OnClose(func(e *mygo.CloseEvent) {
+			if a.statsPage.qq != nil {
+				a.leaveQQReport()
+				bump(a.pageRev)
+			}
 			if a.quitting {
 				return
 			}
@@ -1146,6 +1159,7 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		a.leaveQQReport()
 		a.device.stop()
 		a.assistant.stop()
 		a.saveCollections()

@@ -30,7 +30,7 @@ body:
     id: actual
     attributes:
       label: 实际发生了什么
-      description: 写出看到的现象和出现频率。附图前请遮住私人信息。
+      description: 写出看到的现象和出现频率。涉及界面或交互异常时，可附截图或短录屏。请使用演示内容，并遮挡私人信息。
     validations:
       required: true
   - type: textarea

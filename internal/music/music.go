@@ -40,12 +40,16 @@ type Track struct {
 	ID string `json:"id"`
 	// Source is the ID of the source the track came from, which it plays
 	// through. The source's own answers leave it out; it's filled in for them.
-	Source   string       `json:"source,omitempty"`
-	Name     string       `json:"name"`
-	Artists  []Artist     `json:"artists,omitempty"`
-	Credits  *WorkCredits `json:"workCredits,omitempty"`
-	Album    Album        `json:"album"`
-	Duration int64        `json:"duration"` // milliseconds
+	Source      string       `json:"source,omitempty"`
+	Name        string       `json:"name"`
+	Artists     []Artist     `json:"artists,omitempty"`
+	Credits     *WorkCredits `json:"workCredits,omitempty"`
+	Album       Album        `json:"album"`
+	TrackNumber int          `json:"trackNumber,omitempty"`
+	DiscNumber  int          `json:"discNumber,omitempty"`
+	// 音源没给轨号时，只能用专辑原始曲序判断相邻，不能用播放队列的下标。
+	AlbumPosition int   `json:"albumPosition,omitempty"`
+	Duration      int64 `json:"duration"` // milliseconds
 	// 仅为音源明确列出的本曲可用档位，不能用客户端的全局偏好代替。
 	Qualities []string `json:"qualities,omitempty"`
 	// PlayCount is how many times the listener played the track, for a source
@@ -61,6 +65,8 @@ type Track struct {
 	Resume bool `json:"resume,omitempty"`
 	// Unavailable says the listener can't play it, for a source that knows.
 	Unavailable bool `json:"unavailable,omitempty"`
+	// 仅在音源明确标为试听时设置。未标注的候选仍需实际取流。
+	Preview bool `json:"preview,omitempty"`
 	// 该队列位置成功开播的版本；不改原始 ID，也不传播到重复入队的其他位置。
 	PlaybackID string `json:"playbackID,omitempty"`
 
@@ -342,6 +348,7 @@ type Stream struct {
 	URL        string            `json:"url"`
 	Type       string            `json:"type"` // mp3, flac, ogg, wav, m4a or aac
 	Quality    string            `json:"quality,omitempty"`
+	Preview    bool              `json:"preview,omitempty"`
 	BitRate    int               `json:"bitRate,omitempty"`
 	SampleRate int               `json:"sampleRate,omitempty"`
 	Size       int64             `json:"size,omitempty"`
@@ -350,6 +357,11 @@ type Stream struct {
 	Headers    map[string]string `json:"headers,omitempty"`
 	// 仅在本机取流时加入，不能进入播放地址、缓存元数据或分享请求。
 	PrivateQuery string `json:"-"`
+}
+
+func (s *Stream) IsPreview() bool {
+	quality := strings.TrimSpace(s.Quality)
+	return s.Preview || strings.EqualFold(quality, "preview") || strings.EqualFold(quality, "trial")
 }
 
 // Lyrics are a track's words: as LRC, the simple way, or as timed Lines, which

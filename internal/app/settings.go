@@ -12,6 +12,7 @@ import (
 
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/listening"
+	"mygo-music/internal/music"
 	"mygo-music/internal/mv"
 	"mygo-music/internal/player"
 )
@@ -24,6 +25,9 @@ type settings struct {
 	Language string `json:"language"`
 	// Source is the ID of the source last used.
 	Source string `json:"source,omitempty"`
+	// 未设置的来源沿用平台喜欢。应用内收藏单独按来源和账号保存，不混入平台缓存。
+	FavoriteTargets map[string]favoriteTarget         `json:"favoriteTargets,omitempty"`
+	AppFavorites    map[string]map[string]music.Track `json:"appFavorites,omitempty"`
 	// Captions writes down episodes as they play, for their captions, on this
 	// device, once the listener has the model.
 	Captions bool `json:"captions"`
@@ -104,6 +108,8 @@ type settings struct {
 	// Quality is what's asked of sources: standard, high or lossless. A source
 	// may ignore it.
 	Quality string `json:"quality"`
+	// 空值优先原平台，其他值为 quality、stable 或 source:<音源 ID>。
+	SourcePreference string `json:"sourcePreference,omitempty"`
 	// PlaybackSpeed 是内容时间倍率（0.5–3），0 表示旧配置，按原速处理。
 	PlaybackSpeed float64                    `json:"playbackSpeed"`
 	BookSpeeds    map[string]listening.Speed `json:"bookSpeeds,omitempty"`
@@ -129,7 +135,7 @@ type settings struct {
 	Glass string `json:"glass,omitempty"`
 	// ReduceMotion 让界面少动：不做跨区移动、弹跳和持续律动。系统要求减少动效时
 	// 始终生效，这里只是多给一个开关；默认关闭，沿用系统的设置。
-	ReduceMotion bool `json:"reduceMotion,omitempty"`
+	ReduceMotion bool   `json:"reduceMotion,omitempty"`
 	HintDensity  string `json:"hintDensity,omitempty"` // 空值沿用标准预览。
 	HintTiming   string `json:"hintTiming,omitempty"`
 	// 保存显式关闭的值，旧配置缺少此项时仍采用默认开启。
@@ -270,6 +276,8 @@ type settings struct {
 	SearchHistory []string `json:"searchHistory,omitempty"`
 	// SearchAll 让搜索一次问遍每个能搜的来源；关闭时只搜当前来源。
 	SearchAll bool `json:"searchAll,omitempty"`
+	// 单项表示手动拆出，多项表示指定为同一录音。只保存来源和歌曲 ID。
+	SearchRecordings [][]string `json:"searchRecordings,omitempty"`
 	// PlaylistPins 是各音源置顶的自建歌单，按显示顺序；没列出的按音源给的顺序跟在后面。
 	PlaylistPins map[string][]string `json:"playlistPins,omitempty"`
 	// 只记成功加入过的三个目标，按音源和账号隔离。

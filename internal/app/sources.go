@@ -76,9 +76,10 @@ type library struct {
 	needsSignIn, needsSetup bool
 	askedSignIn, askedSetup bool
 	// setupReason is what the source said it needs setting up for, if it did.
-	setupReason string
-	health      sourceHealth
-	cardRev     *ui.Signal[int] // 权限或能力展开状态只刷新当前插件卡片。
+	setupReason  string
+	health       sourceHealth
+	searchHealth crossSearchHealth // 仅联搜使用，不能影响取流、换源或账号状态。
+	cardRev      *ui.Signal[int]   // 权限或能力展开状态只刷新当前插件卡片。
 
 	mine, saved []music.Playlist // the listener's playlists: made, and saved
 	mineAt      time.Time        // when they were last asked for
@@ -101,6 +102,8 @@ type library struct {
 	likedAt      time.Time // when the liked songs' first page was asked for
 	likedFresh   bool      // it's being asked for anew
 	likedCache   likedCache
+
+	favoriteWrites map[string]*favoriteWrite // 指定歌单的回执独立于平台喜欢缓存。
 
 	recent      []music.Track
 	home        *music.Browse // the source's own Home
@@ -132,6 +135,9 @@ type library struct {
 	searches  map[route]*searchData
 	searched  route  // the search last shown, which the sidebar goes back to
 	pageEpoch uint64 // 页面请求独立换代；停用不能丢弃正在结算的收藏写入。
+
+	qqReports   map[string]qqCachedReport
+	qqReconfirm bool
 
 	// 切换音源和历史返回时，侧栏位置、折叠状态及搜索内容跟各自的浏览页一起恢复。
 	navScroll                     *ui.ScrollState
@@ -177,11 +183,14 @@ func (l *library) forget() {
 	l.likeChecked = map[string]time.Time{}
 	l.likeVersions = map[string]uint64{}
 	l.likeWrites = map[string]*likeWrite{}
+	l.favoriteWrites = map[string]*favoriteWrite{}
 	l.likeEpoch++
 }
 
 func (l *library) forgetPages() {
+	l.qqReports = nil
 	l.pageEpoch++
+	l.searchHealth = crossSearchHealth{}
 	l.connections = collabState{}
 	l.localRecords, l.savedRecords = recordView{}, recordView{}
 	l.hover = nil

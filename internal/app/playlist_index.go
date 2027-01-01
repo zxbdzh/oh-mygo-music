@@ -189,6 +189,9 @@ func (a *app) syncPlaylistIndex(lib *library) {
 		return
 	}
 	idx := a.preparePlaylistIndex(lib)
+	if target := a.settings.FavoriteTargets[lib.id]; target.Playlist != "" && lib.favoritePlaylistReady(target) {
+		idx.opened[target.Playlist] = true
+	}
 	for _, pl := range slices.Concat(lib.mine, lib.saved) {
 		row := idx.rows[pl.ID]
 		if pl.Fixed {

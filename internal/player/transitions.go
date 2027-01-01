@@ -13,6 +13,7 @@ import (
 type TransitionSettings struct {
 	Crossfade         bool          `json:"crossfadeEnabled"`
 	CrossfadeDuration time.Duration `json:"-"`
+	continuous        bool          // 仍在同一个解码器内接续，但保留边界两侧的全部样本。
 	// AutoMix 用两首歌的节拍决定淡化长度；节奏不清楚时退回 CrossfadeDuration。
 	AutoMix      bool          `json:"autoMixEnabled"`
 	PlaybackFade bool          `json:"playbackFadeEnabled"`
@@ -30,6 +31,7 @@ type transitionEvent struct {
 	failed    error
 	ended     bool
 	crossfade bool
+	overlap   int64
 }
 
 type transitionVoice struct {
@@ -180,7 +182,7 @@ func (output *transitionOutput) Read(dst []float32) (int, error) {
 				_, current.length = buffered.lengths()
 			}
 			fadeEnd = current.length
-			if output.settings.Crossfade {
+			if output.settings.Crossfade && !output.settings.continuous {
 				if buffered, ok := current.decoder.(*transitionBuffer); ok {
 					if audibleEnd := buffered.crossfadeEnd(fadeEnd); audibleEnd >= current.pos {
 						fadeEnd = audibleEnd
@@ -229,7 +231,7 @@ func (output *transitionOutput) Read(dst []float32) (int, error) {
 				output.mu.Lock()
 				continue
 			}
-			if output.next == nil || !output.settings.Crossfade {
+			if output.next == nil || (!output.settings.Crossfade && !output.settings.continuous) {
 				return output.finish(count, io.EOF)
 			}
 			if buffered, ok := output.next.decoder.(*transitionBuffer); ok && !buffered.ready() {
@@ -248,7 +250,7 @@ func (output *transitionOutput) Read(dst []float32) (int, error) {
 			output.events = append(output.events, transitionEvent{id: current.id, frame: output.frame})
 		}
 		mixed := false
-		if output.tail == nil && output.next != nil && output.allowNext && output.settings.Crossfade && current.length >= 0 {
+		if output.tail == nil && output.next != nil && output.allowNext && output.settings.Crossfade && !output.settings.continuous && current.length >= 0 {
 			if buffered, ok := output.next.decoder.(*transitionBuffer); ok && !buffered.ready() {
 				frame[0] *= float32(current.gain)
 				frame[1] *= float32(current.gain)
@@ -385,7 +387,7 @@ func (output *transitionOutput) begin(overlap int64) error {
 	output.current, output.next = next, nil
 	output.overlap, output.progress = overlap, 0
 	output.events = append(output.events, transitionEvent{
-		id: next.id, frame: output.frame, crossfade: overlap > 0,
+		id: next.id, frame: output.frame, crossfade: overlap > 0, overlap: overlap,
 	})
 	output.segments = append(output.segments, transitionEvent{id: next.id, frame: output.frame})
 	return nil

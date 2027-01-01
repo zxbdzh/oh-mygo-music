@@ -6,6 +6,9 @@ var iconHeartChecking = strokeIcon(`<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 
 
 // 扫描尚未覆盖当前歌时，未核实的空心不是取消或添加的依据。
 func (a *app) heartUnconfirmed(lib *library, tr *music.Track) bool {
+	if a.favoriteTarget(lib, tr) != (favoriteTarget{}) {
+		return false
+	}
 	if tr.ShowID != "" || !lib.can("isLiked") || lib.signedOut() || lib.likeWrites[tr.ID] != nil || !sameTrack(tr, a.pl.Current()) {
 		return false
 	}

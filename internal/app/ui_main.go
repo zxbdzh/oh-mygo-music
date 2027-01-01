@@ -93,6 +93,7 @@ func (a *app) mainView() {
 	ui.Dynamic(a.shortcuts)
 	ui.Watch(a.nowPlaying.Get, func(open, _ bool) {
 		if open {
+			a.leaveQQReport()
 			a.queueOpen.Set(false)
 			ensureSignal(&a.collections.open).Set(false)
 		}
@@ -436,6 +437,7 @@ func (a *app) show(r route) {
 	}
 	a.activate(lib)
 	if r != a.route {
+		a.leaveQQReport()
 		if a.discovery != nil && a.discovery.cancel != nil {
 			a.discovery.cancel()
 			a.discovery = nil
@@ -701,6 +703,9 @@ func (a *app) sidebar() {
 			})
 			for _, n := range sourceItems {
 				a.navItem(n.icon, n.label, n.route)
+			}
+			if a.settings.FavoriteTargets[a.library.id].AppOnly {
+				a.navItem(iconHeart, T("App favorites"), route{page: pageAppFavorites, src: a.library.id})
 			}
 			if len(hidden) > 0 {
 				more := ui.NewSignal(false)
@@ -1091,6 +1096,8 @@ func (a *app) content() {
 		a.similarPage()
 	case pageLiked:
 		ui.Dynamic(a.likedPage)
+	case pageAppFavorites:
+		ui.Dynamic(a.appFavoritesPage)
 	case pageSavedAlbums:
 		a.savedAlbumsPage()
 	case pageBrowse:

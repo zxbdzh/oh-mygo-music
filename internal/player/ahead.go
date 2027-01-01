@@ -61,7 +61,7 @@ func (p *Player) getAhead(quality string) {
 	go func() {
 		defer close(a.done)
 		info, err := src.Stream(t.ID, quality)
-		if err == nil && info == nil {
+		if err == nil && (info == nil || info.URL == "" || info.IsPreview() || t.Preview) {
 			err = music.ErrUnavailable
 		}
 		if err != nil {
