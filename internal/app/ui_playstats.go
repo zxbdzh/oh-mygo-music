@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ import (
 
 // playStatsPageState 保留本机明细与平台的按来源/周期缓存，切换来源不重置播放器。
 type playStatsPageState struct {
+	qq             *qqReportPage
 	loaded         bool
 	period         playStatsPeriod // 本机周期，保留现有状态与测试契约。
 	platformPeriod playStatsPeriod
@@ -60,7 +62,7 @@ func (s *playStatsPageState) selected() string {
 func (a *app) statisticsLibraries() []*library {
 	var libs []*library
 	for _, lib := range a.libs {
-		if lib != nil && lib.can("statistics") {
+		if lib != nil && (lib.can("statistics") || lib.id == "qqmusic") {
 			libs = append(libs, lib)
 		}
 	}
@@ -68,6 +70,10 @@ func (a *app) statisticsLibraries() []*library {
 }
 
 func (a *app) loadRemoteStatistics(lib *library, period string, retry bool) {
+	if lib != nil && lib.id == "qqmusic" {
+		a.qqReportFor(lib, period)
+		return
+	}
 	if lib == nil || !lib.can("statistics") {
 		return
 	}
@@ -123,6 +129,7 @@ func (a *app) setStatisticsTab(id string) {
 	if a.statsPage.selectedTab == id {
 		return
 	}
+	a.leaveQQReport()
 	a.statsPage.selectedTab = id
 	a.settings.StatisticsTab = id
 	a.settings.save()
@@ -184,6 +191,7 @@ func (a *app) playStatsPage() {
 		}
 	}
 	if !valid {
+		a.leaveQQReport()
 		a.statsPage.selectedTab = local.ID
 		a.settings.StatisticsTab = local.ID
 		a.settings.save()
@@ -208,11 +216,19 @@ func (a *app) playStatsPage() {
 			break
 		}
 	}
+	// 上个来源可能停在年报，QQ 只提供日、周、月。先归一再取数，避免首屏空白。
+	if active != nil && active.id == "qqmusic" && a.statsPage.platformPeriod > playStatsMonth {
+		a.statsPage.platformPeriod = playStatsToday
+	}
 	platformPeriod := a.statsPage.platformPeriod
 	periodName := statisticsPeriodName(platformPeriod)
 	remote := remoteStatsEntry{}
 	var periodOptions *music.Statistics
-	if active != nil {
+	var qq *qqReportPage
+	if active != nil && active.id == "qqmusic" {
+		qq = a.qqReportFor(active, periodName)
+		periodOptions = qq.report.Statistics
+	} else if active != nil {
 		byPeriod := a.statsPage.remote[active.id]
 		remote = byPeriod[periodName]
 		periodOptions = remote.data
@@ -271,6 +287,11 @@ func (a *app) playStatsPage() {
 				case localSelected:
 					a.localStatisticsContent(s.summary, now, localPeriod)
 				case active == nil:
+				case qq != nil:
+					a.qqReportControls(qq)
+					if showRemote && qq.report.Statistics != nil {
+						a.remoteStatisticsContent(active, qq.report.Statistics)
+					}
 				case remote.loading:
 					a.statsLoadingPanel()
 				case remote.err != "":
@@ -465,6 +486,8 @@ func (a *app) remotePeriodSelector(lib *library, data *music.Statistics) bool {
 
 func (a *app) remoteStatisticsContent(lib *library, data *music.Statistics) {
 	hasMetrics := data.TotalMs != nil || data.DailyAverageMs != nil || data.Plays != nil || data.Songs != nil || data.Artists != nil || data.ActiveDays != nil
+	qqFacts := lib.id == "qqmusic" && (data.PeakHour != nil || data.LongestStreakDays != nil)
+	hasMetrics = hasMetrics || qqFacts
 	hero := func() {
 		metrics := make([]statsHeroMetric, 0, 4)
 		if data.Plays != nil {
@@ -478,6 +501,14 @@ func (a *app) remoteStatisticsContent(lib *library, data *music.Statistics) {
 		}
 		if data.ActiveDays != nil {
 			metrics = append(metrics, statsHeroMetric{T("Active Days"), pluralDays(int(*data.ActiveDays))})
+		}
+		if qqFacts {
+			if data.PeakHour != nil {
+				metrics = append(metrics, statsHeroMetric{T("Peak Hour"), fmt.Sprintf("%02d:00", *data.PeakHour)})
+			}
+			if data.LongestStreakDays != nil {
+				metrics = append(metrics, statsHeroMetric{T("Listening streak"), pluralDays(int(*data.LongestStreakDays))})
+			}
 		}
 		a.statsHero(data.TotalMs, data.DailyAverageMs, Tf("Data from %s", lib.name()), metrics)
 	}

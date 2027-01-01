@@ -136,6 +136,9 @@ type library struct {
 	searched  route  // the search last shown, which the sidebar goes back to
 	pageEpoch uint64 // 页面请求独立换代；停用不能丢弃正在结算的收藏写入。
 
+	qqReports   map[string]qqCachedReport
+	qqReconfirm bool
+
 	// 切换音源和历史返回时，侧栏位置、折叠状态及搜索内容跟各自的浏览页一起恢复。
 	navScroll                     *ui.ScrollState
 	mineCollapsed, savedCollapsed bool
@@ -185,6 +188,7 @@ func (l *library) forget() {
 }
 
 func (l *library) forgetPages() {
+	l.qqReports = nil
 	l.pageEpoch++
 	l.searchHealth = crossSearchHealth{}
 	l.connections = collabState{}

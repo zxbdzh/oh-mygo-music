@@ -93,6 +93,7 @@ func (a *app) mainView() {
 	ui.Dynamic(a.shortcuts)
 	ui.Watch(a.nowPlaying.Get, func(open, _ bool) {
 		if open {
+			a.leaveQQReport()
 			a.queueOpen.Set(false)
 			ensureSignal(&a.collections.open).Set(false)
 		}
@@ -436,6 +437,7 @@ func (a *app) show(r route) {
 	}
 	a.activate(lib)
 	if r != a.route {
+		a.leaveQQReport()
 		if a.discovery != nil && a.discovery.cancel != nil {
 			a.discovery.cancel()
 			a.discovery = nil

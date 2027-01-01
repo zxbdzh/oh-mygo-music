@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/url"
@@ -132,6 +133,40 @@ func (p *Plugin) Statistics(period string) (*music.Statistics, error) {
 		return nil, err
 	}
 	return &stats, nil
+}
+
+// 空 Key 表示只用插件核实过归属的本机凭据。错误只交固定类别，不转发脚本异常。
+func (p *Plugin) QQReport(ctx context.Context, period, key string) music.QQReport {
+	if p.manifest.ID != "qqmusic" || !p.Can("qqReportV1") {
+		return music.QQReport{Code: "upgrade"}
+	}
+	input := map[string]string{"period": period}
+	if key != "" {
+		if !music.ValidQQReportKey(key) {
+			return music.QQReport{Code: "format"}
+		}
+		input["key"] = key
+	}
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	var raw json.RawMessage
+	if err := p.callContext(ctx, "qqReportV1", input, &raw); err != nil {
+		return music.QQReport{Code: "network"}
+	}
+	var r music.QQReport
+	if p.diagnostics.echoesQQKey(raw, key) || json.Unmarshal(raw, &r) != nil {
+		return music.QQReport{Code: "malformed"}
+	}
+	switch r.Code {
+	case "missing", "unconfirmed", "store", "format", "rejected", "limited", "network", "business", "changed":
+		return music.QQReport{Code: r.Code}
+	case "":
+		if validQQOwner(r.Owner) && r.Statistics.Validate() == nil && r.Statistics.Period == period && r.Footprint != nil && len(r.Footprint.Sections) > 0 {
+			p.stampBrowse(r.Footprint)
+			return r
+		}
+	}
+	return music.QQReport{Code: "malformed"}
 }
 
 func (p *Plugin) Playlists() ([]music.Playlist, error) {
