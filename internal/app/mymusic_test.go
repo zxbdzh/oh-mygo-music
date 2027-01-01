@@ -382,6 +382,45 @@ func TestMyMusicDAV(t *testing.T) {
 	if _, err = c.preview(t.Context(), s); err == nil {
 		t.Fatal("recreated missing file")
 	}
+
+	// 两个冲突只选一个时，既不能上传部分结果，也不能推进本机基线。
+	s.Current.Lists[0].Deleted = ""
+	base := s.Current.wire()
+	s.Base = &base
+	remote := base.copy()
+	for i := range remote.Lists {
+		s.Current.Lists[i].Name += "-local"
+		remote.Lists[i].Name += "-remote"
+	}
+	body, err := mmPack(remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	data, corrupt, tag = body, false, `"new"`
+	mu.Unlock()
+	p = preview()
+	if len(p.Conflicts) != 2 {
+		t.Fatal("expected two playlist conflicts", p.Conflicts)
+	}
+	choices := map[string]string{p.Conflicts[0].Here.ID: "local"}
+	start := puts
+	if got, err := c.apply(t.Context(), s, p, choices, path); err == nil || puts != start || !reflect.DeepEqual(got, s) {
+		t.Fatal("applied partial conflict resolution", err)
+	}
+	// 已有文件不能充当目录，借此在成功 PUT 和读回之后稳定触发本机落盘失败。
+	choices[p.Conflicts[1].Here.ID] = "local"
+	if got, err := c.apply(t.Context(), s, p, choices, filepath.Join(path, "blocked")); err == nil || puts != start+1 || !reflect.DeepEqual(got, s) {
+		t.Fatal("local failure advanced the sync state", err)
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {
+		t.Fatal("local failure replaced the saved library", err)
+	}
+	// 网盘已经写入，重新预览应能核对并恢复基线，无须再次上传。
+	apply(preview())
+	if puts != start+1 || s.Base == nil || !reflect.DeepEqual(*s.Base, s.Current.wire()) {
+		t.Fatal("failed to recover from a local save error")
+	}
 }
 
 // Android 的默认设备号和凭据不进入本机或上传正文，回退下载后不能用相同快照覆盖网盘。
