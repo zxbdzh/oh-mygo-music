@@ -71,17 +71,39 @@ func (a *app) albumPage() {
 		a.trackSkeleton(s, false, func() { a.playlistHeaderSkeleton(s) })
 		return
 	}
-	sections := []func(){}
-	if credits := a.albumCreditsSection(d); credits != nil {
-		sections = append(sections, credits)
-	}
-	a.collectionRows(func() []music.Track { return d.album.Tracks }, func(tracks []music.Track, split bool) {
-		a.albumHeader(d, tracks, split)
-	}, sections...)
+	// 背景是整页内容的非交互底层：通栏铺在左信息栏和右曲目之下，顶部最浓、向下多段渐隐到透明。
+	url := d.album.Album.ImageURL
+	ui.Column().Style(style.Position(style.Relative), style.Grow(1), style.MinHeight(0)).Children(func() {
+		if a.settings.CoverBackdrop && url != "" {
+			ui.DynamicOn(func() *artwork { return a.art.watch(sized(url, 600), false) }, func(art *artwork) {
+				if art == nil || art.failed {
+					return
+				}
+				ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
+					if r.W <= 0 || r.H <= 0 {
+						return
+					}
+					p.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
+						{Color: art.tint.Alpha(.34), At: 0},
+						{Color: art.tint.Alpha(.2), At: .28},
+						{Color: art.tint.Alpha(.08), At: .58},
+						{Color: art.tint.Alpha(.02), At: .82},
+						{Color: style.Transparent, At: 1},
+					}}, 0)
+				})
+			})
+		}
+		sections := []func(){}
+		if credits := a.albumCreditsSection(d); credits != nil {
+			sections = append(sections, credits)
+		}
+		a.collectionRows(func() []music.Track { return d.album.Tracks }, func(tracks []music.Track, split bool) {
+			a.albumHeader(d, tracks, split)
+		}, sections...)
+	})
 }
 
-// albumHeader 是专辑页的专属构图：完整方封面、封面附近的局部染色、作品名与发行信息。
-// 不改公共栏宽与曲目列表，只在现有可用宽度内排版；分享、评论、收藏和筛选入口保持原样。
+// albumHeader 是专辑页的专属构图：完整方封面、作品名与发行信息；背景由 albumPage 整页铺底。
 func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 	p := a.pal
 	al := &d.album.Album
@@ -117,7 +139,7 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 			ui.Text(al.Released).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
 			ui.Text(stats).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
 		}, func() {
-			ui.Text(al.Released + " · " + stats).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
+			ui.Text(al.Released+" · "+stats).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
 		})
 	}
 	actions := func() {
@@ -147,10 +169,9 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 		ui.Column().Style(style.Width(width), style.MaxHeight(func() float32 { return size.Get().Height - top - bottom - 2*pageGap }),
 			style.AlignSelf(style.Start), style.NoShrink(true), style.Margin(top+pageGap, 0, bottom+pageGap, pagePad), style.TextColor(p.text)).Children(func() {
 			ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
-				// 染色只铺在封面与标题这一带，四周留内边距，文字和操作仍用主题色；无图或关掉封面氛围时这一层不画。
-				ui.Box().Style(style.Position(style.Relative), style.Radius(16), style.Overflow(style.Clip), style.Padding(12, 12, 14, 12)).Children(func() {
-					a.collectionWash(url)
-					art := ui.Box().Style(style.Width(func() float32 { return width() - 24 }), style.AspectRatio(1), style.Radius(albumCoverRadius), a.coverShadow(url), style.Overflow(style.Clip))
+				// 背景已在整页底层通栏铺开，这里不再套染色盒；封面用满左栏宽度。
+				ui.Column().Children(func() {
+					art := ui.Box().Style(style.Width(width), style.AspectRatio(1), style.Radius(albumCoverRadius), a.coverShadow(url), style.Overflow(style.Clip))
 					a.flyHeader(art, url, albumCoverRadius)
 					art.Children(func() {
 						zoom := ui.Box().Style(style.Grow(1))
@@ -160,7 +181,7 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 						zoom.Children(func() { a.coverFillWith(url, 600, albumCoverRadius, iconAlbum) })
 					})
 					ui.Text(kind).Style(a.collectionKindStyle(), style.Margin(16, 0, 5, 0)).TooltipTruncated()
-					ui.Text(al.Name).Style(collectionTitleStyle(26), style.LineHeight(1.22), style.MaxLines(2)).TooltipTruncated()
+					ui.Text(al.Name).Style(collectionTitleStyleDyn(func() float32 { return min(38, max(30, width()*.1+18)) }), style.LineHeight(1.2), style.MaxLines(2)).TooltipTruncated()
 					ui.Column().Style(style.MarginTop(8), style.Gap(5)).Children(info)
 				})
 			})
@@ -169,18 +190,14 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 		return
 	}
 	size, gap := playlistCoverLayout(ui.Untrack(compactCollection))
-	ui.Box().Style(style.Position(style.Relative), style.Radius(12), style.Overflow(style.Clip)).Children(func() {
-		// 横向页头的染色只覆盖封面和标题这一带，向下淡出，列表仍是主题纯色。
-		a.collectionWash(url)
-		ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.Padding(6, 12, 8, 12)).Children(func() {
-			cover := a.cover(url, 600, size, albumCoverRadius)
-			a.flyHeader(cover, url, albumCoverRadius)
-			cover.Style(style.NoShrink(true), a.coverShadow(url))
-			ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
-				ui.Text(al.Name).Style(collectionTitleStyle(26), style.SingleLine(true)).TooltipTruncated()
-				info()
-				collectionActionRow(actions)
-			})
+	ui.Row().Style(style.Gap(gap), style.Align(style.Center), style.Padding(6, 12, 8, 12)).Children(func() {
+		cover := a.cover(url, 600, size, albumCoverRadius)
+		a.flyHeader(cover, url, albumCoverRadius)
+		cover.Style(style.NoShrink(true), a.coverShadow(url))
+		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(al.Name).Style(collectionTitleStyleDyn(func() float32 { return min(38, max(30, detailPanelWidth()*.1+18)) }), style.SingleLine(true)).TooltipTruncated()
+			info()
+			collectionActionRow(actions)
 		})
 	})
 }

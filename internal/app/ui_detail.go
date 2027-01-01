@@ -126,41 +126,52 @@ func (a *app) coverShadow(url string) style.Attr {
 	})
 }
 
-// 歌单左栏：封面和标题连成一块局部取色，文字和按钮仍在主题色上；整栏不加卡片底。
-// 取色从封面背后向外柔和散开并收尽，文字不贴着任何矩形色块。
+// 歌单左栏：宽窗下整栏是一张封面色实体面板，封面内缩，标题、作者、时长、简介和操作都在卡片里。
+// 尺寸随栏宽走：宽栏接近 20 内边距和 32 圆角，窄栏收小，小窗仍留得住一行简介和操作。
 func (a *app) playlistPanel(url, kind, title string, info, actions func()) {
 	p := a.pal
 	top, bottom := a.insets()
 	size := ui.Current().Size()
 	width := detailPanelWidth
 	height := func() float32 { return size.Get().Height - top - bottom - 2*pageGap }
-	cover := func() float32 { return min(width(), max(96, height()-264)) }
+	pad := func() float32 { return min(20, max(10, width()*.065)) }
+	cover := func() float32 { return min(width()-2*pad(), max(96, height()-264-2*pad())) }
 	// 栏越宽标题越大，封面上限 208 时字号落在 22–30 之间。
 	font := func() float32 { return min(30, max(22, width()*.11+6)) }
+	// 实体底色：深色把封面色兑进深底，浅色用封面浅色面；没有封面、加载失败或关掉氛围时退到中性面。
+	fill := func() style.Color {
+		light, dark := lightPalette.subtle, darkPalette.subtle
+		if a.settings.CoverBackdrop && url != "" {
+			if art := a.art.watch(sized(url, 600), false); art != nil && !art.failed {
+				light, dark = style.RGB(255, 255, 255).Mix(art.tint, .18), darkPalette.bg.Mix(art.tint, .34)
+			}
+		}
+		return style.LightDark(light, dark)
+	}
 	ui.Column().Style(style.Width(width), style.MaxHeight(height), style.AlignSelf(style.Start), style.NoShrink(true),
-		style.Margin(top+pageGap, 0, bottom+pageGap, pagePad), style.TextColor(p.text)).Children(func() {
+		style.Margin(top+pageGap, 0, bottom+pageGap, pagePad), style.TextColor(p.text),
+		style.Padding(func() style.Edges { return style.Pad(pad()) }),
+		style.Radius(func() float32 { return min(32, max(14, width()*.11)) }),
+		style.BorderWidth(0.5), style.BorderColor(p.hairline), style.Overflow(style.Clip),
+		style.Background(fill)).Children(func() {
 		// 简介可以滚动，播放和其他操作独立留在封面下方。
 		ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
-			// 封面和标题在同一个裁切容器里：取色从封面背后散开，到标题下缘前已收尽，文字不贴着矩形色块。
-			ui.Column().Style(style.Overflow(style.Clip)).Children(func() {
-				a.collectionGlow(url, ui.Point{X: .5, Y: .3})
-				artBox := ui.Box().Style(style.Width(cover), style.AspectRatio(1), style.Radius(10), a.coverShadow(url), style.Overflow(style.Clip))
-				a.flyHeader(artBox, url, 10)
-				if pl := a.playlists[a.route.id]; pl != nil {
-					a.playlistHint(artBox, a.library, pl)
-					artBox.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
+			artBox := ui.Box().Style(style.Width(cover), style.AspectRatio(1), style.Radius(10), a.coverShadow(url), style.Overflow(style.Clip))
+			a.flyHeader(artBox, url, 10)
+			if pl := a.playlists[a.route.id]; pl != nil {
+				a.playlistHint(artBox, a.library, pl)
+				artBox.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
+			}
+			artBox.Children(func() {
+				art := ui.Box().Style(style.Grow(1))
+				if !ui.Current().Preferences().ReduceMotion {
+					art.Style(style.Hover(style.Scale(1.025)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
 				}
-				artBox.Children(func() {
-					art := ui.Box().Style(style.Grow(1))
-					if !ui.Current().Preferences().ReduceMotion {
-						art.Style(style.Hover(style.Scale(1.025)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
-					}
-					art.Children(func() { a.coverFillWith(url, 600, 10, iconNote) })
-				})
-				ui.Text(kind).Style(a.collectionKindStyle(), style.Margin(14, 0, 5, 0)).TooltipTruncated()
-				ui.Text(title).Style(collectionTitleStyleDyn(font), style.LineHeight(1.2), style.MaxLines(2)).TooltipTruncated()
-				ui.Column().Style(style.MarginTop(8), style.Gap(4), style.FontSize(13)).Children(info)
+				art.Children(func() { a.coverFillWith(url, 600, 10, iconNote) })
 			})
+			ui.Text(kind).Style(a.collectionKindStyle(), style.Margin(14, 0, 5, 0)).TooltipTruncated()
+			ui.Text(title).Style(collectionTitleStyleDyn(font), style.FontWeight(900), style.LineHeight(1.2), style.MaxLines(2)).TooltipTruncated()
+			ui.Column().Style(style.MarginTop(8), style.Gap(4), style.FontSize(13)).Children(info)
 		})
 		collectionPanelActionRow(actions)
 	})

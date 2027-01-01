@@ -8,6 +8,8 @@ var zhCN = map[string]string{
 	"Co-performers":  "合唱",
 	"Songwriters":    "词曲",
 	"Producers":      "制作人",
+	"Album credits":  "参与创作",
+	"Latest release": "最新发行",
 	"Loaded songs from this source · Select a line for songs or an artist to recenter": "仅当前音源已加载的歌曲 · 点线看作品，点头像换中心",
 	"Previous view":                       "上一步",
 	"Return to first artist":              "回到最初的歌手",

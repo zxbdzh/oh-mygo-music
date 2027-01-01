@@ -409,7 +409,8 @@ func playlistActionSize() float32 {
 
 func (a *app) collectionAction(icon *ui.SVG, label string) ui.Element {
 	p := a.pal
-	if ui.Untrack(a.splitDetail) || (a.route.orderedCollection() || a.route.page == pageArtist) && ui.Untrack(compactCollection) {
+	// 艺人页的次操作始终走图标分支，给顶部主要动作留位置；关注/已关注仍需文字，由调用方直接用 pillButton。
+	if a.route.page == pageArtist || ui.Untrack(a.splitDetail) || a.route.orderedCollection() && ui.Untrack(compactCollection) {
 		return iconButton(icon, 16, p.muted, label).Tooltip(label).Style(style.Width(playlistActionSize), style.Height(playlistActionSize))
 	}
 	return pillButton(icon, label, style.Transparent, p.muted).Style(style.Padding(0, 10))
@@ -777,7 +778,7 @@ func (a *app) trackRowsOf(pin func(), tracks func() []music.Track, footers func(
 				}
 			})
 		case pin != nil && i == 1:
-			// 固定的这一行盖住从下面滚上来的歌曲，自己带底色；有歌滚到它下面时，底边落下一道只朝下的阴影，交代上下关系。
+			// 固定的这一行盖住从下面滚上来的曲目行，自己带底色；有曲目滚到它下面时，底边落下一道只朝下的阴影，交代上下关系。
 			scroll := a.pageScroll
 			under := ui.AnimateTo(func() float32 {
 				if scroll.Y() > leadGap {
@@ -785,7 +786,18 @@ func (a *app) trackRowsOf(pin func(), tracks func() []music.Track, footers func(
 				}
 				return 0
 			}, ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut})
-			ui.Column().Style(style.Position(style.Relative), style.Background(style.Palette.Background), style.Shadow(func() style.BoxShadow {
+			// 专辑页的通栏取色铺在这一行下面：没滚动时底色透明，让取色透出来。
+			// 一旦有行滚到下面就整块不透明（不随动画渐变），避免半透明过渡期间透出下面的文字。
+			pinBg := func() style.Color {
+				if a.route.page != pageAlbum {
+					return style.Palette.Background
+				}
+				if scroll.Y() > leadGap {
+					return style.Palette.Background
+				}
+				return style.Transparent
+			}
+			ui.Column().Style(style.Position(style.Relative), style.Background(pinBg), style.Shadow(func() style.BoxShadow {
 				return style.BoxShadow{Y: 8, Blur: 16, Spread: -8, Color: style.RGBA(0, 0, 0, 0.18*under.Get())}
 			})).Children(func() {
 				pin()

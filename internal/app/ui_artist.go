@@ -281,8 +281,8 @@ func (a *app) empty(msg string, actions ...emptyAction) {
 	})
 }
 
-// artistHeader 是歌手页的视觉区：方头像、名字、资料、简介和操作行。
-// 头像按方框裁切不拉伸；没有图时由 coverFillWith 画类别图标占位。
+// artistHeader 是歌手页的视觉区：圆头像、名字、资料、简介和操作行。
+// 头像按圆形裁切不拉伸；没有图时由 coverFillWith 画类别图标占位。
 func (a *app) artistHeader(d *artistData, tabs func()) {
 	p := a.pal
 	ar := &d.page.Artist
@@ -303,7 +303,7 @@ func (a *app) artistHeader(d *artistData, tabs func()) {
 		}
 	}
 	actions := func() {
-		// 窄窗只留播放键，星图和关注进同一行的图标位；宽窗照常给出文字按钮。
+		// 窄窗只留播放键，星图和关注进同一行的图标位；宽窗播放和关注给文字，其余走图标。
 		if compactCollection() {
 			if len(songs) > 0 {
 				a.playButtons(songs)
@@ -329,7 +329,8 @@ func (a *app) artistHeader(d *artistData, tabs func()) {
 		}
 		if ar.ID != "" || ar.Name != "" {
 			// 星图入口只留这一处，合作人那一行只作展示。
-			a.collectionAction(iconCollab, T("Collaborations")).OnClick(func() {
+			// 宽窗主操作是播放和关注，星图入口弱化成图标。
+			iconButton(iconCollab, 16, p.muted, T("Collaborations")).Key("collaborations").OnClick(func() {
 				a.openCollaborations(lib, *ar, nil)
 			})
 		}
@@ -338,7 +339,8 @@ func (a *app) artistHeader(d *artistData, tabs func()) {
 			if ar.Following {
 				icon, label = iconCheck, T("Following")
 			}
-			a.collectionAction(icon, label).Key("follow").OnClick(func() {
+			// 宽窗关注与播放同排，用文字胶囊；可访问名称和点击回调都留在按钮上。
+			pillButton(icon, label, style.Transparent, p.muted).Style(style.Padding(0, 10)).Key("follow").Label(label).OnClick(func() {
 				a.toggleFollow(lib, d)
 			})
 		}
@@ -348,11 +350,13 @@ func (a *app) artistHeader(d *artistData, tabs func()) {
 		if compactCollection() {
 			return 64
 		}
-		return collectionArtSize()
+		// 宽窗头像落在参考稿的 130–148 区间，窗口再大也不继续放大。
+		return min(148, max(130, collectionArtSize()))
 	}
 	// 高度不够时收紧视觉区下方的留白，正文首屏才有完整曲目。
 	ui.Box().Key("artist-hero").Style(style.Margin(0, 12, 8, 12), style.Radius(12), style.Overflow(style.Clip)).Children(func() {
-		a.collectionWash(ar.ImageURL)
+		// 宽窗用中性底；窄窗才铺封面氛围。写成响应式 Show，缩放时与整栏一起重建。
+		ui.Show(compactCollection, func() { a.collectionWash(ar.ImageURL) })
 		ui.Row().Style(style.Gap(16), style.Align(style.Center), style.Padding(func() style.Edges {
 			// 高度不够时收紧视觉区的上下留白，正文首屏才有完整曲目。
 			if compactCollection() || artistShowcaseTier() > 0 {
@@ -360,12 +364,17 @@ func (a *app) artistHeader(d *artistData, tabs func()) {
 			}
 			return style.Pad(12)
 		})).Children(func() {
-			ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(10), a.coverShadow(ar.ImageURL)).Children(func() {
-				a.coverFillWith(ar.ImageURL, 600, 10, iconUser)
+			ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(999), a.coverShadow(ar.ImageURL)).Children(func() {
+				a.coverFillWith(ar.ImageURL, 600, 999, iconUser)
 			})
 			title := func() {
 				ui.Dynamic(func() {
-					ui.Text(ar.Name).Style(collectionTitleStyle(min(30, max(26, size()*.21+5))), style.SingleLine(true)).TooltipTruncated()
+					// 宽窗大标题 42–52，随头像大小自适应；窄窗沿用原来的收紧字号。
+					titleSize := min(30, max(26, size()*.21+5))
+					if !compactCollection() {
+						titleSize = min(52, max(42, size()*.32))
+					}
+					ui.Text(ar.Name).Style(collectionTitleStyle(titleSize), style.SingleLine(true)).TooltipTruncated()
 				})
 			}
 			// 跨过窄窗断点时整栏重建：窄窗把名字、操作和歌曲/专辑切换压进两行，列表里留出五首完整曲目。
@@ -382,18 +391,23 @@ func (a *app) artistHeader(d *artistData, tabs func()) {
 						})
 						return
 					}
-					ui.Text(lib.name() + " · " + T("Artist")).Style(a.collectionKindStyle())
-					title()
-					info()
-					if bio := artistBio(d); bio != "" {
-						// 高度不够时简介只留一行，给正文让位。
-						ui.Show(func() bool { return artistShowcaseTier() == 0 }, func() {
-							ui.Text(bio).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2)).TooltipTruncated()
-						}, func() {
-							ui.Text(bio).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
+					ui.Row().Style(style.Gap(20), style.Align(style.Center)).Children(func() {
+						ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
+							ui.Text(lib.name() + " · " + T("Artist")).Style(a.collectionKindStyle())
+							title()
+							info()
+							if bio := artistBio(d); bio != "" {
+								// 高度不够时简介只留一行，给正文让位。
+								ui.Show(func() bool { return artistShowcaseTier() == 0 }, func() {
+									ui.Text(bio).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2)).TooltipTruncated()
+								}, func() {
+									ui.Text(bio).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
+								})
+							}
 						})
-					}
-					collectionActionRow(actions)
+						// 主按钮右置；动作行限宽靠右，窄到放不下才换行兜底。
+						ui.Row().Style(style.MaxWidth(420), style.NoShrink(true), style.Gap(6), style.Align(style.Center), style.Justify(style.End), style.Wrap(true)).Children(actions)
+					})
 				})
 			})
 		})

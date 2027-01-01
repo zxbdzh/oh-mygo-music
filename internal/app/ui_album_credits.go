@@ -66,7 +66,7 @@ func albumCreditsOf(tracks []music.Track) albumCredits {
 	return out
 }
 
-// albumCreditsSection 是曲目之后的署名区块，一人一项目。
+// albumCreditsSection 是曲目之后的署名分区：一人一行，名字在上、角色在下，不再用胶囊底。
 // 只有演唱没有词曲、制作人等额外资料时整块隐藏：每首曲目已经列出歌手。
 func (a *app) albumCreditsSection(d *albumData) func() {
 	credits := albumCreditsOf(d.album.Tracks)
@@ -82,34 +82,40 @@ func (a *app) albumCreditsSection(d *albumData) func() {
 		return nil
 	}
 	return func() {
-		// 窄窗换行成多行，不横向溢出，也不挤压上面的曲目。
-		ui.Row().Key("album-credits").Style(style.Wrap(true), style.Gap(8), style.GapY(8), style.Padding(0, 12, 0, 12), style.Margin(24, 0, 0, 0)).Children(func() {
-			for _, person := range credits.people {
-				a.albumCreditChip(person)
-			}
+		ui.Column().Key("album-credits").Style(style.Padding(0, 12, 0, 12), style.Margin(28, 0, 0, 0), style.Gap(12)).Children(func() {
+			ui.Text(T("Album credits")).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(a.pal.muted), style.SingleLine(true))
+			// 窄窗换行成多列，不横向溢出，也不挤压上面的曲目。
+			ui.Row().Style(style.Wrap(true), style.GapX(28), style.GapY(14)).Children(func() {
+				for _, person := range credits.people {
+					a.albumCreditChip(person)
+				}
+			})
 		})
 	}
 }
 
 // albumCreditChip 是一位署名者和他在这张专辑里的全部角色；音源给了头像才画圆形头像。
+// 层级靠字号和留白区分：名字是正文，角色是次要资料，不加底色。
 func (a *app) albumCreditChip(person albumCredit) {
 	p := a.pal
 	ar := person.artist
 	roles := strings.Join(person.roles, " / ")
-	ui.Row().Key(artistKey(ar)).Label(ar.Name + " · " + roles).
-		Style(style.Align(style.Center), style.Gap(8), style.Height(40), style.Padding(0, 12, 0, 4), style.Radius(20), style.Background(p.hover)).Children(func() {
+	ui.Row().Key(artistKey(ar)).Label(ar.Name+" · "+roles).
+		Style(style.Align(style.Center), style.Gap(10), style.MinWidth(180), style.MaxWidth(260)).Children(func() {
 		if ar.ImageURL != "" {
-			ui.Box().Style(style.Width(32), style.Height(32), style.NoShrink(true), style.Radius(999), style.Overflow(style.Clip)).Children(func() {
+			ui.Box().Style(style.Width(36), style.Height(36), style.NoShrink(true), style.Radius(999), style.Overflow(style.Clip)).Children(func() {
 				a.coverFillWith(ar.ImageURL, 96, 999, iconUser)
 			})
 		}
-		if ar.ID != "" && a.can("artist") {
-			link := a.link(ar.Name, p.text, p.muted, route{page: pageArtist, id: ar.ID}, nil)
-			a.artistHint(link, a.library, ar)
-			link.Style(style.FontSize(13), style.FontWeight(600), style.SingleLine(true), style.MaxWidth(180))
-		} else {
-			ui.Text(ar.Name).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true), style.MaxWidth(180))
-		}
-		ui.Text(roles).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true))
+		ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
+			if ar.ID != "" && a.can("artist") {
+				link := a.link(ar.Name, p.text, p.muted, route{page: pageArtist, id: ar.ID}, nil)
+				a.artistHint(link, a.library, ar)
+				link.Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true)).TooltipTruncated()
+			} else {
+				ui.Text(ar.Name).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true)).TooltipTruncated()
+			}
+			ui.Text(roles).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
+		})
 	})
 }

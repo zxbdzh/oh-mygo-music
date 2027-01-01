@@ -8,15 +8,15 @@ import (
 // 歌手、专辑、歌单三页共用的页头视觉：排版、间距、操作行和封面附近的局部取色。
 // 三页的业务逻辑、分栏、滚动和转场都不在这里；玻璃仍只留给导航与控制层（ADR 0010）。
 
-// collectionTitleStyle 是三页的大标题：衬线、半粗，字号由调用方给出。
+// collectionTitleStyle 是三页的大标题：与首页一致的粗黑体，约 780 字重并适度紧排。
 // 需要单行时由调用方补 style.SingleLine(true) 和 TooltipTruncated()。
 func collectionTitleStyle(size float32) style.Attr {
-	return style.Of(style.Font(titleFont), style.FontSize(size), style.FontWeight(600), style.LetterSpacing(-0.4))
+	return style.Of(style.FontSize(size), style.FontWeight(780), style.LetterSpacing(-0.6), style.LineHeight(1.12))
 }
 
 // collectionTitleStyleDyn 是随窗口变化字号的同一标题，size 在每次布局时求值。
 func collectionTitleStyleDyn(size func() float32) style.Attr {
-	return style.Of(style.Font(titleFont), style.FontSize(size), style.FontWeight(600), style.LetterSpacing(-0.4))
+	return style.Of(style.FontSize(size), style.FontWeight(780), style.LetterSpacing(-0.6), style.LineHeight(1.12))
 }
 
 // collectionKindStyle 是标题上方的来源与类型标签，例如「网易云音乐 · 专辑」。
@@ -69,26 +69,6 @@ func (a *app) collectionWash(url string) {
 					{Color: style.Transparent, At: 1},
 				}}, 0)
 			})
-		})
-	})
-}
-
-// collectionGlow 在当前容器里从封面背后向外铺一圈封面色，四周都收到透明，没有矩形边。
-// center 是最浓处的位置（占容器宽高的比例），容器需自带圆角和 Overflow(Clip)。
-func (a *app) collectionGlow(url string, center ui.Point) {
-	if !a.settings.CoverBackdrop || url == "" {
-		return
-	}
-	ui.DynamicOn(func() *artwork { return a.art.watch(sized(url, 600), false) }, func(art *artwork) {
-		if art == nil || art.failed {
-			return
-		}
-		ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
-			p.FillRadialGradient(r, ui.RadialGradient{Center: center, Stops: []ui.GradientStop{
-				{Color: art.tint.Alpha(.22), At: 0},
-				{Color: art.tint.Alpha(.12), At: .45},
-				{Color: style.Transparent, At: 1},
-			}}, 0)
 		})
 	})
 }

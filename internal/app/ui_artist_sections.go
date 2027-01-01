@@ -172,43 +172,103 @@ func (a *app) artistShowcaseRows(d *artistData) {
 	hot := d.page.HotTracks
 	latest, newest := artistLatestAlbum(d.page.Albums)
 	partners := artistPartners(d, a.route.src)
-	if len(hot) == 0 && len(partners) == 0 {
+	if len(hot) == 0 && len(partners) == 0 && !newest {
 		return
 	}
-	// 高度不够时收紧概览：热门行数和最新发行预览一起缩，正文首屏至少留出一首完整曲目。
 	ui.DynamicOn(artistShowcaseTier, func(tier int) {
-		rows, cover, rowHeight := 5, float32(196), float32(44)
+		rows, rowHeight := 5, float32(44)
 		switch tier {
 		case 1:
-			rows, cover, rowHeight = 4, 140, 40
+			rows, rowHeight = 4, 40
 		case 2:
-			rows, cover, rowHeight = 3, 120, 40
+			rows, rowHeight = 3, 40
 		}
 		ui.Column().Key("artist-showcase").Style(style.Margin(0, 12, 4, 12), style.Gap(12)).Children(func() {
-			// 没有热门曲时最新发行不单独占一整排，回到完整列表里看。
-			if len(hot) > 0 {
+			// 最新发行只看日期是否可靠，与有没有热门曲无关；热门为空时右栏整块不画。
+			if newest || len(hot) > 0 {
 				ui.Row().Style(style.Gap(24), style.Align(style.Start)).Children(func() {
-					ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
-						a.section(T("Top songs")).Style(style.Margin(0, 0, 6, 0))
-						for i := range min(rows, len(hot)) {
-							a.artistHotRow(d, hot, i, rowHeight)
-						}
-					})
 					if newest {
-						ui.Column().Style(style.Width(cover), style.NoShrink(true)).Children(func() {
-							a.section(T("Newest") + " · " + T("Albums")).Style(style.Margin(0, 0, 6, 0))
-							a.albumCard(&latest)
+						ui.Column().Style(style.Width(func() float32 { return min(400, a.pageWidth()*.36) }), style.NoShrink(true)).Children(func() {
+							a.section(T("Latest release")).Style(style.Margin(0, 0, 6, 0))
+							a.artistNewestCard(&latest, float32(rows)*rowHeight)
+						})
+					}
+					if len(hot) > 0 {
+						ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
+							a.section(T("Top songs")).Style(style.Margin(0, 0, 6, 0))
+							for i := range min(rows, len(hot)) {
+								a.artistHotRow(d, hot, i, rowHeight)
+							}
 						})
 					}
 				})
 			}
 			if len(partners) > 0 {
 				ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
-					// 合作人一行只作展示，星图入口在页头。
-					ui.Text(T("Collaborations")).Style(a.collectionKindStyle(), style.NoShrink(true))
+					// 合作人一行只作展示，星图入口在页头，这里不再重复标题。
 					for i := range min(3, len(partners)) {
 						a.artistPartner(partners[i])
 					}
+				})
+			}
+		})
+	})
+}
+
+// artistNewestCard 是概览左栏的最新发行卡：左方封面、右边纵排日期与标题，
+// 专辑曲目已加载且至少一首可播时再加播放键。height 与右侧热门行数对齐。
+func (a *app) artistNewestCard(latest *music.Album, height float32) {
+	p := a.pal
+	coverSize := max(40, height*.7)
+	// 整卡底色用封面主色混主题底，不用局部光晕；封面没取到色时退回次要按钮底。
+	ui.DynamicOn(func() *artwork {
+		if !a.settings.CoverBackdrop || latest.ImageURL == "" {
+			return nil
+		}
+		return a.art.watch(sized(latest.ImageURL, 600), false)
+	}, func(tint *artwork) {
+		fill := p.subtle
+		if tint != nil && !tint.failed {
+			fill = p.bg.Mix(tint.tint, .22)
+		}
+		r := route{page: pageAlbum, src: a.route.src, id: latest.ID}
+		var cover ui.Element
+		// 外层是普通容器：专辑详情按钮铺满整卡，播放键作为并列兄弟浮在右下角，
+		// 两者都能被无障碍树独立读到，播放键的点击也不会落到详情按钮上。
+		ui.Box().Key("artist-newest").Style(style.Position(style.Relative), style.Height(height), style.Radius(18),
+			style.Overflow(style.Clip), style.Background(fill)).Children(func() {
+			detail := ui.ButtonBase().Label(T("Album")+" · "+latest.Name).
+				Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+					style.Padding(14), style.Gap(14), style.Align(style.Center))
+			if !a.can("album") {
+				// 音源不支持专辑页时整卡不可点，只作展示。
+				detail.Disabled(true)
+			} else {
+				detail.OnClick(func() {
+					a.flyFrom(cover, latest.ImageURL, r, a.albums[latest.ID] != nil && a.albums[latest.ID].album != nil)
+					a.open(r)
+				})
+			}
+			detail.Children(func() {
+				cover = ui.Box().Style(style.Width(coverSize), style.Height(coverSize), style.NoShrink(true), style.Radius(10),
+					style.Overflow(style.Clip), a.coverShadow(latest.ImageURL)).Children(func() {
+					a.coverFillWith(latest.ImageURL, 600, 10, iconAlbum)
+				})
+				if !ui.Current().Preferences().ReduceMotion {
+					cover.Style(style.Hover(style.Scale(1.03)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
+				}
+				a.flyCard(cover, r, latest.ImageURL)
+				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(4)).Children(func() {
+					ui.Text(latest.Released).Style(style.FontSize(12), style.TextColor(p.faint), style.SingleLine(true)).TooltipTruncated()
+					ui.Text(latest.Name).Style(collectionTitleStyle(min(26, max(16, height*.11))), style.MaxLines(3), style.LineHeight(1.2)).TooltipTruncated()
+				})
+			})
+			// 只有确切可播（曲目已加载且至少一首可播）才给入口，队列来源指向专辑本身。
+			if ad := a.albums[latest.ID]; ad != nil && ad.album != nil && slices.ContainsFunc(ad.album.Tracks, func(t music.Track) bool { return !t.Unavailable }) {
+				tracks := ad.album.Tracks
+				iconButton(iconPlay, 16, p.text, Tf("Play %s", latest.Name)).Key("artist-newest-play").
+					Style(style.Position(style.Absolute), style.Right(10), style.Bottom(10)).OnClick(func() {
+					a.playQueueFromRoute(r, latest.Name, tracks, firstPlayable(tracks))
 				})
 			}
 		})
@@ -237,7 +297,7 @@ func (a *app) artistHotRow(d *artistData, hot []music.Track, i int, height float
 		}
 	})
 	row.Children(func() {
-		ui.Textf("%d", i+1).Style(style.Width(18), style.FontSize(13), style.FontFeatures("tnum"), style.TextColor(p.faint), style.TextAlign(style.Center))
+		ui.Textf("%d", i+1).Style(style.Width(28), style.FontSize(20), style.FontWeight(700), style.FontFeatures("tnum"), style.TextColor(p.muted), style.TextAlign(style.Center))
 		a.cover(tr.Album.ImageURL, 96, 36, 5).Style(style.NoShrink(true))
 		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(1)).Children(func() {
 			ui.Text(tr.Name).Style(style.FontSize(14), style.FontWeight(500), style.SingleLine(true)).TooltipTruncated()

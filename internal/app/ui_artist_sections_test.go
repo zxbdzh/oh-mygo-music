@@ -86,7 +86,8 @@ func TestArtistLatestAlbumNeedsComparableDates(t *testing.T) {
 	a.artists["7"].page.Albums[0].Released = "2024"
 	tt := ui.NewTester(a.view, 1440, 900)
 	settled(tt)
-	if tt.HasText(T("Newest")) {
+	// 日期不可比时不出最新发行入口：按可访问角色找那张卡片的按钮，而不是只看文字。
+	if _, ok := tt.AccessByRole(ui.RoleButton, T("Album")+" · "+a.artists["7"].page.Albums[1].Name); ok {
 		t.Fatalf("the page claimed a latest release with a year-only date: %q", tt.Texts())
 	}
 }
