@@ -96,8 +96,8 @@ func artistPartners(d *artistData, src string) []artistPartner {
 	return out
 }
 
-// 概览里合作人的头像一次只补查一位：首次稍等再查，之后隔星图同样的间隔，任何一次失败都立即停止。
-const partnerAvatarFirst = 400 * time.Millisecond
+// 概览里合作人的头像一次只补查一位：每次都隔星图同样的间隔，接口出错或没有结果才整组停止。
+// 有歌手搜索的音源只查同名的轻量条目，不拉整页歌手——开页后立刻拉整页会被平台限流。
 
 // partnerAvatar 是合作人头像的地址：署名自带或已载入的歌手页有图就直接用，否则用补查到的。
 func (a *app) partnerAvatar(d *artistData, ar music.Artist) string {
@@ -111,7 +111,7 @@ func (a *app) partnerAvatar(d *artistData, ar music.Artist) string {
 }
 
 // partnerAvatars 给概览里画出来的合作人补查头像：只发一位的请求，结果回来后由重建接着排下一位。
-// 走预览的只读入口，不弹登录框，也不写对方的歌手页。
+// 走只读入口，不弹登录框，不写搜索记录，也不写对方的歌手页。
 func (a *app) partnerAvatars(d *artistData, shown []artistPartner) {
 	lib := a.library
 	current := func() bool {
@@ -128,26 +128,46 @@ func (a *app) partnerAvatars(d *artistData, shown []artistPartner) {
 		if _, tried := d.partnerAvatars[ar.ID]; tried {
 			continue
 		}
-		delay := collabAvatarGap
-		if len(d.partnerAvatars) == 0 {
-			delay = partnerAvatarFirst
-		}
-		id, src := ar.ID, lib.src
+		id, name, src := ar.ID, ar.Name, lib.src
+		bySearch := canSearchKind(lib, music.SearchArtists)
 		d.avatarBusy = true
-		sessionAfter(delay, func() {
+		sessionAfter(collabAvatarGap, func() {
 			if !current() {
 				// 页面已换：这次不查，留给回到本页时的重建重新排。
 				d.avatarBusy = false
 				return
 			}
+			if d.tab == artistAlbums || a.partnerAvatar(d, ar) != "" {
+				// 排队期间已切到专辑页或图已到手：这次不查，让重建接着排下一位。
+				d.avatarBusy = false
+				bump(a.pageRev)
+				return
+			}
 			go func() {
-				data := catalogHintData(src, hintKey{page: pageArtist, id: id})
+				var url string
+				var answered bool
+				if bySearch {
+					// 只认 ID 非空且与本人相同的条目，同名的人不算，也不回退整页。
+					if res, err := src.Search(name, music.SearchArtists, 0); err == nil && res != nil {
+						answered = true
+						for _, got := range res.Artists {
+							if got.ID != "" && got.ID == id {
+								url = got.ImageURL
+								break
+							}
+						}
+					}
+				} else if data := catalogHintData(src, hintKey{page: pageArtist, id: id}); data.artist != nil {
+					answered = true
+					url = data.artist.Artist.ImageURL
+				}
 				a.post(func() {
 					d.avatarBusy = false
 					if !current() {
 						return
 					}
-					if data.artist == nil {
+					if !answered {
+						// 接口失败或没结果：整组停下，不拿别人的图顶替。
 						d.avatarStop = true
 						bump(a.pageRev)
 						return
@@ -155,7 +175,8 @@ func (a *app) partnerAvatars(d *artistData, shown []artistPartner) {
 					if d.partnerAvatars == nil {
 						d.partnerAvatars = map[string]string{}
 					}
-					d.partnerAvatars[id] = data.artist.Artist.ImageURL
+					// 结果已回来但没有同 ID 的图：记空值当作这人无图，接着排下一位。
+					d.partnerAvatars[id] = url
 					bump(a.pageRev)
 				})
 			}()

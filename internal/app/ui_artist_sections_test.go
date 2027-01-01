@@ -160,10 +160,13 @@ func TestArtistPageHasNoPanelAndOpensCollabs(t *testing.T) {
 func TestArtistPartnerAvatarsLoadOneAtATime(t *testing.T) {
 	real := sessionAfter
 	var due []func()
-	sessionAfter = func(_ time.Duration, fn func()) { due = append(due, fn) }
+	var gaps []time.Duration
+	sessionAfter = func(d time.Duration, fn func()) { gaps = append(gaps, d); due = append(due, fn) }
 	t.Cleanup(func() { sessionAfter = real })
 
 	a := showcaseApp()
+	// 这条回归走没有歌手搜索的音源：仍然按整页歌手的只读预览补查。
+	without(a, "search")
 	ch := posts(a)
 	asked := make(chan string, 8)
 	fail := false
@@ -178,8 +181,8 @@ func TestArtistPartnerAvatarsLoadOneAtATime(t *testing.T) {
 	tt := ui.NewTester(a.view, 1440, 900)
 	settled(tt)
 	// 首次只排一位，延迟到了才发请求。
-	if len(due) != 1 || len(asked) != 0 || !d.avatarBusy {
-		t.Fatalf("first partner: %d due, %d asked, busy %v", len(due), len(asked), d.avatarBusy)
+	if len(due) != 1 || len(asked) != 0 || !d.avatarBusy || gaps[0] != collabAvatarGap {
+		t.Fatalf("first partner: %d due, %d asked, busy %v, gap %v", len(due), len(asked), d.avatarBusy, gaps)
 	}
 	due[0]()
 	if got := wait(t, asked, "the first partner"); got != "9" {
@@ -217,6 +220,8 @@ func TestArtistPartnerAvatarsReuseWhatIsLoaded(t *testing.T) {
 	t.Cleanup(func() { sessionAfter = real })
 
 	a := showcaseApp()
+	// 这条回归同样只看没有歌手搜索的音源：已有图在手时哪条路都不发请求。
+	without(a, "search")
 	asked := make(chan string, 4)
 	fake(a).artist = func(id string) (*music.ArtistPage, error) {
 		asked <- id
@@ -228,5 +233,106 @@ func TestArtistPartnerAvatarsReuseWhatIsLoaded(t *testing.T) {
 	settled(tt)
 	if len(due) != 0 || len(asked) != 0 || a.artists["7"].avatarBusy {
 		t.Fatalf("asked for a partner avatar already at hand: %d due, %d asked", len(due), len(asked))
+	}
+}
+
+// 有歌手搜索的音源只查同名的轻量条目：同名不同 ID 的不算，整页歌手不再拉，查不到就记无图接着排。
+func TestArtistPartnerAvatarsUseArtistSearchOnly(t *testing.T) {
+	real := sessionAfter
+	var due []func()
+	var gaps []time.Duration
+	sessionAfter = func(d time.Duration, fn func()) { gaps = append(gaps, d); due = append(due, fn) }
+	t.Cleanup(func() { sessionAfter = real })
+
+	a := showcaseApp()
+	ch := posts(a)
+	type ask struct {
+		query  string
+		kind   music.SearchKind
+		offset int
+	}
+	asked := make(chan ask, 8)
+	full := make(chan string, 4)
+	fake(a).artist = func(id string) (*music.ArtistPage, error) {
+		full <- id
+		return &music.ArtistPage{Artist: music.Artist{ID: id, ImageURL: "page:" + id}}, nil
+	}
+	fake(a).search = func(query string, kind music.SearchKind, offset int) (*music.SearchResult, error) {
+		asked <- ask{query, kind, offset}
+		return &music.SearchResult{Artists: []music.Artist{
+			{ID: "", Name: query, ImageURL: "blank:" + query},
+			{ID: "other", Name: query, ImageURL: "twin:" + query},
+			{ID: "9", Name: query, ImageURL: "face:9"},
+		}}, nil
+	}
+	d := a.artists["7"]
+	partners := artistPartners(d, a.route.src)
+	if len(partners) < 2 {
+		t.Fatal("the fixture has fewer than two partners")
+	}
+	tt := ui.NewTester(a.view, 1440, 900)
+	settled(tt)
+	// 首次也隔星图同样的间隔，到点前不发请求。
+	if len(due) != 1 || len(asked) != 0 || !d.avatarBusy || gaps[0] != collabAvatarGap {
+		t.Fatalf("first partner: %d due, %d asked, busy %v, gaps %v", len(due), len(asked), d.avatarBusy, gaps)
+	}
+	due[0]()
+	if got := wait(t, asked, "the first partner"); got != (ask{partners[0].artist.Name, music.SearchArtists, 0}) {
+		t.Fatalf("asked %+v, want one artist search for the first partner", got)
+	}
+	until(t, ch, func() bool { return !d.avatarBusy })
+	tt.Frame()
+	if d.partnerAvatars[partners[0].artist.ID] != "face:9" {
+		t.Fatalf("kept %q, want the picture of the partner's own ID", d.partnerAvatars[partners[0].artist.ID])
+	}
+	if len(a.libs[0].searches) != 0 || a.artists[partners[0].artist.ID] != nil {
+		t.Fatal("the search wrote a search record or the partner's artist page")
+	}
+	// 下一位等一次间隔再查；结果里没有同 ID 的人就记无图，不算失败，也不回退整页歌手。
+	if len(due) != 2 || len(asked) != 0 || len(full) != 0 {
+		t.Fatalf("second partner: %d due, %d asked, %d pages", len(due), len(asked), len(full))
+	}
+	due[1]()
+	if got := wait(t, asked, "the second partner"); got.query != partners[1].artist.Name {
+		t.Fatalf("asked %+v, want the second partner after the gap", got)
+	}
+	until(t, ch, func() bool { return !d.avatarBusy })
+	tt.Frame()
+	// 搜索成功但没有同 ID 的人：记空值当作无图，不停下，也不拿同名别人的图或整页歌手顶替。
+	if len(asked) != 0 || len(full) != 0 || d.avatarStop {
+		t.Fatalf("treated a missing match as a failure: %d asked, %d pages, stop %v", len(asked), len(full), d.avatarStop)
+	}
+	if got, tried := d.partnerAvatars[partners[1].artist.ID]; !tried || got != "" {
+		t.Fatalf("kept %q for a partner without a match, tried %v", got, tried)
+	}
+}
+
+// 排队期间离开了这页歌手：到点也不发请求、不写缓存，回到本页时能重新排。
+func TestArtistPartnerAvatarNotAskedAfterLeavingPage(t *testing.T) {
+	real := sessionAfter
+	var due []func()
+	sessionAfter = func(_ time.Duration, fn func()) { due = append(due, fn) }
+	t.Cleanup(func() { sessionAfter = real })
+
+	a := showcaseApp()
+	d := a.artists["7"]
+	tt := ui.NewTester(a.view, 1440, 900)
+	settled(tt)
+	if len(due) != 1 || !d.avatarBusy {
+		t.Fatalf("no partner queued: %d due, busy %v", len(due), d.avatarBusy)
+	}
+	a.open(route{page: pageHome, src: "fake"})
+	due[0]()
+	if d.avatarBusy {
+		t.Fatal("still busy after leaving the page")
+	}
+	if len(d.partnerAvatars) != 0 || d.avatarStop {
+		t.Fatalf("wrote %v after leaving the page, stop %v", d.partnerAvatars, d.avatarStop)
+	}
+	// 回到本页后，这次没查的请求由重建重新排上。
+	a.open(route{page: pageArtist, src: "fake", id: "7"})
+	settled(tt)
+	if len(due) != 2 || !d.avatarBusy {
+		t.Fatalf("not queued again after coming back: %d due, busy %v", len(due), d.avatarBusy)
 	}
 }
