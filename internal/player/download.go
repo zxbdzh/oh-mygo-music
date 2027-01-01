@@ -177,15 +177,7 @@ func (s *Song) write(ctx context.Context, w io.Writer, progress func(written, to
 		}
 		return copyAudio(contextReader{ctx: ctx, reader: s.file}, size)
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", s.st.URL, nil)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", music.Agent)
-	for k, v := range s.st.Headers {
-		req.Header.Set(k, v)
-	}
-	res, err := music.HeadersStay(http.DefaultClient, req.URL.Hostname(), s.st.Headers).Do(req)
+	res, err := s.st.OpenAudio(ctx)
 	if err != nil {
 		return err
 	}

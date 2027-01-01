@@ -150,9 +150,9 @@ func (c *Cache) find(source, id, quality string) (*os.File, *music.Stream, bool)
 func (c *Cache) download(source, id, quality string, st *music.Stream) *download {
 	part := c.part(st)
 	if part == nil {
-		return startDownload(st.URL, st.Size, st.Headers, nil, nil)
+		return startDownload(*st, nil, nil)
 	}
-	return startDownload(st.URL, st.Size, st.Headers, part, func(path string, n int64) (string, bool) {
+	return startDownload(*st, part, func(path string, n int64) (string, bool) {
 		return c.keep(source, id, quality, st, path, n)
 	})
 }
@@ -161,7 +161,8 @@ func (c *Cache) download(source, id, quality string, st *music.Stream) *download
 // nil if the cache would not keep it. Each has a name of its own: the same
 // song played again while it still comes in has another.
 func (c *Cache) part(st *music.Stream) *os.File {
-	if c == nil {
+	// 私有流只用内存缓冲，避免退出 NAS 账号后仍能从磁盘副本播放。
+	if c == nil || st.PrivateQuery != "" {
 		return nil
 	}
 	c.mu.Lock()

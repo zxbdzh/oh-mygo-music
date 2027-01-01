@@ -437,9 +437,20 @@ func (p *Plugin) StreamContext(ctx context.Context, id, quality string) (*music.
 func (p *Plugin) stream(ctx context.Context, id, quality string, recoverLegacyTimeout bool) (*music.Stream, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	var s music.Stream
-	if err := p.callWithContext(ctx, "stream", map[string]string{"id": id, "quality": quality}, &s, recoverLegacyTimeout); err != nil {
+	var result struct {
+		music.Stream
+		Query map[string]string `json:"privateQuery"`
+	}
+	if err := p.callWithContext(ctx, "stream", map[string]string{"id": id, "quality": quality}, &result, recoverLegacyTimeout); err != nil {
 		return nil, err
+	}
+	s := result.Stream
+	if len(result.Query) != 0 {
+		q := url.Values{}
+		for k, v := range result.Query {
+			q.Set(k, v)
+		}
+		s.PrivateQuery = q.Encode()
 	}
 	// The plugin's requestHeaders for audio go with it, under what the
 	// stream says itself.

@@ -103,6 +103,43 @@ func fetchImage(ctx context.Context, u string, limit int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(res.Body, limit))
 }
 
+// OpenAudio 只在发请求时拼接私有查询参数。拒绝重定向，防止 Referer 携带签名。
+func (s Stream) OpenAudio(ctx context.Context) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", Agent)
+	for k, v := range s.Headers {
+		req.Header.Set(k, v)
+	}
+	if s.PrivateQuery == "" {
+		return HeadersStay(http.DefaultClient, req.URL.Hostname(), s.Headers).Do(req)
+	}
+	if req.URL.Scheme != "https" || req.URL.User != nil {
+		return nil, errors.New("private audio requires HTTPS")
+	}
+	if req.URL.RawQuery != "" {
+		req.URL.RawQuery += "&"
+	}
+	req.URL.RawQuery += s.PrivateQuery
+	c := *http.DefaultClient
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	res, err := c.Do(req)
+	if err != nil {
+		// net/http 的错误包含完整请求地址，不能交给日志或用户界面。
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("private audio request failed")
+	}
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		return nil, errors.New("private audio: " + http.StatusText(res.StatusCode))
+	}
+	return res, nil
+}
+
 // HeadersStay returns client, or, with headers to send, one like it that
 // asks a redirect to a host other than host, or one below it, without them,
 // so that what a source asks with, such as its token, reaches no one else.

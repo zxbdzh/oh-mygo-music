@@ -265,6 +265,38 @@ func TestCacheKeepsOnlyKnownNames(t *testing.T) {
 	}
 }
 
+// 播放器从 HTTPS 拉取带私有参数的流时，原有曲目参数必须保留且音频可解码。
+func TestSubsonicPlayback(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("id") != "track" || r.URL.Query().Get("t") != "synthetic" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Write(wavBytes(44100, []int16{16384, -16384}))
+	}))
+	defer srv.Close()
+	old := http.DefaultTransport
+	http.DefaultTransport = srv.Client().Transport
+	defer func() { http.DefaultTransport = old }()
+	st := &music.Stream{URL: srv.URL + "/stream?id=track", PrivateQuery: "t=synthetic", Type: "wav"}
+	dir := t.TempDir()
+	dl := NewCache(dir, 1<<20).download("subsonic", "track", "high", st)
+	s, err := openStream(dl, 0)
+	if err != nil {
+		dl.Close()
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var samples [2]float32
+	if n, err := s.Read(samples[:]); err != nil || n != 2 || samples != [2]float32{0.5, -0.5} {
+		t.Fatal("incorrect decoded audio")
+	}
+	<-dl.finished
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatal("private stream left a disk copy")
+	}
+}
+
 // What a source says a stream needs goes with the request for it.
 func TestStreamHeaders(t *testing.T) {
 	got := make(chan http.Header, 1)
@@ -427,7 +459,7 @@ func TestFileStreamLengthOfFrames(t *testing.T) {
 func TestStreamSizeIsNotTrusted(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("short")) }))
 	defer srv.Close()
-	dl := startDownload(srv.URL, 1<<40, nil, nil, nil)
+	dl := startDownload(music.Stream{URL: srv.URL, Size: 1 << 40}, nil, nil)
 	defer dl.Close()
 	dl.mu.Lock()
 	n := cap(dl.data)

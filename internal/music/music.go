@@ -348,6 +348,8 @@ type Stream struct {
 	Peak       float64           `json:"peak,omitempty"`
 	Gain       float64           `json:"gain,omitempty"`
 	Headers    map[string]string `json:"headers,omitempty"`
+	// 仅在本机取流时加入，不能进入播放地址、缓存元数据或分享请求。
+	PrivateQuery string `json:"-"`
 }
 
 // Lyrics are a track's words: as LRC, the simple way, or as timed Lines, which

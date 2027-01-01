@@ -163,7 +163,7 @@ var shareRemoteAudioTypes = map[string]bool{
 
 // shareRemoteAudioFromStream 判断一次解析结果能否安全地交给服务端代下。
 func shareRemoteAudioFromStream(track music.Track, stream *music.Stream) *shareRemoteAudio {
-	if stream == nil || strings.TrimSpace(stream.URL) == "" {
+	if stream == nil || stream.PrivateQuery != "" || strings.TrimSpace(stream.URL) == "" {
 		return nil
 	}
 	parsed, err := url.Parse(stream.URL)
