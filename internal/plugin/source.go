@@ -154,7 +154,7 @@ func (p *Plugin) QQReport(ctx context.Context, period, key string) music.QQRepor
 		return music.QQReport{Code: "network"}
 	}
 	var r music.QQReport
-	if diagnosticQQKey.Match(raw) || json.Unmarshal(raw, &r) != nil {
+	if p.diagnostics.echoesQQKey(raw, key) || json.Unmarshal(raw, &r) != nil {
 		return music.QQReport{Code: "malformed"}
 	}
 	switch r.Code {

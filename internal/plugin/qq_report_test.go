@@ -72,6 +72,33 @@ func TestQQReportCredentialCommit(t *testing.T) {
 	}
 }
 
+// 以前整份报告按 Key 格式过滤，普通歌名也会被拒绝；仅拦截实际凭据的回显。
+func TestQQReportKeyLikeNames(t *testing.T) {
+	store := &memoryCredentials{values: map[string]string{}}
+	previous := systemCredentials
+	systemCredentials = store
+	t.Cleanup(func() { systemCredentials = previous })
+	p := load(t, `{"id":"qqmusic"}`, `
+ export function qqReportV1({period,key}) {
+   const used = key || JSON.parse(host.credentials.get("qqmusicApiKey")).key;
+   const name = period === "today" ? "qmk-demo" : "echo: " + used;
+   return {owner:"guest:"+"a".repeat(64),
+     statistics:{schema:1,period,periods:["today","week"],topSongs:[{name}]},
+     footprint:{sections:[{tracks:[{id:"1",name}]}]}};
+ }`)
+	store.values[p.credentialTarget(qqReportKey)] = `{"key":"qmk-saved-fixture"}`
+	for _, key := range []string{"qmk-candidate-fixture", ""} {
+		r := p.QQReport(context.Background(), "today", key)
+		if r.Code != "" || r.Statistics.TopSongs[0].Name != "qmk-demo" || r.Footprint.Sections[0].Tracks[0].Name != "qmk-demo" {
+			t.Fatal("ordinary song name was rejected or changed")
+		}
+		r = p.QQReport(context.Background(), "week", key)
+		if r.Code != "malformed" || r.Statistics != nil || r.Footprint != nil {
+			t.Fatal("credential echo reached the report")
+		}
+	}
+}
+
 // 试填的 Key 在进入凭据库之前也必须从脚本日志、异常和错误响应中隔离。
 func TestQQReportRedaction(t *testing.T) {
 	p := load(t, `{"id":"qqmusic"}`, `
