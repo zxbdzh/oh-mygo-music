@@ -367,6 +367,7 @@ const (
 	pageLyricBook
 	pageLyricCenter
 	pageCollabs
+	pageAppFavorites
 )
 
 type route struct {
@@ -1020,6 +1021,7 @@ func Run() error {
 			return a.betterLyricsOverrides.Get(a.betterLyricsSongKey(track))
 		}
 		a.pl.MatchLyrics = a.autoMatchLyrics
+		a.pl.LyricOffset = a.lyricOffset
 		a.pl.Quiet = func(fn func()) { mygo.RunOnMain(fn) }
 		a.pl.Source = a.sourceByID
 		a.pl.Failed = a.sourceFailed

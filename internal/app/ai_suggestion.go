@@ -41,6 +41,7 @@ func (a *app) newSuggestionRequest(lib *library, tr music.Track, auto bool) sugg
 		}
 	}
 	if auto {
+		r.pool.exclude = a.favoriteTarget(lib, &tr).Playlist
 		r.samples, r.timeout = aiSampleCount(a.settings.AIAutoSamples), 30*time.Second
 	}
 	return r

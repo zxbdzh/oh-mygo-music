@@ -17,6 +17,7 @@ type playbackAttempt struct {
 	reopenQuality string // 同一音频重新定位时沿用已确认档位，保留用户请求供界面显示。
 	rejected      map[[2]string]bool
 	dir, skipped  int
+	preserveStart bool // 连续轨即便改走普通加载或重新定位，也要保留开头静音。
 	// 按队列位置而非曲目 ID 去重，重复入队的同一首仍是独立位置。
 	failed       map[int]bool
 	recoveryUsed bool

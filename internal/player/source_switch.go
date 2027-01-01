@@ -197,6 +197,8 @@ func (p *Player) prepareSwitch(parent context.Context, src music.Source, track m
 				attempt.audio, attempt.quality = &track, quality
 				if p.playback != nil {
 					attempt.rejected, attempt.recorded = p.playback.rejected, p.playback.recorded
+					// 同一录音续播或切档后再定位，仍保留专辑接缝的曲首静音。
+					attempt.preserveStart = position != nil && p.playback.preserveStart
 				}
 				// 已确认原远端停止，避免 beginPlayback 再发一次暂停。
 				p.remote = nil

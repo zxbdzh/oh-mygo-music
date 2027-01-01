@@ -315,6 +315,31 @@ func (s limitedQualitySource) Stream(id, quality string) (*music.Stream, error) 
 	return st, err
 }
 
+// 连续轨接歌后切档再变速曾丢掉曲首标记，导致进度从零跳过 250ms 静音。
+func TestSwitchSourceAlbumQuality(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, posted, src := transitionPlayerFixture(t)
+		defer p.stop()
+		setAlbumTestAudio(t, src)
+		p.Source = func(string) music.Source { return switchTestSource{recordingSource{src}} }
+		album := music.Album{ID: "album"}
+		p.PlayQueue([]music.Track{{ID: "a", Source: "test", Album: album, TrackNumber: 1}, {ID: "b", Source: "test", Album: album, TrackNumber: 2}}, 0)
+		settleTransition(posted)
+		entry := p.QueueEntryID(1)
+		p.ended()
+		settleTransition(posted)
+		if !p.SwitchQuality(p.Feedback(), "lossless", func(err error) { t.Error(err) }) {
+			t.Fatal("quality rejected")
+		}
+		settleTransition(posted)
+		p.SetSpeed(1.25)
+		settleTransition(posted)
+		if p.out == nil || p.Position() != 0 || p.Current().ID != "b" || p.QueueEntryID(1) != entry || p.RequestedQuality() != "lossless" {
+			t.Fatalf("album handoff lost after switching quality: %v at %v", p.Current(), p.Position())
+		}
+	})
+}
+
 // 手动切源、单曲切档及随后定位都应保留暂停和原曲身份，下一项恢复全局音质。
 func TestSwitchSourcePausedQuality(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

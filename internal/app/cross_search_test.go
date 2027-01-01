@@ -388,7 +388,7 @@ func TestCrossSearchGroupsBySource(t *testing.T) {
 	}
 }
 
-// 联搜里的登录和配置错误不能打断浏览，同名同号歌曲按音源保留并可独立点播。
+// 登录和配置错误不能打断浏览，同名同号录音合并后仍可拆开全选和按平台独立点播。
 func TestCrossSearchKeepsNamesAndIsolatesAccountErrors(t *testing.T) {
 	a := newTestApp()
 	a.settings.SearchAll = true
@@ -413,10 +413,19 @@ func TestCrossSearchKeepsNamesAndIsolatesAccountErrors(t *testing.T) {
 	if a.route.page != pageSearch || ensureSignal(&a.signIn.open).Peek() {
 		t.Fatal("单个来源的错误打断了联搜")
 	}
+	if len(a.rowKeys.tracks) != 1 {
+		t.Fatal("同一录音没有合成一行")
+	}
+	tt.Resize(1180, 800)
+	settled(tt)
+	clickDownloadUI(t, tt, "Versions of Blue")
+	clickDownloadUI(t, tt, "Split version from Other")
+	tt.Resize(880, 580)
+	settled(tt)
 	clickDownloadUI(t, tt, T("Select"))
 	clickDownloadUI(t, tt, T("Select All"))
 	if len(a.trackSelect.selected) != 2 {
-		t.Fatalf("同名歌曲被合并：%v", a.trackSelect.selected)
+		t.Fatalf("拆分后未能选中两个来源：%v", a.trackSelect.selected)
 	}
 	clickDownloadUI(t, tt, T("Done"))
 	if err := tt.Click("Other"); err != nil {

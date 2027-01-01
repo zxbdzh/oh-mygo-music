@@ -2,6 +2,16 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"Song favorites": "歌曲收藏",
+	"App favorites": "应用内收藏",
+	"Only in this app": "仅在应用内收藏",
+	"Platform likes": "平台喜欢",
+	"Playlist · %s": "歌单 · %s",
+	"Choose a playlist again": "请重新选择歌单",
+	"Load playlists": "加载歌单",
+	"Use the original song's source. App-only favorites skip automatic classification.": "按原曲所属平台收藏。仅在应用内收藏时不自动分类。",
+	"Couldn't save this favorite. Check your account and favorite destination.": "收藏未保存，请检查账号和收藏目标。",
+
 	"Loading avatars…":      "正在补查头像…",
 	"Avatar loading paused": "头像补查已暂停",
 	"Collaborations": "合作星图",
@@ -2440,6 +2450,16 @@ var zhCN = map[string]string{
 	"Playback details":              "播放详情",
 	"Source: %s":                    "来源：%s",
 	"Filter by source: %s":          "按音源筛选：%s",
+
+	"%d versions":                       "%d 个版本",
+	"Versions of %s":                    "%s 的各来源版本",
+	"Split":                             "拆分",
+	"Split version from %s":             "拆出 %s 的版本",
+	"Merge recordings":                  "合并录音",
+	"Select two recordings to merge":    "勾选两行以合并录音",
+	"Could not save recording changes":  "无法保存录音合并或拆分设置",
+	"Search paused after repeated timeouts. Retry now or search again in a minute.": "连续超时，已暂停该音源的联搜。可立即重试，或一分钟后再搜。",
+
 	"Source type: %s":               "来源方式：%s",
 	"Played from cache":             "来自缓存",
 	"Local file":                    "本地文件",

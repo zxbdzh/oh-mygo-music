@@ -1156,7 +1156,7 @@ func (a *app) playerBar() {
 				if onReading {
 					heart = p.accent
 				}
-				if a.trackLib(tr).canLike(tr) {
+				if a.canFavorite(a.favoriteLib(tr), tr) {
 					ui.Box().Key("bar-heart").Style(style.Width(26), style.Height(32), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 						barButton(a.likeButton(tr, 16, heart, heart)).Style(style.Width(26), style.NoShrink(true))
 						a.collectionBadge(p, true)

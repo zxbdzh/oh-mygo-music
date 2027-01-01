@@ -116,6 +116,14 @@ func (a *app) likeCurrentQuietly() {
 	}
 	lib := a.libOf(tr.Source)
 	// 不回退到当前浏览来源，也不从后台引导登录或打开设置。
+	if lib != nil && a.favoriteTarget(lib, tr) != (favoriteTarget{}) {
+		if lib.accountUnknown() {
+			a.awaitAccountForLike(lib, tr)
+			return
+		}
+		a.toggleFavorite(lib, *tr, true)
+		return
+	}
 	if lib == nil || lib.signedOut() || lib.needsSignIn || lib.needsSetup || !lib.canLike(tr) {
 		return
 	}

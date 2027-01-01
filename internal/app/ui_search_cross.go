@@ -2,11 +2,15 @@ package app
 
 import (
 	"errors"
+	"slices"
+	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
+	"mygo-music/internal/local"
 	"mygo-music/internal/music"
 )
 
@@ -16,8 +20,49 @@ type crossSearch struct {
 	kind  music.SearchKind
 	epoch uint64 // 本轮的世代，上一轮的迟到响应按它丢弃
 	// filter 是按来源筛选时留下的源 ID，"" 表示全部显示；它只筛已加载的结果。
-	filter string
-	groups []*crossGroup
+	filter   string
+	groups   []*crossGroup
+	tracks   []music.Track // 全部来源的可见行，原始分页仍归各组所有。
+	versions map[string][]music.Track
+	expanded string
+	focused  *music.Track // 仅当前实际有键盘焦点的行，离开行时清空。
+}
+
+type crossSearchHealth struct {
+	timeouts int
+	until    time.Time
+}
+
+func (h *crossSearchHealth) paused(now time.Time) bool {
+	if !h.until.IsZero() && !now.Before(h.until) {
+		*h = crossSearchHealth{}
+	}
+	return !h.until.IsZero()
+}
+
+func searchTimedOut(err error) bool {
+	if err == nil || errors.Is(err, music.ErrSignIn) || errors.Is(err, music.ErrSetup) {
+		return false
+	}
+	var timeout interface{ Timeout() bool }
+	if errors.As(err, &timeout) && timeout.Timeout() {
+		return true
+	}
+	// 插件运行时和脚本转发的网络错误可能只剩文本。
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "the plugin didn't answer search in time") ||
+		strings.Contains(msg, "context deadline exceeded") || strings.Contains(msg, "i/o timeout")
+}
+
+func (h *crossSearchHealth) record(err error, now time.Time) {
+	if !searchTimedOut(err) {
+		*h = crossSearchHealth{}
+		return
+	}
+	h.timeouts++
+	if h.timeouts >= 3 {
+		h.until = now.Add(time.Minute)
+	}
 }
 
 // crossGroup 是一个来源在这次搜索里的结果和分页状态。
@@ -46,11 +91,16 @@ func (a *app) crossSearchFor(r route) *crossSearch {
 	}
 	if cs := a.cross; cs != nil && cs.query == r.query && cs.kind == r.kind {
 		// 账号变化只使对应的来源失效，隔离之前请求的迟到响应。
+		changed := false
 		for i, g := range cs.groups {
 			if g.epoch != g.lib.pageEpoch {
 				cs.groups[i] = &crossGroup{lib: g.lib, epoch: g.lib.pageEpoch, page: paged{loading: true}}
+				changed = true
 				go a.askCrossGroup(cs, cs.groups[i], 0)
 			}
+		}
+		if changed && cs.kind == music.SearchTracks {
+			a.groupRecordings(cs)
 		}
 		return cs
 	}
@@ -69,6 +119,10 @@ func (a *app) startCrossSearch(r route) *crossSearch {
 	}
 	a.cross = cs
 	for _, g := range cs.groups {
+		if g.lib.id != local.ID && g.lib.searchHealth.paused(a.currentTime()) {
+			g.page = paged{err: T("Search paused after repeated timeouts. Retry now or search again in a minute.")}
+			continue
+		}
 		go a.askCrossGroup(cs, g, 0)
 	}
 	return cs
@@ -102,6 +156,9 @@ func (a *app) loadCrossGroup(cs *crossSearch, g *crossGroup, offset int, current
 		if a.playbackSwitch != nil && cs == &a.playbackSwitch.search {
 			defer bump(a.candidatesRev)
 		} else {
+			if lib.id != local.ID {
+				lib.searchHealth.record(err, a.currentTime())
+			}
 			defer bump(a.pageRev)
 		}
 		g.page.loading = false
@@ -111,13 +168,16 @@ func (a *app) loadCrossGroup(cs *crossSearch, g *crossGroup, offset int, current
 		}
 		a.sourceResult(lib, "Search", nil)
 		appendSearchPage(lib, &g.res, &g.page, res)
+		if a.cross == cs && cs.kind == music.SearchTracks {
+			a.groupRecordings(cs)
+		}
 	})
 }
 
 // 重试和续页都只问当前来源，从它已返回的结果数继续。
 func (a *app) moreCrossGroup(g *crossGroup) {
 	cs := a.cross
-	if cs == nil || g.page.loading || (!g.page.more && g.page.err == "") || !a.libraryCurrent(g.lib, g.epoch) {
+	if cs == nil || !slices.Contains(cs.groups, g) || g.page.loading || (!g.page.more && g.page.err == "") || !a.libraryCurrent(g.lib, g.epoch) {
 		return
 	}
 	g.page.loading, g.page.err = true, ""
@@ -139,7 +199,19 @@ func (a *app) crossSearchPage() {
 		if cs.filter == "" || g.lib.id == cs.filter {
 			groups = append(groups, g)
 			shown += g.res.Len()
-			tracks = append(tracks, g.res.Tracks...)
+			if cs.filter != "" {
+				tracks = g.res.Tracks
+			}
+		}
+	}
+	if cs.kind == music.SearchTracks {
+		// 动态列表重建会卸载原行。只在重建前焦点仍在行内时恢复，避免抢走搜索框的输入。
+		if tr := cs.focused; tr != nil && cs.filter == "" {
+			a.pageFocus = trackRowFocus{key: trackRowKey{tr.Source, tr.ID, 0}, valid: true, restore: true}
+		}
+		total = len(cs.tracks)
+		if cs.filter == "" {
+			tracks, shown = cs.tracks, total
 		}
 	}
 	header := func() {
@@ -170,7 +242,7 @@ func (a *app) crossSearchPage() {
 		}
 	}
 	if cs.kind == music.SearchTracks {
-		// 播放顺序只包含筛选后可见的版本，每一条都保留原来源。
+		// 展开只提供单次插播入口，不把子项加入选择和队列顺序。
 		a.trackRows(tracks, true, header, func() {
 			for _, g := range groups {
 				if g.page.more && g.page.err == "" && !g.page.loading {
@@ -224,6 +296,7 @@ func (a *app) crossSourceChips(cs *crossSearch, total int) {
 	row := ui.Row().Style(s.Wrap(true), s.Gap(4), s.Margin(0, 12, 10, 12))
 	a.filterTabs(row, len(cs.groups)+1, current, func(i int) {
 		a.exitTrackSelect()
+		cs.expanded = ""
 		cs.filter = ""
 		if i > 0 {
 			cs.filter = cs.groups[i-1].lib.id
@@ -272,6 +345,92 @@ func (a *app) searchScopeControl() {
 		}
 		a.changed()
 	}, T("This Source"), T("All Sources")).Key("search-scope")
+}
+
+func (cs *crossSearch) watchFocus(focused *ui.Signal[bool], tr *music.Track) {
+	clear := func() {
+		if cs.focused == tr {
+			cs.focused = nil
+		}
+	}
+	ui.OnCleanup(clear)
+	ui.Watch(focused.Get, func(in, _ bool) {
+		if in {
+			cs.focused = tr
+		} else {
+			clear()
+		}
+	})
+}
+
+func (a *app) searchVersions(tracks []music.Track, i int) []music.Track {
+	cs := a.cross
+	if cs == nil || cs.filter != "" || !sameList(tracks, cs.tracks) || a.trackSelectActive() {
+		return nil
+	}
+	return cs.versions[a.trackSelectionKey(&tracks[i])]
+}
+
+func (a *app) recordingButton(cs *crossSearch, tr *music.Track, count int) {
+	key := a.trackSelectionKey(tr)
+	icon := iconDown
+	if cs.expanded == key {
+		icon = iconUp
+	}
+	pillButton(icon, Tf("%d versions", count), a.pal.accent.Alpha(0.09), a.pal.accent).
+		Key("versions").Label(Tf("Versions of %s", tr.Name)).KeepFocus().
+		Style(s.Width(102), s.Height(28), s.Padding(0, 6), s.FontSize(12)).OnClick(func() {
+		if cs.expanded == key {
+			cs.expanded = ""
+		} else {
+			cs.expanded = key
+		}
+		bump(a.pageRev)
+	})
+}
+
+func (a *app) recordingSources(cs *crossSearch, versions []music.Track, index int) {
+	p := a.pal
+	visible := cs.tracks // 下标属于本次渲染的列表，迟到的结果可能已改变顺序。
+	ui.Column().Style(s.Margin(2, 12, 6, 12), s.Padding(4, 10), s.Radius(8), s.Background(p.hover)).Children(func() {
+		for _, tr := range versions {
+			name := a.trackLib(&tr).name()
+			ui.Row().Key(trackKey{tr.Source, tr.ID}).Style(s.Align(s.Center), s.Height(40), s.Gap(10)).Children(func() {
+				ui.Text(name).Style(s.Width(95), s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true)).Tooltip(name)
+				detail := tr.Name
+				if tr.Album.Name != "" {
+					detail += " · " + tr.Album.Name
+				}
+				ui.Text(detail).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.FontSize(12), s.SingleLine(true), s.TextColor(p.muted)).Tooltip(detail)
+				ui.Text(clock(tr.Length())).Style(s.FontSize(12), s.TextColor(p.muted), s.FontFeatures("tnum"))
+				status := T("Available")
+				if tr.Unavailable {
+					status = T("Unavailable")
+				}
+				ui.Text(status).Style(s.Width(74), s.FontSize(12), s.TextAlign(s.End), s.SingleLine(true), s.TextColor(p.muted)).TooltipTruncated()
+				iconButton(iconPlay, 14, p.accent, Tf("Play from %s", name)).Disabled(tr.Unavailable).OnClick(func() {
+					// 沿用搜索页插播，来源只在本次点击替换，不污染后续多选或队列。
+					tracks := slices.Clone(visible)
+					tracks[index] = tr
+					a.playTrackFrom(a.playSourceName(), tracks, index)
+				})
+				actionButton(T("Split")).Label(Tf("Split version from %s", name)).Style(s.Height(26), s.Padding(0, 9), s.FontSize(12)).OnClick(func() {
+					a.correctRecording(cs, []music.Track{tr}, true)
+				})
+			})
+		}
+	})
+}
+
+func (a *app) mergeRecordingButton(cs *crossSearch) {
+	selected := a.selectedTracks(cs.tracks)
+	ok := len(selected) == 2
+	for _, tr := range selected {
+		ok = ok && tr.Source != local.ID && tr.ID != "" && tr.ShowID == ""
+	}
+	actionButton(T("Merge recordings")).Disabled(!ok).Tooltip(T("Select two recordings to merge")).Style(s.Height(28), s.Padding(0, 9), s.FontSize(12)).OnClick(func() {
+		a.correctRecording(cs, selected, false)
+	})
 }
 
 func (a *app) crossGroupStatus(g *crossGroup) {
