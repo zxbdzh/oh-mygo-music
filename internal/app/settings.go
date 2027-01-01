@@ -270,6 +270,8 @@ type settings struct {
 	SearchHistory []string `json:"searchHistory,omitempty"`
 	// SearchAll 让搜索一次问遍每个能搜的来源；关闭时只搜当前来源。
 	SearchAll bool `json:"searchAll,omitempty"`
+	// 单项表示手动拆出，多项表示指定为同一录音。只保存来源和歌曲 ID。
+	SearchRecordings [][]string `json:"searchRecordings,omitempty"`
 	// PlaylistPins 是各音源置顶的自建歌单，按显示顺序；没列出的按音源给的顺序跟在后面。
 	PlaylistPins map[string][]string `json:"playlistPins,omitempty"`
 	// 只记成功加入过的三个目标，按音源和账号隔离。

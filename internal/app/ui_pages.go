@@ -904,7 +904,19 @@ func sameTrack(x, y *music.Track) bool {
 type trackKey struct{ source, id string }
 
 func (a *app) trackRow(tracks []music.Track, i int, covers bool, pid string, words []string) {
-	a.trackRowPlay(tracks, i, covers, pid, false, words, func() { a.playTrackFrom(a.playSourceName(), tracks, i) })
+	build := func() {
+		a.trackRowPlay(tracks, i, covers, pid, false, words, func() { a.playTrackFrom(a.playSourceName(), tracks, i) })
+	}
+	if versions := a.searchVersions(tracks, i); len(versions) > 1 {
+		ui.Column().Children(func() {
+			build()
+			if a.cross.expanded == a.trackSelectionKey(&tracks[i]) {
+				a.recordingSources(a.cross, versions, i)
+			}
+		})
+		return
+	}
+	build()
 }
 
 // 列表可单独准备入队身份，行展示与菜单仍使用原始来源记录。
@@ -936,6 +948,9 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 	// 未喜欢的心形等指针在行上停稳约 100ms 再出现，快扫时不闪一列心形。
 	rested, rest := rowRest()
 	row.OnHover(func(in bool) { hovered.Set(in); rest(in) }).OnFocus(focused.Set)
+	if cs := a.cross; cs != nil && sameList(tracks, cs.tracks) {
+		cs.watchFocus(focused, tr)
+	}
 	// 选中、播放中、悬停只亮一层，避免叠色。
 	selectedLayer := func() bool { return selected }
 	playingLayer := func() bool { return playing.Get() && !selected }
@@ -1065,7 +1080,9 @@ func (a *app) trackRowPlay(tracks []music.Track, i int, covers bool, pid string,
 				})
 			}
 		})
-		if a.route.page == pageSearch && a.settings.SearchAll {
+		if versions := a.searchVersions(tracks, i); len(versions) > 1 {
+			a.recordingButton(a.cross, tr, len(versions))
+		} else if a.route.page == pageSearch && a.settings.SearchAll {
 			lib := a.trackLib(tr)
 			source := lib.name()
 			origin := ui.Row().Style(style.Width(102), style.Align(style.Center), style.Gap(6)).Children(func() {

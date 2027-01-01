@@ -2440,6 +2440,16 @@ var zhCN = map[string]string{
 	"Playback details":              "播放详情",
 	"Source: %s":                    "来源：%s",
 	"Filter by source: %s":          "按音源筛选：%s",
+
+	"%d versions":                       "%d 个版本",
+	"Versions of %s":                    "%s 的各来源版本",
+	"Split":                             "拆分",
+	"Split version from %s":             "拆出 %s 的版本",
+	"Merge recordings":                  "合并录音",
+	"Select two recordings to merge":    "勾选两行以合并录音",
+	"Could not save recording changes":  "无法保存录音合并或拆分设置",
+	"Search paused after repeated timeouts. Retry now or search again in a minute.": "连续超时，已暂停该音源的联搜。可立即重试，或一分钟后再搜。",
+
 	"Source type: %s":               "来源方式：%s",
 	"Played from cache":             "来自缓存",
 	"Local file":                    "本地文件",
