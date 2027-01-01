@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -26,19 +25,8 @@ func (a *app) songDossierPage() {
 	lib := a.library
 
 	a.scrollPage(func() {
-		// 只有演唱者、没有词曲或制作等额外角色时，署名区只是复述左边的演唱者。
-		extra := false
-		for _, person := range people {
-			for _, role := range person.roles {
-				if role != albumCreditRoles()[0] {
-					extra = true
-				}
-			}
-		}
-		// 没有额外署名也没有关联作品时用横向的简洁档案，不留空着的右栏。
-		plain := !extra && len(works) == 0
-		ui.DynamicOn(func() dossierLayout { return dossierLayout{wide: a.wideDossier(), plain: plain} }, func(l dossierLayout) {
-			wide := l.wide && !l.plain
+		// 署名区和关联区始终列出；没有资料时在区内说明，不再整块隐藏。
+		ui.DynamicOn(a.wideDossier, func(wide bool) {
 			// 资料块在宽窗落在封面下方，窄窗落在封面右侧；顶部留白随排法变。
 			info := func(top float32) {
 				ui.Column().Style(style.Margin(top, 0, 0, 0), style.MinWidth(0)).Children(func() {
@@ -68,25 +56,34 @@ func (a *app) songDossierPage() {
 				})
 			}
 			body := func() {
-				if len(people) > 0 && !l.plain {
-					ui.Column().Key("dossier-credits").Style(style.Gap(12)).Children(func() {
-						ui.Text(T("Credits")).Style(style.FontSize(17), style.FontWeight(650), style.SingleLine(true))
-						// 窄窗换行成多列；只有一位署名者也照样列出。
-						ui.Row().Style(style.Wrap(true), style.GapX(28), style.GapY(14)).Children(func() {
-							for _, person := range people {
-								a.albumCreditChip(person)
-							}
-						})
-					})
-				}
-				if len(works) > 0 {
-					ui.Column().Key("dossier-works").Style(style.Gap(4), style.Margin(28, 0, 0, 0)).Children(func() {
-						ui.Text(T("Related tracks · already loaded")).Style(style.FontSize(17), style.FontWeight(650), style.SingleLine(true), style.Margin(0, 0, 8, 0))
-						for i := range works {
-							a.dossierWorkRow(works[i].track, works[i].reason)
+				ui.Column().Key("dossier-credits").Style(style.Gap(12)).Children(func() {
+					ui.Text(T("Credits")).Style(style.FontSize(17), style.FontWeight(650), style.SingleLine(true))
+					if len(people) == 0 {
+						// 一个署名者都没有时只说明音源没给，不再重复缺词曲的说明。
+						ui.Text(T("No credits provided by the source")).Style(style.FontSize(12), style.TextColor(a.pal.muted))
+						return
+					}
+					// 窄窗换行成多列；只有一位署名者也照样列出。
+					ui.Row().Style(style.Wrap(true), style.GapX(28), style.GapY(14)).Children(func() {
+						for _, person := range people {
+							a.dossierCreditChip(person)
 						}
 					})
-				}
+					// 音源没给的创作角色只写一条次要说明，不逐项铺开。
+					if note := dossierMissingRoles(tr); note != "" {
+						ui.Text(note).Style(style.FontSize(12), style.TextColor(a.pal.muted), style.SingleLine(true)).TooltipTruncated()
+					}
+				})
+				ui.Column().Key("dossier-works").Style(style.Gap(4), style.Margin(28, 0, 0, 0)).Children(func() {
+					ui.Text(T("Related tracks · already loaded")).Style(style.FontSize(17), style.FontWeight(650), style.SingleLine(true), style.Margin(0, 0, 8, 0))
+					if len(works) == 0 {
+						ui.Text(T("No related tracks among songs loaded from this source")).Style(style.FontSize(12), style.TextColor(a.pal.muted))
+						return
+					}
+					for i := range works {
+						a.dossierWorkRow(works[i].track, works[i].reason)
+					}
+				})
 			}
 			if !wide {
 				ui.Column().Style(style.Gap(18)).Children(func() {
@@ -109,9 +106,6 @@ func (a *app) wideDossier() bool {
 	size := ui.Current().Size().Get()
 	return size.Width-a.sidebarWidth(size.Width) >= 900 && size.Height >= 560
 }
-
-// dossierLayout 是档案页此刻的排法：宽窗且有署名或关联作品时才分两栏。
-type dossierLayout struct{ wide, plain bool }
 
 // dossierCoverSize 是封面的边长：窄窗取 120–148 的方封面，和右侧资料横排。
 func (a *app) dossierCoverSize(wide bool) float32 {
@@ -173,10 +167,14 @@ func (a *app) dossierInfo(tr music.Track) {
 		} else {
 			ui.Text(tr.Album.Name).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
 		}
+	} else {
+		ui.Text(T("Album unknown")).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true))
 	}
 	var meta []string
 	if tr.Album.Released != "" {
 		meta = append(meta, tr.Album.Released)
+	} else {
+		meta = append(meta, T("Release date unknown"))
 	}
 	if tr.Length() > 0 {
 		meta = append(meta, clock(tr.Length()))
@@ -184,10 +182,8 @@ func (a *app) dossierInfo(tr music.Track) {
 	if len(meta) > 0 {
 		ui.Text(strings.Join(meta, " · ")).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
 	}
-	// 只列音源明确给出的档位；没给且可播时整行省略，不留空标签。
-	if tr.Unavailable || len(tr.Qualities) > 0 {
-		ui.Text(Tf("Available quality: %s", a.searchQualities(&tr))).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
-	}
+	// 音质行始终可见；音源没报档位时由 searchQualities 给出「未提供」。
+	ui.Text(Tf("Available quality: %s", a.searchQualities(&tr))).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
 }
 
 // dossierCollabEntry 按能力给合作星图入口：只在音源能看歌手、且这首歌有带 ID 的演唱者时出现。
@@ -213,6 +209,49 @@ func (a *app) dossierCollabEntry(tr music.Track) {
 		OnClick(func() { a.openCollaborations(lib, artist, &track) })
 }
 
+// dossierCreditChip 是一位署名者和他在这首歌里的角色；没有头像时用姓名首字，不补查。
+func (a *app) dossierCreditChip(person albumCredit) {
+	p := a.pal
+	ar := person.artist
+	roles := strings.Join(person.roles, " / ")
+	ui.Row().Key("dossier-credit-"+artistKey(ar)).Label(ar.Name+" · "+roles).
+		Style(style.Align(style.Center), style.Gap(10), style.MinWidth(180), style.MaxWidth(260)).Children(func() {
+		ui.Box().Style(style.Width(36), style.Height(36), style.NoShrink(true), style.Radius(999), style.Overflow(style.Clip),
+			style.Background(p.hover), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			if ar.ImageURL != "" {
+				a.coverFillWith(ar.ImageURL, 96, 999, iconUser)
+				return
+			}
+			ui.Text(nameInitial(ar.Name)).Style(style.FontSize(15), style.FontWeight(600), style.TextColor(p.muted))
+		})
+		ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
+			if ar.ID != "" && a.library.can("artist") {
+				a.link(ar.Name, p.text, p.muted, route{page: pageArtist, src: a.library.id, id: ar.ID}, nil).
+					Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true)).TooltipTruncated()
+			} else {
+				ui.Text(ar.Name).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(p.text), style.SingleLine(true)).TooltipTruncated()
+			}
+			ui.Text(roles).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
+		})
+	})
+}
+
+// dossierMissingRoles 只指出音源没给的创作角色，缺一项只写一项；不猜是谁。
+func dossierMissingRoles(tr music.Track) string {
+	roles := albumCreditRoles()
+	noWriters := tr.Credits == nil || len(tr.Credits.Writers) == 0
+	noProducers := tr.Credits == nil || len(tr.Credits.Producers) == 0
+	switch {
+	case noWriters && noProducers:
+		return Tf("Not provided: %s, %s", roles[1], roles[2])
+	case noWriters:
+		return T("Songwriters not provided")
+	case noProducers:
+		return T("Producers not provided")
+	}
+	return ""
+}
+
 // dossierWorkRow 是一首关联作品：小封面、歌名、署名和它与这首歌的依据。点击只打开它的档案。
 func (a *app) dossierWorkRow(tr music.Track, reason string) {
 	p := a.pal
@@ -223,11 +262,11 @@ func (a *app) dossierWorkRow(tr music.Track, reason string) {
 			a.dossierCover(tr.Album.ImageURL, tr.Name, 44, 6, 96)
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
 				ui.Text(tr.Name).Style(style.FontSize(14), style.SingleLine(true)).TooltipTruncated()
-				// 依据里已经写明的人不再重复署名；整名与依据的分段原样比较，不拆姓名猜身份。
-				named := strings.Split(reason, " · ")
+				// 依据里已经写明的人不再重复署名；只按整段比较，不拆姓名猜身份。
+				_, who, _ := strings.Cut(reason, " · ")
 				var others []string
 				for _, ar := range tr.Artists {
-					if name := strings.TrimSpace(ar.Name); name != "" && !slices.Contains(named, name) {
+					if name := strings.TrimSpace(ar.Name); name != "" && name != who {
 						others = append(others, name)
 					}
 				}

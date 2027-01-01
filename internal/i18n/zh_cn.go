@@ -27,6 +27,13 @@ var zhCN = map[string]string{
 	"Same album":                      "同一专辑",
 	"Song details unavailable":        "暂无歌曲资料",
 
+	"Album unknown":                                                 "专辑未知",
+	"Release date unknown":                                          "发行日期未知",
+	"Songwriters not provided":                                     "未提供词曲信息",
+	"Producers not provided":                                       "未提供制作信息",
+	"Not provided: %s, %s":                                         "未提供%s、%s信息",
+	"No related tracks among songs loaded from this source":         "当前音源已载入的歌曲中，暂无关联作品",
+	"No credits provided by the source":                              "音源未提供参与人员信息",
 	"No playable songs in this selection": "所选内容没有可播放的歌曲",
 	"Deselect All":                        "全不选",
 

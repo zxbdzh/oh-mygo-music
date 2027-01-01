@@ -202,7 +202,7 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 		})
 		// 档案靠前但排在两个播放动作之后；节目、缺 ID 和来源已离线的曲目不显示。
 		if a.songDossierLib(tr) != nil {
-			m.Item(T("Song dossier")).OnClick(func() {
+			m.Item(T("Song dossier")).Icon(menuIcon(iconNote)).OnClick(func() {
 				a.openSongDossier(*tr)
 			})
 		}
