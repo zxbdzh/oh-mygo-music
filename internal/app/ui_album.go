@@ -181,7 +181,7 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 						zoom.Children(func() { a.coverFillWith(url, 600, albumCoverRadius, iconAlbum) })
 					})
 					ui.Text(kind).Style(a.collectionKindStyle(), style.Margin(16, 0, 5, 0)).TooltipTruncated()
-					ui.Text(al.Name).Style(collectionTitleStyleDyn(func() float32 { return min(38, max(30, width()*.1+18)) }), style.LineHeight(1.2), style.MaxLines(2)).TooltipTruncated()
+					ui.Text(al.Name).Style(collectionTitleStyleDyn(func() float32 { return albumTitleSize(al.Name, width()) }), style.LineHeight(1.2), style.MaxLines(2)).TooltipTruncated()
 					ui.Column().Style(style.MarginTop(8), style.Gap(5)).Children(info)
 				})
 			})
@@ -200,6 +200,38 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 			collectionActionRow(actions)
 		})
 	})
+}
+
+// albumTitleMinSize 是标题为保住年份区间能缩到的最小字号。
+const albumTitleMinSize = 20
+
+// albumTitleSize 按左栏宽度给标题定字号：年份区间被自动折行拆开时逐级缩小，
+// 优先让整个区间留在同一行；到下限仍放不下就只保证单组数字完整，允许在连字符后断。
+func albumTitleSize(name string, width float32) float32 {
+	size := min(38, max(30, width*.1+18))
+	for size > albumTitleMinSize && albumTitleSplitsYear(name, width, size) {
+		size--
+	}
+	return size
+}
+
+// albumTitleSplitsYear 用 MyGo 自己的排版测量：按 width 折行后，是否有行边界
+// 落在年份区间内（数字与数字之间，或数字与区间连字符之间）。
+func albumTitleSplitsYear(name string, width, size float32) bool {
+	lay := ui.ShapeText(name, collectionTitleStyle(size), width)
+	digit := func(r rune) bool { return r >= '0' && r <= '9' }
+	dash := func(r rune) bool { return r == '-' || r == '–' || r == '—' }
+	for i := 1; i < len(lay.Lines); i++ {
+		at := lay.Lines[i].Start
+		if at <= 0 || at >= len(lay.Runes) {
+			continue
+		}
+		before, after := lay.Runes[at-1], lay.Runes[at]
+		if digit(before) && digit(after) || digit(before) && dash(after) || dash(before) && digit(after) {
+			return true
+		}
+	}
+	return false
 }
 
 // albumCoverRadius 是专辑封面的圆角：比歌单更方，接近作品原图的比例。

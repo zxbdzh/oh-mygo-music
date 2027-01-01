@@ -90,6 +90,26 @@ func TestAlbumCreditsLinkOpensArtist(t *testing.T) {
 	}
 }
 
+// 左栏标题折行不拆数字：定出的字号下，任何一行都不在两个数字之间断开。
+func TestAlbumTitleKeepsYearsWhole(t *testing.T) {
+	for _, name := range []string{"ilem2019-2023年作品合集", "洛天依2019-2023年作品合集"} {
+		for _, width := range []float32{292, 220, 156} {
+			lay := ui.ShapeText(name, collectionTitleStyle(albumTitleSize(name, width)), width)
+			for i := 1; i < len(lay.Lines); i++ {
+				at := lay.Lines[i].Start
+				if at <= 0 || at >= len(lay.Runes) {
+					continue
+				}
+				isDigit := func(r rune) bool { return r >= '0' && r <= '9' }
+				// 「2023年」在 3 与「年」之间换行不算数字被拆。
+				if isDigit(lay.Runes[at-1]) && isDigit(lay.Runes[at]) {
+					t.Fatalf("%q at width %v: line %d starts between digits", name, width, i)
+				}
+			}
+		}
+	}
+}
+
 // 880×580 窄窗仍是横向页头，署名不撑掉曲目：至少五首可点。
 func TestAlbumNarrowKeepsFiveTracks(t *testing.T) {
 	prev := i18n.Language()
