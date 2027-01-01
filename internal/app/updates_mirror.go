@@ -3,13 +3,16 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
-	neturl "net/url"
+	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -38,7 +41,29 @@ var updateHTTP = &http.Client{Transport: &http.Transport{
 	TLSHandshakeTimeout:   8 * time.Second,
 	ResponseHeaderTimeout: 8 * time.Second,
 	ForceAttemptHTTP2:     true,
-}}
+}, CheckRedirect: checkUpdateRedirect}
+
+var errUpdateRedirect = errors.New("refusing update redirect")
+
+func checkUpdateRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 || req.URL.Scheme != "https" || req.URL.User != nil {
+		return errUpdateRedirect
+	}
+	// 直连只跟随 GitHub 自身和发布资产存储的跳转。
+	if via[0].URL.Host == "github.com" {
+		switch req.URL.Host {
+		case "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com":
+		default:
+			return errUpdateRedirect
+		}
+	}
+	return nil
+}
+
+func updateRouteRejected(err error) bool {
+	var certErr *tls.CertificateVerificationError
+	return errors.Is(err, errUpdateRedirect) || errors.As(err, &certErr)
+}
 
 // mirrorSource 是 mygo.Updater 的更新源：从 GitHub Releases 取本平台的清单，
 // 清单并发读取，安装包则按测速结果逐路重试。
@@ -62,37 +87,45 @@ func (m mirrorSource) Manifest(ctx context.Context, _ bool) (io.ReadCloser, erro
 	return fetchManifest(ctx, append([]string{url}, mirrorURLs(url)...))
 }
 
-// Open 取清单里点名的安装包或增量包，同样逐路重试。清单可能经过镜像，
-// 只接受 GitHub 资产地址，避免被篡改的清单把请求引向本机或内网。
-// 安装包按实测吞吐选路，并带速度门槛：卡住的线路会被换掉。
+// 清单可能经过镜像，只允许构建配置指定的仓库和单段标签、文件名。
+var releaseAssetPath = regexp.MustCompile("^[a-zA-Z0-9_-][a-zA-Z0-9._+-]*/[a-zA-Z0-9_-][a-zA-Z0-9._+-]*$")
+
 func (m mirrorSource) Open(ctx context.Context, url string) (io.ReadCloser, error) {
-	if !isReleaseAssetURL(url) {
+	asset, ok := strings.CutPrefix(url, "https://github.com/"+m.repo+"/releases/download/")
+	if m.repo == "" || !ok || !releaseAssetPath.MatchString(asset) {
 		return nil, fmt.Errorf("refusing update file %q", url)
 	}
-	return m.get(ctx, url, orderByThroughput)
-}
-
-func isReleaseAssetURL(raw string) bool {
-	u, err := neturl.Parse(raw)
-	if err != nil || u.Scheme != "https" {
-		return false
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	host := strings.ToLower(u.Hostname())
-	return host == "github.com" || host == "objects.githubusercontent.com"
+	return m.get(ctx, url, orderByThroughput)
 }
 
 // get 并发探测直连和各路镜像，按 probe 排定的顺序逐个尝试，
 // 返回第一个成功的响应体；响应体在读取过程中还能继续换路。
 func (m mirrorSource) get(ctx context.Context, url string, probe func(context.Context, []string) []string) (io.ReadCloser, error) {
 	candidates := probe(ctx, append([]string{url}, mirrorURLs(url)...))
-	var lastErr error
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// 插件或测速失败会暂时排除直连。只在首轮补回缺席的原址，不重复下载或绕过限流。
+	if !slices.Contains(candidates, url) && !ghmirror.Downloads.RateLimited(url) {
+		candidates = append(candidates, url)
+	}
+	var directErr, lastErr error
 	for i, candidate := range candidates {
 		body, err := openBody(ctx, candidate, 0)
 		if err != nil {
-			lastErr = err
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
+			if updateRouteRejected(err) {
+				return nil, err
+			}
+			if candidate == url {
+				directErr = err
+			}
+			lastErr = err
 			continue
 		}
 		mb := &mirrorBody{
@@ -102,6 +135,9 @@ func (m mirrorSource) get(ctx context.Context, url string, probe func(context.Co
 		}
 		mb.armGate()
 		return mb, nil
+	}
+	if directErr != nil {
+		return nil, directErr
 	}
 	if lastErr == nil {
 		lastErr = fmt.Errorf("no mirror could fetch %s", url)
@@ -203,6 +239,9 @@ func (m *mirrorBody) Close() error {
 func (m *mirrorBody) next() bool {
 	m.stopGate()
 	m.body.Close()
+	if m.ctx.Err() != nil {
+		return false
+	}
 	if len(m.candidates) == 0 && m.refresh != nil {
 		refresh := m.refresh
 		m.refresh = nil
@@ -213,6 +252,9 @@ func (m *mirrorBody) next() bool {
 		m.candidates = m.candidates[1:]
 		body, err := openBody(m.ctx, url, m.offset)
 		if err != nil {
+			if m.ctx.Err() != nil || updateRouteRejected(err) {
+				return false
+			}
 			continue
 		}
 		m.body, m.url = body, url

@@ -110,6 +110,13 @@ func (p *Pool) ready(raw string) bool {
 	return !time.Now().Before(p.cold[host(raw)])
 }
 
+// RateLimited 只检查明确的限流期限，恢复请求也必须遵守。
+func (p *Pool) RateLimited(raw string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return time.Now().Before(p.limit[host(raw)])
+}
+
 func (p *Pool) order(urls []string) ([]string, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
