@@ -126,7 +126,7 @@ func (a *app) coverShadow(url string) style.Attr {
 	})
 }
 
-// 歌单左栏：宽窗下整栏是一张封面色实体面板，封面内缩，标题、作者、时长、简介和操作都在卡片里。
+// 歌单左栏：宽窗下整栏是一张随当前窗口主题的实体面板，封面内缩，标题、作者、时长、简介和操作都在卡片里。
 // 尺寸随栏宽走：宽栏接近 20 内边距和 32 圆角，窄栏收小，小窗仍留得住一行简介和操作。
 func (a *app) playlistPanel(url, kind, title string, info, actions func()) {
 	p := a.pal
@@ -138,22 +138,12 @@ func (a *app) playlistPanel(url, kind, title string, info, actions func()) {
 	cover := func() float32 { return min(width()-2*pad(), max(96, height()-264-2*pad())) }
 	// 栏越宽标题越大，封面上限 208 时字号落在 22–30 之间。
 	font := func() float32 { return min(30, max(22, width()*.11+6)) }
-	// 实体底色：深色把封面色兑进深底，浅色用封面浅色面；没有封面、加载失败或关掉氛围时退到中性面。
-	fill := func() style.Color {
-		light, dark := lightPalette.subtle, darkPalette.subtle
-		if a.settings.CoverBackdrop && url != "" {
-			if art := a.art.watch(sized(url, 600), false); art != nil && !art.failed {
-				light, dark = style.RGB(255, 255, 255).Mix(art.tint, .18), darkPalette.bg.Mix(art.tint, .34)
-			}
-		}
-		return style.LightDark(light, dark)
-	}
 	ui.Column().Style(style.Width(width), style.MaxHeight(height), style.AlignSelf(style.Start), style.NoShrink(true),
 		style.Margin(top+pageGap, 0, bottom+pageGap, pagePad), style.TextColor(p.text),
 		style.Padding(func() style.Edges { return style.Pad(pad()) }),
 		style.Radius(func() float32 { return min(32, max(14, width()*.11)) }),
 		style.BorderWidth(0.5), style.BorderColor(p.hairline), style.Overflow(style.Clip),
-		style.Background(fill)).Children(func() {
+		style.Background(style.Palette.Surface)).Children(func() {
 		// 简介可以滚动，播放和其他操作独立留在封面下方。
 		ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
 			artBox := ui.Box().Style(style.Width(cover), style.AspectRatio(1), style.Radius(10), a.coverShadow(url), style.Overflow(style.Clip))
@@ -177,7 +167,7 @@ func (a *app) playlistPanel(url, kind, title string, info, actions func()) {
 	})
 }
 func (a *app) detailPanel(url, kind, title string, info, actions func()) {
-	// 歌单左栏有自己的排版和取色，其余页面沿用下面的通用面板。
+	// 歌单左栏有自己的排版和实体面板，其余页面沿用下面的通用面板。
 	if a.route.page == pagePlaylist {
 		a.playlistPanel(url, kind, title, info, actions)
 		return
