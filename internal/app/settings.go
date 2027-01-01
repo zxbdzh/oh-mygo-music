@@ -108,6 +108,8 @@ type settings struct {
 	// Quality is what's asked of sources: standard, high or lossless. A source
 	// may ignore it.
 	Quality string `json:"quality"`
+	// 空值优先原平台，其他值为 quality、stable 或 source:<音源 ID>。
+	SourcePreference string `json:"sourcePreference,omitempty"`
 	// PlaybackSpeed 是内容时间倍率（0.5–3），0 表示旧配置，按原速处理。
 	PlaybackSpeed float64                    `json:"playbackSpeed"`
 	BookSpeeds    map[string]listening.Speed `json:"bookSpeeds,omitempty"`

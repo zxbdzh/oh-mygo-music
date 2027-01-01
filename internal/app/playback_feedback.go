@@ -15,6 +15,9 @@ import (
 
 // playbackStatusText 只根据脱敏阶段和失败分类生成安全提示，绝不直接输出原始插件错误。
 func (a *app) playbackStatusText(fb player.PlaybackFeedback) (text string, isErr bool) {
+	if d := a.autoSwitch; d != nil && d.failure == fb && a.playbackSwitchCurrent(d) {
+		return T("Recovering playback…"), false
+	}
 	if fb.Failure != "" {
 		if fb.PausedAfter > 0 {
 			return Tf("Paused after %d failed tracks", fb.PausedAfter), true
@@ -204,11 +207,20 @@ func traceResultText(step player.TraceStep) string {
 	}
 }
 
+// 菜单勾选、候选排序和详情使用同一档位，只按平台给出的质量字段归类。
+func playbackQualityLevel(quality string) string {
+	level := strings.ToLower(strings.TrimSpace(quality))
+	if level == "flac" || level == "wav" {
+		return "lossless"
+	}
+	return level
+}
+
 func (a *app) qualityDisplayName(quality string) string {
-	switch strings.ToLower(strings.TrimSpace(quality)) {
+	switch playbackQualityLevel(quality) {
 	case "":
 		return T("Quality unknown")
-	case "lossless", "flac", "wav":
+	case "lossless":
 		return T("Lossless")
 	case "high":
 		return T("High")
@@ -222,6 +234,9 @@ func (a *app) qualityDisplayName(quality string) string {
 func (a *app) streamQualityText(st *music.Stream) string {
 	if st == nil {
 		return ""
+	}
+	if st.IsPreview() {
+		return T("Preview only")
 	}
 	if st.Quality != "" {
 		return a.qualityDisplayName(st.Quality)
@@ -335,7 +350,7 @@ func (a *app) playbackDiagnostics(fb player.PlaybackFeedback, tr *music.Track) s
 		sanitizeToken(stage),
 		sanitizeToken(category),
 		fb.Tried,
-		orNone(sanitizeToken(a.settings.Quality)),
+		orNone(sanitizeToken(a.requestedQuality())),
 		actualQuality,
 	)
 }
@@ -475,7 +490,7 @@ func (a *app) playbackDetailsPopover(panel ui.Element, tr *music.Track, fb playe
 		if stageText, _ := a.playbackStatusText(fb); stageText != "" {
 			ui.Text(Tf("Status: %s", stageText)).Style(s.FontSize(11.5), s.TextColor(muted))
 		}
-		ui.Text(Tf("Requested quality: %s", a.qualityDisplayName(a.settings.Quality))).Style(s.FontSize(11.5), s.TextColor(muted))
+		ui.Text(Tf("Requested quality: %s", a.qualityDisplayName(a.requestedQuality()))).Style(s.FontSize(11.5), s.TextColor(muted))
 		if st != nil {
 			quality := ui.Text(Tf("Actual quality: %s", a.streamQualityText(st))).Style(s.FontSize(11.5), s.TextColor(ink))
 			a.qualityHint(quality, tr, st, 0)

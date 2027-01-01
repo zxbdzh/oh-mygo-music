@@ -129,6 +129,10 @@ func (p *Player) prepareTransition() {
 	if index < 0 || (!p.transitionSettings().Crossfade && !p.continuousAfter(p.at)) {
 		return
 	}
+	// 单曲循环切过源或档位时，曲尾走原项重播，避免预读原平台覆盖手选音频。
+	if index == p.at && p.playback != nil && p.playback.audio != nil {
+		return
+	}
 	p.prepareTransitionAt(index, make(map[int]bool))
 }
 
@@ -379,8 +383,9 @@ func (p *Player) commitTransitions() {
 				if p.playback != nil && p.playback.policy.candidate > 0 {
 					continue
 				}
-				source := p.track.Source
+				source, from := p.AudioTrack().Source, p.Position()
 				p.stop()
+				p.pending = from
 				p.feedback.Stage = "buffering"
 				p.loadFailed(source, event.failed, 0, forward)
 			} else {

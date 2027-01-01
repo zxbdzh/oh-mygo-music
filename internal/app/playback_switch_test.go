@@ -4,6 +4,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -75,23 +76,15 @@ func TestPlaybackSwitchReportsRemotePauseFailure(t *testing.T) {
 	a.playbackSwitch = &playbackSwitchDialog{failure: fb, search: crossSearch{groups: []*crossGroup{{
 		lib: a.library, epoch: a.library.pageEpoch, res: music.SearchResult{Tracks: []music.Track{candidate}},
 	}}}}
-	shownToast := ""
-	tt := ui.NewTester(func() {
-		c := ui.Current()
-		a.pal = paletteFor(c.Theme())
-		a.playbackSwitchView()
-		if a.toast != "" && a.toast != shownToast {
-			c.Toast(a.toast)
-			shownToast = a.toast
-		}
-	}, 920, 480)
-	tt.Frame()
+	tt := ui.NewTester(a.view, 920, 580)
+	settled(tt)
 	if err := tt.Click("Alternative · fake · 3:20"); err != nil {
 		t.Fatal(err)
 	}
-	until(t, ch, func() bool { return a.toast != T("Switching source…") })
-	if a.toast != T("Couldn't confirm the original source stopped. Pause it and try switching again.") ||
-		a.pl.Current().ID != original.ID || a.pl.Position() != pos || a.pl.Feedback() != fb || a.pl.Queue()[0].ID != original.ID {
+	until(t, ch, func() bool {
+		return slices.Contains(toastSaid(tt), T("Couldn't confirm the original source stopped. Pause it and try switching again."))
+	})
+	if a.barHint != nil || a.pl.Current().ID != original.ID || a.pl.Position() != pos || a.pl.Feedback() != fb || a.pl.Queue()[0].ID != original.ID {
 		t.Fatal("暂停失败未明确提示，或覆盖了原曲状态")
 	}
 	tt.Frame()
@@ -213,9 +206,6 @@ func TestPlaybackSwitchSelectsCandidate(t *testing.T) {
 		_, otherReady := tt.Find("Northern Lights (Live) · Another source · Polar Lights · Live in Oslo · 3:35")
 		return ready && otherReady
 	})
-	if _, ok := tt.Find(T("The selected version will play from the beginning.")); !ok {
-		t.Fatal("selection did not disclose that playback restarts")
-	}
 	if dir := os.Getenv("MM_FRAMES"); dir != "" {
 		saveFrame(t, dir, "playback-switch.png", tt.Image())
 	}

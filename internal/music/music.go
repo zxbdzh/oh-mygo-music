@@ -65,6 +65,8 @@ type Track struct {
 	Resume bool `json:"resume,omitempty"`
 	// Unavailable says the listener can't play it, for a source that knows.
 	Unavailable bool `json:"unavailable,omitempty"`
+	// 仅在音源明确标为试听时设置。未标注的候选仍需实际取流。
+	Preview bool `json:"preview,omitempty"`
 	// 该队列位置成功开播的版本；不改原始 ID，也不传播到重复入队的其他位置。
 	PlaybackID string `json:"playbackID,omitempty"`
 
@@ -346,12 +348,18 @@ type Stream struct {
 	URL        string            `json:"url"`
 	Type       string            `json:"type"` // mp3, flac, ogg, wav, m4a or aac
 	Quality    string            `json:"quality,omitempty"`
+	Preview    bool              `json:"preview,omitempty"`
 	BitRate    int               `json:"bitRate,omitempty"`
 	SampleRate int               `json:"sampleRate,omitempty"`
 	Size       int64             `json:"size,omitempty"`
 	Peak       float64           `json:"peak,omitempty"`
 	Gain       float64           `json:"gain,omitempty"`
 	Headers    map[string]string `json:"headers,omitempty"`
+}
+
+func (s *Stream) IsPreview() bool {
+	quality := strings.TrimSpace(s.Quality)
+	return s.Preview || strings.EqualFold(quality, "preview") || strings.EqualFold(quality, "trial")
 }
 
 // Lyrics are a track's words: as LRC, the simple way, or as timed Lines, which

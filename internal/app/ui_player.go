@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/listening"
+	"mygo-music/internal/local"
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 	"mygo-music/internal/player"
@@ -917,6 +919,10 @@ func (a *app) playerBar() {
 		pad, gap = 12, 8
 	}
 	fb := pl.Feedback()
+	if a.autoSwitch != nil {
+		// 自动候选耗尽时反馈对象没变，仍需把“正在恢复”换回原始错误。
+		a.candidatesRev.Get()
+	}
 	recovery := tr != nil && (fb.Failure != "" || tr.Unavailable)
 	// 中间胶囊左右各 12；给两翼预留等宽，八字歌名和版本标签不用互相挤压。
 	const centerPadding, minControls, maxControls = 24, 210, 450
@@ -1119,17 +1125,23 @@ func (a *app) playerBar() {
 							if book && tr.Album.Name != "" || tr.ArtistNames() != "" || fb.Stage != "" {
 								ui.Text("·").Style(style.FontSize(12), style.TextColor(p.muted))
 							}
-							// 窄窗先让位给歌手：来源名跟着缩并截断，不再锁死 124 的宽度。
+							// 在线歌曲需同时看清实际来源和音质，长来源名可悬停查看。
 							sourceText := ui.Text(source).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(func() float32 {
 								if w < 1000 {
 									return 84
 								}
 								return 124
 							}), style.Shrink(1), style.MinWidth(0))
+							if !book && tr.ShowID == "" && tr.Source != local.ID && st != nil {
+								sourceText.Style(style.NoShrink(true), style.MaxWidth(54))
+							}
 							a.originHint(sourceText, source)
 						}
-						if !book && tr.ShowID == "" && st != nil && a.canDownload(tr) {
-							a.qualityButton(tr, st, p)
+						if !book && tr.ShowID == "" && tr.Source != local.ID {
+							a.playbackSwitchButton(tr, fb, p.accent, p.hover)
+							if st != nil {
+								a.qualityButton(tr, st, p)
+							}
 						}
 					})
 				})
@@ -1253,13 +1265,14 @@ func (a *app) playerBar() {
 	})
 }
 
-// 标签展示实际音质，菜单勾选请求值。插件降级后两者可能不同。
+// 只有正在播放的档位打勾。曲目声明和未探测的档位都不能视为已取流。
 func (a *app) qualityButton(tr *music.Track, stream *music.Stream, p palette) {
 	actual := a.streamQualityText(stream)
 	label := actual
 	if stream.Quality == "" {
 		label = T("Quality")
 	}
+	fb := a.pl.Feedback()
 	button := ui.ButtonBase().Key("bar-quality").Label(T("Switch quality"))
 	// 标签在底栏第二行，额外上移一行让出当前曲名和操作键。
 	a.qualityHint(button, tr, stream, 34)
@@ -1268,14 +1281,26 @@ func (a *app) qualityButton(tr *music.Track, stream *music.Stream, p palette) {
 			style.Background(p.hover), style.Hover(style.Background(p.press))).Children(func() {
 		ui.Text(label).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.muted), style.SingleLine(true), style.MaxWidth(60))
 	}).Menu(func(m *ui.Menu) {
+		if tr != a.pl.Current() || stream != a.pl.Stream() {
+			return
+		}
+		audio := a.pl.AudioTrack()
 		for _, q := range qualityLevels {
-			m.Item(T(q.label)).Checked(a.settings.Quality == q.level).OnClick(func() {
-				if a.settings.Quality == q.level || !sameTrack(tr, a.pl.Current()) {
+			current := playbackQualityLevel(stream.Quality) == q.level
+			status := T("Unverified · try this quality")
+			switch {
+			case current:
+				status = T("Playing this quality")
+			case a.pl.RequestedQuality() == q.level:
+				status = Tf("Actual quality: %s", actual)
+			case slices.Contains(audio.Qualities, q.level):
+				status = T("Listed by source · unverified")
+			}
+			m.Item(T(q.label)).Subtitle(status).Checked(current).OnClick(func() {
+				if tr != a.pl.Current() || stream != a.pl.Stream() || a.pl.RequestedQuality() == q.level && current {
 					return
 				}
-				a.settings.Quality = q.level
-				a.changed()
-				a.pl.Reload()
+				a.pl.SwitchQuality(fb, q.level, func(error) { a.say(T("Couldn't switch quality. The current audio is unchanged.")) })
 			})
 		}
 	})
