@@ -3,6 +3,7 @@ package player
 import (
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"time"
 
@@ -84,22 +85,22 @@ var ErrSourceSwitchRemoteNotStopped = errors.New("source switch: remote playback
 
 // 未确认同录音的版本只允许手选，从头播放。
 func (p *Player) SwitchSource(fb PlaybackFeedback, track music.Track, failed func(error)) bool {
-	return p.switchAudio(fb, track, 0, p.RequestedQuality(), false, failed)
+	return p.switchAudio(fb, track, nil, p.RequestedQuality(), false, failed)
 }
 
 // ResumeSource 只供宿主通过同录音校验后使用。
 func (p *Player) ResumeSource(fb PlaybackFeedback, track music.Track, failed func(error)) bool {
-	return p.switchAudio(fb, track, p.Position(), p.RequestedQuality(), false, failed)
+	return p.switchAudio(fb, track, p.Position, p.RequestedQuality(), false, failed)
 }
 
 func (p *Player) SwitchQuality(fb PlaybackFeedback, quality string, failed func(error)) bool {
 	if p.track == nil || p.info == nil || fb.Failure != "" || !slices.Contains(music.Qualities, quality) {
 		return false
 	}
-	return p.switchAudio(fb, *p.AudioTrack(), p.Position(), quality, true, failed)
+	return p.switchAudio(fb, *p.AudioTrack(), p.Position, quality, true, failed)
 }
 
-func (p *Player) switchAudio(fb PlaybackFeedback, track music.Track, from time.Duration, quality string, sameSource bool, failed func(error)) bool {
+func (p *Player) switchAudio(fb PlaybackFeedback, track music.Track, position func() time.Duration, quality string, sameSource bool, failed func(error)) bool {
 	target, seek := p.currentFailureTarget(), p.seekGen
 	p.commitTransitions()
 	if target != p.currentFailureTarget() || !p.CanSwitchSource(fb) || track.ID == "" || track.Source == "" || track.Unavailable || track.Preview || track.ShowID != "" ||
@@ -110,7 +111,7 @@ func (p *Player) switchAudio(fb PlaybackFeedback, track music.Track, from time.D
 	if src == nil || !src.Can("stream") || src.Info().Playback == music.PlaybackRemote {
 		return false
 	}
-	p.prepareSwitch(context.Background(), src, track, from, quality, func() bool {
+	p.prepareSwitch(context.Background(), src, track, position, quality, func() bool {
 		return target == p.currentFailureTarget() && seek == p.seekGen && p.CanSwitchSource(fb)
 	}, nil, func(err error) {
 		if !sameSource && p.playback != nil && !errors.Is(err, ErrSourceSwitchRemoteNotStopped) {
@@ -124,7 +125,11 @@ func (p *Player) switchAudio(fb PlaybackFeedback, track music.Track, from time.D
 }
 
 // 先验证目标位置有可读样本，必要时确认远端停播。只有主线程的 install 能交接队列。
-func (p *Player) prepareSwitch(parent context.Context, src music.Source, track music.Track, from time.Duration, quality string, valid func() bool, install func() int, failed func(error)) {
+func (p *Player) prepareSwitch(parent context.Context, src music.Source, track music.Track, position func() time.Duration, quality string, valid func() bool, install func() int, failed func(error)) {
+	var from time.Duration
+	if position != nil {
+		from = position()
+	}
 	if p.sourceSwitch != nil {
 		p.sourceSwitch.cancel()
 	}
@@ -205,8 +210,25 @@ func (p *Player) prepareSwitch(parent context.Context, src music.Source, track m
 				p.loadFailed(track.Source, err, 0, stay)
 			}
 		}
-		p.post(func() {
+		var ready func(error)
+		ready = func(err error) {
 			if err == nil && ctx.Err() == nil && current() {
+				// 取流期间旧输出仍在播放。只在主线程读取进度，跨出预读区才回后台补读。
+				if position != nil && install == nil {
+					from = max(from, position())
+					prepared := s.(*preparedStream)
+					frame := int64(from) * int64(s.SampleRate()) / int64(time.Second)
+					skip := (frame - prepared.frame) * int64(s.Channels())
+					if skip >= int64(len(prepared.first)) {
+						go func() {
+							failure := prepared.catchUp(ctx, frame)
+							p.post(func() { ready(failure) })
+						}()
+						return
+					}
+					prepared.first = prepared.first[skip:]
+					prepared.frame, prepared.active = frame, from == 0
+				}
 				var old music.Source
 				if p.track != nil {
 					old = p.sourceOf(p.AudioTrack())
@@ -228,8 +250,32 @@ func (p *Player) prepareSwitch(parent context.Context, src music.Source, track m
 				}
 			}
 			finish(err)
-		})
+		}
+		p.post(func() { ready(err) })
 	}()
+}
+
+// 从已解码处向前追，不对流式 MP3 再做按字节估算的跳转。
+func (s *preparedStream) catchUp(ctx context.Context, frame int64) error {
+	dl, _ := s.source()
+	stop := context.AfterFunc(ctx, dl.Close)
+	defer stop()
+	channels := int64(s.Channels())
+	for (frame-s.frame)*channels >= int64(len(s.first)) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		s.frame += int64(len(s.first)) / channels
+		n, err := s.stream.Read(s.first[:cap(s.first)])
+		if err != nil && !errors.Is(err, io.EOF) {
+			return err
+		}
+		if n == 0 {
+			return io.ErrNoProgress
+		}
+		s.first = s.first[:n]
+	}
+	return nil
 }
 
 // 有些插件只给试听地址，不提供标志。只在已知长度显著短于歌曲时拦截。

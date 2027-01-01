@@ -401,13 +401,18 @@ func TestSwitchSourcePauseDuringPrepare(t *testing.T) {
 			t.Fatal("active switch rejected")
 		}
 		synctest.Wait()
+		// 取流被阻塞时原输出继续播放，交接不能退回点击时的 1200 ms。
+		for range 100 {
+			advanceTransitionPlayer(p, posted, 480)
+		}
 		p.TogglePlay()
-		if p.AudioTrack().ID != "a" || !p.Ready() {
+		if p.AudioTrack().ID != "a" || !p.Ready() || p.Position() != 2200*time.Millisecond {
 			t.Fatal("old output released before candidate ready")
 		}
 		close(source.gate)
 		settle()
-		if p.Playing() || p.AudioTrack().ID != "alt" || p.Position() != 1200*time.Millisecond {
+		settle()
+		if p.Playing() || p.AudioTrack().ID != "alt" || p.Position() != 2200*time.Millisecond {
 			t.Fatal("preparation overrode pause or rewound")
 		}
 		source.gate = make(chan struct{})
@@ -426,6 +431,37 @@ func TestSwitchSourcePauseDuringPrepare(t *testing.T) {
 		p.stop()
 		time.Sleep(200 * time.Millisecond)
 		settle()
+	})
+}
+
+// 从零切档时也要跟随旧输出，取流及补读期间播放推进曾导致交接回跳。
+func TestSwitchSourceQualityFollowsPlayback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, posted, source := transitionPlayerFixture(t)
+		p.Source = func(string) music.Source { return switchTestSource{recordingSource{source}} }
+		p.PlayTrack([]music.Track{{ID: "a", Source: "test"}}, 0)
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		source.gateID, source.gate = "a", make(chan struct{})
+		if !p.SwitchQuality(p.Feedback(), "lossless", func(err error) { t.Error(err) }) {
+			t.Fatal("quality switch rejected")
+		}
+		synctest.Wait()
+		for range 200 {
+			advanceTransitionPlayer(p, posted, 480)
+		}
+		close(source.gate)
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		advanceTransitionPlayer(p, posted, 480)
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		if !p.Playing() || p.RequestedQuality() != "lossless" || p.Position() != 2010*time.Millisecond {
+			t.Fatalf("quality handoff at %v, want 2.01s", p.Position())
+		}
+		p.stop()
+		time.Sleep(200 * time.Millisecond)
+		pumpTransitionPosts(posted)
 	})
 }
 
