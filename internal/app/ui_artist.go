@@ -90,6 +90,10 @@ type artistData struct {
 	err       string
 	following bool // a follow or unfollow is on its way
 	tab       int  // what their page lists: artistSongs or artistAlbums
+	// 概览里合作人的头像：按 ID 记补查到的地址（空串是查过但没有），一次只查一位，失败即停。
+	partnerAvatars map[string]string
+	avatarBusy     bool
+	avatarStop     bool
 }
 
 // What an artist's page lists.

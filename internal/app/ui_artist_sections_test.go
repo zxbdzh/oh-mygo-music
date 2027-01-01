@@ -1,7 +1,9 @@
 package app
 
 import (
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -151,5 +153,80 @@ func TestArtistPageHasNoPanelAndOpensCollabs(t *testing.T) {
 	}
 	if a.route.page != pageCollabs || a.route.id != "7" {
 		t.Fatalf("collaborations opened %+v", a.route)
+	}
+}
+
+// 概览里合作人的头像一次只补查一位：隔一次间隔才查下一位，失败立即停止，且不写对方的歌手页。
+func TestArtistPartnerAvatarsLoadOneAtATime(t *testing.T) {
+	real := sessionAfter
+	var due []func()
+	sessionAfter = func(_ time.Duration, fn func()) { due = append(due, fn) }
+	t.Cleanup(func() { sessionAfter = real })
+
+	a := showcaseApp()
+	ch := posts(a)
+	asked := make(chan string, 8)
+	fail := false
+	fake(a).artist = func(id string) (*music.ArtistPage, error) {
+		asked <- id
+		if fail {
+			return nil, errors.New("rate limited")
+		}
+		return &music.ArtistPage{Artist: music.Artist{ID: id, Name: "补查 " + id, ImageURL: "face:" + id}}, nil
+	}
+	d := a.artists["7"]
+	tt := ui.NewTester(a.view, 1440, 900)
+	settled(tt)
+	// 首次只排一位，延迟到了才发请求。
+	if len(due) != 1 || len(asked) != 0 || !d.avatarBusy {
+		t.Fatalf("first partner: %d due, %d asked, busy %v", len(due), len(asked), d.avatarBusy)
+	}
+	due[0]()
+	if got := wait(t, asked, "the first partner"); got != "9" {
+		t.Fatalf("asked %q, want the first partner", got)
+	}
+	until(t, ch, func() bool { return !d.avatarBusy })
+	tt.Frame()
+	if d.partnerAvatars["9"] != "face:9" {
+		t.Fatalf("kept %q for the first partner", d.partnerAvatars["9"])
+	}
+	if a.artists["9"] != nil {
+		t.Fatal("the partner's own artist page was written")
+	}
+	// 下一位要等一次间隔才发。
+	if len(due) != 2 || len(asked) != 0 {
+		t.Fatalf("second partner asked before the gap: %d due, %d asked", len(due), len(asked))
+	}
+	fail = true
+	due[1]()
+	if got := wait(t, asked, "the second partner"); got != "10" {
+		t.Fatalf("asked %q, want the second partner after the gap", got)
+	}
+	until(t, ch, func() bool { return !d.avatarBusy })
+	tt.Frame()
+	if len(asked) != 0 || !d.avatarStop {
+		t.Fatal("kept going after a failure")
+	}
+}
+
+// 署名自带或已载入的歌手页有头像时直接复用，不为合作人发任何请求。
+func TestArtistPartnerAvatarsReuseWhatIsLoaded(t *testing.T) {
+	real := sessionAfter
+	var due []func()
+	sessionAfter = func(_ time.Duration, fn func()) { due = append(due, fn) }
+	t.Cleanup(func() { sessionAfter = real })
+
+	a := showcaseApp()
+	asked := make(chan string, 4)
+	fake(a).artist = func(id string) (*music.ArtistPage, error) {
+		asked <- id
+		return &music.ArtistPage{Artist: music.Artist{ID: id}}, nil
+	}
+	a.artists["9"] = &artistData{page: &music.ArtistPage{Artist: music.Artist{ID: "9", Name: "周野", ImageURL: "face:9"}}}
+	a.artists["7"].page.Tracks[2].Credits.Writers[0].ImageURL = "face:10"
+	tt := ui.NewTester(a.view, 1440, 900)
+	settled(tt)
+	if len(due) != 0 || len(asked) != 0 || a.artists["7"].avatarBusy {
+		t.Fatalf("asked for a partner avatar already at hand: %d due, %d asked", len(due), len(asked))
 	}
 }

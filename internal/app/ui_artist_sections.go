@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"mygo-music/internal/i18n"
+	"mygo-music/internal/local"
 	"mygo-music/internal/music"
 )
 
@@ -95,9 +96,85 @@ func artistPartners(d *artistData, src string) []artistPartner {
 	return out
 }
 
+// 概览里合作人的头像一次只补查一位：首次稍等再查，之后隔星图同样的间隔，任何一次失败都立即停止。
+const partnerAvatarFirst = 400 * time.Millisecond
+
+// partnerAvatar 是合作人头像的地址：署名自带或已载入的歌手页有图就直接用，否则用补查到的。
+func (a *app) partnerAvatar(d *artistData, ar music.Artist) string {
+	if ar.ImageURL != "" {
+		return ar.ImageURL
+	}
+	if got := a.library.artists[ar.ID]; got != nil && got.page != nil && got.page.Artist.ImageURL != "" {
+		return got.page.Artist.ImageURL
+	}
+	return d.partnerAvatars[ar.ID]
+}
+
+// partnerAvatars 给概览里画出来的合作人补查头像：只发一位的请求，结果回来后由重建接着排下一位。
+// 走预览的只读入口，不弹登录框，也不写对方的歌手页。
+func (a *app) partnerAvatars(d *artistData, shown []artistPartner) {
+	lib := a.library
+	current := func() bool {
+		return a.route.page == pageArtist && a.route.src == lib.id && a.library == lib && lib.artists[a.route.id] == d
+	}
+	if !current() || d.avatarBusy || d.avatarStop || lib.id == local.ID || !lib.can("artist") {
+		return
+	}
+	for _, p := range shown {
+		ar := p.artist
+		if ar.ID == "" || a.partnerAvatar(d, ar) != "" {
+			continue
+		}
+		if _, tried := d.partnerAvatars[ar.ID]; tried {
+			continue
+		}
+		delay := collabAvatarGap
+		if len(d.partnerAvatars) == 0 {
+			delay = partnerAvatarFirst
+		}
+		id, src := ar.ID, lib.src
+		d.avatarBusy = true
+		sessionAfter(delay, func() {
+			if !current() {
+				// 页面已换：这次不查，留给回到本页时的重建重新排。
+				d.avatarBusy = false
+				return
+			}
+			go func() {
+				data := catalogHintData(src, hintKey{page: pageArtist, id: id})
+				a.post(func() {
+					d.avatarBusy = false
+					if !current() {
+						return
+					}
+					if data.artist == nil {
+						d.avatarStop = true
+						bump(a.pageRev)
+						return
+					}
+					if d.partnerAvatars == nil {
+						d.partnerAvatars = map[string]string{}
+					}
+					d.partnerAvatars[id] = data.artist.Artist.ImageURL
+					bump(a.pageRev)
+				})
+			}()
+		})
+		return
+	}
+}
+
+// nameInitial 是名字的首字，圆形头像里没有图时用它占位。
+func nameInitial(name string) string {
+	for _, r := range strings.TrimSpace(name) {
+		return strings.ToUpper(string(r))
+	}
+	return ""
+}
+
 // artistPartner 是一位合作人的入口：圆形头像、名字和合作曲数，点开对方的歌手页。
 // 没有 ID 或音源不支持歌手页时只作展示，不可点。
-func (a *app) artistPartner(p artistPartner) {
+func (a *app) artistPartner(d *artistData, p artistPartner) {
 	ar := p.artist
 	row := ui.ButtonBase().Key("artist-partner-"+ar.ID+ar.Name).Label(ar.Name).Tooltip(ar.Name).
 		Style(style.Gap(8), style.Align(style.Center), style.Padding(4), style.Radius(8),
@@ -110,8 +187,14 @@ func (a *app) artistPartner(p artistPartner) {
 		})
 	}
 	row.Children(func() {
-		ui.Box().Style(style.Width(40), style.Height(40), style.NoShrink(true), style.Radius(999)).Children(func() {
-			a.coverFillWith(ar.ImageURL, 160, 999, iconUser)
+		ui.Box().Style(style.Position(style.Relative), style.Width(40), style.Height(40), style.NoShrink(true), style.Radius(999), style.Background(a.pal.hover),
+			style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			// 没有头像时先画姓名首字，图到了再盖在上面。
+			ui.Text(nameInitial(ar.Name)).Style(style.FontSize(16), style.FontWeight(600), style.TextColor(a.pal.muted))
+			if url := a.partnerAvatar(d, ar); url != "" {
+				bmp := ui.NewMemo(func() *ui.Bitmap { return bitmap(a.art.watch(sized(url, 160), false)) })
+				artImage(bmp.Get, 999, nil)
+			}
 		})
 		ui.Column().Style(style.Width(96), style.Gap(1)).Children(func() {
 			// 名字和数量各限一行并截断，长名不把这一行撑宽。
@@ -175,6 +258,12 @@ func (a *app) artistShowcaseRows(d *artistData) {
 	if len(hot) == 0 && len(partners) == 0 && !newest {
 		return
 	}
+	// 只给实际画出来的合作人补头像：有热门曲时他们只占一行三位。
+	shown := min(4, len(partners))
+	if len(hot) > 0 {
+		shown = min(3, len(partners))
+	}
+	a.partnerAvatars(d, partners[:shown])
 	ui.DynamicOn(artistShowcaseTier, func(tier int) {
 		rows, rowHeight := 5, float32(44)
 		switch tier {
@@ -219,7 +308,7 @@ func (a *app) artistShowcaseRows(d *artistData) {
 										return style.Percent(48)
 									}
 									return style.Percent(100)
-								})).Children(func() { a.artistPartner(partners[i]) })
+								})).Children(func() { a.artistPartner(d, partners[i]) })
 							}
 						})
 					})
@@ -228,7 +317,7 @@ func (a *app) artistShowcaseRows(d *artistData) {
 				if len(hot) > 0 && len(partners) > 0 {
 					ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
 						for i := range min(3, len(partners)) {
-							a.artistPartner(partners[i])
+							a.artistPartner(d, partners[i])
 						}
 					})
 				}
