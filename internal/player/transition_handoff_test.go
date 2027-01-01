@@ -1,9 +1,11 @@
 package player
 
 import (
+	"context"
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -175,6 +177,18 @@ func TestTransitionLyricWindow(t *testing.T) {
 	}
 }
 
+// 空逐词数组仍可使用源提供的句子时间，不能把估算句尾当作演唱结束。
+func TestTransitionLyricEmptyWords(t *testing.T) {
+	line := lyrics.Line{Text: "line", At: time.Second, End: 2 * time.Second, WordsSource: true, AtSource: true, EndSource: true}
+	if end, ok := sungBoundary([]lyrics.Line{line}, false); !ok || end != line.End {
+		t.Fatalf("empty words: end=%v ok=%v", end, ok)
+	}
+	line.EndSource = false
+	if _, ok := sungBoundary([]lyrics.Line{line}, false); ok {
+		t.Fatal("estimated end used for handoff")
+	}
+}
+
 // 播放进度越过经偏移修正的末词时，歌词、封面和播放记录一起交接，变速不重复折算。
 func TestTransitionLyricHandoff(t *testing.T) {
 	for _, speed := range []float64{1, 2} {
@@ -247,7 +261,13 @@ func TestTransitionLyricHandoff(t *testing.T) {
 
 type delayedLyricSource struct {
 	*transitionSource
-	release chan struct{}
+	release  chan struct{}
+	prefetch chan context.Context
+	ordinary atomic.Int32
+}
+
+func newDelayedLyricSource(src *transitionSource) *delayedLyricSource {
+	return &delayedLyricSource{transitionSource: src, release: make(chan struct{}), prefetch: make(chan context.Context, 1)}
 }
 
 func (s *delayedLyricSource) Can(name string) bool {
@@ -256,9 +276,88 @@ func (s *delayedLyricSource) Can(name string) bool {
 
 func (s *delayedLyricSource) Lyrics(id string) (*music.Lyrics, error) {
 	if id == "b" {
-		<-s.release
+		s.ordinary.Add(1)
 	}
 	return &music.Lyrics{Lines: []music.LyricLine{{Start: 800, End: 3800, Text: id}}}, nil
+}
+
+func (s *delayedLyricSource) LyricsContext(ctx context.Context, id string) (*music.Lyrics, error) {
+	if id == "b" {
+		s.prefetch <- ctx
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-s.release:
+		}
+	}
+	return s.Lyrics(id)
+}
+
+// 旧实现即使关闭淡化也会提前请求相邻曲歌词，阻塞的请求在取消候选后仍不退出。
+func TestTransitionLyricPrefetchLifetime(t *testing.T) {
+	for _, mode := range []string{"album", "legacy", "cancel", "timeout"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p, posted, src := transitionPlayerFixture(t)
+				defer p.stop()
+				s := newDelayedLyricSource(src)
+				defer close(s.release)
+				p.Source = func(string) music.Source { return s }
+				tracks := []music.Track{{ID: "a", Source: "test"}, {ID: "b", Source: "test"}}
+				if mode == "legacy" {
+					p.Source = func(string) music.Source { return struct{ music.Source }{s} }
+				} else if mode == "album" {
+					cfg := p.transitionSettings()
+					cfg.Crossfade = false
+					p.Transitions = func() TransitionSettings { return cfg }
+					tracks[0].Album.ID, tracks[1].Album.ID = "al", "al"
+					tracks[0].TrackNumber, tracks[1].TrackNumber = 1, 2
+				}
+				p.PlayQueue(tracks, 0)
+				settleTransition(posted)
+				if p.transitionNext == nil || !p.transitionNext.ready {
+					t.Fatal("missing prepared audio")
+				}
+				if mode == "album" || mode == "legacy" {
+					if len(s.prefetch) != 0 || s.ordinary.Load() != 0 {
+						t.Fatal("unexpected speculative lyric request")
+					}
+				} else if len(s.prefetch) != 1 {
+					t.Fatal("missing cancellable prefetch")
+				}
+				if mode == "cancel" {
+					ctx := <-s.prefetch
+					p.SetStopAfterTrack(true)
+					settleTransition(posted)
+					if ctx.Err() != context.Canceled {
+						t.Fatal("discarded candidate kept requesting lyrics")
+					}
+					return
+				}
+				frames := 144001
+				if mode == "album" {
+					frames = 192001
+				}
+				if mode == "timeout" {
+					ctx := <-s.prefetch
+					for range 16 {
+						time.Sleep(time.Second)
+						settleTransition(posted)
+					}
+					if ctx.Err() != context.DeadlineExceeded {
+						t.Fatal("stalled prefetch did not time out")
+					}
+				}
+				readTransitionSamples(t, p.transition, make([]float32, frames*2))
+				p.out.(*transitionTestOutput).frame.Store(int64(frames))
+				p.commitTransitions()
+				settleTransition(posted)
+				if lines, loaded := p.Lyrics(); p.Current().ID != "b" || s.ordinary.Load() != 1 || !loaded || len(lines) != 1 || lines[0].Text != "b" {
+					t.Fatal("handoff did not load the incoming lyrics once")
+				}
+			})
+		})
+	}
 }
 
 // 预读结果来晚时按原首帧交接，若已手动选歌则不能用旧词覆盖新歌。
@@ -267,7 +366,7 @@ func TestTransitionLyricLateResult(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			p, posted, src := transitionPlayerFixture(t)
 			defer p.stop()
-			s := &delayedLyricSource{src, make(chan struct{})}
+			s := newDelayedLyricSource(src)
 			p.Source = func(string) music.Source { return s }
 			p.PlayQueue([]music.Track{{ID: "a", Source: "test"}, {ID: "b", Source: "test"}, {ID: "c", Source: "test"}}, 0)
 			settleTransition(posted)
@@ -278,11 +377,22 @@ func TestTransitionLyricLateResult(t *testing.T) {
 			if p.Current().ID != "b" {
 				t.Error("slow lyrics blocked first-frame handoff")
 			}
+			if len(s.prefetch) != 1 {
+				close(s.release)
+				t.Fatal("incoming lyrics were not prefetched")
+			}
+			ctx := <-s.prefetch
+			if ctx.Err() != nil || s.ordinary.Load() != 0 {
+				t.Error("handoff canceled or duplicated the incoming request")
+			}
 			want := "b"
 			if manual {
 				p.Next()
 				want = "c"
 				settleTransition(posted)
+				if ctx.Err() != context.Canceled {
+					t.Error("manual skip did not cancel the incoming request")
+				}
 			}
 			close(s.release)
 			settleTransition(posted)

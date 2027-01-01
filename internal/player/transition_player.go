@@ -24,6 +24,7 @@ type transitionPreparation struct {
 	blocked        error
 	context        context.Context
 	lyrics         *lyricResult
+	lyricsCancel   context.CancelFunc
 	lyricsRevision uint64
 	handoff        *transitionEvent
 	switchFrame    int64
@@ -216,7 +217,8 @@ func (p *Player) prepareTransitionAt(index int, failed map[int]bool) {
 			}
 			buffer := newTransitionBuffer(newTransitionDecoder(preparation.watch))
 			p.transition.queueConfigured(buffer, settings, preparation.id, gain, admission, rejection)
-			if settings.Crossfade || settings.continuous {
+			// 原样接续没有交叠区间，无需为判断切换时刻提前请求歌词。
+			if settings.Crossfade && !continuous && (settings.AutoMix || settings.CrossfadeDuration > 0) {
 				if info != nil && info.PlaybackID != "" {
 					preparation.track.PlaybackID = info.PlaybackID
 				}
@@ -446,11 +448,7 @@ func (p *Player) commitTransitions() {
 		p.record()
 		p.playing = wanted
 		p.loadCover(p.gen, p.track)
-		p.lyricsGeneration++
-		preparation.lyricsRevision = p.lyricsGeneration
-		if preparation.lyrics != nil {
-			p.publishLyrics(p.gen, p.playback, preparation.lyricsRevision, *p.track, preparation.lyrics)
-		}
+		p.handoffLyrics(preparation)
 		if p.playback.policy.candidate > 0 {
 			p.monitorDownload(p.gen, p.out, p.stream)
 		}

@@ -1685,32 +1685,34 @@ func (p *Player) loadLyrics(gen int, src music.Source, t music.Track) {
 	expected := p.playback
 	p.lyricsGeneration++
 	revision := p.lyricsGeneration
-	p.requestLyrics(src, t, func(r *lyricResult) {
-		p.publishLyrics(gen, expected, revision, t, r)
-	})
-}
-
-func (p *Player) requestLyrics(src music.Source, t music.Track, done func(*lyricResult)) {
-	var override *music.Lyrics
-	if p.LyricsOverride != nil {
-		override = p.LyricsOverride(t)
-	}
+	override := p.lyricOverride(t)
 	go func() {
 		source := override
 		var err error
 		if source == nil {
 			if src == nil || !src.Can("lyrics") {
 				err = music.ErrUnsupported
-			} else if source, err = src.Lyrics(t.ID); err != nil {
-				source = nil
+			} else {
+				source, err = src.Lyrics(t.ID)
 			}
 		}
-		var lines []lyrics.Line
-		if source != nil {
-			lines = lyrics.FromSource(source)
-		}
-		p.post(func() { done(&lyricResult{source, lines, err, override != nil}) })
+		result := parseLyricResult(source, err, override != nil)
+		p.post(func() { p.publishLyrics(gen, expected, revision, t, result) })
 	}()
+}
+
+func (p *Player) lyricOverride(t music.Track) *music.Lyrics {
+	if p.LyricsOverride != nil {
+		return p.LyricsOverride(t)
+	}
+	return nil
+}
+
+func parseLyricResult(source *music.Lyrics, err error, override bool) *lyricResult {
+	if err != nil {
+		return &lyricResult{err: err}
+	}
+	return &lyricResult{raw: source, lines: lyrics.FromSource(source), override: override}
 }
 
 func (p *Player) publishLyrics(gen int, expected *playbackAttempt, revision uint64, t music.Track, r *lyricResult) {

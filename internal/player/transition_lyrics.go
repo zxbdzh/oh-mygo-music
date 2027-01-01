@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"math"
 	"strings"
 	"time"
@@ -11,14 +12,49 @@ import (
 
 // 预读只属于这一轮候选。若结果晚于交接，复用原请求，手动切歌或重载后丢弃旧结果。
 func (p *Player) prefetchTransitionLyrics(prep *transitionPreparation, src music.Source) {
-	gen := p.gen
-	p.requestLyrics(src, prep.track, func(r *lyricResult) {
-		if p.transitionNext == prep {
-			prep.lyrics = r
-		} else if prep.lyricsRevision != 0 {
-			p.publishLyrics(gen, prep.playback, prep.lyricsRevision, prep.track, r)
-		}
+	override := p.lyricOverride(prep.track)
+	// 不支持取消的来源只在成为当前曲后请求，避免切歌后留下阻塞的预读。
+	reader, ok := src.(interface {
+		LyricsContext(context.Context, string) (*music.Lyrics, error)
 	})
+	if override == nil && (!ok || !src.Can("lyrics")) {
+		return
+	}
+	gen := p.gen
+	ctx, cancel := context.WithTimeout(prep.context, 15*time.Second)
+	prep.lyricsCancel = cancel
+	go func() {
+		defer cancel()
+		source := override
+		var err error
+		if source == nil {
+			source, err = reader.LyricsContext(ctx, prep.track.ID)
+		}
+		result := parseLyricResult(source, err, override != nil)
+		p.post(func() {
+			if p.transitionNext == prep {
+				prep.lyrics = result
+			} else if prep.lyricsRevision != 0 {
+				p.publishLyrics(gen, prep.playback, prep.lyricsRevision, prep.track, result)
+			}
+		})
+	}()
+}
+
+func (p *Player) handoffLyrics(prep *transitionPreparation) {
+	// 未预读或预读已失败时，当前曲仍有一次正常加载机会。
+	if prep.lyricsCancel == nil || prep.lyrics != nil && prep.lyrics.err != nil {
+		p.loadLyrics(p.gen, p.sourceOf(p.track), *p.track)
+		return
+	}
+	p.lyricsGeneration++
+	if prep.lyrics != nil {
+		p.publishLyrics(p.gen, p.playback, p.lyricsGeneration, *p.track, prep.lyrics)
+		return
+	}
+	// 尚未完成的请求移交当前曲，重载歌词或切歌时由 clearLyrics 取消。
+	p.lyricsCancel = prep.lyricsCancel
+	prep.lyricsRevision = p.lyricsGeneration
 }
 
 // 只使用音源提供的演唱时间，忽略署名及解析器为显示补出的六秒句长。
