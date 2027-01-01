@@ -238,6 +238,11 @@ func (a *app) syncPlayer() {
 	prevTrack := ps.track.Peek()
 	prevPos := ps.pos.Peek()
 	tr := pl.Current()
+	if d := a.autoSwitch; d != nil && !a.playbackSwitchCurrent(d) {
+		d.deadline.Stop()
+		a.autoSwitch = nil
+		bump(a.candidatesRev)
+	}
 	// 切歌时即使还没有歌词，也要结束上一首的手动阅读。
 	if !sameTrack(prevTrack, tr) {
 		if prevTrack != nil {
@@ -658,6 +663,7 @@ type app struct {
 	playbackDetailsSource  string
 	playbackDetailsFailure string
 	playbackSwitch         *playbackSwitchDialog
+	autoSwitch             *playbackSwitchDialog
 	alternatives           *alternativeState
 
 	radioStarting string // the radio asked for its first songs, or ""
@@ -1017,6 +1023,7 @@ func Run() error {
 		a.pl.Quiet = func(fn func()) { mygo.RunOnMain(fn) }
 		a.pl.Source = a.sourceByID
 		a.pl.Failed = a.sourceFailed
+		a.pl.FindReplacement = a.findReplacement
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
 		a.pl.Transitions = func() player.TransitionSettings { return a.settings.playbackTransitions() }

@@ -3,6 +3,7 @@ package player
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"mygo-music/internal/music"
@@ -15,35 +16,113 @@ type sourceSwitch struct {
 
 // CanSwitchSource 确认提示仍属于当前播放实例，而不是另一队列位置或下一次播放。
 func (p *Player) CanSwitchSource(fb PlaybackFeedback) bool {
-	return fb.Failure != "" && fb.target.entry != 0 && fb.target.playback != 0 &&
-		!p.Loading() && fb == p.Feedback() && fb.target == p.currentFailureTarget()
+	if p.track == nil || p.chapters || p.track.ShowID != "" || p.Loading() || fb != p.Feedback() {
+		return false
+	}
+	if fb.Failure == "" {
+		return p.info != nil || p.Ready()
+	}
+	return fb.target.entry != 0 && fb.target.playback != 0 && fb.target == p.currentFailureTarget()
+}
+
+// AudioTrack 是解码和重新取流的目标。喜欢、队列、播放记录仍使用 Current。
+func (p *Player) AudioTrack() *music.Track {
+	if p.playback != nil && p.playback.audio != nil {
+		return p.playback.audio
+	}
+	return p.track
+}
+
+func (p *Player) defaultQuality() string {
+	if p.Quality != nil {
+		return p.Quality()
+	}
+	return music.Qualities[len(music.Qualities)/2]
+}
+
+func (p *Player) RequestedQuality() string {
+	if p.playback != nil && p.playback.quality != "" {
+		return p.playback.quality
+	}
+	return p.defaultQuality()
+}
+
+// 单曲循环沿用该项的取流选择，但新一遍允许重新尝试曾失败的候选。
+func (p *Player) replayAttempt() *playbackAttempt {
+	if p.playback == nil {
+		return nil
+	}
+	return &playbackAttempt{dir: stay, policy: p.playback.policy, audio: p.playback.audio, quality: p.playback.quality}
+}
+
+func (p *Player) rejectAudio(track music.Track) {
+	if p.playback.rejected == nil {
+		p.playback.rejected = make(map[[2]string]bool)
+	}
+	p.playback.rejected[[2]string{track.Source, track.ID}] = true
+}
+
+func (p *Player) AudioRejected(track music.Track) bool {
+	return p.playback != nil && p.playback.rejected[[2]string{track.Source, track.ID}]
+}
+
+func (p *Player) RejectCandidate(fb PlaybackFeedback, track music.Track) {
+	if p.playback != nil && p.CanSwitchSource(fb) {
+		p.rejectAudio(track)
+	}
+}
+
+func (p *Player) CancelSourceSwitch() {
+	if p.sourceSwitch != nil {
+		p.sourceSwitch.cancel()
+		p.sourceSwitch = nil
+	}
 }
 
 // ErrSourceSwitchRemoteNotStopped 表示未能确认原远端播放器已停播。
 var ErrSourceSwitchRemoteNotStopped = errors.New("source switch: remote playback not confirmed stopped")
 
-// SwitchSource 验证备用音频可读且原远端已停播后，才替换失败的队列位置并从头开播。
+// 未确认同录音的版本只允许手选，从头播放。
 func (p *Player) SwitchSource(fb PlaybackFeedback, track music.Track, failed func(error)) bool {
+	return p.switchAudio(fb, track, 0, p.RequestedQuality(), false, failed)
+}
+
+// ResumeSource 只供宿主通过同录音校验后使用。
+func (p *Player) ResumeSource(fb PlaybackFeedback, track music.Track, failed func(error)) bool {
+	return p.switchAudio(fb, track, p.Position(), p.RequestedQuality(), false, failed)
+}
+
+func (p *Player) SwitchQuality(fb PlaybackFeedback, quality string, failed func(error)) bool {
+	if p.track == nil || p.info == nil || fb.Failure != "" || !slices.Contains(music.Qualities, quality) {
+		return false
+	}
+	return p.switchAudio(fb, *p.AudioTrack(), p.Position(), quality, true, failed)
+}
+
+func (p *Player) switchAudio(fb PlaybackFeedback, track music.Track, from time.Duration, quality string, sameSource bool, failed func(error)) bool {
+	target, seek := p.currentFailureTarget(), p.seekGen
 	p.commitTransitions()
-	if !p.CanSwitchSource(fb) ||
-		track.ID == "" || track.Source == p.track.Source || track.Unavailable {
+	if target != p.currentFailureTarget() || !p.CanSwitchSource(fb) || track.ID == "" || track.Source == "" || track.Unavailable || track.Preview || track.ShowID != "" ||
+		!sameSource && (track.Source == p.AudioTrack().Source && track.ID == p.AudioTrack().ID || p.AudioRejected(track)) {
 		return false
 	}
 	src := p.sourceOf(&track)
 	if src == nil || !src.Can("stream") || src.Info().Playback == music.PlaybackRemote {
 		return false
 	}
-	track.PlaybackID = ""
-	p.prepareSwitch(context.Background(), src, track, 0, func() bool { return p.CanSwitchSource(fb) }, func() int {
-		// 只换本队列项，保留队列 ID、随机顺序和电台续播状态。
-		p.queue[p.order[p.at]] = track
-		return p.at
-	}, failed)
+	p.prepareSwitch(context.Background(), src, track, from, quality, func() bool {
+		return target == p.currentFailureTarget() && seek == p.seekGen && p.CanSwitchSource(fb)
+	}, nil, func(err error) {
+		if !sameSource && p.playback != nil && !errors.Is(err, ErrSourceSwitchRemoteNotStopped) {
+			p.rejectAudio(track)
+		}
+		failed(err)
+	})
 	return true
 }
 
 // 先验证目标位置有可读样本，必要时确认远端停播。只有主线程的 install 能交接队列。
-func (p *Player) prepareSwitch(parent context.Context, src music.Source, track music.Track, from time.Duration, valid func() bool, install func() int, failed func(error)) {
+func (p *Player) prepareSwitch(parent context.Context, src music.Source, track music.Track, from time.Duration, quality string, valid func() bool, install func() int, failed func(error)) {
 	if p.sourceSwitch != nil {
 		p.sourceSwitch.cancel()
 	}
@@ -51,12 +130,12 @@ func (p *Player) prepareSwitch(parent context.Context, src music.Source, track m
 	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
 	pending := &sourceSwitch{source: track.Source, cancel: cancel}
 	p.sourceSwitch = pending
-	quality := music.Qualities[len(music.Qualities)/2]
-	if p.Quality != nil {
-		quality = p.Quality()
-	}
 	go func() {
-		info, s, err := p.openWithFeedback(ctx, src, track, quality, nil, nil, nil)
+		info, s, err := p.openWithFeedback(ctx, src, track, quality, nil, nil, nil, install == nil)
+		if err == nil && install == nil && shortSample(track, s) {
+			s.Close()
+			s, err = nil, music.ErrUnavailable
+		}
 		if err == nil {
 			dl, _ := s.source()
 			stop := context.AfterFunc(ctx, dl.Close)
@@ -101,9 +180,22 @@ func (p *Player) prepareSwitch(parent context.Context, src music.Source, track m
 				return
 			}
 
-			at := install()
-			gen := p.beginPlayback(at, true, from, &playbackAttempt{dir: stay}, track, src)
-			p.publishTrack(gen, src, p.track)
+			at, original, play := p.at, track, true
+			attempt := &playbackAttempt{dir: stay}
+			if install != nil {
+				at = install()
+			} else {
+				// 等待期间可以暂停。仅失败后的主动换源或自动恢复需要重新起播。
+				original, play = *p.track, p.playing || p.err != ""
+				attempt.audio, attempt.quality = &track, quality
+				if p.playback != nil {
+					attempt.rejected, attempt.recorded = p.playback.rejected, p.playback.recorded
+				}
+				// 已确认原远端停止，避免 beginPlayback 再发一次暂停。
+				p.remote = nil
+			}
+			gen := p.beginPlayback(at, play, from, attempt, original, src)
+			p.publishTrack(gen, p.sourceOf(p.track), p.track)
 			p.loading = false
 			if err := p.startLoaded(context.Background(), gen, s, info, quality, nil); err != nil {
 				s.Close()
@@ -115,7 +207,7 @@ func (p *Player) prepareSwitch(parent context.Context, src music.Source, track m
 			if err == nil && ctx.Err() == nil && current() {
 				var old music.Source
 				if p.track != nil {
-					old = p.sourceOf(p.track)
+					old = p.sourceOf(p.AudioTrack())
 				}
 				if p.remote != nil {
 					old = p.remote.src
@@ -136,6 +228,16 @@ func (p *Player) prepareSwitch(parent context.Context, src music.Source, track m
 			finish(err)
 		})
 	}()
+}
+
+// 有些插件只给试听地址，不提供标志。只在已知长度显著短于歌曲时拦截。
+func shortSample(track music.Track, s stream) bool {
+	frames := trustedStreamLength(s)
+	if frames <= 0 || s.SampleRate() <= 0 {
+		return false
+	}
+	duration := time.Duration(frames) * time.Second / time.Duration(s.SampleRate())
+	return duration <= 90*time.Second && duration+10*time.Second < track.Length()
 }
 
 func confirmRemoteStopped(ctx context.Context, src music.Source) error {
