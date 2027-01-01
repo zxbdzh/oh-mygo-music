@@ -365,6 +365,9 @@ func (a *app) settingsSearch(p palette) {
 	query := ui.NewSignal(a.settingsQuery)
 	change := func() {
 		a.settingsQuery = query.Peek()
+		if a.settingsQuery != "" {
+			a.mobileLists.leaveDAV()
+		}
 		if a.route.page == pagePlugins {
 			a.settingsSearchFocus = true
 			a.open(route{page: pageSettings, id: a.settingsPage, query: a.settingsQuery})
@@ -1086,6 +1089,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		})
 	})
 	add("backup", T("Backup and restore"), iconPrefsBackup, 0, a.backupSettings)
+	add("mobile-playlists", "在线歌单互通", iconPrefsSync, 0, a.mobileListSettings)
 	add("device-sync", T("Configuration Sync"), iconPrefsSync, 0, a.deviceSettings)
 	add("agents", T("Coding Agents"), iconPrefsAgents, 1, func(row settingsRow, block settingsBlock) {
 		a.agentSettings(p, row, block)
