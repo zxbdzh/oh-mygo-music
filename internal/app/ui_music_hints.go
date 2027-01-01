@@ -180,14 +180,14 @@ func (a *app) trackHint(anchor ui.Element, tr *music.Track) {
 			var meta []string
 			if lib != nil && (tr.Source == "" || tr.Source == lib.id) {
 				meta = append(meta, lib.name())
-				liked, known := lib.liked[tr.ID]
-				if lib.canLike(tr) && !lib.likesFailed[tr.ID] && !lib.likesPending[tr.ID] && (known || lib.likedComplete()) {
+				liked, known := a.favoriteStatus(lib, tr)
+				if a.canFavorite(lib, tr) && known {
 					if liked {
 						meta = append(meta, T("Already liked"))
 					} else {
 						meta = append(meta, T("Not liked"))
 					}
-				} else if search && lib.canLike(tr) {
+				} else if search && a.canFavorite(lib, tr) {
 					meta = append(meta, T("Like status unknown"))
 				}
 			}

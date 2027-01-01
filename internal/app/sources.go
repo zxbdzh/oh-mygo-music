@@ -103,6 +103,8 @@ type library struct {
 	likedFresh   bool      // it's being asked for anew
 	likedCache   likedCache
 
+	favoriteWrites map[string]*favoriteWrite // 指定歌单的回执独立于平台喜欢缓存。
+
 	recent      []music.Track
 	home        *music.Browse // the source's own Home
 	homeErr     string
@@ -178,6 +180,7 @@ func (l *library) forget() {
 	l.likeChecked = map[string]time.Time{}
 	l.likeVersions = map[string]uint64{}
 	l.likeWrites = map[string]*likeWrite{}
+	l.favoriteWrites = map[string]*favoriteWrite{}
 	l.likeEpoch++
 }
 

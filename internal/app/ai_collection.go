@@ -98,6 +98,7 @@ func (p playlistProfile) description() string {
 
 // 在 UI 线程取快照，后台只访问音源方法和本次请求的数据。
 type candidatePool struct {
+	exclude   string
 	source    music.Source
 	fetch     bool
 	smart     bool
@@ -224,7 +225,7 @@ func (p candidatePool) selectLists(ctx context.Context, tr music.Track, samples 
 	var ranked []rankedPlaylist
 	seen := make(map[string]bool)
 	for _, pl := range lists {
-		if !pl.Mine || pl.Fixed || pl.ID == "" || seen[pl.ID] {
+		if !pl.Mine || pl.Fixed || pl.ID == "" || pl.ID == p.exclude || seen[pl.ID] {
 			continue
 		}
 		seen[pl.ID] = true

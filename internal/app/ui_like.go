@@ -23,7 +23,17 @@ func (l *library) needsLikeCheck(id string) bool {
 
 // wantLike notes that the heart of tr may show, to ask its source about it.
 func (a *app) wantLike(tr *music.Track) {
-	lib := a.trackLib(tr)
+	lib := a.favoriteLib(tr)
+	if lib == nil {
+		return
+	}
+	if a.favoriteTarget(lib, tr) != (favoriteTarget{}) {
+		// 非浏览音源可能从未启动，不能把身份未知当作匿名账号。
+		if lib.accountUnknown() && !lib.accountAsked && !lib.accountBusy && sameTrack(tr, a.pl.Current()) {
+			a.loadAccount(lib)
+		}
+		return
+	}
 	if !lib.can("isLiked") {
 		return
 	}
@@ -182,7 +192,8 @@ func (l *library) listener() string {
 // isLiked reports whether the listener likes tr.
 func (a *app) isLiked(tr *music.Track) bool {
 	ensureSignal(&a.likesRev).Get()
-	return a.trackLib(tr).liked[tr.ID]
+	liked, _ := a.favoriteStatus(a.favoriteLib(tr), tr)
+	return liked
 }
 
 // canLike reports whether tr's source likes it: an episode it may not, though
@@ -198,12 +209,26 @@ func (l *library) canLike(tr *music.Track) bool {
 // and then with its source, which may refuse: the heart goes back then.
 // Signed out, it asks the listener to sign in.
 func (a *app) toggleLike(tr *music.Track) {
-	lib := a.trackLib(tr)
+	lib := a.favoriteLib(tr)
+	if !a.canFavorite(lib, tr) {
+		return
+	}
+	if a.favoriteTarget(lib, tr) != (favoriteTarget{}) {
+		a.toggleFavorite(lib, *tr, false)
+		return
+	}
 	if lib.signedOut() {
 		a.promptSignIn(lib)
 		return
 	}
-	if !lib.canLike(tr) || a.deferHeartClick(lib, tr) {
+	if !lib.favoriteAccountReady() {
+		if lib.accountUnknown() || lib.accountFailed {
+			a.loadAccount(lib)
+		}
+		a.say(T("Checking…"))
+		return
+	}
+	if a.deferHeartClick(lib, tr) {
 		return
 	}
 	if lib.liked == nil {
@@ -213,12 +238,16 @@ func (a *app) toggleLike(tr *music.Track) {
 }
 
 type likeWrite struct {
+	reply     chan<- error
 	confirmed bool
 	track     music.Track
 	quiet     bool
 }
 
 func (a *app) setLike(lib *library, tr music.Track, like, quiet bool) {
+	if a.favoriteLib(&tr) != lib || !lib.favoriteAccountReady() || !lib.canLike(&tr) || a.favoriteTarget(lib, &tr) != (favoriteTarget{}) {
+		return
+	}
 	id := tr.ID
 	if pending := a.shortcutLikePending; pending != nil && pending.lib == lib && pending.track.ID == id {
 		a.shortcutLikePending = nil
@@ -249,6 +278,14 @@ func (a *app) sendLike(lib *library, id string, write *likeWrite) {
 	go func() {
 		err := send(id, like)
 		a.post(func() {
+			if write.reply != nil {
+				if lib.likeWrites[id] != write || lib.listener() != who || lib.likeEpoch != epoch || lib.likeVersions[id] != version {
+					write.reply <- music.ErrUnsupported
+				} else {
+					write.reply <- err
+				}
+				write.reply = nil
+			}
 			if lib.likeWrites[id] != write {
 				return
 			}
@@ -261,7 +298,7 @@ func (a *app) sendLike(lib *library, id string, write *likeWrite) {
 				write.confirmed = like
 				a.likedChanged(lib, tr, like)
 			}
-			if a.libOf(lib.id) != lib {
+			if a.libOf(lib.id) != lib || !lib.favoriteAccountReady() || !lib.canLike(&tr) || a.favoriteTarget(lib, &tr) != (favoriteTarget{}) {
 				// 停用来源会复用此缓存；只结算已发请求，取消后续意图并释放占位。
 				lib.liked[id] = write.confirmed
 				bump(a.likesRev)
@@ -269,6 +306,10 @@ func (a *app) sendLike(lib *library, id string, write *likeWrite) {
 				return
 			}
 			if lib.likeVersions[id] != version {
+				if err == nil && like == lib.liked[id] {
+					delete(lib.likeWrites, id)
+					return
+				}
 				a.sendLike(lib, id, write)
 				return
 			}
@@ -344,7 +385,7 @@ func (a *app) likedChanged(lib *library, tr music.Track, like bool) {
 	if a.library == lib && (a.route.page == pageLiked || cloudOrder) {
 		bump(a.pageRev)
 	}
-	if like {
+	if like && (lib.likeWrites[tr.ID] == nil || lib.liked[tr.ID]) && a.favoriteTarget(lib, &tr) == (favoriteTarget{}) {
 		a.autoSuggestPlaylist(lib, tr)
 	}
 }
@@ -356,17 +397,17 @@ func (a *app) likeCurrent() {
 	if tr == nil {
 		return
 	}
-	lib := a.trackLib(tr)
-	if !lib.canLike(tr) || a.deferHeartClick(lib, tr) {
+	lib := a.favoriteLib(tr)
+	if !a.canFavorite(lib, tr) || a.deferHeartClick(lib, tr) {
 		return
 	}
 	a.toggleLike(tr)
-	switch {
-	case lib.signedOut():
-		return // asked to sign in
-	case !a.isLiked(tr):
+	if a.favoriteTarget(lib, tr) != (favoriteTarget{}) || !lib.favoriteAccountReady() {
+		return
+	}
+	if !a.isLiked(tr) {
 		a.playNotice(T("Removed from Liked Songs"))
-	default:
+	} else {
 		a.playNotice(T("Added to Liked Songs"))
 	}
 }
@@ -385,8 +426,8 @@ type likePop struct {
 // goes back without a bounce. Unliking lets it give a little. A source that
 // has no likes shows none.
 func (a *app) likeButton(tr *music.Track, size float32, color s.Color, likedInk ...s.Color) ui.Element {
-	lib := a.trackLib(tr)
-	if !lib.canLike(tr) {
+	lib := a.favoriteLib(tr)
+	if !a.canFavorite(lib, tr) {
 		return ui.Element{}
 	}
 	a.wantLike(tr)

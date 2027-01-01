@@ -2,6 +2,16 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"Song favorites": "歌曲收藏",
+	"App favorites": "应用内收藏",
+	"Only in this app": "仅在应用内收藏",
+	"Platform likes": "平台喜欢",
+	"Playlist · %s": "歌单 · %s",
+	"Choose a playlist again": "请重新选择歌单",
+	"Load playlists": "加载歌单",
+	"Use the original song's source. App-only favorites skip automatic classification.": "按原曲所属平台收藏。仅在应用内收藏时不自动分类。",
+	"Couldn't save this favorite. Check your account and favorite destination.": "收藏未保存，请检查账号和收藏目标。",
+
 	"Loading avatars…":      "正在补查头像…",
 	"Avatar loading paused": "头像补查已暂停",
 	"Collaborations": "合作星图",
