@@ -19,6 +19,19 @@ func demo(t *testing.T) *Plugin {
 	return p
 }
 
+// 同一首歌只有从专辑返回时才有原始曲序，搜索结果的排序不能冒充轨号。
+func TestTransitionAlbumOrderFromPlugin(t *testing.T) {
+	p := demo(t)
+	al, err := p.Album("al1")
+	if err != nil || len(al.Tracks) < 2 || al.Tracks[0].AlbumPosition != 1 || al.Tracks[1].AlbumPosition != 2 {
+		t.Fatalf("album order: %+v, %v", al, err)
+	}
+	r, err := p.Search("song", music.SearchTracks, 0)
+	if err != nil || len(r.Tracks) == 0 || r.Tracks[0].AlbumPosition != 0 {
+		t.Fatalf("search order: %+v, %v", r, err)
+	}
+}
+
 // The example the README points at does all that a plugin can, through the real
 // host, so copying it starts from something that works.
 func TestDemoPluginDoesEverything(t *testing.T) {

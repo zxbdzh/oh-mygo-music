@@ -4,24 +4,29 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"time"
 
 	"mygo-music/internal/music"
 )
 
 type transitionPreparation struct {
-	id       uint64
-	index    int
-	track    music.Track
-	info     *music.Stream
-	stream   stream
-	watch    *watched
-	playback *playbackAttempt
-	cancel   context.CancelFunc
-	ready    bool
-	failed   map[int]bool
-	blocked  error
-	context  context.Context
+	id             uint64
+	index          int
+	track          music.Track
+	info           *music.Stream
+	stream         stream
+	watch          *watched
+	playback       *playbackAttempt
+	cancel         context.CancelFunc
+	ready          bool
+	failed         map[int]bool
+	blocked        error
+	context        context.Context
+	lyrics         *lyricResult
+	lyricsRevision uint64
+	handoff        *transitionEvent
+	switchFrame    int64
 }
 
 // RefreshTransitions 让尚未开始的过渡使用新设置，已经输出首帧的交叉保留原快照。
@@ -79,15 +84,15 @@ func (p *Player) cancelTransitionPreparation() {
 	p.transitionNext = nil
 }
 
-func (p *Player) nextTransitionIndex() int {
-	if p.at < 0 || p.at >= len(p.order) {
+func (p *Player) followingIndex(at int) int {
+	if at < 0 || at >= len(p.order) {
 		return -1
 	}
 	if p.repeat == RepeatOne {
-		return p.at
+		return at
 	}
-	if p.at+1 < len(p.order) {
-		return p.at + 1
+	if at+1 < len(p.order) {
+		return at + 1
 	}
 	if p.repeat == RepeatAll && p.feed == nil {
 		return 0
@@ -95,19 +100,32 @@ func (p *Player) nextTransitionIndex() int {
 	return -1
 }
 
+func consecutiveAlbumTracks(a, b music.Track, shuffle bool) bool {
+	if a.Source != b.Source || strings.TrimSpace(a.Album.ID) == "" || a.Album.ID != b.Album.ID ||
+		a.ID == b.ID || a.ShowID != "" || b.ShowID != "" || max(a.DiscNumber, 1) != max(b.DiscNumber, 1) {
+		return false
+	}
+	if a.TrackNumber > 0 && b.TrackNumber > 0 {
+		return b.TrackNumber == a.TrackNumber+1
+	}
+	// 随机碰上有明确轨号的相邻曲仍保留原衔接。缺号时只信专辑返回的原始顺序。
+	return !shuffle && a.AlbumPosition > 0 && b.AlbumPosition == a.AlbumPosition+1
+}
+
+func (p *Player) continuousAfter(at int) bool {
+	next := p.followingIndex(at)
+	return next >= 0 && next != at && consecutiveAlbumTracks(p.queue[p.order[at]], p.queue[p.order[next]], p.shuffle)
+}
+
 func (p *Player) prepareTransition() {
-	if p.chapters || p.stopAfterTrack || p.transition == nil || p.out == nil || p.transitionNext != nil || !p.playing {
+	if p.chapters || p.track == nil || p.track.ShowID != "" || p.stopAfterTrack || p.transition == nil || p.out == nil || p.transitionNext != nil || !p.playing {
 		return
 	}
-	settings := p.transitionSettings()
 	if p.transition.hasTail() {
 		return
 	}
-	if !settings.Crossfade {
-		return
-	}
-	index := p.nextTransitionIndex()
-	if index < 0 {
+	index := p.followingIndex(p.at)
+	if index < 0 || (!p.transitionSettings().Crossfade && !p.continuousAfter(p.at)) {
 		return
 	}
 	p.prepareTransitionAt(index, make(map[int]bool))
@@ -118,13 +136,23 @@ func (p *Player) prepareTransitionAt(index int, failed map[int]bool) {
 		return
 	}
 	track := p.queue[p.order[index]]
+	if track.ShowID != "" {
+		return
+	}
+	continuous := len(failed) == 0 && consecutiveAlbumTracks(*p.track, track, p.shuffle)
+	preserveEnd := p.continuousAfter(index)
+	trim := p.transitionSettings().Crossfade
 	source := p.sourceOf(&track)
 	if source != nil && source.Info().Playback == music.PlaybackRemote {
 		return
 	}
 	p.transitionSequence++
 	ctx, cancel := context.WithCancel(context.Background())
-	preparation := &transitionPreparation{id: p.transitionSequence, index: p.order[index], track: track, playback: &playbackAttempt{dir: forward}, cancel: cancel, failed: failed, context: ctx}
+	preparation := &transitionPreparation{
+		id: p.transitionSequence, index: p.order[index], track: track,
+		playback: &playbackAttempt{dir: forward, preserveStart: continuous},
+		cancel:   cancel, failed: failed, context: ctx,
+	}
 	p.transitionNext, p.transitionCancel = preparation, cancel
 	quality := music.Qualities[len(music.Qualities)/2]
 	if p.Quality != nil {
@@ -133,9 +161,9 @@ func (p *Player) prepareTransitionAt(index int, failed map[int]bool) {
 	pre := p.takeAhead(track, quality)
 	generation := p.gen
 	install := func(attempt context.Context, info *music.Stream, decoded stream, policy playbackPolicy, admit func(func() error) error) error {
-		if p.transitionSettings().Crossfade && measuredChapterDuration(track, decoded) == 0 {
+		if trim {
 			var failure error
-			decoded, failure = trimSilenceStream(decoded)
+			decoded, failure = trimSilenceStream(decoded, continuous, preserveEnd)
 			if failure != nil {
 				return failure
 			}
@@ -161,6 +189,7 @@ func (p *Player) prepareTransitionAt(index int, failed map[int]bool) {
 			preparation.playback.policy = policy
 			preparation.watch = &watched{stream: prepared, now: p.now, ended: func() {}, failed: make(chan error, 1)}
 			settings := p.transitionSettings()
+			settings.continuous = continuous
 			if preparation.index == p.order[p.at] {
 				settings.Crossfade = false
 			}
@@ -187,6 +216,12 @@ func (p *Player) prepareTransitionAt(index int, failed map[int]bool) {
 			}
 			buffer := newTransitionBuffer(newTransitionDecoder(preparation.watch))
 			p.transition.queueConfigured(buffer, settings, preparation.id, gain, admission, rejection)
+			if settings.Crossfade || settings.continuous {
+				if info != nil && info.PlaybackID != "" {
+					preparation.track.PlaybackID = info.PlaybackID
+				}
+				p.prefetchTransitionLyrics(preparation, source)
+			}
 			preparation.ready = true
 			installed <- nil
 		})
@@ -324,7 +359,16 @@ func (p *Player) commitTransitions() {
 		return
 	}
 	frame := int64(math.Round(p.out.Position().Seconds() * 48000))
-	for _, event := range p.transition.eventsAt(frame) {
+	events := p.transition.eventsAt(frame)
+	if prep := p.transitionNext; prep != nil && prep.handoff != nil {
+		// 新曲提前结束或失败时先交接再处理终点，不能把结束事件留在旧曲上。
+		if frame < prep.switchFrame && len(events) == 0 {
+			return
+		}
+		events = append([]transitionEvent{*prep.handoff}, events...)
+		prep.handoff = nil
+	}
+	for i, event := range events {
 		if event.ended {
 			if event.id != p.transitionID {
 				continue
@@ -358,6 +402,13 @@ func (p *Player) commitTransitions() {
 		if event.failed != nil {
 			p.transitionPreparationFailed(preparation, event.failed)
 			continue
+		}
+		if event.crossfade && preparation.switchFrame == 0 && i == len(events)-1 {
+			preparation.switchFrame = p.lyricSwitchFrame(event, preparation)
+			if frame < preparation.switchFrame {
+				preparation.handoff = &event
+				return
+			}
 		}
 		position := -1
 		for order, index := range p.order {
@@ -395,7 +446,11 @@ func (p *Player) commitTransitions() {
 		p.record()
 		p.playing = wanted
 		p.loadCover(p.gen, p.track)
-		p.loadLyrics(p.gen, p.sourceOf(p.track), *p.track)
+		p.lyricsGeneration++
+		preparation.lyricsRevision = p.lyricsGeneration
+		if preparation.lyrics != nil {
+			p.publishLyrics(p.gen, p.playback, preparation.lyricsRevision, *p.track, preparation.lyrics)
+		}
 		if p.playback.policy.candidate > 0 {
 			p.monitorDownload(p.gen, p.out, p.stream)
 		}

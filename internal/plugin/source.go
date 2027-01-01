@@ -183,6 +183,15 @@ func (p *Plugin) Album(id string) (*music.AlbumPage, error) {
 		return nil, err
 	}
 	p.stamp(a.Tracks)
+	for i := range a.Tracks {
+		track := &a.Tracks[i]
+		if track.Album.ID == "" {
+			track.Album.ID = id
+		}
+		if track.Album.ID == id {
+			track.AlbumPosition = i + 1
+		}
+	}
 	return &a, nil
 }
 
