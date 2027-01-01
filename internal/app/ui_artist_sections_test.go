@@ -38,6 +38,34 @@ func showcaseApp() *app {
 	return a
 }
 
+// 没有热门曲时右侧不留空：合作人排到最新发行右边，点其中一位能打开对方的歌手页。
+func TestArtistShowcaseFillsRightWithoutHotTracks(t *testing.T) {
+	a := showcaseApp()
+	page := a.artists["7"].page
+	page.HotTracks = nil
+	partners := artistPartners(a.artists["7"], a.route.src)
+	if len(partners) == 0 {
+		t.Fatal("the fixture has no partners")
+	}
+	tt := ui.NewTester(a.view, 1440, 900)
+	settled(tt)
+	latest, _ := artistLatestAlbum(page.Albums)
+	card, ok := tt.AccessByRole(ui.RoleButton, T("Album")+" · "+latest.Name)
+	if !ok {
+		t.Fatalf("no latest release card: %q", tt.Texts())
+	}
+	want := partners[0].artist
+	row, ok := tt.AccessByRole(ui.RoleButton, want.Name)
+	if !ok || row.Bounds.X <= card.Bounds.X+card.Bounds.W {
+		t.Fatalf("partner is not to the right of the latest release: %+v", row)
+	}
+	tt.ClickAt(row.Bounds.Center())
+	settled(tt)
+	if a.route.page != pageArtist || a.route.id != want.ID {
+		t.Fatalf("partner click opened %+v, want the artist page of %s", a.route, want.ID)
+	}
+}
+
 // 热门预览只列音源单独给出的热门曲，点其中一首从热门列表播放；普通曲目顺序不作热度。
 func TestArtistHotPreviewPlaysFromHotTracks(t *testing.T) {
 	a := showcaseApp()

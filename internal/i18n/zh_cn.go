@@ -5,6 +5,7 @@ var zhCN = map[string]string{
 	"Loading avatars…":      "正在补查头像…",
 	"Avatar loading paused": "头像补查已暂停",
 	"Collaborations": "合作星图",
+	"Collaborators":  "合作音乐人",
 	"Co-performers":  "合唱",
 	"Songwriters":    "词曲",
 	"Producers":      "制作人",

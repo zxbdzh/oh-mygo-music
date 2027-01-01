@@ -184,8 +184,14 @@ func (a *app) artistShowcaseRows(d *artistData) {
 			rows, rowHeight = 3, 40
 		}
 		ui.Column().Key("artist-showcase").Style(style.Margin(0, 12, 4, 12), style.Gap(12)).Children(func() {
-			// 最新发行只看日期是否可靠，与有没有热门曲无关；热门为空时右栏整块不画。
-			if newest || len(hot) > 0 {
+			// 概览只有两种形状：最新发行单列通栏；左栏最新发行，右侧热门或合作人二选一。
+			// 热门只来自音源单独给出的 HotTracks，没有就不拿普通曲目充数。
+			if newest && len(hot) == 0 && len(partners) == 0 {
+				ui.Column().Style(style.Gap(6)).Children(func() {
+					a.section(T("Latest release"))
+					a.artistNewestCard(&latest, 132)
+				})
+			} else {
 				ui.Row().Style(style.Gap(24), style.Align(style.Start)).Children(func() {
 					if newest {
 						ui.Column().Style(style.Width(func() float32 { return min(400, a.pageWidth()*.36) }), style.NoShrink(true)).Children(func() {
@@ -193,23 +199,39 @@ func (a *app) artistShowcaseRows(d *artistData) {
 							a.artistNewestCard(&latest, float32(rows)*rowHeight)
 						})
 					}
-					if len(hot) > 0 {
-						ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
+					ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
+						if len(hot) > 0 {
 							a.section(T("Top songs")).Style(style.Margin(0, 0, 6, 0))
 							for i := range min(rows, len(hot)) {
 								a.artistHotRow(d, hot, i, rowHeight)
 							}
+							return
+						}
+						if len(partners) == 0 {
+							return
+						}
+						// 合作人最多四位：主区够宽时排两列，窄了每行一位自动换行。
+						a.section(T("Collaborators")).Style(style.Margin(0, 0, 6, 0))
+						ui.Row().Style(style.Wrap(true), style.Gap(14), style.GapY(6)).Children(func() {
+							for i := range min(4, len(partners)) {
+								ui.Box().Style(style.Width(func() style.Length {
+									if a.pageWidth() > 850 {
+										return style.Percent(48)
+									}
+									return style.Percent(100)
+								})).Children(func() { a.artistPartner(partners[i]) })
+							}
 						})
-					}
+					})
 				})
-			}
-			if len(partners) > 0 {
-				ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
-					// 合作人一行只作展示，星图入口在页头，这里不再重复标题。
-					for i := range min(3, len(partners)) {
-						a.artistPartner(partners[i])
-					}
-				})
+				// 有热门时合作人仍单独一行只作展示，星图入口在页头，这里不再重复标题。
+				if len(hot) > 0 && len(partners) > 0 {
+					ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
+						for i := range min(3, len(partners)) {
+							a.artistPartner(partners[i])
+						}
+					})
+				}
 			}
 		})
 	})
