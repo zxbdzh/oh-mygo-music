@@ -295,7 +295,7 @@ func (s *delayedLyricSource) LyricsContext(ctx context.Context, id string) (*mus
 
 // 旧实现即使关闭淡化也会提前请求相邻曲歌词，阻塞的请求在取消候选后仍不退出。
 func TestTransitionLyricPrefetchLifetime(t *testing.T) {
-	for _, mode := range []string{"album", "legacy", "cancel", "timeout"} {
+	for _, mode := range []string{"album", "legacy", "cancel", "timeout", "late-timeout", "reload"} {
 		t.Run(mode, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				p, posted, src := transitionPlayerFixture(t)
@@ -338,7 +338,8 @@ func TestTransitionLyricPrefetchLifetime(t *testing.T) {
 				if mode == "album" {
 					frames = 192001
 				}
-				if mode == "timeout" {
+				expire := func() {
+					t.Helper()
 					ctx := <-s.prefetch
 					for range 16 {
 						time.Sleep(time.Second)
@@ -348,10 +349,25 @@ func TestTransitionLyricPrefetchLifetime(t *testing.T) {
 						t.Fatal("stalled prefetch did not time out")
 					}
 				}
+				if mode == "timeout" {
+					expire()
+				}
 				readTransitionSamples(t, p.transition, make([]float32, frames*2))
 				p.out.(*transitionTestOutput).frame.Store(int64(frames))
 				p.commitTransitions()
 				settleTransition(posted)
+				// 旧逻辑只补取交接前的失败；重载造成的取消则不能再补取。
+				if mode == "late-timeout" || mode == "reload" {
+					if p.Current().ID != "b" || s.ordinary.Load() != 0 {
+						t.Fatal("pending request was not handed off")
+					}
+					if mode == "late-timeout" {
+						expire()
+					} else {
+						p.ReloadLyrics()
+						settleTransition(posted)
+					}
+				}
 				if lines, loaded := p.Lyrics(); p.Current().ID != "b" || s.ordinary.Load() != 1 || !loaded || len(lines) != 1 || lines[0].Text != "b" {
 					t.Fatal("handoff did not load the incoming lyrics once")
 				}
@@ -392,6 +408,9 @@ func TestTransitionLyricLateResult(t *testing.T) {
 				settleTransition(posted)
 				if ctx.Err() != context.Canceled {
 					t.Error("manual skip did not cancel the incoming request")
+				}
+				if s.ordinary.Load() != 0 {
+					t.Error("manual skip retried stale lyrics")
 				}
 			}
 			close(s.release)

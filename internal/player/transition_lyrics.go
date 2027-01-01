@@ -34,27 +34,32 @@ func (p *Player) prefetchTransitionLyrics(prep *transitionPreparation, src music
 		p.post(func() {
 			if p.transitionNext == prep {
 				prep.lyrics = result
-			} else if prep.lyricsRevision != 0 {
-				p.publishLyrics(gen, prep.playback, prep.lyricsRevision, prep.track, result)
+			} else if prep.lyricsRevision != 0 && gen == p.gen && p.playback == prep.playback && p.lyricsGeneration == prep.lyricsRevision {
+				// 交接后才超时也走同一次回退；切歌或重载后不能替新请求补取。
+				p.finishTransitionLyrics(result)
 			}
 		})
 	}()
 }
 
 func (p *Player) handoffLyrics(prep *transitionPreparation) {
-	// 未预读或预读已失败时，当前曲仍有一次正常加载机会。
-	if prep.lyricsCancel == nil || prep.lyrics != nil && prep.lyrics.err != nil {
-		p.loadLyrics(p.gen, p.sourceOf(p.track), *p.track)
-		return
-	}
 	p.lyricsGeneration++
-	if prep.lyrics != nil {
-		p.publishLyrics(p.gen, p.playback, p.lyricsGeneration, *p.track, prep.lyrics)
+	if prep.lyricsCancel == nil || prep.lyrics != nil {
+		p.finishTransitionLyrics(prep.lyrics)
 		return
 	}
 	// 尚未完成的请求移交当前曲，重载歌词或切歌时由 clearLyrics 取消。
 	p.lyricsCancel = prep.lyricsCancel
 	prep.lyricsRevision = p.lyricsGeneration
+}
+
+func (p *Player) finishTransitionLyrics(result *lyricResult) {
+	p.lyricsCancel = nil
+	if result == nil || result.err != nil {
+		p.loadLyrics(p.gen, p.sourceOf(p.track), *p.track)
+		return
+	}
+	p.publishLyrics(p.gen, p.playback, p.lyricsGeneration, *p.track, result)
 }
 
 // 只使用音源提供的演唱时间，忽略署名及解析器为显示补出的六秒句长。
