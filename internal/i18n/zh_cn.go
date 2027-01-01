@@ -1957,6 +1957,7 @@ var zhCN = map[string]string{
 	"%s · all sources":                "%s · 全部来源",
 	"This Source":                     "当前来源",
 	"All Sources":                     "全部来源",
+	"Overview":                        "综合",
 	"Load More":                       "加载更多",
 	"See All":                         "查看全部",
 	"Select All":                      "全选",

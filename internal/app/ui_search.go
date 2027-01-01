@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"slices"
 	"strings"
 
@@ -78,7 +79,8 @@ func (a *app) searchFor(r route) {
 // loadSearch loads the first page of a search, unless it has, or again.
 func (a *app) loadSearch(r route, again bool) {
 	lib := a.libOf(r.src)
-	if r.id == discoveryID || lib == nil || lib.searches[r] != nil && !again {
+	// 综合页只换排法，各分类由概览自己按真实分类取数；这个标记不能变成一次搜索。
+	if r.id == discoveryID || r.id == searchOverviewID || lib == nil || lib.searches[r] != nil && !again {
 		return
 	}
 	// 识曲可能先向另一个平台发起搜索，再切过去。联搜页会自行取数，不能重复请求。
@@ -128,6 +130,8 @@ func (a *app) moreResults(lib *library, r route, d *searchData) {
 	if d.page.loading {
 		return
 	}
+	// 发起时判定：综合分区的补查只留局部错误，不能弹登录框或带走当前页。
+	overview := a.route.id == searchOverviewID
 	d.page.loading, d.page.err = true, ""
 	offset := d.res.Len()
 	epoch := lib.pageEpoch
@@ -140,13 +144,29 @@ func (a *app) moreResults(lib *library, r route, d *searchData) {
 			defer bump(a.pageRev)
 			d.page.loading = false
 			if err != nil {
-				d.page.err = a.problem(lib, err, T("The search failed"), "Search")
+				d.page.err = a.searchError(lib, err, overview)
 				return
 			}
 			a.sourceResult(lib, "Search", nil)
 			appendSearchPage(lib, &d.res, &d.page, res)
 		})
 	}()
+}
+
+// searchError 说一次搜索为什么失败。综合分区只是顺带补查：登录与配置错误
+// 只记健康状态并留在该分类里，不弹登录框也不带走当前页；其余照旧。
+func (a *app) searchError(lib *library, err error, overview bool) string {
+	if overview {
+		switch {
+		case errors.Is(err, music.ErrSignIn):
+			a.sourceResult(lib, "Search", err)
+			return T("Sign in required")
+		case errors.Is(err, music.ErrSetup):
+			a.sourceResult(lib, "Search", err)
+			return T("Setup required")
+		}
+	}
+	return a.problem(lib, err, T("The search failed"), "Search")
 }
 
 // searchHistoryLimit is how many searches the history keeps.
@@ -173,6 +193,11 @@ func (a *app) searchPage() {
 	r := a.route
 	if r.id == discoveryID {
 		a.discoveryPage()
+		return
+	}
+	// 综合只属于当前音源；切到全部来源后按进入前的真实分类联搜，标记不带过去。
+	if r.id == searchOverviewID && !a.settings.SearchAll {
+		a.searchOverviewPage()
 		return
 	}
 	if a.settings.SearchAll {
@@ -281,6 +306,14 @@ func (a *app) searchTools(tracks []music.Track) {
 			labels = append(labels, T(k.label))
 		}
 	}
+	// 单源支持两种以上音乐分类时，末尾追加「综合」；全部来源不联搜概览。
+	overview := !a.settings.SearchAll && len(searchOverviewKinds(a.library)) >= 2
+	if overview {
+		if r.id == searchOverviewID {
+			at = len(kinds)
+		}
+		labels = append(labels, T("Overview"))
+	}
 	if len(kinds) < 2 && len(tracks) == 0 {
 		return
 	}
@@ -288,7 +321,12 @@ func (a *app) searchTools(tracks []music.Track) {
 		if len(kinds) >= 2 {
 			a.browseTabs(&at, func(i int) {
 				at = i
-				r.kind = kinds[i]
+				// 综合沿用进入前的真实分类，插件收不到这个标记；真实分类页不带它。
+				if overview && i == len(kinds) {
+					r.id = searchOverviewID
+				} else {
+					r.id, r.kind = "", kinds[i]
+				}
 				a.resetPagePosition(r)
 				a.show(r)
 			}, labels...).Key("kind")

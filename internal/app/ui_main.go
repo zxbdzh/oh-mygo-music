@@ -412,6 +412,11 @@ func (a *app) enterPage(dx float32, r route) {
 // 同一次搜索只换结果分类，顶栏输入框和未提交的草稿都应该保留。
 func (r route) searchFieldKey() route {
 	r.kind = ""
+	// 综合页只是同一批结果换个排法：抹掉它的标记，进出综合都不丢输入框里没提交的草稿。
+	// AI 的 discoveryID 和非搜索页的 id 仍各算各的。
+	if r.page == pageSearch && r.id == searchOverviewID {
+		r.id = ""
+	}
 	return r
 }
 
