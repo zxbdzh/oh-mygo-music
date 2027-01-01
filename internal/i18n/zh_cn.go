@@ -2,6 +2,8 @@ package i18n
 
 // zhCN is the app's text in Simplified Chinese, by its English.
 var zhCN = map[string]string{
+	"Enter an HTTPS server address without credentials, query parameters, or fragment": "请填写 HTTPS 服务器地址，不含账号、密码、查询参数或片段",
+	"Enter a valid HTTPS port": "请填写有效的 HTTPS 端口",
 	"Loading avatars…":      "正在补查头像…",
 	"Avatar loading paused": "头像补查已暂停",
 	"Collaborations": "合作星图",

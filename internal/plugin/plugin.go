@@ -756,11 +756,11 @@ func (p *Plugin) Setting(key string) string {
 func serverURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || !strings.HasPrefix(raw, "https://") || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "?#\\") {
-		return nil, errors.New("请填写 HTTPS 服务器地址，不含账号、密码、查询参数或片段")
+		return nil, errors.New(i18n.T("Enter an HTTPS server address without credentials, query parameters, or fragment"))
 	}
 	if port := u.Port(); port != "" || strings.HasSuffix(u.Host, ":") {
 		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
-			return nil, errors.New("请填写有效的 HTTPS 端口")
+			return nil, errors.New(i18n.T("Enter a valid HTTPS port"))
 		}
 	}
 	return u, nil

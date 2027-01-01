@@ -16,10 +16,32 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"mygo-music/internal/i18n"
 	"mygo-music/internal/music"
 )
 
 const nasPass = " synthetic-test-only "
+
+// Invalid NAS URLs retain validation and return translated messages in the selected language.
+func TestSubsonicServerURLValidationMessages(t *testing.T) {
+	previous := i18n.Language()
+	defer i18n.SetLanguage(previous)
+	for _, tc := range []struct{ input, english, chinese string }{
+		{"http://nas.invalid", "Enter an HTTPS server address without credentials, query parameters, or fragment", "请填写 HTTPS 服务器地址，不含账号、密码、查询参数或片段"},
+		{"https://nas.invalid:0", "Enter a valid HTTPS port", "请填写有效的 HTTPS 端口"},
+	} {
+		i18n.SetLanguage(i18n.English)
+		_, err := serverURL(tc.input)
+		if err == nil || err.Error() != tc.english {
+			t.Fatalf("English validation for %q = %v", tc.input, err)
+		}
+		i18n.SetLanguage(i18n.Chinese)
+		_, err = serverURL(tc.input)
+		if err == nil || err.Error() != tc.chinese {
+			t.Fatalf("Chinese validation for %q = %v", tc.input, err)
+		}
+	}
+}
 
 // 测试只信任本轮回环服务器的证书，替换系统凭据边界，保留真实 JS 宿主和网络权限校验。
 func nasPlugin(t *testing.T, handler http.HandlerFunc) (*Plugin, *memoryCredentials, string) {
