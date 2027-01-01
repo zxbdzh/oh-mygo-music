@@ -48,6 +48,7 @@ type Player struct {
 	Cache *Cache
 	// 手动覆盖优先读取，不改写音源本来的歌词。
 	LyricsOverride func(music.Track) *music.Lyrics
+	LyricOffset    func(*music.Track) time.Duration
 	// 在来源歌词已可显示后异步增强；回调只在主线程执行，不能阻塞首屏。
 	MatchLyrics func(music.Track, []lyrics.Line, func(*music.Lyrics, []lyrics.Line)) context.CancelFunc
 	// Changed, if set, hears that what plays, where it is or whether it
@@ -298,6 +299,11 @@ func (p *Player) ended() {
 		}
 		p.playing = false
 		p.sync()
+		return
+	}
+	// 预读未赶上曲尾时会重开下一曲，仍按同一个专辑接缝处理。
+	if p.transition != nil && !p.chapters && p.continuousAfter(p.at) {
+		p.loadPlayback(p.followingIndex(p.at), 0, forward, true, 0, &playbackAttempt{dir: forward, preserveStart: true})
 		return
 	}
 	p.next()
@@ -997,7 +1003,8 @@ func (p *Player) toggleLocal() {
 		p.checkpoint("pause", p.Position())
 		if p.transition != nil {
 			p.transition.setAllowed(false)
-			if !p.transition.startedID(p.transitionID) {
+			// 已听到两路混音但末句还没唱完时，暂停应冻结原交叉，不能从旧曲重开。
+			if !p.transition.startedID(p.transitionID) && (p.transitionNext == nil || p.transitionNext.handoff == nil) {
 				position := p.Position()
 				p.loadPlayback(p.at, 0, stay, false, position, p.playback)
 				return
@@ -1161,7 +1168,7 @@ func (p *Player) SetSpeed(v float64) {
 	if p.out == nil || p.remote != nil && p.remote.started {
 		return
 	}
-	if p.lineLoop.Lines > 0 {
+	if p.lineLoop.Lines > 0 || p.playback != nil && p.playback.preserveStart {
 		p.loadPlayback(p.at, 0, stay, p.playing, position, p.playback)
 		return
 	}
@@ -1476,6 +1483,8 @@ func (p *Player) loadPlayback(at, skipped, dir int, play bool, from time.Duratio
 		quality = p.Quality()
 	}
 	pre := p.takeAhead(t, quality)
+	trim := p.Transitions != nil && !looping && !p.chapters && t.ShowID == "" && p.transitionSettings().Crossfade
+	preserveEnd := p.continuousAfter(at)
 	go func() {
 		var info *music.Stream
 		var s stream
@@ -1485,9 +1494,8 @@ func (p *Player) loadPlayback(at, skipped, dir int, play bool, from time.Duratio
 		}, func(step TraceStep) {
 			p.noteTrace(gen, step)
 		})
-		settings := p.transitionSettings()
-		if err == nil && p.Transitions != nil && !looping && settings.Crossfade && measuredChapterDuration(t, s) == 0 {
-			s, err = trimSilenceStream(s)
+		if err == nil && trim {
+			s, err = trimSilenceStream(s, playback.preserveStart, preserveEnd)
 		}
 		if err == nil && p.Transitions != nil {
 			trimmedFrom := max(from-silenceTrimOffset(s), 0)
@@ -1666,52 +1674,68 @@ func (p *Player) startLoaded(ctx context.Context, gen int, s stream, info *music
 	return nil
 }
 
-// loadLyrics asks the source of t for its lyrics, if it has any.
+type lyricResult struct {
+	raw      *music.Lyrics
+	lines    []lyrics.Line
+	err      error
+	override bool
+}
+
 func (p *Player) loadLyrics(gen int, src music.Source, t music.Track) {
 	expected := p.playback
 	p.lyricsGeneration++
 	revision := p.lyricsGeneration
-	var override *music.Lyrics
-	if p.LyricsOverride != nil {
-		override = p.LyricsOverride(t)
-	}
+	override := p.lyricOverride(t)
 	go func() {
 		source := override
 		var err error
 		if source == nil {
 			if src == nil || !src.Can("lyrics") {
 				err = music.ErrUnsupported
-			} else if source, err = src.Lyrics(t.ID); err != nil {
-				source = nil
+			} else {
+				source, err = src.Lyrics(t.ID)
 			}
 		}
-		var lines []lyrics.Line
-		if source != nil {
-			lines = lyrics.FromSource(source)
+		result := parseLyricResult(source, err, override != nil)
+		p.post(func() { p.publishLyrics(gen, expected, revision, t, result) })
+	}()
+}
+
+func (p *Player) lyricOverride(t music.Track) *music.Lyrics {
+	if p.LyricsOverride != nil {
+		return p.LyricsOverride(t)
+	}
+	return nil
+}
+
+func parseLyricResult(source *music.Lyrics, err error, override bool) *lyricResult {
+	if err != nil {
+		return &lyricResult{err: err}
+	}
+	return &lyricResult{raw: source, lines: lyrics.FromSource(source), override: override}
+}
+
+func (p *Player) publishLyrics(gen int, expected *playbackAttempt, revision uint64, t music.Track, r *lyricResult) {
+	current := func() bool { return gen == p.gen && p.playback == expected && revision == p.lyricsGeneration }
+	if !current() {
+		return
+	}
+	publish := func(raw *music.Lyrics, parsed []lyrics.Line, failure error) {
+		p.lyrics, p.lyricsSource = parsed, raw
+		p.lyricsLoaded, p.lyricsErr = true, failure
+		if p.Changed != nil {
+			p.Changed()
 		}
-		p.post(func() {
-			current := func() bool { return gen == p.gen && p.playback == expected && revision == p.lyricsGeneration }
-			if !current() {
-				return
-			}
-			publish := func(raw *music.Lyrics, parsed []lyrics.Line, failure error) {
-				p.lyrics, p.lyricsSource = parsed, raw
-				p.lyricsLoaded, p.lyricsErr = true, failure
-				if p.Changed != nil {
-					p.Changed()
-				}
-			}
-			publish(source, lines, err)
-			// 空的覆盖也是用户选择（纯音乐）。同一首歌重载后，上一轮的网络结果也必须丢弃。
-			if override == nil && p.MatchLyrics != nil && current() {
-				p.lyricsCancel = p.MatchLyrics(t, lines, func(raw *music.Lyrics, parsed []lyrics.Line) {
-					if current() && len(parsed) > 0 {
-						publish(raw, parsed, nil)
-					}
-				})
+	}
+	publish(r.raw, r.lines, r.err)
+	// 空的覆盖也是用户选择（纯音乐）。同一首歌重载后，上一轮的网络结果也必须丢弃。
+	if !r.override && p.MatchLyrics != nil && current() {
+		p.lyricsCancel = p.MatchLyrics(t, r.lines, func(raw *music.Lyrics, parsed []lyrics.Line) {
+			if current() && len(parsed) > 0 {
+				publish(raw, parsed, nil)
 			}
 		})
-	}()
+	}
 }
 
 // 普通连播和交叉淡化共用上限，避免音源异常时把整张歌单逐个试完。

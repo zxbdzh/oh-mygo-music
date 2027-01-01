@@ -9,7 +9,8 @@ import (
 
 // 一次歌曲播放与一次加载不同；恢复须沿用本次机会和进入歌曲时的播放意图。
 type playbackAttempt struct {
-	dir, skipped int
+	dir, skipped  int
+	preserveStart bool // 连续轨即便改走普通加载或重新定位，也要保留开头静音。
 	// 按队列位置而非曲目 ID 去重，重复入队的同一首仍是独立位置。
 	failed       map[int]bool
 	recoveryUsed bool

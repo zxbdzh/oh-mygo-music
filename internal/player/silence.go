@@ -110,7 +110,10 @@ func findSilenceTrimBounds(decoder audio.Decoder) (int64, int64, int64, error) {
 }
 
 // trimSilenceStream only scans completed downloads, so boundary detection cannot stall a live song.
-func trimSilenceStream(source stream) (stream, error) {
+func trimSilenceStream(source stream, preserveStart, preserveEnd bool) (stream, error) {
+	if preserveStart && preserveEnd {
+		return source, nil
+	}
 	download, _ := source.source()
 	if download == nil {
 		return source, nil
@@ -127,6 +130,12 @@ func trimSilenceStream(source stream) (stream, error) {
 			return nil, errors.Join(err, resetErr)
 		}
 		return source, nil
+	}
+	if preserveStart {
+		start = 0
+	}
+	if preserveEnd {
+		end = total
 	}
 	if start == 0 && end == total {
 		resetStreamSpectrum(source)
