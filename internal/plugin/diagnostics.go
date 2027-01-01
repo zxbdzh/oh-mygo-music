@@ -17,6 +17,9 @@ type diagnosticError struct {
 	redactor *diagnosticRedactor
 }
 
+// 试填的 Key 还没进凭据库，不能为脱敏把每次失败的草稿长期留在内存中。
+var diagnosticQQKey = regexp.MustCompile(`qmk-[A-Za-z0-9_-]+`)
+
 func (e diagnosticError) Error() string { return e.redactor.redact(e.err.Error()) }
 func (e diagnosticError) Unwrap() error { return e.err }
 
@@ -83,6 +86,8 @@ func (d *diagnosticRedactor) remember(secret string) {
 }
 
 func (d *diagnosticRedactor) redact(text string) string {
+	// 先遮掉完整候选值，否则旧 Key 恰好是它的前缀时会漏出后缀。
+	text = diagnosticQQKey.ReplaceAllString(text, "[REDACTED]")
 	d.mu.Lock()
 	secrets := make([]string, 0, len(d.secrets))
 	for secret := range d.secrets {
