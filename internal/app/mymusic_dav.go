@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -19,7 +18,15 @@ import (
 
 const mmRemoteName = "mymusic-library.json"
 
-var errMMReadOnly = errors.New("网盘含设备标识、凭据或脚本，只允许下载在线歌单与收藏，禁止上传")
+// 保持错误身份稳定，在展示时按当前语言翻译。
+type mmSyncError string
+
+func (e mmSyncError) Error() string { return T(string(e)) }
+
+var (
+	errMMReadOnly = mmSyncError(N("The drive contains device IDs, credentials or scripts. You can only download online playlists and favorites."))
+	errMMChanged  = mmSyncError(N("The remote file changed. Preview again. No changes were overwritten."))
+)
 
 type mmSnapshot struct {
 	Schema  string `json:"schema"`
@@ -92,14 +99,14 @@ func mmCheckJSON(d *json.Decoder, depth int, field string) bool {
 
 func mmUnpack(b []byte) ([]byte, error) {
 	if len(b) > 40<<20 {
-		return nil, errors.New("远端文件超过 40 MB")
+		return nil, errors.New(T("The remote file exceeds 40 MB"))
 	}
 	if !bytes.HasPrefix(b, []byte{31, 139}) {
 		return b, nil
 	}
 	r, err := gzip.NewReader(bytes.NewReader(b))
 	if err != nil {
-		return nil, errors.New("远端 gzip 文件损坏")
+		return nil, errors.New(T("The remote gzip file is corrupt"))
 	}
 	defer r.Close()
 	return mmRead(r, mmLimit)
@@ -107,7 +114,7 @@ func mmUnpack(b []byte) ([]byte, error) {
 
 func mmSnapshotRead(b []byte) (mmLibrary, error) {
 	var s mmSnapshot
-	invalid := errors.New("仅支持独立的 mymusic.library v3 在线歌单。检测到绑定、本地曲目、未知字段或损坏数据，已禁止写入")
+	invalid := errors.New(T("Only standalone mymusic.library v3 online playlists are supported. Linked playlists, local tracks, unknown fields or corrupt data prevent uploads."))
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
 	if !utf8.Valid(b) || !json.Valid(b) || !mmCheckJSON(json.NewDecoder(bytes.NewReader(b)), 0, "") || d.Decode(&s) != nil || s.Schema != "mymusic.library" || s.Version != 3 || !mmDate(s.Updated) || s.Lists == nil || s.Favorites == nil || !s.valid() {
@@ -121,18 +128,18 @@ func mmSnapshotRead(b []byte) (mmLibrary, error) {
 
 func mmPack(m mmLibrary) ([]byte, error) {
 	if !m.valid() || m.Lists == nil || m.Favorites == nil {
-		return nil, errors.New("同步数据无效，未上传")
+		return nil, errors.New(T("Invalid sync data. Nothing uploaded."))
 	}
 	b, err := json.Marshal(mmSnapshot{Schema: "mymusic.library", Version: 3, Updated: mmNow(), mmLibrary: m})
 	if err != nil || len(b) > 32<<20 {
-		return nil, errors.New("同步数据无法编码或超过 32 MB")
+		return nil, errors.New(T("Could not encode sync data or it exceeds 32 MB"))
 	}
 	if len(b) > 1<<20 {
 		var buf bytes.Buffer
 		z := gzip.NewWriter(&buf)
 		_, err = z.Write(b)
 		if closeErr := z.Close(); err != nil || closeErr != nil {
-			return nil, errors.New("压缩失败")
+			return nil, errors.New(T("Compression failed"))
 		}
 		if buf.Len() < len(b) {
 			return buf.Bytes(), nil
@@ -150,12 +157,12 @@ type mmDAV struct {
 func (c mmDAV) request(ctx context.Context, method, revision string, body []byte) (*http.Response, error) {
 	cfg, err := c.cfg.Normalize()
 	if err != nil || cfg != c.cfg || c.pass == "" {
-		return nil, errors.New("请填写 HTTPS 地址、账号和密码")
+		return nil, errors.New(T("Enter an HTTPS address, username and password"))
 	}
 	target := cfg.Server + (&url.URL{Path: strings.TrimPrefix(cfg.Directory, "/") + mmRemoteName}).EscapedPath()
 	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
 	if err != nil {
-		return nil, errors.New("WebDAV 地址无效")
+		return nil, errors.New(T("Invalid WebDAV address"))
 	}
 	req.Header.Set("Accept-Encoding", "identity")
 	req.SetBasicAuth(cfg.Username, c.pass)
@@ -166,13 +173,13 @@ func (c mmDAV) request(ctx context.Context, method, revision string, body []byte
 		} else if mmStrong(revision) {
 			req.Header.Set("If-Match", revision)
 		} else {
-			return nil, errors.New("无有效的强 ETag，禁止上传")
+			return nil, errors.New(T("A strong ETag is required to upload"))
 		}
 	}
 	client := http.Client{Transport: c.transport, Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, errors.New("WebDAV 连接失败，请检查网络、证书及远端状态")
+		return nil, errors.New(T("WebDAV connection failed. Check your network, certificate and server."))
 	}
 	return res, nil
 }
@@ -199,7 +206,7 @@ func (c mmDAV) read(ctx context.Context) (mmLibrary, string, bool, error) {
 		return mmLibrary{}, "", true, nil
 	}
 	if res.StatusCode != 200 {
-		return mmLibrary{}, "", false, fmt.Errorf("WebDAV 读取失败（HTTP %d）", res.StatusCode)
+		return mmLibrary{}, "", false, errors.New(Tf("WebDAV read failed (HTTP %d)", res.StatusCode))
 	}
 	b, err := mmRead(res.Body, 40<<20)
 	if err == nil {
@@ -219,7 +226,7 @@ func (c mmDAV) read(ctx context.Context) (mmLibrary, string, bool, error) {
 func (c mmDAV) preview(ctx context.Context, s mmStore) (mmPlan, error) {
 	binding := c.cfg.Binding()
 	if s.Base != nil && binding != s.Binding {
-		return mmPlan{}, errors.New("地址、目录或账号与上次不同，已阻止跨账号同步")
+		return mmPlan{}, errors.New(T("Sync stopped because the address, folder or account changed"))
 	}
 	m, tag, create, err := c.read(ctx)
 	readOnly := errors.Is(err, errMMReadOnly)
@@ -227,7 +234,7 @@ func (c mmDAV) preview(ctx context.Context, s mmStore) (mmPlan, error) {
 		return mmPlan{}, err
 	}
 	if create && s.Base != nil {
-		return mmPlan{}, errors.New("远端文件已消失，未重建，请先检查网盘")
+		return mmPlan{}, errors.New(T("The remote file disappeared. Check the drive before syncing again."))
 	}
 	p, err := s.compare(m, nil)
 	p.ReadOnly = readOnly
@@ -245,7 +252,7 @@ func (s mmStore) compare(m mmLibrary, choices map[string]string) (mmPlan, error)
 
 func (c mmDAV) apply(ctx context.Context, s mmStore, p mmPlan, choices map[string]string, path string) (mmStore, error) {
 	if c.cfg.Binding() != p.Binding || s.Base != nil && s.Binding != p.Binding {
-		return s, errors.New("连接已变化，请重新预览")
+		return s, errors.New(T("Connection changed. Preview again."))
 	}
 	plan, err := s.compare(p.Remote, choices)
 	if err != nil {
@@ -255,7 +262,7 @@ func (c mmDAV) apply(ctx context.Context, s mmStore, p mmPlan, choices map[strin
 		switch choices[v.Here.ID] {
 		case "local", "remote", "merge":
 		default:
-			return s, errors.New("请先解决歌单冲突")
+			return s, errors.New(T("Resolve playlist conflicts first"))
 		}
 	}
 	result := plan.Result
@@ -271,7 +278,7 @@ func (c mmDAV) apply(ctx context.Context, s mmStore, p mmPlan, choices map[strin
 			return s, errMMReadOnly
 		}
 		if !p.Create && !mmStrong(p.Revision) {
-			return s, errors.New("网盘未提供强 ETag，已禁止写入")
+			return s, errors.New(T("The drive did not provide a strong ETag. Writes are disabled."))
 		}
 		body, err := mmPack(result)
 		if err != nil {
@@ -285,9 +292,9 @@ func (c mmDAV) apply(ctx context.Context, s mmStore, p mmPlan, choices map[strin
 		switch res.StatusCode {
 		case 200, 201, 204:
 		case 412:
-			return s, errors.New("远端已更新，请重新预览。未覆盖对方修改")
+			return s, errMMChanged
 		default:
-			return s, fmt.Errorf("WebDAV 写入失败（HTTP %d），请检查目标目录", res.StatusCode)
+			return s, errors.New(Tf("WebDAV write failed (HTTP %d). Check the destination folder.", res.StatusCode))
 		}
 	}
 	// PUT 的响应可能丢失，拉取预览也可能过期。始终读回核对后才一次性替换本机内容与基线。
@@ -296,10 +303,10 @@ func (c mmDAV) apply(ctx context.Context, s mmStore, p mmPlan, choices map[strin
 		err = nil
 	}
 	if err != nil || gone || write && !reflect.DeepEqual(remote, result) || !write && !reflect.DeepEqual(remote, p.Remote) {
-		return s, errors.New("远端状态已变化或无法核对，本机未改，请重新预览")
+		return s, errors.New(T("The remote file changed or could not be verified. Local data is unchanged. Preview again."))
 	}
 	if atomicWrite(path, data) != nil {
-		return s, errors.New("远端已核对，本机保存失败，保留旧数据，请重新预览")
+		return s, errors.New(T("The remote file was verified but could not be saved locally. Your old data is intact. Preview again."))
 	}
 	return next, nil
 }
@@ -317,7 +324,7 @@ func (s mmStore) changed(m mmLibrary) mmStore {
 func (s mmStore) encode() ([]byte, error) {
 	b, err := json.Marshal(s)
 	if err != nil || len(b) > mmLimit || !s.Current.wire().valid() {
-		return nil, errors.New("互通歌单无效或超过 64 MB，未保存")
+		return nil, errors.New(T("Playlist data is invalid or exceeds 64 MB. Nothing saved."))
 	}
 	return b, nil
 }

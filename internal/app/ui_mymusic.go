@@ -46,7 +46,7 @@ func (a *app) loadMobileLists(path string) {
 	dec.DisallowUnknownFields()
 	if err != nil || !json.Valid(b) || dec.Decode(&state) != nil || state.Version != 1 || !state.Current.wire().valid() || state.Previous != nil && !state.Previous.wire().valid() || state.Base != nil && (!state.Base.valid() || state.Binding == "") {
 		d.broken = true
-		d.message = "互通歌单文件损坏或版本不兼容，已禁止覆盖"
+		d.message = T("The playlist file is corrupt or incompatible. Overwriting is disabled.")
 		return
 	}
 	d.store = state
@@ -99,18 +99,18 @@ func (a *app) mmSave(current mmLibrary) {
 			return nil, err
 		}
 		if path == "" || atomicWrite(path, b) != nil {
-			return nil, errors.New("本机保存失败，原歌单已保留")
+			return nil, errors.New(T("Could not save locally. Your original playlists are intact."))
 		}
-		return func() { d.store = next; d.reset("已保存到本机，尚未同步到 WebDAV") }, nil
+		return func() { d.store = next; d.reset(T("Saved locally. Changes have not synced to WebDAV yet.")) }, nil
 	})
 }
 
 var mmChooseFile = func(a *app, save bool) (string, error) {
 	filters := []mygo.FileFilter{{Name: "myMusic", Extensions: []string{"json"}}}
 	if save {
-		return mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: a.win, Title: "导出在线歌单", DefaultPath: "playlists" + mmSuffix, Filters: filters, CreateDirectories: true})
+		return mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: a.win, Title: T("Export Online Playlists"), DefaultPath: "playlists" + mmSuffix, Filters: filters, CreateDirectories: true})
 	}
-	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: "导入在线歌单", Filters: filters})
+	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: T("Import Online Playlists"), Filters: filters})
 	if err != nil || len(paths) == 0 {
 		return "", err
 	}
@@ -130,7 +130,7 @@ func (a *app) mmFileAction(export []mmList) {
 	a.mmRun(func() (func(), error) {
 		path, err := mmChooseFile(a, export != nil)
 		if err != nil {
-			return nil, errors.New("无法打开文件选择器")
+			return nil, errors.New(T("Could not open the file picker"))
 		}
 		if path == "" {
 			return nil, nil
@@ -139,7 +139,7 @@ func (a *app) mmFileAction(export []mmList) {
 			if !strings.HasSuffix(strings.ToLower(path), mmSuffix) {
 				path = strings.TrimSuffix(path, filepath.Ext(path)) + mmSuffix
 				if _, err := os.Stat(path); !os.IsNotExist(err) {
-					return nil, errors.New("目标已存在，请指定新的 .mymusic.json 文件名")
+					return nil, errors.New(T("This file already exists. Choose a new .mymusic.json filename."))
 				}
 			}
 			b, err := mmEncode(export)
@@ -147,13 +147,13 @@ func (a *app) mmFileAction(export []mmList) {
 				return nil, err
 			}
 			if atomicWrite(path, b) != nil {
-				return nil, errors.New("导出失败，请检查文件权限")
+				return nil, errors.New(T("Export failed. Check file permissions."))
 			}
-			return func() { d.reset("已导出 · " + filepath.Base(path)) }, nil
+			return func() { d.reset(Tf("Exported · %s", filepath.Base(path))) }, nil
 		}
 		b, err := mmReadFile(path)
 		if err != nil {
-			return nil, errors.New("文件无法读取或超过 64 MB")
+			return nil, errors.New(T("Could not read the file or it exceeds 64 MB"))
 		}
 		lists, skipped, err := mmDecode(b)
 		if err != nil {
@@ -161,7 +161,7 @@ func (a *app) mmFileAction(export []mmList) {
 		}
 		return func() {
 			d.preview("import", lists)
-			d.message = fmt.Sprintf("%s · 跳过本地、重复或无效条目 %d 首", filepath.Base(path), skipped)
+			d.message = Tf("%s · Skipped %d local, duplicate or invalid tracks", filepath.Base(path), skipped)
 		}, nil
 	})
 }
@@ -186,7 +186,7 @@ func (a *app) mmPlatform() ([]mmList, int) {
 			out = append(out, l)
 		}
 		if lib.likedComplete() {
-			add(mmList{Name: lib.name() + " · 我的收藏", Kind: mmFavorites}, lib.likedList)
+			add(mmList{Name: Tf("%s · My Favorites", lib.name()), Kind: mmFavorites}, lib.likedList)
 		} else if lib.can("liked") {
 			missing++
 		}
@@ -232,7 +232,7 @@ func (a *app) mmCloud(apply bool) {
 		if err != nil {
 			return nil, err
 		}
-		return func() { d.store = next; d.reset("同步完成，已核对远端。可回退本机内容") }, nil
+		return func() { d.store = next; d.reset(T("Sync complete. Remote data verified. You can undo local changes.")) }, nil
 	})
 }
 
@@ -247,12 +247,12 @@ func (a *app) mmDescription(l mmList) string {
 			providers = append(providers, t.Provider)
 		}
 	}
-	desc := fmt.Sprintf("%d 首", len(l.Tracks))
+	desc := Tf("%d songs", len(l.Tracks))
 	if unavailable > 0 {
-		desc += fmt.Sprintf(" · %d 首不可用，已保留", unavailable)
+		desc += " · " + Tf("%d unavailable songs retained", unavailable)
 	}
 	if l.Source != nil {
-		desc += " · 来源 " + l.Source.Provider + " / " + l.Source.ID
+		desc += " · " + Tf("Source · %s / %s", l.Source.Provider, l.Source.ID)
 	} else if len(providers) > 0 {
 		desc += " · " + strings.Join(providers, "、")
 	}
@@ -262,12 +262,12 @@ func (a *app) mmDescription(l mmList) string {
 func (a *app) mobileListSettings(row settingsRow, block settingsBlock) {
 	d, p := &a.mobileLists, a.pal
 	if a.settingsQuery != "" {
-		row("在线歌单互通", "myMusic · 导入、导出、收藏和 WebDAV", func() {
-			actionButton("打开互通").OnClick(func() { a.open(route{page: pageSettings, id: "mobile-playlists"}) })
+		row(T("Online Playlist Transfer"), T("myMusic · Import, export, favorites and WebDAV"), func() {
+			actionButton(T("Open Transfer")).OnClick(func() { a.open(route{page: pageSettings, id: "mobile-playlists"}) })
 		})
 		return
 	}
-	block("在线歌单互通", func() {
+	block(T("Online Playlist Transfer"), func() {
 		refresh := func() { bump(a.settingsRev) }
 		line := func(v string) {
 			ui.Text(v).Style(s.FontSize(13), s.LineHeight(1.45), s.TextColor(p.muted), s.Margin(5, 0))
@@ -296,7 +296,7 @@ func (a *app) mobileListSettings(row settingsRow, block settingsBlock) {
 		}
 		cancel := func() { d.reset("") }
 		if d.busy {
-			line("正在处理…")
+			line(T("Processing…"))
 		} else if d.message != "" {
 			line(d.message)
 		}
@@ -306,16 +306,16 @@ func (a *app) mobileListSettings(row settingsRow, block settingsBlock) {
 		if d.focus != nil {
 			l := *d.focus
 			group(func() {
-				button("返回歌单", func() { d.focus = nil; d.confirm = "" })
+				button(T("Back to Playlists"), func() { d.focus = nil; d.confirm = "" })
 				if d.mode == "" && l.Kind != mmFavorites {
-					button("删除歌单", func() { d.confirm = "list" })
+					button(T("Delete Playlist"), func() { d.confirm = "list" })
 				}
 			})
 			line(l.Name + " · " + a.mmDescription(l))
 			if d.confirm == "list" {
 				group(func() {
-					button("取消", func() { d.confirm = "" })
-					button("确认删除互通歌单", func() { m := d.store.Current.copy(); m.remove(l, -1, mmNow()); a.mmSave(m) })
+					button(T("Cancel"), func() { d.confirm = "" })
+					button(T("Confirm Playlist Deletion"), func() { m := d.store.Current.copy(); m.remove(l, -1, mmNow()); a.mmSave(m) })
 				})
 			}
 			start := d.page * 20
@@ -323,11 +323,11 @@ func (a *app) mobileListSettings(row settingsRow, block settingsBlock) {
 			if len(l.Tracks) > 20 {
 				group(func() {
 					if start > 0 {
-						button("上一页", func() { d.page-- })
+						button(T("Previous page"), func() { d.page-- })
 					}
 					line(fmt.Sprintf("%d–%d / %d", start+1, end, len(l.Tracks)))
 					if end < len(l.Tracks) {
-						button("下一页", func() { d.page++ })
+						button(T("Next page"), func() { d.page++ })
 					}
 				})
 			}
@@ -336,12 +336,12 @@ func (a *app) mobileListSettings(row settingsRow, block settingsBlock) {
 				tr := a.mmPlayable(t)
 				desc := t.Artist + " · " + t.Provider + " / " + t.ID
 				if tr.Unavailable {
-					desc += " · 不可用，已保留"
+					desc += " · " + T("Unavailable, kept in playlist")
 				}
 				row(fmt.Sprintf("%d  %s", i+1, t.Title), desc, func() {
 					group(func() {
 						if !tr.Unavailable {
-							button("播放", func() {
+							button(T("Play"), func() {
 								var queue []music.Track
 								for _, v := range l.Tracks[i:] {
 									if tr := a.mmPlayable(v); !tr.Unavailable {
@@ -353,9 +353,9 @@ func (a *app) mobileListSettings(row settingsRow, block settingsBlock) {
 						}
 						if d.mode == "" {
 							if d.confirm == t.key() {
-								button("确认移除", func() { m := d.store.Current.copy(); m.remove(l, i, mmNow()); a.mmSave(m) })
+								button(T("Confirm Removal"), func() { m := d.store.Current.copy(); m.remove(l, i, mmNow()); a.mmSave(m) })
 							} else {
-								button("移除", func() { d.confirm = t.key() })
+								button(T("Remove"), func() { d.confirm = t.key() })
 							}
 						}
 					})
@@ -366,40 +366,40 @@ func (a *app) mobileListSettings(row settingsRow, block settingsBlock) {
 		view := func(l mmList) { d.focus = &l; d.page = 0; d.confirm = "" }
 		switch d.mode {
 		case "":
-			line("在手机和电脑间交换在线歌曲。互通副本独立保存，不会修改平台歌单。")
+			line(T("Share online songs between your phone and computer. These copies are separate from your streaming service playlists."))
 			group(func() {
-				main("导入文件", false, func() { a.mmFileAction(nil) })
-				button("导出文件", func() { d.preview("export", d.store.Current.visible()) })
-				button("从平台选取", func() {
+				main(T("Import File"), false, func() { a.mmFileAction(nil) })
+				button(T("Export File"), func() { d.preview("export", d.store.Current.visible()) })
+				button(T("From Services"), func() {
 					lists, n := a.mmPlatform()
 					d.preview("platform", lists)
-					d.message = fmt.Sprintf("仅显示完整副本。%d 项未载入或不完整，请先在平台页加载", n)
+					d.message = Tf("Only complete copies are shown. Load the %d missing or incomplete items on the service page first.", n)
 				})
 				button("WebDAV", func() { d.mode = "dav"; d.message = "" })
 			})
 			group(func() {
-				button("新建歌单", func() { d.mode = "new" })
+				button(T("New Playlist"), func() { d.mode = "new" })
 				if d.store.Previous != nil {
-					button("回退上一步", func() { d.mode = "undo" })
+					button(T("Undo Last Change"), func() { d.mode = "undo" })
 				}
 			})
 			for _, l := range d.store.Current.visible() {
-				row(l.Name, a.mmDescription(l), func() { button("查看", func() { view(l) }) })
+				row(l.Name, a.mmDescription(l), func() { button(TC("View", "playlist"), func() { view(l) }) })
 			}
 		case "undo":
-			line("恢复上一次修改前的互通歌单和收藏。网盘不会立即更改，下次同步需重新确认。")
+			line(T("Restore playlists and favorites to their previous state on this device. Changes to the drive require confirmation at the next sync."))
 			group(func() {
-				button("取消", cancel)
-				main("确认本机回退", false, func() { a.mmSave(d.store.rollback(mmNow())) })
+				button(T("Cancel"), cancel)
+				main(T("Undo Locally"), false, func() { a.mmSave(d.store.rollback(mmNow())) })
 			})
 		case "new":
-			field("歌单名", "输入名称", &d.name, false)
+			field(T("Playlist Name"), T("Enter a name"), &d.name, false)
 			group(func() {
-				button("取消", cancel)
-				main("创建", false, func() {
+				button(T("Cancel"), cancel)
+				main(T("Create"), false, func() {
 					name := strings.TrimSpace(d.name)
 					if name == "" {
-						d.message = "请输入歌单名"
+						d.message = T("Enter a playlist name")
 						return
 					}
 					m := d.store.Current.copy()
@@ -408,11 +408,11 @@ func (a *app) mobileListSettings(row settingsRow, block settingsBlock) {
 				})
 			})
 		case "add":
-			line("添加到互通歌单 · " + d.picks[0].list.Tracks[0].Title)
-			button("取消", cancel)
+			line(Tf("Add to a transfer playlist · %s", d.picks[0].list.Tracks[0].Title))
+			button(T("Cancel"), cancel)
 			for _, l := range d.store.Current.visible() {
 				row(l.Name, a.mmDescription(l), func() {
-					button("加入", func() {
+					button(T("Add"), func() {
 						m := d.store.Current.copy()
 						tr := d.picks[0].list.Tracks
 						if l.Kind == mmFavorites {
@@ -436,21 +436,21 @@ func (a *app) mobileListSettings(row settingsRow, block settingsBlock) {
 					selected = append(selected, pick.list)
 				}
 			}
-			title := "导入预览"
+			title := T("Import Preview")
 			if d.mode == "export" {
-				title = "导出预览"
+				title = T("Export Preview")
 			}
-			line(fmt.Sprintf("%s · 已选 %d / %d 个 · .mymusic.json", title, len(selected), len(d.picks)))
+			line(Tf("%s · %d of %d selected · .mymusic.json", title, len(selected), len(d.picks)))
 			group(func() {
-				button("取消", cancel)
-				button("全选 / 清空", func() {
+				button(T("Cancel"), cancel)
+				button(T("Select All / Clear"), func() {
 					all := len(selected) != len(d.picks)
 					for i := range d.picks {
 						d.picks[i].include = all
 					}
 				})
 				if d.mode != "export" {
-					main("导入所选", len(selected) == 0, func() {
+					main(T("Import Selected"), len(selected) == 0, func() {
 						m := d.store.Current.copy()
 						for _, v := range d.picks {
 							if v.include {
@@ -461,7 +461,7 @@ func (a *app) mobileListSettings(row settingsRow, block settingsBlock) {
 					})
 				}
 				if d.mode != "import" {
-					main("导出所选", len(selected) == 0, func() { a.mmFileAction(selected) })
+					main(T("Export Selected"), len(selected) == 0, func() { a.mmFileAction(selected) })
 				}
 			})
 			names := map[string]bool{}
@@ -475,72 +475,72 @@ func (a *app) mobileListSettings(row settingsRow, block settingsBlock) {
 				}
 				row(l.Name, a.mmDescription(l), func() {
 					group(func() {
-						button("查看", func() { view(l) })
+						button(TC("View", "playlist"), func() { view(l) })
 						if d.mode != "export" && merge {
-							label := "同名合并"
+							label := T("Merge by Name")
 							if l.Kind == mmFavorites {
-								label = "合并收藏"
+								label = T("Merge Favorites")
 							}
 							if v.separate {
-								label = "另建歌单"
+								label = T("Create Separate")
 							}
 							button(label, func() { v.separate = !v.separate })
 						}
-						switchSetting(&v.include, "", refresh).Label(fmt.Sprintf("选择 %d %s", i+1, l.Name)).Disabled(d.busy)
+						switchSetting(&v.include, "", refresh).Label(Tf("Select %d %s", i+1, l.Name)).Disabled(d.busy)
 					})
 				})
 			}
 		case "dav":
 			if d.plan == nil {
-				line("手动同步 · 仅互通歌单与收藏。使用已有目录，密码仅用于本次连接。")
-				field("网盘地址", "https://example.com/dav/", &d.dav.cfg.Server, false)
-				field("目录", "myMusic", &d.dav.cfg.Directory, false)
-				field("用户名", "WebDAV", &d.dav.cfg.Username, false)
-				field("密码", "不会保存", &d.dav.pass, true)
-				group(func() { button("取消", cancel); main("预览同步", false, func() { a.mmCloud(false) }) })
-				line("mymusic-library.json · 明文存放，含身份、凭据或不兼容字段时禁止写入。")
+				line(T("Manual sync for online playlist copies and favorites only. Use an existing folder. The password is only used for this connection."))
+				field(T("Drive URL"), "https://example.com/dav/", &d.dav.cfg.Server, false)
+				field(T("Directory"), "myMusic", &d.dav.cfg.Directory, false)
+				field(T("Username"), "WebDAV", &d.dav.cfg.Username, false)
+				field(T("Password"), T("Not stored"), &d.dav.pass, true)
+				group(func() { button(T("Cancel"), cancel); main(T("Preview Sync"), false, func() { a.mmCloud(false) }) })
+				line(T("mymusic-library.json is unencrypted. Identity data, credentials or incompatible fields prevent uploads."))
 				return
 			}
 			plan := d.plan
 			preview, err := d.store.compare(plan.Remote, d.choices)
 			if err != nil {
 				line(err.Error())
-				button("取消", cancel)
+				button(T("Cancel"), cancel)
 				return
 			}
 			blocked := !plan.Create && preview.needsWrite() && (plan.ReadOnly || !mmStrong(plan.Revision))
 			if plan.ReadOnly {
 				line(errMMReadOnly.Error())
 			} else if plan.Create {
-				line("目标不存在，确认后将在已有目录新建 mymusic-library.json")
+				line(T("Confirm to create mymusic-library.json in the existing folder"))
 			} else if blocked {
-				line("网盘未提供强 ETag，已禁止上传")
+				line(T("The drive did not provide a strong ETag. Uploads are disabled."))
 			}
-			line(fmt.Sprintf("变更 %d 项 · 删除 %d 项 · 冲突 %d 项", len(preview.Changes), len(preview.Deletes), len(plan.Conflicts)))
+			line(Tf("Changes %d · Deletions %d · Conflicts %d", len(preview.Changes), len(preview.Deletes), len(plan.Conflicts)))
 			group(func() {
-				button("取消", cancel)
-				button("重新预览", func() { a.mmCloud(false) })
-				main("确认同步", blocked || len(d.choices) < len(plan.Conflicts), func() { a.mmCloud(true) })
+				button(T("Cancel"), cancel)
+				button(T("Preview Again"), func() { a.mmCloud(false) })
+				main(T("Confirm sync"), blocked || len(d.choices) < len(plan.Conflicts), func() { a.mmCloud(true) })
 			})
 			for _, v := range plan.Conflicts {
 				label := func(l mmList) string {
 					if l.Deleted != "" {
-						return l.Name + "（已删除）"
+						return Tf("%s (deleted)", l.Name)
 					}
-					return fmt.Sprintf("%s（%d 首）", l.Name, len(l.Tracks))
+					return Tf("%s (%d songs)", l.Name, len(l.Tracks))
 				}
-				line("本机 " + label(v.Here) + " · 网盘 " + label(v.There))
+				line(Tf("Local · %s   Drive · %s", label(v.Here), label(v.There)))
 				group(func() {
 					if v.Here.Deleted == "" {
-						button("查看本机", func() { view(v.Here) })
+						button(T("View Local"), func() { view(v.Here) })
 					}
 					if v.There.Deleted == "" {
-						button("查看网盘", func() { view(v.There) })
+						button(T("View Drive"), func() { view(v.There) })
 					}
 				})
 				group(func() {
 					for i, opt := range []string{"local", "remote", "merge"} {
-						name := []string{"保留本机", "保留网盘", "合并保留"}[i]
+						name := []string{T("Keep Local"), T("Keep Drive"), T("Merge Both")}[i]
 						if d.choices[v.Here.ID] == opt {
 							name = "✓ " + name
 						}

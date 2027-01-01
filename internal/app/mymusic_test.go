@@ -315,7 +315,7 @@ func TestMyMusicDAV(t *testing.T) {
 	mu.Lock()
 	tag = `"changed"`
 	mu.Unlock()
-	if _, err = c.apply(t.Context(), s, p, nil, path); err == nil || !strings.Contains(err.Error(), "远端已更新") {
+	if _, err = c.apply(t.Context(), s, p, nil, path); err != errMMChanged {
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -460,6 +460,8 @@ func TestMyMusicDAVRejected(t *testing.T) {
 
 // 通过真实按钮取消和选择导入，重启后导出，再回退到上一步。
 func TestMyMusicControls(t *testing.T) {
+	defer i18n.SetLanguage(i18n.Language())
+	i18n.SetLanguage(i18n.Chinese)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "in.mymusic.json")
 	out := filepath.Join(dir, "out.mymusic.json")

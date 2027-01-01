@@ -221,7 +221,7 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 		}
 		if lib != nil && tr.ShowID == "" && !a.mobileLists.busy && !a.mobileLists.broken {
 			if song := mmSong(lib.id, *tr); song.valid() {
-				m.Item("加入互通歌单…").OnClick(func() {
+				m.Item(T("Add to Transfer Playlist…")).OnClick(func() {
 					d := &a.mobileLists
 					if d.busy || d.broken {
 						return

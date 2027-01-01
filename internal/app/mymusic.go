@@ -167,7 +167,7 @@ func (a *app) mmPlayable(t mmTrack) music.Track {
 func mmRead(r io.Reader, limit int64) ([]byte, error) {
 	b, err := io.ReadAll(io.LimitReader(r, limit+1))
 	if err != nil || int64(len(b)) > limit {
-		return nil, errors.New("读取失败或文件过大")
+		return nil, errors.New(T("Could not read the file or it is too large"))
 	}
 	return b, nil
 }
@@ -189,7 +189,7 @@ func mmDecode(b []byte) ([]mmList, int, error) {
 		Playlists []json.RawMessage
 	}
 	if len(b) > mmLimit || !utf8.Valid(b) || json.Unmarshal(b, &f) != nil || f.Type != "mymusic.playlists" || f.Version != 1 || f.Playlists == nil {
-		return nil, 0, errors.New("需要 mymusic.playlists v1 文件")
+		return nil, 0, errors.New(T("Select a mymusic.playlists v1 file"))
 	}
 	var lists []mmList
 	skipped := 0
@@ -200,11 +200,11 @@ func mmDecode(b []byte) ([]mmList, int, error) {
 			Tracks                []json.RawMessage
 		}
 		if json.Unmarshal(raw, &p) != nil || p.Tracks == nil || p.Kind != "" && p.Kind != "playlist" && p.Kind != mmFavorites {
-			return nil, 0, errors.New("歌单结构或类型不支持")
+			return nil, 0, errors.New(T("Unsupported playlist structure or type"))
 		}
 		l := mmList{Name: strings.TrimSpace(p.Name), Kind: p.Kind, Source: p.Source, Tracks: []mmTrack{}}
 		if l.Name == "" {
-			l.Name = "未命名歌单"
+			l.Name = T("Untitled Playlist")
 		}
 		if mmDate(p.CreatedAt) {
 			l.Created = p.CreatedAt
@@ -240,7 +240,7 @@ func mmEncode(lists []mmList) ([]byte, error) {
 		seen := map[string]bool{}
 		for _, t := range p.Tracks {
 			if !t.valid() {
-				return nil, errors.New("存在非在线歌曲或无效标识，未导出")
+				return nil, errors.New(T("Export stopped because a song is offline or has an invalid ID"))
 			}
 			if !seen[t.key()] {
 				seen[t.key()] = true
@@ -251,13 +251,13 @@ func mmEncode(lists []mmList) ([]byte, error) {
 	}
 	b, err := json.Marshal(file)
 	if err != nil || len(b) > mmLimit || len(file.Lists) == 0 {
-		return nil, errors.New("没有可导出的歌单或文件过大")
+		return nil, errors.New(T("No playlists to export or the file is too large"))
 	}
 	return b, nil
 }
 
 func (m mmLibrary) visible() []mmList {
-	fav := mmList{Name: "我的收藏", Kind: mmFavorites}
+	fav := mmList{Name: T("My Favorites"), Kind: mmFavorites}
 	for _, f := range m.Favorites {
 		if f.Deleted == "" && f.Track != nil {
 			fav.Tracks = append(fav.Tracks, *f.Track)

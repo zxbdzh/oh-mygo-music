@@ -1089,7 +1089,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		})
 	})
 	add("backup", T("Backup and restore"), iconPrefsBackup, 0, a.backupSettings)
-	add("mobile-playlists", "在线歌单互通", iconPrefsSync, 0, a.mobileListSettings)
+	add("mobile-playlists", T("Online Playlist Transfer"), iconPlaylist, 0, a.mobileListSettings)
 	add("device-sync", T("Configuration Sync"), iconPrefsSync, 0, a.deviceSettings)
 	add("agents", T("Coding Agents"), iconPrefsAgents, 1, func(row settingsRow, block settingsBlock) {
 		a.agentSettings(p, row, block)

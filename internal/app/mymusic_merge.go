@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -158,7 +157,7 @@ func mmIndex[T any](items []T, key func(T) string) map[string]T {
 // 远端缺一整行可能是截断、旧备份或切换账号。只接受有 deletedAt 的明确删除。
 func mmMerge(base, local, remote mmLibrary, choices map[string]string, now string) (mmPlan, error) {
 	p := mmPlan{Remote: remote, Result: mmLibrary{Lists: []mmList{}, Favorites: []mmFavorite{}}}
-	missing := errors.New("基线记录缺失且没有删除标记，可能发生回滚，已停止同步")
+	missing := errors.New(T("Sync stopped because records disappeared without deletion markers. The drive may have been restored from a backup."))
 	id := func(l mmList) string { return l.ID }
 	b, l, r := mmIndex(base.Lists, id), mmIndex(local.Lists, id), mmIndex(remote.Lists, id)
 	for k := range b {
@@ -197,9 +196,9 @@ func mmMerge(base, local, remote mmLibrary, choices map[string]string, now strin
 			}
 		}
 		if !mmSameList(chosen, x) || !mmSameList(chosen, y) {
-			direction := "下载"
+			direction := T("Download")
 			if !mmSameList(chosen, y) {
-				direction = "上传"
+				direction = T("Upload")
 				// Android 的冲突签名忽略封面、专辑和 extra。本机改曲序时，保留对端补全的元数据。
 				if len(y.Tracks) > 0 && len(chosen.Tracks) > 0 {
 					other := mmIndex(y.Tracks, func(t mmTrack) string { return t.Key })
@@ -212,9 +211,9 @@ func mmMerge(base, local, remote mmLibrary, choices map[string]string, now strin
 				}
 			}
 			if chosen.Deleted != "" {
-				p.Deletes = append(p.Deletes, direction+"删除 · "+chosen.Name)
+				p.Deletes = append(p.Deletes, Tf("%s · Delete playlist · %s", direction, chosen.Name))
 			} else {
-				p.Changes = append(p.Changes, fmt.Sprintf("%s · %s · %d 首", direction, chosen.Name, len(chosen.Tracks)))
+				p.Changes = append(p.Changes, Tf("%s · %s · %d songs", direction, chosen.Name, len(chosen.Tracks)))
 				// 歌单还在也可能移除曲目，等量替换时只展示首数会掩盖丢歌风险。
 				kept := mmIndex(chosen.Tracks, func(t mmTrack) string { return t.Key })
 				for i, before := range []mmList{x, y} {
@@ -225,7 +224,7 @@ func mmMerge(base, local, remote mmLibrary, choices map[string]string, now strin
 						}
 					}
 					if removed > 0 {
-						p.Deletes = append(p.Deletes, fmt.Sprintf("%s移除 · %s · %d 首", []string{"本机", "网盘"}[i], before.Name, removed))
+						p.Deletes = append(p.Deletes, Tf("%s · Remove from %s · %d songs", []string{T("Local"), T("Drive")}[i], before.Name, removed))
 					}
 				}
 			}
@@ -252,14 +251,14 @@ func mmMerge(base, local, remote mmLibrary, choices map[string]string, now strin
 			chosen = y
 		}
 		if !mmSameFav(x, y) {
-			direction := "下载"
+			direction := T("Download")
 			if !mmSameFav(chosen, y) {
-				direction = "上传"
+				direction = T("Upload")
 			}
 			if chosen.Deleted != "" {
-				p.Deletes = append(p.Deletes, direction+"取消收藏 · "+k)
+				p.Deletes = append(p.Deletes, Tf("%s · Remove from favorites · %s", direction, k))
 			} else {
-				p.Changes = append(p.Changes, direction+"收藏 · "+chosen.Track.Title)
+				p.Changes = append(p.Changes, Tf("%s · Add to favorites · %s", direction, chosen.Track.Title))
 			}
 		}
 		p.Result.Favorites = append(p.Result.Favorites, chosen)
