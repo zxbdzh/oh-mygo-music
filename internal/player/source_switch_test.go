@@ -298,9 +298,15 @@ func TestSwitchSourceDoesNotOverrideRetry(t *testing.T) {
 
 func (switchTestSource) Can(name string) bool { return name == "stream" }
 
-type limitedQualitySource struct{ switchTestSource }
+type limitedQualitySource struct {
+	switchTestSource
+	requests chan string
+}
 
 func (s limitedQualitySource) Stream(id, quality string) (*music.Stream, error) {
+	if id == "alt" {
+		s.requests <- quality
+	}
 	st, err := s.switchTestSource.Stream(id, quality)
 	if err == nil && quality == "lossless" {
 		// 插件接受无损请求，但实际只提供高音质。
@@ -313,7 +319,10 @@ func (s limitedQualitySource) Stream(id, quality string) (*music.Stream, error) 
 func TestSwitchSourcePausedQuality(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p, posted, source := transitionPlayerFixture(t)
-		p.Source = func(string) music.Source { return limitedQualitySource{switchTestSource{recordingSource{source}}} }
+		requests := make(chan string, 8)
+		p.Source = func(string) music.Source {
+			return limitedQualitySource{switchTestSource{recordingSource{source}}, requests}
+		}
 		p.Quality = func() string { return "high" }
 		settle := func() { synctest.Wait(); pumpTransitionPosts(posted) }
 		p.Restore(Session{Queue: []music.Track{{ID: "a", Source: "test"}, {ID: "b", Source: "test"}}, Order: []int{0, 1}, Position: 1500})
@@ -336,6 +345,12 @@ func TestSwitchSourcePausedQuality(t *testing.T) {
 		if p.AudioTrack().ID != "alt" || p.Position() != time.Second || p.Playing() || p.RequestedQuality() != "lossless" {
 			t.Fatal("seek lost paused route")
 		}
+		p.SetSpeed(1.25)
+		settle()
+		// 降档后定位曾重复请求无损，变速还会丢掉当前音源。
+		if len(requests) != 4 || <-requests != "high" || <-requests != "lossless" || <-requests != "high" || <-requests != "high" || p.AudioTrack().ID != "alt" || p.Playing() {
+			t.Fatal("reopening the stream did not keep the confirmed quality and source")
+		}
 		p.JumpQueued(p.QueueEntryID(1))
 		settle()
 		if p.AudioTrack().ID != "b" || p.RequestedQuality() != "high" {
@@ -344,6 +359,30 @@ func TestSwitchSourcePausedQuality(t *testing.T) {
 		p.stop()
 		time.Sleep(200 * time.Millisecond)
 		settle()
+	})
+}
+
+// 调用方不需要错误提示时，预读失败仍应排除候选，不能调用空回调。
+func TestSwitchSourceNoFailureHandler(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, posted, source := transitionPlayerFixture(t)
+		source.fail = "bad"
+		p.Source = func(string) music.Source { return switchTestSource{recordingSource{source}} }
+		p.Restore(Session{Queue: []music.Track{{ID: "a", Source: "test"}}, Order: []int{0}, Position: 1200})
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		candidate := music.Track{ID: "bad", Source: "other"}
+		if !p.ResumeSource(p.Feedback(), candidate, nil) {
+			t.Fatal("candidate rejected before preparation")
+		}
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		if !p.AudioRejected(candidate) || p.AudioTrack().ID != "a" || p.Position() != 1200*time.Millisecond || p.Playing() {
+			t.Fatal("failed preparation changed paused playback or lost rejection")
+		}
+		p.stop()
+		time.Sleep(200 * time.Millisecond)
+		pumpTransitionPosts(posted)
 	})
 }
 

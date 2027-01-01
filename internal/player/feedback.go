@@ -141,6 +141,7 @@ func (p *Player) InvalidateSource(id string) {
 	p.stopForFeed()
 	if p.playback != nil {
 		p.playback.audio, p.playback.quality, p.playback.rejected = nil, "", nil
+		p.playback.reopenQuality = ""
 	}
 	p.gen++
 	p.pending = from

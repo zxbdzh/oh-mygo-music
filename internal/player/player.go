@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -1164,7 +1165,7 @@ func (p *Player) SetSpeed(v float64) {
 	if p.out == nil || p.remote != nil && p.remote.started {
 		return
 	}
-	if p.lineLoop.Lines > 0 {
+	if p.lineLoop.Lines > 0 || p.playback != nil && p.playback.audio != nil {
 		p.loadPlayback(p.at, 0, stay, p.playing, position, p.playback)
 		return
 	}
@@ -1476,6 +1477,9 @@ func (p *Player) loadPlayback(at, skipped, dir int, play bool, from time.Duratio
 		return
 	}
 	quality := p.RequestedQuality()
+	if playback.audio != nil && playback.reopenQuality != "" {
+		quality = playback.reopenQuality
+	}
 	pre := p.takeAhead(t, quality)
 	fresh := playback.audio != nil
 	go func() {
@@ -1674,6 +1678,10 @@ func (p *Player) startLoaded(ctx context.Context, gen int, s stream, info *music
 	}
 	// 预取的是下一项，不能继承上一项的单曲档位。
 	if p.playback != nil && p.playback.quality != "" {
+		// 仅把插件支持的请求档位用于重取，未知标签不能原样发回插件。
+		if info != nil && slices.Contains(music.Qualities, info.Quality) {
+			p.playback.reopenQuality = info.Quality
+		}
 		quality = p.defaultQuality()
 	}
 	p.getAhead(quality)

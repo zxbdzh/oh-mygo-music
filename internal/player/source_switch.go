@@ -52,7 +52,7 @@ func (p *Player) replayAttempt() *playbackAttempt {
 	if p.playback == nil {
 		return nil
 	}
-	return &playbackAttempt{dir: stay, policy: p.playback.policy, audio: p.playback.audio, quality: p.playback.quality}
+	return &playbackAttempt{dir: stay, policy: p.playback.policy, audio: p.playback.audio, quality: p.playback.quality, reopenQuality: p.playback.reopenQuality}
 }
 
 func (p *Player) rejectAudio(track music.Track) {
@@ -116,7 +116,9 @@ func (p *Player) switchAudio(fb PlaybackFeedback, track music.Track, from time.D
 		if !sameSource && p.playback != nil && !errors.Is(err, ErrSourceSwitchRemoteNotStopped) {
 			p.rejectAudio(track)
 		}
-		failed(err)
+		if failed != nil {
+			failed(err)
+		}
 	})
 	return true
 }

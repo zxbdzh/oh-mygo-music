@@ -12,10 +12,11 @@ import (
 // 一次歌曲播放与一次加载不同；恢复须沿用本次机会和进入歌曲时的播放意图。
 type playbackAttempt struct {
 	// 音频路由只属于这次播放，队列、收藏和会话始终引用原曲。
-	audio        *music.Track
-	quality      string
-	rejected     map[[2]string]bool
-	dir, skipped int
+	audio         *music.Track
+	quality       string
+	reopenQuality string // 同一音频重新定位时沿用已确认档位，保留用户请求供界面显示。
+	rejected      map[[2]string]bool
+	dir, skipped  int
 	// 按队列位置而非曲目 ID 去重，重复入队的同一首仍是独立位置。
 	failed       map[int]bool
 	recoveryUsed bool
