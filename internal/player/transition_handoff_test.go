@@ -10,6 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/egoist/mygo/audio"
+
 	"mygo-music/internal/listening"
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
@@ -232,6 +234,11 @@ func TestTransitionLyricHandoff(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			p, posted, src := transitionPlayerFixture(t)
 			defer p.stop()
+			var out *transitionTestOutput
+			p.newOutput = func(decoder audio.Decoder) audioOutput {
+				out = &transitionTestOutput{decoder: decoder}
+				return out
+			}
 			p.SetSpeed(speed)
 			p.LyricsOverride = func(tr music.Track) *music.Lyrics {
 				if tr.ID == "a" {
@@ -257,13 +264,11 @@ func TestTransitionLyricHandoff(t *testing.T) {
 			}
 			p.PlayQueue([]music.Track{track("a"), track("b")}, 0)
 			settleTransition(posted)
-			// 模拟设备已经预解码整段交叉，实际消费游标仍在末句中。
-			readTransitionSamples(t, p.transition, make([]float32, 4*48000*2))
-			device := p.out
-			if speed != 1 {
-				device = p.out.(*speedOutput).audioOutput
+			// 通过实际输出端的解码器预读四秒内容，2 倍速时设备仅需两秒样本。
+			if out == nil {
+				t.Fatal("missing output")
 			}
-			out := device.(*transitionTestOutput)
+			readTransitionSamples(t, out.decoder, make([]float32, int(4*48000/speed)*2))
 			check := func(ms int64, id, word string, n int) {
 				t.Helper()
 				out.frame.Store(int64(float64(ms*48) / speed))
@@ -312,6 +317,9 @@ func (s *delayedLyricSource) Can(name string) bool {
 }
 
 func (s *delayedLyricSource) Lyrics(id string) (*music.Lyrics, error) {
+	if id == "instrumental" {
+		return nil, nil
+	}
 	if id == "b" {
 		s.ordinary.Add(1)
 	}
@@ -328,6 +336,27 @@ func (s *delayedLyricSource) LyricsContext(ctx context.Context, id string) (*mus
 		}
 	}
 	return s.Lyrics(id)
+}
+
+// 音源成功返回空歌词时应在首帧清掉上一曲歌词，并区分无词和请求失败。
+func TestTransitionLyricNoLyrics(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, posted, src := transitionPlayerFixture(t)
+		defer p.stop()
+		s := newDelayedLyricSource(src)
+		p.Source = func(string) music.Source { return s }
+		p.PlayQueue([]music.Track{{ID: "a", Source: "test"}, {ID: "instrumental", Source: "test"}}, 0)
+		settleTransition(posted)
+		if lines, loaded := p.Lyrics(); !loaded || len(lines) != 1 {
+			t.Fatal("missing outgoing lyrics")
+		}
+		readTransitionSamples(t, p.transition, make([]float32, 144001*2))
+		p.out.(*transitionTestOutput).frame.Store(144001)
+		p.commitTransitions()
+		if lines, loaded := p.Lyrics(); p.Current().ID != "instrumental" || !loaded || len(lines) != 0 || p.LyricsFailed() || p.LyricsUnsupported() {
+			t.Fatal("empty lyrics did not replace the outgoing lyrics at handoff")
+		}
+	})
 }
 
 // 旧实现即使关闭淡化也会提前请求相邻曲歌词，阻塞的请求在取消候选后仍不退出。
