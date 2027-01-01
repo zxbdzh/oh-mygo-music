@@ -1135,6 +1135,10 @@ func Run() error {
 		// or the tray's brings it back. A Linux desktop without a tray
 		// has neither, so there closing it quits.
 		a.win.OnClose(func(e *mygo.CloseEvent) {
+			if a.statsPage.qq != nil {
+				a.leaveQQReport()
+				bump(a.pageRev)
+			}
 			if a.quitting {
 				return
 			}
@@ -1148,6 +1152,7 @@ func Run() error {
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
+		a.leaveQQReport()
 		a.device.stop()
 		a.assistant.stop()
 		a.saveCollections()
