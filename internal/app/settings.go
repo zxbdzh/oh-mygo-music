@@ -204,9 +204,10 @@ type settings struct {
 	Shortcuts *shortcutConfig `json:"globalShortcuts,omitempty"`
 	// Normalize evens out the loudness of tracks, by what their source
 	// measured of each.
-	Normalize           bool `json:"normalize"`
-	CrossfadeEnabled    bool `json:"crossfadeEnabled"`
-	CrossfadeDurationMs int  `json:"crossfadeDurationMs"`
+	Normalize           bool              `json:"normalize"`
+	Equalizer           equalizerSettings `json:"equalizer"`
+	CrossfadeEnabled    bool              `json:"crossfadeEnabled"`
+	CrossfadeDurationMs int               `json:"crossfadeDurationMs"`
 	// AutoMixEnabled 按节拍决定淡化长度；节奏不清楚时仍用 CrossfadeDurationMs。
 	AutoMixEnabled bool `json:"autoMixEnabled"`
 	// 开启默认项不能省略 false，否则重启会丢失用户关闭的选择。
@@ -405,6 +406,8 @@ func loadSettings() settings {
 	if path, err := settingsPath(); err == nil {
 		if b, err := os.ReadFile(path); err == nil {
 			json.Unmarshal(b, &s)
+			s.Equalizer.Bands = s.Equalizer.Bands.Clamped()
+			s.Equalizer.Custom = s.Equalizer.Custom.Clamped()
 			// 早期用 classic 或空串保存流光；下架样式同样回到菜单里的流光。
 			s.StageStyle = stageStyleChoice(s.StageStyle).id
 			s.LyricsOffsetMs = min(lyricOffsetLimit, max(-lyricOffsetLimit, s.LyricsOffsetMs))

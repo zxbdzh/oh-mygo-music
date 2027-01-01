@@ -288,18 +288,24 @@ func (a *app) effectsHint(button ui.Element) {
 		a.previewPanel(panel)
 		panel.Style(s.Width(hintWidth(244)))
 		ui.Text(T("Sound and Quality")).Style(s.FontSize(14), s.FontWeight(600))
-		// 当前引擎不做分频增益。平直线只代表本应用，不推测外部设备的均衡器。
-		hintLine(T("Flat EQ · 0 dB"))
-		ui.Box().Style(s.Height(28), s.Radius(5), s.Background(darkPalette.hover)).Draw(func(p *ui.Painter, r ui.Rect) {
-			for i := range 7 {
-				x := r.X + 10 + float32(i)*(r.W-20)/6
-				p.Fill(ui.Rect{X: x, Y: r.Y + 4, W: 1, H: r.H - 8}, darkPalette.press, 0)
-				p.Fill(ui.Rect{X: x - 2, Y: r.Center().Y - 2, W: 5, H: 5}, darkPalette.accent, 3)
-			}
-			p.Fill(ui.Rect{X: r.X + 10, Y: r.Center().Y, W: r.W - 20, H: 1}, darkPalette.accent, 0)
-		})
 		ui.Dynamic(func() {
 			a.settingsRev.Get()
+			a.ps.track.Get()
+			eq := a.settings.Equalizer
+			switch {
+			case !eq.Enabled:
+				hintLine(T("Equalizer") + " · " + T("Off"))
+			case a.pl.Remote():
+				hintLine(T("The current source controls playback. EQ is inactive."))
+			case eq.Bands == (player.EqualizerBands{}):
+				hintLine(T("Flat EQ · 0 dB"))
+			default:
+				boost, cut := 0.0, 0.0
+				for _, gain := range eq.Bands {
+					boost, cut = max(boost, gain), min(cut, gain)
+				}
+				hintLine(fmt.Sprintf("EQ · %+.1f / %+.1f dB", boost, cut))
+			}
 			var enabled []string
 			if a.settings.Normalize {
 				enabled = append(enabled, T("Even Out Loudness"))

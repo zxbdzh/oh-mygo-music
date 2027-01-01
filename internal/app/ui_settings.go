@@ -59,7 +59,7 @@ func (a *app) saveSlider(slider ui.Element, apply func()) {
 		}
 		dirty = false
 		if err := a.settings.save(); err != nil {
-			a.say(T("Could not save display preferences"))
+			a.say(T("Could not save preferences"))
 		}
 	}
 	slider.OnPress(func(pressed bool) { down = pressed; save() }).OnChange(func() {
@@ -807,6 +807,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 	add("playback", T("Playback"), iconPrefsPlayback, 0, func(row settingsRow, block settingsBlock) {
 		settingsHeading(block, T("Sound and Quality"), iconVolume)
 		playback(row)
+		a.equalizerSettingsView(p, block)
 		a.playbackTransitionSettings(row, block)
 	})
 	add("lyrics", T("Lyrics and Visualizers"), iconPrefsLyrics, 0, func(row settingsRow, block settingsBlock) {

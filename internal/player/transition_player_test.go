@@ -219,7 +219,11 @@ func (output *transitionTestOutput) advance(frames int) {
 	if !output.playing || output.closed {
 		return
 	}
-	if decoder, ok := output.decoder.(*transitionOutput); ok {
+	inner := output.decoder
+	if eq, ok := inner.(*equalizerDecoder); ok {
+		inner = eq.Decoder
+	}
+	if decoder, ok := inner.(*transitionOutput); ok {
 		decoder.mu.Lock()
 		waiting := !decoder.allowNext && decoder.current != nil && decoder.current.err == io.EOF && decoder.current.offset == len(decoder.current.buffer)
 		decoder.mu.Unlock()
