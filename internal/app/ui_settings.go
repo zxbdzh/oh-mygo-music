@@ -812,6 +812,7 @@ func (a *app) settingsSections(p palette) []settingsSection {
 		playback(row)
 		a.playbackTransitionSettings(row, block)
 	})
+	add("favorites", T("Song favorites"), iconHeart, 0, a.favoriteSettings)
 	add("lyrics", T("Lyrics and Visualizers"), iconPrefsLyrics, 0, func(row settingsRow, block settingsBlock) {
 		settingsHeading(block, T("Playback Display"), iconLyrics)
 		row(T("Match Lyrics Automatically"), T("Search AMLL by title and artist for word timing. Manual choices and instrumental tracks are skipped."), func() {

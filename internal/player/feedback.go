@@ -53,7 +53,7 @@ func (p *Player) Feedback() PlaybackFeedback {
 	f := p.feedback
 	f.Attempt = p.gen
 	if f.Source == "" {
-		f.Source = p.track.Source
+		f.Source = p.AudioTrack().Source
 	}
 	if p.loading {
 		p.liveMu.Lock()
@@ -127,7 +127,7 @@ func (p *Player) InvalidateSource(id string) {
 		pending.cancel()
 		p.sourceSwitch = nil
 	}
-	if p.track == nil || p.track.Source != id {
+	if p.track == nil || p.track.Source != id && p.AudioTrack().Source != id {
 		// 下个位置可能来自被切换的来源，不能从旧的预取直接交接。
 		p.dropAhead()
 		p.cancelTransitionPreparation()
@@ -139,6 +139,10 @@ func (p *Player) InvalidateSource(id string) {
 	}
 	from := p.Position()
 	p.stopForFeed()
+	if p.playback != nil {
+		p.playback.audio, p.playback.quality, p.playback.rejected = nil, "", nil
+		p.playback.reopenQuality = ""
+	}
 	p.gen++
 	p.pending = from
 	p.loading, p.playing, p.err = false, false, ""

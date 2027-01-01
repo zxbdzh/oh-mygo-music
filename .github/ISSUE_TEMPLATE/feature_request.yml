@@ -30,7 +30,7 @@ body:
     id: outcome
     attributes:
       label: 希望如何改进
-      description: 说明希望发生的变化，以及怎样才算解决了问题。
+      description: 说明希望发生的变化，以及怎样才算解决了问题。涉及界面或交互设计时，可附参考截图、示意图或短录屏。
     validations:
       required: true
   - type: textarea

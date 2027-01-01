@@ -1,6 +1,34 @@
 package music
 
-import "fmt"
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+)
+
+// QQReportSource 的读取和提交分开，离开页面后即使收到了报告也不能写入凭据。
+type QQReportSource interface {
+	QQReport(ctx context.Context, period, key string) QQReport
+	QQReportCurrent(owner string) bool
+	SaveQQReportKey(key, owner string) error
+	RemoveQQReportKey() error
+}
+
+var ErrQQReportChanged = errors.New("QQ Music report account changed")
+
+type QQReport struct {
+	Code       string      `json:"code"`
+	Owner      string      `json:"owner"`
+	Statistics *Statistics `json:"statistics"`
+	Footprint  *Browse     `json:"footprint"`
+}
+
+var qqKeyFormat = regexp.MustCompile(`^qmk-[A-Za-z0-9_-]+$`)
+
+func ValidQQReportKey(key string) bool {
+	return len(key) <= 2400 && qqKeyFormat.MatchString(key)
+}
 
 // StatisticsSource 是可选能力；旧插件和本地来源不必实现统计接口。
 type StatisticsSource interface {

@@ -1,11 +1,14 @@
 package plugin
 
 import (
+	"bytes"
 	"encoding/json"
 	"regexp"
 	"sort"
 	"strings"
 	"sync"
+
+	"mygo-music/internal/music"
 )
 
 // 签名可能位于路径而非查询参数，诊断中遮蔽完整地址，不能只删除 token 字段。
@@ -16,6 +19,9 @@ type diagnosticError struct {
 	err      error
 	redactor *diagnosticRedactor
 }
+
+// 试填的 Key 还没进凭据库，不能为脱敏把每次失败的草稿长期留在内存中。
+var diagnosticQQKey = regexp.MustCompile(`qmk-[A-Za-z0-9_-]+`)
 
 func (e diagnosticError) Error() string { return e.redactor.redact(e.err.Error()) }
 func (e diagnosticError) Unwrap() error { return e.err }
@@ -82,7 +88,24 @@ func (d *diagnosticRedactor) remember(secret string) {
 	}
 }
 
+// 歌名也可能以 qmk- 开头。只拦截候选值和插件读过的实际密钥，不重复读取凭据库。
+func (d *diagnosticRedactor) echoesQQKey(raw []byte, candidate string) bool {
+	if candidate != "" && bytes.Contains(raw, []byte(candidate)) {
+		return true
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for secret := range d.secrets {
+		if music.ValidQQReportKey(secret) && bytes.Contains(raw, []byte(secret)) {
+			return true
+		}
+	}
+	return false
+}
+
 func (d *diagnosticRedactor) redact(text string) string {
+	// 先遮掉完整候选值，否则旧 Key 恰好是它的前缀时会漏出后缀。
+	text = diagnosticQQKey.ReplaceAllString(text, "[REDACTED]")
 	d.mu.Lock()
 	secrets := make([]string, 0, len(d.secrets))
 	for secret := range d.secrets {

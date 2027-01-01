@@ -37,7 +37,7 @@ type browseData struct {
 // listsFresh ago is asked for anew, as it may change as the app plays, such
 // as songs played lately, and shows as it was while it is.
 func (a *app) loadBrowse(lib *library, page string, again bool) {
-	if lib == nil {
+	if lib == nil || isQQFootprint(lib, page) {
 		return
 	}
 	d := lib.browses[page]
@@ -76,6 +76,10 @@ func (a *app) loadBrowse(lib *library, page string, again bool) {
 func (a *app) browsePage() {
 	lib := a.library
 	id := a.route.id
+	if isQQFootprint(lib, id) {
+		a.qqFootprint(lib, id)
+		return
+	}
 	d := lib.browses[id]
 	if d == nil || d.page == nil {
 		if d != nil && !d.loading {

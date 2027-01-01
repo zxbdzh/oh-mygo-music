@@ -25,7 +25,7 @@ type locateRequest struct {
 }
 
 func (r route) orderedCollection() bool {
-	return r.page == pagePlaylist || r.page == pageAlbum || r.page == pageLiked
+	return r.page == pagePlaylist || r.page == pageAlbum || r.page == pageLiked || r.page == pageAppFavorites
 }
 
 // 搜索、回顾和局部筛选的单曲只插播，原队列的来源仍然可回访。
@@ -129,6 +129,8 @@ func (a *app) playSourceName() string {
 		return T("Search Results")
 	case pageLiked:
 		return T("Liked Songs")
+	case pageAppFavorites:
+		return T("App favorites")
 	case pagePlaylist:
 		if lib := a.libOf(r.src); lib != nil && lib.playlists[r.id] != nil {
 			return lib.playlists[r.id].Name

@@ -731,7 +731,8 @@ func (a *app) autoSuggestPlaylist(lib *library, tr music.Track) {
 }
 
 func (a *app) requestCollection(lib *library, tr music.Track, autoAdd bool) {
-	if !a.settings.AIEnabled || a.settings.AIAutoSuggestDisabled ||
+	target := a.favoriteTarget(lib, &tr)
+	if target.AppOnly || !a.settings.AIEnabled || a.settings.AIAutoSuggestDisabled ||
 		!a.settings.aiReady(a.settings.AICollectionModel) {
 		return
 	}
@@ -801,7 +802,7 @@ func (a *app) requestCollection(lib *library, tr music.Track, autoAdd bool) {
 			}
 			a.dropAIBackgroundTask(task)
 			a.redraw()
-			if !r.valid(a) || !a.settings.AIEnabled || a.settings.AIAutoSuggestDisabled || req.pool.smart != a.settings.AISmartCollection {
+			if !r.valid(a) || a.favoriteTarget(lib, &tr) != target || !a.settings.AIEnabled || a.settings.AIAutoSuggestDisabled || req.pool.smart != a.settings.AISmartCollection {
 				delete(a.aiAsked, key)
 				return
 			}
@@ -824,7 +825,7 @@ func (a *app) requestCollection(lib *library, tr music.Track, autoAdd bool) {
 				delete(a.aiAsked, key)
 				return
 			}
-			if pick.PlaylistID != "" && (pick.Confidence < 0.85 || !writableTarget(lib, pick.PlaylistID)) {
+			if pick.PlaylistID != "" && (pick.PlaylistID == target.Playlist || pick.Confidence < 0.85 || !writableTarget(lib, pick.PlaylistID)) {
 				return
 			}
 			// 分析期间另一个入口可能已写入。保留普通推荐的调整入口，不对旧收藏提供自动撤销。

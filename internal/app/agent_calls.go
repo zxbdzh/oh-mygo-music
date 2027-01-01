@@ -645,9 +645,12 @@ func (a *app) agentNow() nowOut {
 	}
 	info := trackInfo(*tr)
 	out.Track = &info
-	lib := a.trackLib(tr)
-	out.Source = lib.name()
-	if liked, ok := lib.liked[tr.ID]; ok && lib.canLike(tr) {
+	origin := a.favoriteLib(tr)
+	out.Source = tr.Source
+	if origin != nil {
+		out.Source = origin.name()
+	}
+	if liked, ok := a.favoriteStatus(origin, tr); ok && a.canFavorite(origin, tr) {
 		out.Liked = &liked
 	}
 	pos, dur := pl.Position(), pl.Duration()
@@ -1398,43 +1401,45 @@ func (c *agentCall) like(args json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	var can, out bool
-	var epoch, version uint64
-	var listener string
+	// 外部请求与红心共用同曲写入队列，避免两条路径交错发送相反动作。
+	done := make(chan error, 1)
 	if err := c.main(func() {
-		can, out = lib.canLike(&tr), lib.signedOut()
-		epoch, version, listener = lib.likeEpoch, lib.likeVersions[tr.ID], lib.listener()
-	}); err != nil {
-		return nil, err
-	}
-	switch {
-	case !can:
-		return nil, fmt.Errorf("%s can't like that", lib.name())
-	case out:
-		return nil, sourceError(lib, music.ErrSignIn)
-	}
-	send := lib.src.Like
-	if tr.ShowID != "" {
-		send = lib.src.LikeEpisode
-	}
-	if err := do(c, lib, func() error { return send(tr.ID, on) }); err != nil {
-		return nil, err
-	}
-	c.main(func() {
-		// 外部控制也要尊重换号和更晚的手动点击，不能把旧回执写给新账号。
-		if lib.likeEpoch != epoch || lib.listener() != listener || lib.likeVersions[tr.ID] != version || lib.likeWrites[tr.ID] != nil {
+		if tr.Source == "" && p.Ref != "" {
+			tr.Source = lib.id
+		}
+		if c.a.favoriteLib(&tr) != lib || !c.a.canFavorite(lib, &tr) {
+			done <- music.ErrUnsupported
 			return
 		}
-		lib.likeVersions[tr.ID]++
-		delete(lib.likesPending, tr.ID)
-		delete(lib.likesFailed, tr.ID)
-		c.a.resolveShortcutLike(lib, tr.ID, false)
+		if c.a.favoriteTarget(lib, &tr) != (favoriteTarget{}) {
+			c.a.writeFavorite(lib, tr, on, func(err error) { done <- err })
+			return
+		}
+		if !lib.favoriteAccountReady() {
+			done <- music.ErrSignIn
+			return
+		}
+		if lib.likeWrites[tr.ID] != nil {
+			done <- music.ErrUnsupported
+			return
+		}
 		if lib.liked == nil {
 			lib.liked = map[string]bool{}
 		}
-		lib.liked[tr.ID] = on
-		bump(c.a.likesRev)
-		c.a.likedChanged(lib, tr, on)
+		c.a.setLike(lib, tr, on, true)
+		lib.likeWrites[tr.ID].reply = done
+	}); err != nil {
+		return nil, err
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			return nil, sourceError(lib, err)
+		}
+	case <-c.ctx.Done():
+		return nil, c.ctx.Err()
+	}
+	c.main(func() {
 		if on {
 			c.did(Tf("Liked “%s”", tr.Name))
 		} else {

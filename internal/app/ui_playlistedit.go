@@ -183,7 +183,7 @@ func (a *app) loadMine(lib *library) {
 			a.syncPlaylistIndex(lib)
 			a.checkLikedCounts(lib)
 			// 首页和歌单独立返回，不能依赖首页恰好最后刷新侧栏。
-			if lib == a.library {
+			if lib == a.library || a.inSettings() {
 				bump(a.pageRev)
 			}
 		})
