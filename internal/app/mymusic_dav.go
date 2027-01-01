@@ -120,10 +120,12 @@ func mmSnapshotRead(b []byte) (mmLibrary, error) {
 	if !utf8.Valid(b) || !json.Valid(b) || !mmCheckJSON(json.NewDecoder(bytes.NewReader(b)), 0, "") || d.Decode(&s) != nil || s.Schema != "mymusic.library" || s.Version != 3 || !mmDate(s.Updated) || s.Lists == nil || s.Favorites == nil || !s.valid() {
 		return mmLibrary{}, invalid
 	}
+	// 严格校验后再统一空 extra 与省略字段，避免 PUT 后读回时把 {} 和 nil 判为不同。
+	library := s.mmLibrary.wire()
 	if s.Device != "" || len(s.Cookies) > 0 || len(s.Sources) > 0 || s.Soda != nil || s.Netease != nil {
-		return s.mmLibrary, errMMReadOnly
+		return library, errMMReadOnly
 	}
-	return s.mmLibrary, nil
+	return library, nil
 }
 
 func mmPack(m mmLibrary) ([]byte, error) {
@@ -185,7 +187,7 @@ func (c mmDAV) request(ctx context.Context, method, revision string, body []byte
 }
 
 func mmStrong(tag string) bool {
-	if len(tag) < 3 || tag[0] != '"' || tag[len(tag)-1] != '"' {
+	if len(tag) < 2 || tag[0] != '"' || tag[len(tag)-1] != '"' {
 		return false
 	}
 	for _, c := range tag[1 : len(tag)-1] {

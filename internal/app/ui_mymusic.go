@@ -195,7 +195,12 @@ func (a *app) mmPlatform() ([]mmList, int) {
 				continue
 			}
 			l := mmList{Name: pl.Name, Source: &mmSource{Provider: lib.id, ID: pl.ID}}
-			if row := lib.membership(pl.ID); row.complete() && row.hasTracks() && row.Pending == nil && len(row.Tracks) == row.Total && pl.TrackCount <= row.Total {
+			row := lib.membership(pl.ID)
+			if row != nil && row.Pending != nil {
+				missing++
+				continue
+			}
+			if row.complete() && row.hasTracks() && len(row.Tracks) == row.Total && pl.TrackCount <= row.Total {
 				add(l, row.Tracks)
 			} else if p := lib.playlists[pl.ID]; p != nil && !lib.loadingPl[pl.ID] && !lib.freshPl[pl.ID] && lib.plErr[pl.ID] == "" && len(p.Tracks) > 0 && max(p.TrackCount, pl.TrackCount) == len(p.Tracks) {
 				add(l, p.Tracks)

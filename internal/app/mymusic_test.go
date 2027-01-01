@@ -119,6 +119,15 @@ func TestMyMusicPlatform(t *testing.T) {
 	if n != 1 || len(lists) != 2 || lists[0].Kind != mmFavorites || !lists[1].Tracks[1].Unavailable || lists[1].Source.Provider != "fake" {
 		t.Fatal(n, lists)
 	}
+	// 刷新尚未完成时，数量吻合的旧详情也不能作为完整歌单导出。
+	lib.locations = &playlistIndex{listener: lib.listener(), rows: map[string]*playlistMembership{
+		"mine": {Tracks: lib.playlists["mine"].Tracks, Offset: 2, Total: 2, Pending: &playlistMembership{Offset: 1, Total: 2}},
+	}}
+	lists, n = a.mmPlatform()
+	if n != 2 || len(lists) != 1 || lists[0].Kind != mmFavorites {
+		t.Fatal("exported stale playlist", n, lists)
+	}
+	lib.locations = nil
 	lib.playlists["mine"].Tracks[1].Source = "local"
 	lists, n = a.mmPlatform()
 	if n != 2 || len(lists) != 1 {
@@ -300,14 +309,29 @@ func TestMyMusicDAV(t *testing.T) {
 	s = mmStore{}
 	var buf bytes.Buffer
 	z := gzip.NewWriter(&buf)
-	z.Write([]byte(mmAndroidCloud))
+	z.Write([]byte(strings.ReplaceAll(mmAndroidCloud, `"provider":`, `"extra":{},"provider":`)))
 	z.Close()
 	mu.Lock()
 	data = buf.Bytes()
+	tag = `""`
 	mu.Unlock()
 	apply(preview())
 	if puts != 1 || len(s.Current.Lists) != 1 || len(s.Current.Favorites) != 1 {
 		t.Fatal("download")
+	}
+	// 空引号是强 ETag。改名上传时，空 extra 被省略曾导致读回校验失败。
+	s.Current.Lists[0].Name = "renamed"
+	s.Current.Lists[0].Updated = mmLater
+	p = preview()
+	if p.Revision != `""` || mmStrong("") || mmStrong(`W/""`) {
+		t.Fatal("invalid ETag handling", p.Revision)
+	}
+	apply(p)
+	reloaded := newTestApp()
+	reloaded.loadMobileLists(path)
+	store := reloaded.mobileLists.store
+	if puts != 2 || reloaded.mobileLists.broken || store.Base == nil || store.Base.Lists[0].Name != "renamed" || store.Current.Lists[0].Name != "renamed" {
+		t.Fatal("rename did not survive sync and restart")
 	}
 	old, _ := os.ReadFile(path)
 	s.Current.remove(s.Current.Lists[0], -1, mmLater)
@@ -321,7 +345,7 @@ func TestMyMusicDAV(t *testing.T) {
 	mu.Lock()
 	tag = `W/"weak"`
 	mu.Unlock()
-	if _, err = c.apply(t.Context(), s, preview(), nil, path); err == nil || puts != 2 {
+	if _, err = c.apply(t.Context(), s, preview(), nil, path); err == nil || puts != 3 {
 		t.Fatal("weak tag allowed")
 	}
 	after, _ := os.ReadFile(path)
@@ -332,7 +356,7 @@ func TestMyMusicDAV(t *testing.T) {
 	tag = `"strong"`
 	mu.Unlock()
 	apply(preview())
-	if puts != 3 || s.Base.Lists[0].Deleted == "" {
+	if puts != 4 || s.Base.Lists[0].Deleted == "" {
 		t.Fatal("tombstone missing")
 	}
 	a := newTestApp()
