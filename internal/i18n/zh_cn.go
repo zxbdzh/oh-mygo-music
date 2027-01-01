@@ -21,6 +21,12 @@ var zhCN = map[string]string{
 	"Save as playlist":                    "存为歌单",
 	"Center on %s":                        "以%s为中心",
 
+	"Song dossier":                    "歌曲档案",
+	"Credits":                         "参与人员",
+	"Related tracks · already loaded": "关联作品 · 已载入",
+	"Same album":                      "同一专辑",
+	"Song details unavailable":        "暂无歌曲资料",
+
 	"No playable songs in this selection": "所选内容没有可播放的歌曲",
 	"Deselect All":                        "全不选",
 

@@ -362,6 +362,7 @@ const (
 	pageLyricBook
 	pageLyricCenter
 	pageCollabs
+	pageSongDossier // 一首歌的档案：真实署名与同源已载入作品，不发新的资料查询
 )
 
 type route struct {

@@ -128,6 +128,7 @@ type library struct {
 	albums    map[string]*albumData
 	shows     map[string]*showData
 	similar   map[string]*similarData // 相似歌曲，按作为种子的那首歌分开保存
+	dossiers  map[string]music.Track  // 歌曲档案的入口快照，按曲目 ID；来源刷新后清空
 	browses   map[string]*browseData
 	searches  map[route]*searchData
 	searched  route  // the search last shown, which the sidebar goes back to
@@ -206,6 +207,7 @@ func (l *library) forgetPages() {
 	l.albums = map[string]*albumData{}
 	l.shows = map[string]*showData{}
 	l.similar = map[string]*similarData{}
+	l.dossiers = map[string]music.Track{}
 	l.browses = map[string]*browseData{}
 	l.homePagers = map[int]*pagerState{}
 	l.searches = map[route]*searchData{}
