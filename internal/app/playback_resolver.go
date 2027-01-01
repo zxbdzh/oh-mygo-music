@@ -35,15 +35,16 @@ func switchLibrary(lib *library) bool {
 	return lib.id != local.ID && lib.can("stream") && lib.src.Info().Playback != music.PlaybackRemote && !canResumeBooks(lib)
 }
 
-func (a *app) findReplacement(fb player.PlaybackFeedback) bool {
+func (a *app) findReplacement(fb player.PlaybackFeedback, onExhausted func()) bool {
 	tr := a.pl.AudioTrack()
 	if tr == nil || tr.Source == local.ID || strings.TrimSpace(tr.Name) == "" || !a.pl.CanSwitchSource(fb) {
 		return false
 	}
-	return a.startSwitch(fb, true)
+	return a.startSwitch(fb, onExhausted)
 }
 
-func (a *app) startSwitch(fb player.PlaybackFeedback, auto bool) bool {
+func (a *app) startSwitch(fb player.PlaybackFeedback, onExhausted func()) bool {
+	auto := onExhausted != nil
 	original, audio := *a.pl.Current(), *a.pl.AudioTrack()
 	d := &playbackSwitchDialog{failure: fb, current: a.pl.Current(), position: a.pl.Position(), probes: make(map[[2]string]streamProbe)}
 	d.search.query = strings.TrimSpace(audio.Name + " " + audio.ArtistNames())
@@ -65,6 +66,7 @@ func (a *app) startSwitch(fb player.PlaybackFeedback, auto bool) bool {
 		a.pl.CancelSourceSwitch()
 	}
 	if auto {
+		d.onExhausted = onExhausted
 		a.autoSwitch = d
 	} else {
 		a.playbackSwitch = d
@@ -204,6 +206,10 @@ func (a *app) tryReplacement(d *playbackSwitchDialog) {
 		a.playbackSwitch = d
 	}
 	bump(a.candidatesRev)
+	// 先结束本轮，避免登录或配置回调刷新界面后重复通知。
+	notify := d.onExhausted
+	d.onExhausted = nil
+	notify()
 }
 
 func (a *app) switchCandidates(d *playbackSwitchDialog) []switchCandidate {

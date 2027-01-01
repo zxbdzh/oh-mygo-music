@@ -14,12 +14,13 @@ import (
 )
 
 type playbackSwitchDialog struct {
-	failure  player.PlaybackFeedback
-	search   crossSearch
-	current  *music.Track
-	position time.Duration
-	probes   map[[2]string]streamProbe
-	deadline *time.Timer
+	failure     player.PlaybackFeedback
+	search      crossSearch
+	current     *music.Track
+	position    time.Duration
+	probes      map[[2]string]streamProbe
+	deadline    *time.Timer
+	onExhausted func()
 }
 
 func (a *app) playbackSwitchButton(tr *music.Track, fb player.PlaybackFeedback, fg, bg s.Color) {
@@ -38,7 +39,7 @@ func (a *app) playbackSwitchButton(tr *music.Track, fb player.PlaybackFeedback, 
 	btn.OnClick(func() {
 		a.playbackDetailsOpen = false
 		if tr == a.pl.Current() && a.pl.CanSwitchSource(fb) {
-			a.startSwitch(fb, false)
+			a.startSwitch(fb, nil)
 		}
 	})
 }

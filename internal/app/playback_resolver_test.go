@@ -135,6 +135,40 @@ func TestPlaybackSwitchOriginalFirst(t *testing.T) {
 	}
 }
 
+// 原音源要求登录或配置时，自动搜索无结果曾吞掉通知，只有当前轮耗尽才应通知一次。
+func TestPlaybackSwitchExhaustedSourceAction(t *testing.T) {
+	for _, failure := range []error{music.ErrSignIn, music.ErrSetup} {
+		a := newTestApp()
+		ch := posts(a)
+		usePostedPlayer(a)
+		a.pl.FindReplacement = a.findReplacement
+		calls := 0
+		a.pl.Failed = func(source string, err error) {
+			calls++
+			if source != "fake" || err != failure || a.autoSwitch != nil {
+				t.Fatalf("unexpected notification: %s %v", source, err)
+			}
+		}
+		fake(a).stream = func(string, string) (*music.Stream, error) { return nil, failure }
+		fake(a).search = func(string, music.SearchKind, int) (*music.SearchResult, error) {
+			return &music.SearchResult{}, nil
+		}
+		original := song("original", "Rain", "North")
+		original.Source = "fake"
+		a.pl.PlayTrack([]music.Track{original}, 0)
+		until(t, ch, func() bool { return a.pl.Err() != "" })
+		d := a.autoSwitch
+		if d == nil || calls != 0 {
+			t.Fatal("source action interrupted automatic search")
+		}
+		until(t, ch, func() bool { return a.autoSwitch == nil })
+		a.tryReplacement(d)
+		if calls != 1 || a.pl.Playing() || a.pl.Current().ID != original.ID {
+			t.Fatalf("unexpected result after exhaustion: %d notifications", calls)
+		}
+	}
+}
+
 // 取流权限、试听与解码失败均不能接管；全失败原地停止，有不确定版本时只交用户选择。
 func TestPlaybackSwitchExhaustion(t *testing.T) {
 	for _, uncertain := range []bool{false, true} {

@@ -38,8 +38,8 @@ type Player struct {
 	// Failed, if set, hears that a source said the listener has something to
 	// do first: ErrSignIn or ErrSetup.
 	Failed func(source string, err error)
-	// 换源搜索由主线程宿主按启用的音源发起，返回 true 表示保留本项等待结果。
-	FindReplacement func(PlaybackFeedback) bool
+	// 返回 true 后，仅在当前项的自动换源耗尽时由宿主在主线程回调。
+	FindReplacement func(PlaybackFeedback, func()) bool
 	// Quality returns the quality to ask sources for, as the settings say.
 	Quality func() string
 	// Normalize reports whether to even out the loudness of tracks, as
@@ -1775,19 +1775,23 @@ func (p *Player) loadFailed(source string, err error, skipped, dir int) {
 		}
 	}
 	p.setFailure(source, err, p.currentFailureTarget())
+	needsAction := errors.Is(err, music.ErrSignIn) || errors.Is(err, music.ErrSetup)
+	notify := func() {
+		if needsAction && p.Failed != nil {
+			p.Failed(source, err)
+		}
+	}
 	if p.playing && p.FindReplacement != nil && !p.chapters && !p.Remote() && p.track.ShowID == "" {
 		p.rejectAudio(*p.AudioTrack())
-		if p.FindReplacement(p.Feedback()) {
+		if p.FindReplacement(p.Feedback(), notify) {
 			p.playing = false
 			p.sync()
 			return
 		}
 	}
-	if errors.Is(err, music.ErrSignIn) || errors.Is(err, music.ErrSetup) {
+	if needsAction {
 		p.playing = false
-		if p.Failed != nil {
-			p.Failed(source, err)
-		}
+		notify()
 		p.sync()
 		return
 	}

@@ -506,7 +506,7 @@ func TestSwitchSourceInterrupted(t *testing.T) {
 			t.Fatalf("unexpected playback position before failure: %v", p.Position())
 		}
 		var fb PlaybackFeedback
-		p.FindReplacement = func(f PlaybackFeedback) bool { fb = f; return true }
+		p.FindReplacement = func(f PlaybackFeedback, _ func()) bool { fb = f; return true }
 		// 中断已经到达听众的位置。过去这里先 stop 再取位置，续播会退到零。
 		p.transition.mu.Lock()
 		p.transition.events = append(p.transition.events, transitionEvent{id: p.transitionID, ended: true, failed: music.ErrUnavailable})
