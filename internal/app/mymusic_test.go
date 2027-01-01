@@ -482,6 +482,32 @@ func TestMyMusicDAVRejected(t *testing.T) {
 	}
 }
 
+// 交换盘不支持硬链接，导出应直接移动完整文件，遇到同名文件时保留两份内容。
+func TestMyMusicMoveNew(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "pending.tmp"), filepath.Join(dir, "playlist.mymusic.json")
+	if err := os.WriteFile(src, []byte("first"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := mmMoveNew(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Fatal("temporary file still present", err)
+	}
+	if err := os.WriteFile(src, []byte("second"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := mmMoveNew(src, dst); !os.IsExist(err) {
+		t.Fatal("expected a name collision", err)
+	}
+	for path, want := range map[string]string{src: "second", dst: "first"} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Fatal("unexpected file after collision", path, err)
+		}
+	}
+}
+
 // 通过真实按钮取消和选择导入，重启后导出，再回退到上一步。
 func TestMyMusicControls(t *testing.T) {
 	defer i18n.SetLanguage(i18n.Language())

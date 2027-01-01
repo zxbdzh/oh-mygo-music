@@ -131,14 +131,17 @@ func mmExportNew(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
 	if _, err = f.Write(data); err == nil {
 		err = f.Sync()
 	}
-	if err = errors.Join(err, f.Close()); err != nil {
-		return err
+	if err = errors.Join(err, f.Close()); err == nil {
+		// FAT/exFAT 不支持硬链接。只允许同目录、不替换已有文件的移动。
+		err = mmMoveNew(f.Name(), path)
 	}
-	return os.Link(f.Name(), path)
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
 }
 
 func (a *app) mmFileAction(export []mmList) {
