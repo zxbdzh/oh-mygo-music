@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"mygo-music/internal/listening"
 	"mygo-music/internal/lyrics"
 	"mygo-music/internal/music"
 )
@@ -153,6 +154,42 @@ func TestTransitionAlbumFallback(t *testing.T) {
 			}
 		})
 	}
+}
+
+// 普通队列从歌曲自动接到听书章节时不提前混入，定位到片头静音仍使用原始时间轴。
+func TestTransitionPlayerChapterInMusicQueue(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, posted, src := transitionPlayerFixture(t)
+		defer p.stop()
+		setAlbumTestAudio(t, src)
+		p.PlayQueue([]music.Track{
+			{ID: "song", Source: "test"},
+			{ID: "chapter", Source: listening.Source, ShowID: "book", Duration: 4500},
+		}, 0)
+		settleTransition(posted)
+		// 歌曲去掉首尾静音后长 3.5 秒，3 秒时已在通常的 1 秒交叉窗口内。
+		for range 300 {
+			advanceTransitionPlayer(p, posted, 480)
+		}
+		if p.Current().ID != "song" {
+			t.Fatal("chapter started during the preceding song")
+		}
+		for range 60 {
+			advanceTransitionPlayer(p, posted, 480)
+			if p.Current().ID == "chapter" {
+				break
+			}
+		}
+		settleTransition(posted)
+		if p.Current().ID != "chapter" || p.Position() != 0 || p.Duration() != 4*time.Second {
+			t.Fatalf("handoff: %s at %v of %v", p.Current().ID, p.Position(), p.Duration())
+		}
+		p.Seek(100 * time.Millisecond)
+		settleTransition(posted)
+		if p.out == nil || p.Position() != 100*time.Millisecond || p.Duration() != 4*time.Second {
+			t.Fatalf("chapter seek: %v of %v", p.Position(), p.Duration())
+		}
+	})
 }
 
 // 切换点取首句提前量和等响点中较早的一个，受末句、真实裁切和交叉长度限制。
