@@ -76,9 +76,10 @@ type library struct {
 	needsSignIn, needsSetup bool
 	askedSignIn, askedSetup bool
 	// setupReason is what the source said it needs setting up for, if it did.
-	setupReason string
-	health      sourceHealth
-	cardRev     *ui.Signal[int] // 权限或能力展开状态只刷新当前插件卡片。
+	setupReason  string
+	health       sourceHealth
+	searchHealth crossSearchHealth // 仅联搜使用，不能影响取流、换源或账号状态。
+	cardRev      *ui.Signal[int]   // 权限或能力展开状态只刷新当前插件卡片。
 
 	mine, saved []music.Playlist // the listener's playlists: made, and saved
 	mineAt      time.Time        // when they were last asked for
@@ -182,6 +183,7 @@ func (l *library) forget() {
 
 func (l *library) forgetPages() {
 	l.pageEpoch++
+	l.searchHealth = crossSearchHealth{}
 	l.connections = collabState{}
 	l.localRecords, l.savedRecords = recordView{}, recordView{}
 	l.hover = nil
