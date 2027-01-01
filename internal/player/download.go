@@ -2,9 +2,7 @@ package player
 
 import (
 	"context"
-	"errors"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -182,9 +180,6 @@ func (s *Song) write(ctx context.Context, w io.Writer, progress func(written, to
 		return err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return errors.New(res.Status)
-	}
 	return copyAudio(res.Body, res.ContentLength)
 }
 

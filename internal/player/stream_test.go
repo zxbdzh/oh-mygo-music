@@ -1,6 +1,8 @@
 package player
 
 import (
+	"bytes"
+	"fmt"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -267,12 +269,22 @@ func TestCacheKeepsOnlyKnownNames(t *testing.T) {
 
 // 播放器从 HTTPS 拉取带私有参数的流时，原有曲目参数必须保留且音频可解码。
 func TestSubsonicPlayback(t *testing.T) {
+	t.Run("ok", func(t *testing.T) { testSubsonicPlayback(t, false) })
+	t.Run("whole range", func(t *testing.T) { testSubsonicPlayback(t, true) })
+}
+
+func testSubsonicPlayback(t *testing.T, partial bool) {
+	data := wavBytes(44100, []int16{16384, -16384})
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("id") != "track" || r.URL.Query().Get("t") != "synthetic" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		w.Write(wavBytes(44100, []int16{16384, -16384}))
+		if partial {
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", len(data)-1, len(data)))
+			w.WriteHeader(http.StatusPartialContent)
+		}
+		w.Write(data)
 	}))
 	defer srv.Close()
 	old := http.DefaultTransport
@@ -294,6 +306,30 @@ func TestSubsonicPlayback(t *testing.T) {
 	<-dl.finished
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
 		t.Fatal("private stream left a disk copy")
+	}
+	var saved bytes.Buffer
+	if err := (&Song{st: st}).copy(&saved); err != nil || !bytes.Equal(saved.Bytes(), data) {
+		t.Fatalf("private download: %v, got %d bytes", err, saved.Len())
+	}
+}
+
+// 代理仅返回片段或区间与长度不符时，不能把残缺的音频保存为完整文件。
+func TestSubsonicIncompleteRange(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Range", r.Header.Get("X-Test-Range"))
+		w.WriteHeader(http.StatusPartialContent)
+		w.Write([]byte("abcd"))
+	}))
+	defer srv.Close()
+	old := http.DefaultTransport
+	http.DefaultTransport = srv.Client().Transport
+	defer func() { http.DefaultTransport = old }()
+	for _, header := range []string{"", "bytes 0-3/8", "bytes 4-7/8", "bytes 0-7/8"} {
+		st := &music.Stream{URL: srv.URL, PrivateQuery: "t=synthetic", Headers: map[string]string{"X-Test-Range": header}}
+		var saved bytes.Buffer
+		if err := (&Song{st: st}).copy(&saved); err == nil || saved.Len() != 0 {
+			t.Fatalf("accepted incomplete range %q", header)
+		}
 	}
 }
 

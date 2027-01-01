@@ -3,6 +3,7 @@ package music
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -114,7 +115,12 @@ func (s Stream) OpenAudio(ctx context.Context) (*http.Response, error) {
 		req.Header.Set(k, v)
 	}
 	if s.PrivateQuery == "" {
-		return HeadersStay(http.DefaultClient, req.URL.Hostname(), s.Headers).Do(req)
+		res, err := HeadersStay(http.DefaultClient, req.URL.Hostname(), s.Headers).Do(req)
+		if err == nil && res.StatusCode != http.StatusOK {
+			res.Body.Close()
+			return nil, errors.New(res.Status)
+		}
+		return res, err
 	}
 	if req.URL.Scheme != "https" || req.URL.User != nil {
 		return nil, errors.New("private audio requires HTTPS")
@@ -132,6 +138,13 @@ func (s Stream) OpenAudio(ctx context.Context) (*http.Response, error) {
 			return nil, ctx.Err()
 		}
 		return nil, errors.New("private audio request failed")
+	}
+	// 有些 NAS 代理对整首歌也返回 206。播放和保存都不能把局部片段当作完整文件。
+	if res.StatusCode == http.StatusPartialContent && res.ContentLength > 0 {
+		n := res.ContentLength
+		if strings.EqualFold(res.Header.Get("Content-Range"), fmt.Sprintf("bytes 0-%d/%d", n-1, n)) {
+			return res, nil
+		}
 	}
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()

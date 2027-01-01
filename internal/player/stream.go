@@ -8,7 +8,6 @@ import (
 	"io"
 	"math"
 	"math/cmplx"
-	"net/http"
 	"os"
 	"sync"
 	"time"
@@ -106,10 +105,6 @@ func (d *download) run(ctx context.Context, st music.Stream) {
 		return
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		finish(errors.New(res.Status))
-		return
-	}
 	buf := make([]byte, 64<<10)
 	for {
 		n, err := res.Body.Read(buf)
