@@ -125,6 +125,22 @@ func (d *mmState) preview(mode string, lists []mmList) {
 	}
 }
 
+// 完整写入后再创建最终文件，避免检查与保存之间出现的同名文件被替换。
+func mmExportNew(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".mymusic-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err = f.Write(data); err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	return os.Link(f.Name(), path)
+}
+
 func (a *app) mmFileAction(export []mmList) {
 	d := &a.mobileLists
 	a.mmRun(func() (func(), error) {
@@ -138,15 +154,14 @@ func (a *app) mmFileAction(export []mmList) {
 		if export != nil {
 			if !strings.HasSuffix(strings.ToLower(path), mmSuffix) {
 				path = strings.TrimSuffix(path, filepath.Ext(path)) + mmSuffix
-				if _, err := os.Stat(path); !os.IsNotExist(err) {
-					return nil, errors.New(T("This file already exists. Choose a new .mymusic.json filename."))
-				}
 			}
 			b, err := mmEncode(export)
 			if err != nil {
 				return nil, err
 			}
-			if atomicWrite(path, b) != nil {
+			if err := mmExportNew(path, b); errors.Is(err, os.ErrExist) {
+				return nil, errors.New(T("This file already exists. Choose a new .mymusic.json filename."))
+			} else if err != nil {
 				return nil, errors.New(T("Export failed. Check file permissions."))
 			}
 			return func() { d.reset(Tf("Exported · %s", filepath.Base(path))) }, nil

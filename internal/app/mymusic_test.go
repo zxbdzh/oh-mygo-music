@@ -488,7 +488,7 @@ func TestMyMusicControls(t *testing.T) {
 	i18n.SetLanguage(i18n.Chinese)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "in.mymusic.json")
-	out := filepath.Join(dir, "out.mymusic.json")
+	var out string
 	if err := os.WriteFile(path, []byte(mmAndroidFile), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -530,6 +530,16 @@ func TestMyMusicControls(t *testing.T) {
 		t.Fatal("restart")
 	}
 	click("导出文件")
+	// 取消或选中原导入文件（包括自动补后缀）都不能覆盖它，仍应允许另选新文件。
+	for _, target := range []string{"", path, filepath.Join(dir, "in.json")} {
+		out = target
+		click("导出所选")
+		original, err := os.ReadFile(path)
+		if err != nil || string(original) != mmAndroidFile || a.mobileLists.mode != "export" || (target != "") != (a.mobileLists.message != "") {
+			t.Fatal("export did not preserve the original file and selection", target, err)
+		}
+	}
+	out = filepath.Join(dir, "out.mymusic.json")
 	click("导出所选")
 	data, err := os.ReadFile(out)
 	if err != nil {
