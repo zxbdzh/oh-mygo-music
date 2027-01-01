@@ -362,6 +362,7 @@ const (
 	pageLyricBook
 	pageLyricCenter
 	pageCollabs
+	pageAppFavorites
 )
 
 type route struct {

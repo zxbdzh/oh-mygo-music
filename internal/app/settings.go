@@ -12,6 +12,7 @@ import (
 
 	"mygo-music/internal/i18n"
 	"mygo-music/internal/listening"
+	"mygo-music/internal/music"
 	"mygo-music/internal/mv"
 	"mygo-music/internal/player"
 )
@@ -24,6 +25,9 @@ type settings struct {
 	Language string `json:"language"`
 	// Source is the ID of the source last used.
 	Source string `json:"source,omitempty"`
+	// 未设置的来源沿用平台喜欢。应用内收藏单独按来源和账号保存，不混入平台缓存。
+	FavoriteTargets map[string]favoriteTarget         `json:"favoriteTargets,omitempty"`
+	AppFavorites    map[string]map[string]music.Track `json:"appFavorites,omitempty"`
 	// Captions writes down episodes as they play, for their captions, on this
 	// device, once the listener has the model.
 	Captions bool `json:"captions"`
@@ -129,7 +133,7 @@ type settings struct {
 	Glass string `json:"glass,omitempty"`
 	// ReduceMotion 让界面少动：不做跨区移动、弹跳和持续律动。系统要求减少动效时
 	// 始终生效，这里只是多给一个开关；默认关闭，沿用系统的设置。
-	ReduceMotion bool `json:"reduceMotion,omitempty"`
+	ReduceMotion bool   `json:"reduceMotion,omitempty"`
 	HintDensity  string `json:"hintDensity,omitempty"` // 空值沿用标准预览。
 	HintTiming   string `json:"hintTiming,omitempty"`
 	// 保存显式关闭的值，旧配置缺少此项时仍采用默认开启。

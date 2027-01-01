@@ -56,7 +56,9 @@ func (a *app) heartPlaylists(b ui.Element, lib *library, tr *music.Track, label 
 			a.pageRev.Get()
 			a.likesRev.Get()
 			hintLine(lib.name())
-			if at := lib.likedCache.likedAt[tr.ID]; lib.liked[tr.ID] && !at.IsZero() {
+			if at := lib.likedCache.likedAt[tr.ID]; a.favoriteTarget(lib, tr) != (favoriteTarget{}) {
+				hintLine(a.favoriteLabel(lib))
+			} else if lib.liked[tr.ID] && !at.IsZero() {
 				hintLine(Tf("Liked here on %s", at.Local().Format("2006-01-02")))
 			}
 			if at := a.recentAt[trackKey{lib.id, tr.ID}]; !at.IsZero() {

@@ -702,6 +702,9 @@ func (a *app) sidebar() {
 			for _, n := range sourceItems {
 				a.navItem(n.icon, n.label, n.route)
 			}
+			if a.settings.FavoriteTargets[a.library.id].AppOnly {
+				a.navItem(iconHeart, T("App favorites"), route{page: pageAppFavorites, src: a.library.id})
+			}
 			if len(hidden) > 0 {
 				more := ui.NewSignal(false)
 				a.navButton(iconMore, T("More pages"), false).OnClick(func() { more.Set(!more.Peek()) })
@@ -1091,6 +1094,8 @@ func (a *app) content() {
 		a.similarPage()
 	case pageLiked:
 		ui.Dynamic(a.likedPage)
+	case pageAppFavorites:
+		ui.Dynamic(a.appFavoritesPage)
 	case pageSavedAlbums:
 		a.savedAlbumsPage()
 	case pageBrowse:
