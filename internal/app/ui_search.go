@@ -336,6 +336,9 @@ func (a *app) searchTools(tracks []music.Track) {
 		}
 		ui.Spacer()
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+			if a.trackSelectActive() && a.settings.SearchAll && a.cross != nil && sameList(tracks, a.cross.tracks) {
+				a.mergeRecordingButton(a.cross)
+			}
 			a.trackSelectButton()
 			iconButton(iconMore, 17, a.pal.muted, T("More search actions")).Key("more-search").Menu(func(m *ui.Menu) {
 				m.Item(T("Browse as Wall")).OnClick(func() {

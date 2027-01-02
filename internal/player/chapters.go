@@ -33,7 +33,7 @@ func (p *Player) PrepareChapters(ctx context.Context, tracks []music.Track, at i
 		failed(errNoSource)
 		return
 	}
-	p.prepareSwitch(ctx, src, track, from, func() bool { return true }, func() int {
+	p.prepareSwitch(ctx, src, track, func() time.Duration { return from }, p.defaultQuality(), func() bool { return true }, func() int {
 		commit()
 		p.endRadio()
 		p.dropAhead()

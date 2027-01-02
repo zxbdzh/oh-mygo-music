@@ -113,6 +113,10 @@ func (a *app) loadAccount(lib *library) {
 
 // afterAccount loads anew what's personal to who listens to a source.
 func (a *app) afterAccount(lib *library) {
+	if lib.id == "qqmusic" {
+		a.leaveQQReport()
+		lib.qqReconfirm = true
+	}
 	defer a.restoreCollections()
 	defer bump(a.pageRev)
 	defer bump(a.likesRev)

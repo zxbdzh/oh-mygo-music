@@ -123,6 +123,9 @@ func TestBarCoverSearchFallback(t *testing.T) {
 // 从底栏切换音质要重新用目标档位取流，保持原来的歌曲和队列。
 func TestBarQualityReload(t *testing.T) {
 	a := newTestApp()
+	ch := posts(a)
+	usePostedPlayer(a)
+	global := a.settings.Quality
 	a.pl.Quality = func() string { return a.settings.Quality }
 	requests := make(chan string, 4)
 	fake(a).stream = func(id, quality string) (*music.Stream, error) {
@@ -131,6 +134,7 @@ func TestBarQualityReload(t *testing.T) {
 	}
 	tr := song("a", "First")
 	tr.Source = "fake"
+	tr.Qualities = []string{"standard", "high"}
 	a.pl.Cue([]music.Track{tr, song("b", "Second")})
 	a.pl.SetStream(&music.Stream{Quality: "high"})
 	a.pl.Hold(7 * time.Second)
@@ -140,11 +144,19 @@ func TestBarQualityReload(t *testing.T) {
 	if err := tt.Click("Switch quality"); err != nil {
 		t.Fatal(err)
 	}
+	settled(tt)
 	saveHoverFrame(t, tt, "bar-quality")
+	toastSaid(tt)
 	if err := chooseMenuItem(tt, "Lossless"); err != nil {
 		t.Fatal(err)
 	}
-	if got := wait(t, requests, "reload quality"); got != "a/lossless" || len(a.pl.Queue()) != 2 || a.pl.QueueEntryID(0) != entry || a.pl.Position() != 7*time.Second {
+	got := wait(t, requests, "reload quality")
+	// 主窗口显示后即清空 a.toast，等读屏收到回执再检查原流。
+	until(t, ch, func() bool { return len(toastSaid(tt)) != 0 })
+	if !a.pl.Playing() || a.pl.Stream() == nil || a.pl.Stream().Quality != "high" || a.pl.RequestedQuality() != global {
+		t.Fatal("unavailable quality displaced the playing stream")
+	}
+	if got != "a/lossless" || a.settings.Quality != global || len(a.pl.Queue()) != 2 || a.pl.QueueEntryID(0) != entry || a.pl.Position() != 7*time.Second {
 		t.Fatalf("reload=%s, position=%v", got, a.pl.Position())
 	}
 }

@@ -119,7 +119,7 @@ func TestSwitchSourceWaitsForRemoteStop(t *testing.T) {
 						r.p.Feedback() != fb || r.p.Err() != originalErr || r.p.Position() != pos || r.p.Playing() || r.p.out != nil {
 						t.Error("未确认远端停播时应报告失败，并完整保留原播放状态")
 					}
-				} else if failure != nil || q.Queue[0].ID != "alternate" || r.p.Current().Source != "alt" ||
+				} else if failure != nil || q.Queue[0].ID != "a" || r.p.Current().Source != "remote" || r.p.AudioTrack().Source != "alt" || r.p.Remote() ||
 					!r.p.Playing() || r.p.Position() != 0 {
 					t.Error("远端停播后应在原队列位置从零播放候选")
 				}
@@ -196,7 +196,10 @@ func TestSwitchSourceRejectsNextTrackFailure(t *testing.T) {
 		stage := p.StagePlaybackID()
 		ids := []uint64{p.QueueEntryID(0), p.QueueEntryID(1)}
 		candidate := music.Track{ID: "b-live", Source: "alt"}
-		if p.SwitchSource(p.Feedback(), candidate, func(error) {}) {
+		// 正常播放允许手选，但后台 B 的失败不能冒充当前 A 的提示。
+		ahead := p.Feedback()
+		ahead.Failure, ahead.target = "unavailable", failureTarget{entry: ids[1]}
+		if p.SwitchSource(ahead, candidate, func(error) {}) {
 			t.Error("A 播放中不应接受 B 的候选")
 		}
 		for step := 0; step < 450 && p.Err() == ""; step++ {
@@ -295,7 +298,253 @@ func TestSwitchSourceDoesNotOverrideRetry(t *testing.T) {
 
 func (switchTestSource) Can(name string) bool { return name == "stream" }
 
-// 手动换源成功后从零开播，只替换当前队列项，保留顺序和每个位置的身份。
+type limitedQualitySource struct {
+	switchTestSource
+	requests chan string
+}
+
+func (s limitedQualitySource) Stream(id, quality string) (*music.Stream, error) {
+	if id == "alt" {
+		s.requests <- quality
+	}
+	st, err := s.switchTestSource.Stream(id, quality)
+	if err == nil && quality == "lossless" {
+		// 插件接受无损请求，但实际只提供高音质。
+		st.Quality = "high"
+	}
+	return st, err
+}
+
+// 连续轨接歌后切档再变速曾丢掉曲首标记，导致进度从零跳过 250ms 静音。
+func TestSwitchSourceAlbumQuality(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, posted, src := transitionPlayerFixture(t)
+		defer p.stop()
+		setAlbumTestAudio(t, src)
+		p.Source = func(string) music.Source { return switchTestSource{recordingSource{src}} }
+		album := music.Album{ID: "album"}
+		p.PlayQueue([]music.Track{{ID: "a", Source: "test", Album: album, TrackNumber: 1}, {ID: "b", Source: "test", Album: album, TrackNumber: 2}}, 0)
+		settleTransition(posted)
+		entry := p.QueueEntryID(1)
+		p.ended()
+		settleTransition(posted)
+		if !p.SwitchQuality(p.Feedback(), "lossless", func(err error) { t.Error(err) }) {
+			t.Fatal("quality rejected")
+		}
+		settleTransition(posted)
+		p.SetSpeed(1.25)
+		settleTransition(posted)
+		if p.out == nil || p.Position() != 0 || p.Current().ID != "b" || p.QueueEntryID(1) != entry || p.RequestedQuality() != "lossless" {
+			t.Fatalf("album handoff lost after switching quality: %v at %v", p.Current(), p.Position())
+		}
+	})
+}
+
+// 手动切源、单曲切档及随后定位都应保留暂停和原曲身份，下一项恢复全局音质。
+func TestSwitchSourcePausedQuality(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, posted, source := transitionPlayerFixture(t)
+		requests := make(chan string, 8)
+		p.Source = func(string) music.Source {
+			return limitedQualitySource{switchTestSource{recordingSource{source}}, requests}
+		}
+		p.Quality = func() string { return "high" }
+		settle := func() { synctest.Wait(); pumpTransitionPosts(posted) }
+		p.Restore(Session{Queue: []music.Track{{ID: "a", Source: "test"}, {ID: "b", Source: "test"}}, Order: []int{0, 1}, Position: 1500})
+		settle()
+		entry := p.QueueEntryID(0)
+		fail := func(err error) { t.Errorf("switch failed: %v", err) }
+		if !p.ResumeSource(p.Feedback(), music.Track{ID: "alt", Source: "other"}, fail) {
+			t.Fatal("paused switch rejected")
+		}
+		settle()
+		if !p.SwitchQuality(p.Feedback(), "lossless", fail) {
+			t.Fatal("quality rejected")
+		}
+		settle()
+		if p.Position() != 1500*time.Millisecond || p.Playing() || p.AudioTrack().ID != "alt" || p.Current().ID != "a" || p.QueueEntryID(0) != entry || p.Current().PlaybackID != "recording:a" || p.RequestedQuality() != "lossless" || p.Stream().Quality != "high" || p.Quality() != "high" {
+			t.Fatalf("wrong route %v at %v", p.AudioTrack(), p.Position())
+		}
+		p.Seek(time.Second)
+		settle()
+		if p.AudioTrack().ID != "alt" || p.Position() != time.Second || p.Playing() || p.RequestedQuality() != "lossless" {
+			t.Fatal("seek lost paused route")
+		}
+		p.SetSpeed(1.25)
+		settle()
+		// 降档后定位曾重复请求无损，变速还会丢掉当前音源。
+		if len(requests) != 4 || <-requests != "high" || <-requests != "lossless" || <-requests != "high" || <-requests != "high" || p.AudioTrack().ID != "alt" || p.Playing() {
+			t.Fatal("reopening the stream did not keep the confirmed quality and source")
+		}
+		p.JumpQueued(p.QueueEntryID(1))
+		settle()
+		if p.AudioTrack().ID != "b" || p.RequestedQuality() != "high" {
+			t.Fatal("quality leaked to next entry")
+		}
+		p.stop()
+		time.Sleep(200 * time.Millisecond)
+		settle()
+	})
+}
+
+// 调用方不需要错误提示时，预读失败仍应排除候选，不能调用空回调。
+func TestSwitchSourceNoFailureHandler(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, posted, source := transitionPlayerFixture(t)
+		source.fail = "bad"
+		p.Source = func(string) music.Source { return switchTestSource{recordingSource{source}} }
+		p.Restore(Session{Queue: []music.Track{{ID: "a", Source: "test"}}, Order: []int{0}, Position: 1200})
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		candidate := music.Track{ID: "bad", Source: "other"}
+		if !p.ResumeSource(p.Feedback(), candidate, nil) {
+			t.Fatal("candidate rejected before preparation")
+		}
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		if !p.AudioRejected(candidate) || p.AudioTrack().ID != "a" || p.Position() != 1200*time.Millisecond || p.Playing() {
+			t.Fatal("failed preparation changed paused playback or lost rejection")
+		}
+		p.stop()
+		time.Sleep(200 * time.Millisecond)
+		pumpTransitionPosts(posted)
+	})
+}
+
+// 目标预读迟到时必须保留其间的暂停，随后若再次切档旧取流也不能覆盖新请求。
+func TestSwitchSourcePauseDuringPrepare(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, posted, source := transitionPlayerFixture(t)
+		p.Source = func(string) music.Source { return switchTestSource{recordingSource{source}} }
+		p.Transitions = nil
+		p.PlayTrack([]music.Track{{ID: "a", Source: "test", StartAt: 1200}}, 0)
+		settle := func() { synctest.Wait(); pumpTransitionPosts(posted) }
+		settle()
+		source.gateID, source.gate = "alt", make(chan struct{})
+		fail := func(err error) { t.Errorf("unexpected failure %v", err) }
+		if !p.ResumeSource(p.Feedback(), music.Track{ID: "alt", Source: "other"}, fail) {
+			t.Fatal("active switch rejected")
+		}
+		synctest.Wait()
+		// 取流被阻塞时原输出继续播放，交接不能退回点击时的 1200 ms。
+		for range 100 {
+			advanceTransitionPlayer(p, posted, 480)
+		}
+		p.TogglePlay()
+		if p.AudioTrack().ID != "a" || !p.Ready() || p.Position() != 2200*time.Millisecond {
+			t.Fatal("old output released before candidate ready")
+		}
+		close(source.gate)
+		settle()
+		settle()
+		if p.Playing() || p.AudioTrack().ID != "alt" || p.Position() != 2200*time.Millisecond {
+			t.Fatal("preparation overrode pause or rewound")
+		}
+		source.gate = make(chan struct{})
+		if !p.SwitchQuality(p.Feedback(), "standard", fail) {
+			t.Fatal("first quality rejected")
+		}
+		synctest.Wait()
+		if !p.SwitchQuality(p.Feedback(), "lossless", fail) {
+			t.Fatal("last quality rejected")
+		}
+		close(source.gate)
+		settle()
+		if p.RequestedQuality() != "lossless" || p.Playing() || p.Current().Source != "test" {
+			t.Fatal("stale quality won")
+		}
+		p.stop()
+		time.Sleep(200 * time.Millisecond)
+		settle()
+	})
+}
+
+// 从零切档时也要跟随旧输出，取流及补读期间播放推进曾导致交接回跳。
+func TestSwitchSourceQualityFollowsPlayback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, posted, source := transitionPlayerFixture(t)
+		p.Source = func(string) music.Source { return switchTestSource{recordingSource{source}} }
+		p.PlayTrack([]music.Track{{ID: "a", Source: "test"}}, 0)
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		source.gateID, source.gate = "a", make(chan struct{})
+		if !p.SwitchQuality(p.Feedback(), "lossless", func(err error) { t.Error(err) }) {
+			t.Fatal("quality switch rejected")
+		}
+		synctest.Wait()
+		for range 200 {
+			advanceTransitionPlayer(p, posted, 480)
+		}
+		close(source.gate)
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		advanceTransitionPlayer(p, posted, 480)
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		if !p.Playing() || p.RequestedQuality() != "lossless" || p.Position() != 2010*time.Millisecond {
+			t.Fatalf("quality handoff at %v, want 2.01s", p.Position())
+		}
+		p.stop()
+		time.Sleep(200 * time.Millisecond)
+		pumpTransitionPosts(posted)
+	})
+}
+
+// 断流恢复先排除失败和试听候选，拒绝短片段后仍能从中断点交接完整流。
+func TestSwitchSourceInterrupted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, posted, source := transitionPlayerFixture(t)
+		p.Source = func(string) music.Source { return switchTestSource{recordingSource{source}} }
+		p.Restore(Session{Queue: []music.Track{{ID: "a", Source: "test"}}, Order: []int{0}, Position: 1500})
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		p.TogglePlay()
+		for range 20 {
+			advanceTransitionPlayer(p, posted, 480)
+		}
+		if p.Position() != 1700*time.Millisecond {
+			t.Fatalf("unexpected playback position before failure: %v", p.Position())
+		}
+		var fb PlaybackFeedback
+		p.FindReplacement = func(f PlaybackFeedback, _ func()) bool { fb = f; return true }
+		// 中断已经到达听众的位置。过去这里先 stop 再取位置，续播会退到零。
+		p.transition.mu.Lock()
+		p.transition.events = append(p.transition.events, transitionEvent{id: p.transitionID, ended: true, failed: music.ErrUnavailable})
+		p.transition.mu.Unlock()
+		p.commitTransitions()
+		if !p.AudioRejected(*p.Current()) || p.Position() != 1700*time.Millisecond || p.Playing() {
+			t.Fatal("lost interruption")
+		}
+		var failed error
+		fail := func(err error) { failed = err }
+		short := music.Track{ID: "sample", Source: "alt", Duration: 180000}
+		if p.ResumeSource(fb, music.Track{ID: "preview", Source: "alt", Preview: true}, fail) || !p.ResumeSource(fb, short, fail) {
+			t.Fatal("wrong preview handling")
+		}
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		if failed == nil || p.ResumeSource(fb, short, fail) || p.Current().ID != "a" || p.Position() != 1700*time.Millisecond || p.Feedback() != fb {
+			t.Fatal("failed sample retried or replaced playback")
+		}
+		if !p.ResumeSource(fb, music.Track{ID: "full", Source: "alt"}, fail) {
+			t.Fatal("full song rejected")
+		}
+		synctest.Wait()
+		pumpTransitionPosts(posted)
+		if !p.Playing() || p.AudioTrack().ID != "full" || p.Current().ID != "a" || p.Position() != 1700*time.Millisecond || !p.AudioRejected(short) {
+			t.Fatal("failed to resume")
+		}
+		advanceTransitionPlayer(p, posted, 480)
+		if p.Position() != 1710*time.Millisecond || !slices.Equal(source.records(), []string{"a"}) {
+			t.Fatalf("resumed stream or original play record incorrect: %v %v", p.Position(), source.records())
+		}
+		p.stop()
+		time.Sleep(200 * time.Millisecond)
+		pumpTransitionPosts(posted)
+	})
+}
+
+// 不确定版本手选后从零开播，备用录音不得写入原曲或随机队列。
 func TestSwitchSourceStartsFromBeginning(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p, posted, source := transitionPlayerFixture(t)
@@ -320,11 +569,11 @@ func TestSwitchSourceStartsFromBeginning(t *testing.T) {
 		if !p.Ready() || !p.Playing() || p.Position() != 0 || p.Err() != "" {
 			t.Fatalf("did not start at zero: ready=%v playing=%v position=%v error=%q", p.Ready(), p.Playing(), p.Position(), p.Err())
 		}
-		if tr := p.Current(); tr.ID != "live" || tr.Source != "alt" || tr.PlaybackID != "recording:live" || p.stagePlaybackID == stage {
+		if tr := p.AudioTrack(); tr.ID != "live" || tr.Source != "alt" || tr.PlaybackID != "recording:live" || p.stagePlaybackID == stage || p.Current().ID != "original" || p.Current().Source != "test" || p.Feedback().Source != "alt" {
 			t.Fatalf("playback identity did not switch: %+v", tr)
 		}
 		session, _ := p.Session()
-		if len(session.Queue) != 2 || session.Queue[0].ID != "next" || session.Queue[1].PlaybackID != "recording:live" ||
+		if len(session.Queue) != 2 || session.Queue[0].ID != "next" || session.Queue[1].ID != "original" || session.Queue[1].PlaybackID != "" ||
 			!slices.Equal(session.Order, []int{1, 0}) || session.At != 0 || !session.Shuffle || session.Repeat != RepeatOne ||
 			p.QueueEntryID(0) != ids[0] || p.QueueEntryID(1) != ids[1] {
 			t.Fatalf("queue was rebuilt or changed order: %+v", session)

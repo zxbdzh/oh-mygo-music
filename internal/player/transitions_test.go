@@ -437,7 +437,7 @@ func TestTransitionTrimmedEdgesKeepMiddlePause(t *testing.T) {
 				transitionSamples: transitionSamples{samples: samples, rate: 1000},
 				dl:                downloaded(nil),
 			}
-			trimmed, err := trimSilenceStream(decoded)
+			trimmed, err := trimSilenceStream(decoded, false, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -530,7 +530,7 @@ func TestTransitionTrimsOnlyLeadingAndTrailingSilence(t *testing.T) {
 func TestTransitionDoesNotScanIncompleteDownload(t *testing.T) {
 	samples := &transitionSamples{samples: []float32{0, 0, .2, .2}, rate: 48000}
 	source := &transitionTestStream{transitionSamples: *samples, dl: &download{done: false}}
-	trimmed, err := trimSilenceStream(source)
+	trimmed, err := trimSilenceStream(source, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -549,7 +549,7 @@ func TestTransitionKeepsSilentAndShortEdgeContent(t *testing.T) {
 			transitionSamples: transitionSamples{samples: samples, rate: 48000},
 			dl:                downloaded(nil),
 		}
-		trimmed, err := trimSilenceStream(source)
+		trimmed, err := trimSilenceStream(source, false, false)
 		if err != nil {
 			t.Fatal(err)
 		}

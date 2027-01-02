@@ -3,11 +3,15 @@ package plugin
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"regexp"
+	"strings"
 
 	"github.com/MoeForge/moejs"
 
 	"mygo-music/internal/credential"
+	"mygo-music/internal/music"
 )
 
 // Windows GENERIC 凭据 blob 最多 5*512 字节，在公共边界检查以保持测试与系统一致。
@@ -21,6 +25,69 @@ type credentialStore interface {
 }
 
 var systemCredentials credentialStore = platformCredentials{}
+
+const qqReportKey = "qqmusicApiKey"
+
+var qqOwner = regexp.MustCompile(`^(guest|[0-9]{1,32}):[0-9a-f]{64}$`)
+
+func validQQOwner(owner string) bool { return qqOwner.MatchString(owner) }
+
+func (p *Plugin) QQReportCurrent(owner string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.qqReportCurrentLocked(owner)
+}
+
+// 与插件写入登录态共用锁，防止从 JS 返回到 UI 提交之间发生换号。
+func (p *Plugin) qqReportCurrentLocked(owner string) bool {
+	var generation string
+	if !validQQOwner(owner) || json.Unmarshal(p.storage["qqmusic.reportGeneration"], &generation) != nil {
+		return false
+	}
+	var account struct {
+		ID string `json:"musicid"`
+	}
+	if raw, ok := p.storage["qqmusic.auth.v1"]; ok && json.Unmarshal(raw, &account) != nil {
+		return false
+	}
+	if account.ID == "" {
+		account.ID = "guest"
+	}
+	id, token, _ := strings.Cut(owner, ":")
+	return account.ID == id && token == generation
+}
+
+// 同一个系统凭据项原子替换 Key 和本机归属，写入失败不能留下新旧混配的记录。
+func (p *Plugin) SaveQQReportKey(key, owner string) error {
+	if p.manifest.ID != "qqmusic" || !p.Can("qqReportV1") || !music.ValidQQReportKey(key) || !validQQOwner(owner) {
+		return errCredentialArgument
+	}
+	value, err := json.Marshal(map[string]string{"key": key, "owner": owner})
+	if err != nil || len(value) > credentialBlobLimit {
+		return errCredentialArgument
+	}
+	target := p.credentialTarget(qqReportKey)
+	if _, _, err := systemCredentials.get(target); err != nil {
+		return credentialError(err)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.qqReportCurrentLocked(owner) {
+		return music.ErrQQReportChanged
+	}
+	return credentialError(systemCredentials.set(target, string(value)))
+}
+
+func (p *Plugin) RemoveQQReportKey() error {
+	if p.manifest.ID != "qqmusic" || !p.Can("qqReportV1") {
+		return errCredentialArgument
+	}
+	target := p.credentialTarget(qqReportKey)
+	if _, _, err := systemCredentials.get(target); err != nil {
+		return credentialError(err)
+	}
+	return credentialError(systemCredentials.remove(target))
+}
 
 var (
 	errCredentialsUnavailable = credential.ErrUnavailable

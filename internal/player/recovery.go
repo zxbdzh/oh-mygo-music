@@ -5,11 +5,19 @@ import (
 	"errors"
 	"io"
 	"time"
+
+	"mygo-music/internal/music"
 )
 
 // 一次歌曲播放与一次加载不同；恢复须沿用本次机会和进入歌曲时的播放意图。
 type playbackAttempt struct {
-	dir, skipped int
+	// 音频路由只属于这次播放，队列、收藏和会话始终引用原曲。
+	audio         *music.Track
+	quality       string
+	reopenQuality string // 同一音频重新定位时沿用已确认档位，保留用户请求供界面显示。
+	rejected      map[[2]string]bool
+	dir, skipped  int
+	preserveStart bool // 连续轨即便改走普通加载或重新定位，也要保留开头静音。
 	// 按队列位置而非曲目 ID 去重，重复入队的同一首仍是独立位置。
 	failed       map[int]bool
 	recoveryUsed bool
@@ -152,7 +160,7 @@ func (p *Player) interruptedAt(err error, timing *recoveryTiming) {
 	playback, from := p.playback, p.Position()
 	if playback.recoveryUsed {
 		// 失败不是正常播完，不得通过循环或重新加载返还恢复机会。
-		source := p.track.Source
+		source := p.AudioTrack().Source
 		p.stop()
 		p.pending = from
 		p.feedback.Stage = "recovering"
