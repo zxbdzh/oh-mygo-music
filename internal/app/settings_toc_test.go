@@ -82,7 +82,13 @@ func TestSettingsHomeNavigation(t *testing.T) {
 			t.Fatalf("back opened %+v, want %+v", a.route, page)
 		}
 	}
+	// 收藏和歌单互通都启用时，窄窗需先滚动设置侧栏才能点到分享分类。
+	tt.Scroll(ui.Point{X: 90, Y: 240}, 0, 180)
+	settled(tt)
 	clickShortcut(t, tt, T("AI and Online Sharing"))
+	if a.route.page != pageSettings || a.route.id != "ai" {
+		t.Fatalf("wrong settings category: %+v", a.route)
+	}
 	checkHome()
 	a.openPluginDetails(other)
 	checkHome()

@@ -472,6 +472,9 @@ func (a *app) show(r route) {
 		}
 		a.searched = r
 	}
+	if r.page != pageSettings || r.id != "mobile-playlists" || r.query != "" {
+		a.mobileLists.leaveDAV()
+	}
 	if r.page != pageSettings || r.id != "device-sync" {
 		a.device.result = nil
 		// 离开连接表单即丢弃密码草稿；已提交的预览由同步计划单独持有。

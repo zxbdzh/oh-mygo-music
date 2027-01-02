@@ -527,6 +527,7 @@ type app struct {
 	layoutTab             int
 	backup                backupState
 	device                deviceSync
+	mobileLists           mmState
 	settingsSearchFocus   bool
 	settingsSearchBox     ui.Element
 	playbackSettingsError string
@@ -1098,6 +1099,7 @@ func Run() error {
 			a.betterLyricsOverrides.OnSaved = a.settings.onSaved
 		}
 		a.startDeviceSync()
+		a.loadMobileLists(userDataDir("online-playlists.json"))
 		a.loadCollections(userDataDir("pending-collections.json"))
 		a.startAgents()
 		// The notch player is macOS's, over its menu bar: elsewhere it would

@@ -219,6 +219,18 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 				a.exportStageVideoNow()
 			})
 		}
+		if lib != nil && tr.ShowID == "" && !a.mobileLists.busy && !a.mobileLists.broken {
+			if song := mmSong(lib.id, *tr); song.valid() {
+				m.Item(T("Add to Transfer Playlist…")).OnClick(func() {
+					d := &a.mobileLists
+					if d.busy || d.broken {
+						return
+					}
+					d.preview("add", []mmList{{Tracks: []mmTrack{song}}})
+					a.open(route{page: pageSettings, id: "mobile-playlists"})
+				})
+			}
+		}
 		m.Item(T("Copy Title")).Icon(menuIcon(iconCopyTitle)).OnClick(func() {
 			copyText(tr.Name)
 		})
