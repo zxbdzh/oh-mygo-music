@@ -203,7 +203,8 @@ func (a *app) albumHeader(d *albumData, tracks []music.Track, split bool) {
 }
 
 // albumTitleMinSize 是标题为保住年份区间能缩到的最小字号。
-const albumTitleMinSize = 20
+// 各平台的中文字体度量不同，Linux 下极窄的左栏要比 20 更小才放得下整段年份区间。
+const albumTitleMinSize = 12
 
 // albumTitleSize 按左栏宽度给标题定字号：年份区间被自动折行拆开时逐级缩小，
 // 优先让整个区间留在同一行；到下限仍放不下就只保证单组数字完整，允许在连字符后断。
