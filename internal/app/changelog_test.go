@@ -181,7 +181,7 @@ func TestWhatsNewActions(t *testing.T) {
 		a.settingsQuery = "old filter"
 		tt := ui.NewTester(a.view, 880, 580)
 		settled(tt)
-		action := T("Done")
+		action := T("Got it")
 		if all {
 			action = T("All Release Notes")
 		}
@@ -191,6 +191,57 @@ func TestWhatsNewActions(t *testing.T) {
 		settled(tt)
 		if a.whatsNew.open.Peek() || a.inSettings() != all || all && (a.settingsPage != "changelog" || a.settingsQuery != "") {
 			t.Fatalf("%q: open=%v page=%s query=%s", action, a.whatsNew.open.Peek(), a.settingsPage, a.settingsQuery)
+		}
+	}
+}
+
+// 旧段落没有标题，混排时也不能把组前条目、正文强调和下一版本串进摘要。
+func TestParseReleaseNotesSections(t *testing.T) {
+	vs := parseReleaseNotes("## [2] - today\r\n**intro**\r\n- first\n### Audio\n- next\n**ignored**\n## [1]\n- old\n**late**")
+	if len(vs) != 2 || vs[0].Summary != "intro" || vs[1].Summary != "" || len(vs[0].Groups) != 2 || vs[0].Groups[0].Title != "" || vs[0].Groups[1].Title != "Audio" || strings.Join(vs[0].Groups[1].Lines, ",") != "next" || strings.Join(vs[0].Lines, ",") != "first,next" {
+		t.Fatalf("sections: %+v", vs)
+	}
+}
+
+// 重点功能和其他更新独立展开，关掉说明后仍可查看跨版本升级漏过的条目。
+func TestWhatsNewDisclosures(t *testing.T) {
+	a := newTestApp()
+	a.whatsNew.entries = parseReleaseNotes("## [2]\n### Feature\n- Intro\n- Instructions\n### Share\n- Sharing\n### List\n- Lists\n### Fix\n- Patched\n## [1]\n- Legacy")
+	ensureSignal(&a.whatsNew.open).Set(true)
+	tt := ui.NewTester(a.view, 1024, 800)
+	settled(tt)
+	for _, step := range []struct {
+		action, detail string
+		visible        bool
+	}{{T("See how it works"), "Instructions", true}, {T("Collapse"), "Instructions", false}, {T("Other improvements and fixes"), "Patched", true}, {T("Other improvements and fixes"), "Patched", false}, {"v1", "Legacy", true}} {
+		if err := tt.Click(step.action); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
+		if tt.HasText(step.detail) != step.visible {
+			t.Fatalf("after %s: expected %s visible=%v", step.action, step.detail, step.visible)
+		}
+	}
+}
+
+// 时间线切换两张配图时只保留当前说明，再次点击可收起。
+func TestReleaseNotesTiles(t *testing.T) {
+	a := newTestApp()
+	a.settingsPage = "changelog"
+	a.releaseNotes = parseReleaseNotes("## [2]\n### 合作星图\n- Stars\n### 专辑分享\n- Album")
+	a.releaseNotesOpen = map[string]bool{"2": true}
+	tt := ui.NewTester(a.settingsView, 1000, 780)
+	settled(tt)
+	for _, step := range []struct {
+		button       string
+		stars, album bool
+	}{{"合作星图", true, false}, {"专辑分享", false, true}, {"专辑分享", false, false}} {
+		if err := tt.Click(step.button); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
+		if tt.HasText("Stars") != step.stars || tt.HasText("Album") != step.album {
+			t.Fatalf("wrong detail after %s", step.button)
 		}
 	}
 }
@@ -230,6 +281,36 @@ func TestReleaseNotesFrames(t *testing.T) {
 	tt := ui.NewTester(a.view, 900, 700)
 	settled(tt)
 	saveFrame(t, dir, "release-notes.png", tt.Image())
+	// 用真实多分组版本覆盖主推图和双图时间线，不依赖当前发行版是否只有修复。
+	for _, v := range a.releaseNotes {
+		if len(v.Groups) < 2 || releaseArt()[v.Groups[0].Title] == nil {
+			continue
+		}
+		demo := newTestApp()
+		demo.releaseNotes = a.releaseNotes
+		demo.releaseNotesOpen = map[string]bool{v.Version: true}
+		demo.whatsNew.entries = []changelogVersion{v}
+		ensureSignal(&demo.whatsNew.open).Set(true)
+		view := ui.NewTester(demo.view, 1100, 760)
+		settled(view)
+		saveFrame(t, dir, "highlights-light.png", view.Image())
+		view.SetDark(true)
+		settled(view)
+		saveFrame(t, dir, "highlights.png", view.Image())
+		view.Resize(880, 580)
+		settled(view)
+		saveFrame(t, dir, "highlights-compact.png", view.Image())
+		demo.whatsNew.open.Set(false)
+		demo.open(route{page: pageSettings, id: "changelog"})
+		view.Resize(1100, 780)
+		settled(view)
+		saveFrame(t, dir, "timeline.png", view.Image())
+		view.SetDark(false)
+		view.Resize(880, 580)
+		settled(view)
+		saveFrame(t, dir, "timeline-compact.png", view.Image())
+		break
+	}
 	checks, downloads, checked := true, false, 0
 	defer fakeUpdater(&checks, &downloads, &checked)()
 	a.open(route{page: pageSettings, id: "updates"})
