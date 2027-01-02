@@ -115,6 +115,7 @@ type Player struct {
 	track              *music.Track
 	out                audioOutput
 	newOutput          func(audio.Decoder) audioOutput
+	equalizer          equalizer
 	stream             stream
 	stagePlaybackID    uint64
 	stageTempoRevision uint64
@@ -1572,17 +1573,7 @@ func (p *Player) startLoaded(ctx context.Context, gen int, s stream, info *music
 		p.transitionOffset = max(from, trimOffset)
 		decoder = p.transition
 	}
-	factory := p.newOutput
-	if factory == nil {
-		factory = func(decoder audio.Decoder) audioOutput { return audio.NewPlayer(decoder) }
-	}
-	if speed := p.speed; speed != 1 {
-		build := factory
-		factory = func(decoder audio.Decoder) audioOutput {
-			return &speedOutput{audioOutput: build(newSpeedDecoder(decoder, speed)), speed: speed}
-		}
-	}
-	out := factory(decoder)
+	out := p.openOutput(decoder)
 	p.out = out
 	defer func() {
 		if err != nil {

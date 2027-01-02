@@ -1028,6 +1028,7 @@ func Run() error {
 		a.pl.FindReplacement = a.findReplacement
 		a.pl.Quality = func() string { return a.settings.Quality }
 		a.pl.Normalize = func() bool { return a.settings.Normalize }
+		a.applyEqualizer()
 		a.pl.Transitions = func() player.TransitionSettings { return a.settings.playbackTransitions() }
 		a.pl.Cache = newSongCache(a.settings.CacheMB)
 		a.pl.SetSpeed(a.settings.PlaybackSpeed)
