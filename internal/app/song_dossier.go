@@ -34,6 +34,13 @@ func (lib *library) songDossier(seed music.Track) (music.Track, []dossierWork) {
 			fillDossierTrack(&out, t)
 		}
 	})
+	// 先用真实缓存补种子，再让网络组为种子补来的同源资料补缺口：已有的明确资料优先；
+	// 补进来的署名要赶在算依据之前到位，本地已载入的共同创作人作品才不会漏。
+	lib.fillDossierCache(&out)
+	extra := lib.dossierExtras[out.ID]
+	if extra != nil {
+		lib.fillDossierExtraSeed(extra, &out)
+	}
 	people := dossierPeople(&out)
 	var album, other dossierGroup
 	// 两条依据各译一次，不为每个不相关的候选翻译或分配。
@@ -42,46 +49,28 @@ func (lib *library) songDossier(seed music.Track) (music.Track, []dossierWork) {
 		if !lib.dossierCandidate(t, &out) {
 			return
 		}
-		if at := album.find(t.ID); at != nil {
-			fillDossierTrack(&at.track, t)
-			return
-		}
-		if at := other.find(t.ID); at != nil {
-			fillDossierTrack(&at.track, t)
-			// 后到的同专辑依据更直接，挪到前面那组，顺序仍按首次出现。
-			if sameDossierAlbum(t, &out) && !album.full() {
-				album.add(&at.track, sameAlbum)
-				other.remove(t.ID)
-			}
-			return
-		}
-		// 同专辑优先：这一组满了就不再收，后来的同专辑曲目也不挤进共用创作人那组。
-		if sameDossierAlbum(t, &out) {
-			if !album.full() {
-				album.add(t, sameAlbum)
-			}
-			return
-		}
-		if other.full() {
-			return
-		}
-		if role, ar, ok := sharedDossierPerson(t, people); ok {
-			other.add(t, roles[role]+" · "+ar.Name)
-		}
+		considerDossierTrack(t, &out, people, &album, &other, sameAlbum, roles)
 	})
-	// 只在专辑头或歌手头上的资料补进返回值，不回写已载入的缓存。
-	lib.fillDossierCache(&out)
-	for i := range album.works {
-		lib.fillDossierCache(&album.works[i].track)
-	}
-	for i := range other.works {
-		lib.fillDossierCache(&other.works[i].track)
+	if extra != nil {
+		lib.mergeDossierExtraWorks(extra, &out, people, &album, &other, sameAlbum, roles)
 	}
 	works := make([]dossierWork, 0, len(album.works)+len(other.works))
 	works = append(works, album.works...)
 	works = append(works, other.works...)
 	if len(works) > maxDossierWorks {
 		works = works[:maxDossierWorks]
+	}
+	// 合并完只对最终留下的至多 maxDossierWorks 行补一次缓存和头像：只补缺口，不逐组重复，也不回写已载入的缓存。
+	for i := range works {
+		lib.fillDossierCache(&works[i].track)
+	}
+	if extra != nil {
+		lib.fillDossierCache(&out) // 补查给种子带进来的新署名，按已载入的歌手页补名字
+	}
+	avatars := lib.dossierAvatarIndex(extra)
+	fillDossierAvatars(&out, avatars)
+	for i := range works {
+		fillDossierAvatars(&works[i].track, avatars)
 	}
 	return out, works
 }
@@ -119,6 +108,161 @@ func (g *dossierGroup) remove(id string) {
 	delete(g.index, id)
 	for i := at; i < len(g.works); i++ {
 		g.index[g.works[i].track.ID] = i
+	}
+}
+
+// considerDossierTrack 把一条已通过筛选的候选按依据归组：同 ID 的行只补全已有条目，
+// 同专辑优先且满了就不再收，其余按共用的人归入另一组。
+func considerDossierTrack(t, seed *music.Track, people map[string]bool, album, other *dossierGroup, sameAlbum string, roles []string) {
+	if at := album.find(t.ID); at != nil {
+		fillDossierTrack(&at.track, t)
+		return
+	}
+	if at := other.find(t.ID); at != nil {
+		fillDossierTrack(&at.track, t)
+		// 后到的同专辑依据更直接，挪到前面那组，顺序仍按首次出现。
+		if sameDossierAlbum(t, seed) && !album.full() {
+			album.add(&at.track, sameAlbum)
+			other.remove(t.ID)
+		}
+		return
+	}
+	// 同专辑优先：这一组满了就不再收，后来的同专辑曲目也不挤进共用创作人那组。
+	if sameDossierAlbum(t, seed) {
+		if !album.full() {
+			album.add(t, sameAlbum)
+		}
+		return
+	}
+	if other.full() {
+		return
+	}
+	if role, ar, ok := sharedDossierPerson(t, people); ok {
+		other.add(t, roles[role]+" · "+ar.Name)
+	}
+}
+
+// dossierExtraAlbum 取出补查记录里能用的专辑页：必须就是种子这张专辑，空 ID 或换了 ID 的整页不用。
+func dossierExtraAlbum(extra *dossierExtra, seed *music.Track) *music.AlbumPage {
+	if extra == nil || extra.album == nil || seed.Album.ID == "" || extra.album.Album.ID != seed.Album.ID {
+		return nil
+	}
+	return extra.album
+}
+
+// dossierAlbumRow 取出专辑页里能当这张专辑曲目的一行：标了别的专辑 ID 的冲突行整行不用；
+// 没标专辑 ID 的行按已核实的专辑头补上 ID 和它缺的资料，只返回副本，不改接口给的原数据。
+func dossierAlbumRow(page *music.AlbumPage, t *music.Track) (music.Track, bool) {
+	if t.Album.ID != "" && t.Album.ID != page.Album.ID {
+		return music.Track{}, false
+	}
+	row := *t
+	if row.Album.ID == "" {
+		row.Album.ID = page.Album.ID
+		row.Album.Name = cmp.Or(row.Album.Name, page.Album.Name)
+		row.Album.ImageURL = cmp.Or(row.Album.ImageURL, page.Album.ImageURL)
+		row.Album.Released = cmp.Or(row.Album.Released, page.Album.Released)
+	}
+	return row, true
+}
+
+// fillDossierExtraSeed 用种子自己的补查资料补缺口：专辑头只在同 ID 时补，
+// 曲目署名只取专辑页里确实同 ID 的那一行，没有这一行就不补署名。
+func (lib *library) fillDossierExtraSeed(extra *dossierExtra, out *music.Track) {
+	page := dossierExtraAlbum(extra, out)
+	if page == nil {
+		return
+	}
+	out.Album.Name = cmp.Or(out.Album.Name, page.Album.Name)
+	out.Album.ImageURL = cmp.Or(out.Album.ImageURL, page.Album.ImageURL)
+	out.Album.Released = cmp.Or(out.Album.Released, page.Album.Released)
+	for i := range page.Tracks {
+		t := &page.Tracks[i]
+		if t.ID != out.ID || t.ShowID != "" || (t.Source != "" && t.Source != lib.id) {
+			continue
+		}
+		row, ok := dossierAlbumRow(page, t)
+		if !ok {
+			continue // 同曲 ID 却标了别的专辑：不是这张专辑的记录，不补
+		}
+		fillDossierTrack(out, &row)
+		return
+	}
+}
+
+// mergeDossierExtraWorks 把补查到的同源作品按依据归组：专辑页里标了别的专辑的行不是这张专辑的曲目，不收；
+// 其余照常按同专辑或共用的人归组，同 ID 只占一行，各组仍受上限约束。
+func (lib *library) mergeDossierExtraWorks(extra *dossierExtra, seed *music.Track, people map[string]bool, album, other *dossierGroup, sameAlbum string, roles []string) {
+	consider := func(t *music.Track) {
+		if lib.dossierCandidate(t, seed) {
+			considerDossierTrack(t, seed, people, album, other, sameAlbum, roles)
+		}
+	}
+	if page := dossierExtraAlbum(extra, seed); page != nil {
+		for i := range page.Tracks {
+			row, ok := dossierAlbumRow(page, &page.Tracks[i])
+			if !ok {
+				continue
+			}
+			consider(&row)
+		}
+	}
+	for i := range extra.tracks {
+		consider(&extra.tracks[i])
+	}
+}
+
+// dossierAvatarIndex 为这一份档案统一收一次头像表：先是这份档案补查记录里按同 ID 核过的图，
+// 再是已打开的同源歌手页里按同 ID 核过的合作人头像；歌手页按键排序，同一 ID 只取第一张，重复构建结果一致。
+func (lib *library) dossierAvatarIndex(extra *dossierExtra) map[string]string {
+	out := map[string]string{}
+	if extra != nil {
+		for id, url := range extra.avatars {
+			if id != "" && url != "" {
+				out[id] = url
+			}
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(lib.artists)) {
+		d := lib.artists[key]
+		if d == nil {
+			continue
+		}
+		for id, url := range d.partnerAvatars {
+			if id == "" || url == "" {
+				continue
+			}
+			if _, have := out[id]; !have {
+				out[id] = url
+			}
+		}
+	}
+	return out
+}
+
+// fillDossierAvatars 只按严格相同的歌手 ID 补头像：已有的图不换，没有 ID 的人不按名字拿图；
+// 改前先复制切片，不写回补查记录、歌手页或已载入的曲目。
+func fillDossierAvatars(tr *music.Track, avatars map[string]string) {
+	fill := func(list []music.Artist) []music.Artist {
+		out, changed := list, false
+		for i := range list {
+			url := avatars[list[i].ID]
+			if list[i].ID == "" || list[i].ImageURL != "" || url == "" {
+				continue
+			}
+			if !changed {
+				out, changed = slices.Clone(list), true // 先复制再改，不动原切片
+			}
+			out[i].ImageURL = url
+		}
+		return out
+	}
+	tr.Artists = fill(tr.Artists)
+	if tr.Credits != nil {
+		credits := *tr.Credits
+		credits.Writers = fill(credits.Writers)
+		credits.Producers = fill(credits.Producers)
+		tr.Credits = &credits
 	}
 }
 

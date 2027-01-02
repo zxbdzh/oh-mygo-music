@@ -9,9 +9,8 @@ import (
 	"mygo-music/internal/music"
 )
 
-// 歌曲档案只读入口快照和本音源已载入的曲目：署名、资料行和关联作品都来自模型，
-// 页面自己不发起查询、不播放、不改队列；点关联作品只打开下一份档案。
-
+// 歌曲档案由模型给出入口快照、已载入曲目和按需补查的同源资料；页面自己不发查询、不播放、
+// 不改队列，点关联作品只打开下一份档案。
 // songDossierPage 是整页渲染：快照缺失时只说明没有资料，不去别处补查。
 func (a *app) songDossierPage() {
 	seed, ok := a.library.dossiers[a.route.id]
@@ -21,12 +20,19 @@ func (a *app) songDossierPage() {
 	}
 	// 模型每构建一次页面算一遍；档案页没有逐帧动效，不会随动画反复遍历音源。
 	tr, works := a.library.songDossier(seed)
-	people := albumCreditsOf([]music.Track{tr}).people
+	people := dossierShownCredits(albumCreditsOf([]music.Track{tr}).people)
 	lib := a.library
+	// 补查只排队，不阻塞；歌词署名不写回 tr.Credits，缺哪个角色才另行呈现。
+	e := a.enrichDossier(lib, tr, works)
 
 	a.scrollPage(func() {
-		// 署名区和关联区始终列出；没有资料时在区内说明，不再整块隐藏。
+		lyric := dossierLyricLines(tr, e)
+		listening := a.dossierListening(tr)
+		// 只有真正撑得起右栏的资料才用双栏：一个歌手加一行小字不值得把头图拉到两端。
+		rich := len(works) > 0 || len(people) >= 2
+		empty := len(people) == 0 && len(lyric) == 0 && len(works) == 0 && listening == ""
 		ui.DynamicOn(a.wideDossier, func(wide bool) {
+			wide = wide && rich
 			// 资料块在宽窗落在封面下方，窄窗落在封面右侧；顶部留白随排法变。
 			info := func(top float32) {
 				ui.Column().Style(style.Margin(top, 0, 0, 0), style.MinWidth(0)).Children(func() {
@@ -56,34 +62,39 @@ func (a *app) songDossierPage() {
 				})
 			}
 			body := func() {
-				ui.Column().Key("dossier-credits").Style(style.Gap(12)).Children(func() {
-					ui.Text(T("Credits")).Style(style.FontSize(17), style.FontWeight(650), style.SingleLine(true))
-					if len(people) == 0 {
-						// 一个署名者都没有时只说明音源没给，不再重复缺词曲的说明。
-						ui.Text(T("No credits provided by the source")).Style(style.FontSize(12), style.TextColor(a.pal.muted))
-						return
-					}
-					// 窄窗换行成多列；只有一位署名者也照样列出。
-					ui.Row().Style(style.Wrap(true), style.GapX(28), style.GapY(14)).Children(func() {
-						for _, person := range people {
-							a.dossierCreditChip(person)
+				// 只有有内容的模块才画标题和区块；缺项不写「未提供」。
+				if len(people) > 0 {
+					ui.Column().Key("dossier-credits").Style(style.Gap(12)).Children(func() {
+						ui.Text(T("Credits")).Style(style.FontSize(17), style.FontWeight(650), style.SingleLine(true))
+						// 窄窗换行成多列；只有一位署名者也照样列出。
+						ui.Row().Style(style.Wrap(true), style.GapX(28), style.GapY(14)).Children(func() {
+							for _, person := range people {
+								a.dossierCreditChip(person)
+							}
+						})
+					})
+				}
+				if len(lyric) > 0 {
+					ui.Column().Key("dossier-lyric-credits").Style(style.Gap(3), style.Margin(12, 0, 0, 0)).Children(func() {
+						for _, line := range lyric {
+							// 每个角色一行，名字多了自然换行，不在窄窗被截成半句。
+							ui.Text(line).Style(style.FontSize(12), style.TextColor(a.pal.muted))
 						}
 					})
-					// 音源没给的创作角色只写一条次要说明，不逐项铺开。
-					if note := dossierMissingRoles(tr); note != "" {
-						ui.Text(note).Style(style.FontSize(12), style.TextColor(a.pal.muted), style.SingleLine(true)).TooltipTruncated()
-					}
-				})
-				ui.Column().Key("dossier-works").Style(style.Gap(4), style.Margin(28, 0, 0, 0)).Children(func() {
-					ui.Text(T("Related tracks · already loaded")).Style(style.FontSize(17), style.FontWeight(650), style.SingleLine(true), style.Margin(0, 0, 8, 0))
-					if len(works) == 0 {
-						ui.Text(T("No related tracks among songs loaded from this source")).Style(style.FontSize(12), style.TextColor(a.pal.muted))
-						return
-					}
-					for i := range works {
-						a.dossierWorkRow(works[i].track, works[i].reason)
-					}
-				})
+				}
+				if len(works) > 0 {
+					ui.Column().Key("dossier-works").Style(style.Gap(4), style.Margin(28, 0, 0, 0)).Children(func() {
+						ui.Text(T("Related tracks")).Style(style.FontSize(17), style.FontWeight(650), style.SingleLine(true), style.Margin(0, 0, 8, 0))
+						for i := range works {
+							a.dossierWorkRow(works[i].track, works[i].reason)
+						}
+					})
+				}
+				if listening != "" {
+					ui.Text(listening).Style(a.collectionMetaStyle(), style.Margin(20, 0, 0, 0), style.SingleLine(true)).TooltipTruncated()
+				}
+				a.dossierExplore(tr)
+				a.dossierExtraState(e, lib, tr, works, empty)
 			}
 			if !wide {
 				ui.Column().Style(style.Gap(18)).Children(func() {
@@ -167,14 +178,10 @@ func (a *app) dossierInfo(tr music.Track) {
 		} else {
 			ui.Text(tr.Album.Name).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true)).TooltipTruncated()
 		}
-	} else {
-		ui.Text(T("Album unknown")).Style(style.FontSize(13), style.TextColor(p.muted), style.SingleLine(true))
 	}
 	var meta []string
 	if tr.Album.Released != "" {
 		meta = append(meta, tr.Album.Released)
-	} else {
-		meta = append(meta, T("Release date unknown"))
 	}
 	if tr.Length() > 0 {
 		meta = append(meta, clock(tr.Length()))
@@ -182,8 +189,10 @@ func (a *app) dossierInfo(tr music.Track) {
 	if len(meta) > 0 {
 		ui.Text(strings.Join(meta, " · ")).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
 	}
-	// 音质行始终可见；音源没报档位时由 searchQualities 给出「未提供」。
-	ui.Text(Tf("Available quality: %s", a.searchQualities(&tr))).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
+	// 音源没报档位就不写这一行，不把「未提供」摆进档案。
+	if len(tr.Qualities) > 0 && !tr.Unavailable {
+		ui.Text(Tf("Available quality: %s", a.searchQualities(&tr))).Style(a.collectionMetaStyle(), style.SingleLine(true)).TooltipTruncated()
+	}
 }
 
 // dossierCollabEntry 按能力给合作星图入口：只在音源能看歌手、且这首歌有带 ID 的演唱者时出现。
@@ -236,20 +245,71 @@ func (a *app) dossierCreditChip(person albumCredit) {
 	})
 }
 
-// dossierMissingRoles 只指出音源没给的创作角色，缺一项只写一项；不猜是谁。
-func dossierMissingRoles(tr music.Track) string {
+// dossierShownCredits 决定参与人员区列出谁：只有创作角色（词曲、制作）或核实过的头像才列。
+// 仅有歌手身份、又没有头像的人标题下已经给过链接，不再在这里复述一遍。
+func dossierShownCredits(people []albumCredit) []albumCredit {
 	roles := albumCreditRoles()
-	noWriters := tr.Credits == nil || len(tr.Credits.Writers) == 0
-	noProducers := tr.Credits == nil || len(tr.Credits.Producers) == 0
-	switch {
-	case noWriters && noProducers:
-		return Tf("Not provided: %s, %s", roles[1], roles[2])
-	case noWriters:
-		return T("Songwriters not provided")
-	case noProducers:
-		return T("Producers not provided")
+	out := make([]albumCredit, 0, len(people))
+	for _, person := range people {
+		creative := false
+		for _, role := range person.roles {
+			if role == roles[1] || role == roles[2] {
+				creative = true
+				break
+			}
+		}
+		if !creative && person.artist.ImageURL == "" {
+			continue
+		}
+		out = append(out, person)
 	}
-	return ""
+	return out
+}
+
+// dossierLyricLines 只在结构化署名缺对应角色时补歌词头署名，按角色分行；
+// 只有名字，不猜 ID、不跳转。
+func dossierLyricLines(tr music.Track, e *dossierExtra) []string {
+	if e == nil || e.credits == nil {
+		return nil
+	}
+	roles := albumCreditRoles()
+	names := func(list []music.Artist) string {
+		var out []string
+		for _, ar := range list {
+			if name := strings.TrimSpace(ar.Name); name != "" {
+				out = append(out, name)
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	var lines []string
+	if (tr.Credits == nil || len(tr.Credits.Writers) == 0) && names(e.credits.Writers) != "" {
+		lines = append(lines, Tf("Lyric credits · %s: %s", roles[1], names(e.credits.Writers)))
+	}
+	if (tr.Credits == nil || len(tr.Credits.Producers) == 0) && names(e.credits.Producers) != "" {
+		lines = append(lines, Tf("Lyric credits · %s: %s", roles[2], names(e.credits.Producers)))
+	}
+	return lines
+}
+
+// dossierExtraState 是补查状态的局部提示：补查中只写一行小字，失败给手动重试，
+// 完全没有相关资料时才留一句说明；已有内容不清掉。
+func (a *app) dossierExtraState(e *dossierExtra, lib *library, tr music.Track, works []dossierWork, empty bool) {
+	busy, failed := e != nil && e.busy, e != nil && e.failed
+	if !busy && !failed && !empty {
+		return
+	}
+	ui.Column().Key("dossier-extra-state").Style(style.Gap(6), style.Margin(14, 0, 0, 0), style.AlignSelf(style.Start), style.MinWidth(0)).Children(func() {
+		switch {
+		case busy:
+			ui.Text(T("Loading more details…")).Style(style.FontSize(12), style.TextColor(a.pal.muted), style.SingleLine(true))
+		case failed:
+			ui.Text(T("Couldn't load more details")).Style(style.FontSize(12), style.TextColor(a.pal.muted), style.SingleLine(true))
+			actionButton(T("Retry")).Key("dossier-retry").OnClick(func() { a.retryDossier(lib, tr, works) })
+		case empty:
+			ui.Text(T("No further details for this song")).Style(style.FontSize(12), style.TextColor(a.pal.muted))
+		}
+	})
 }
 
 // dossierWorkRow 是一首关联作品：小封面、歌名、署名和它与这首歌的依据。点击只打开它的档案。

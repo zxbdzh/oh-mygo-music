@@ -118,21 +118,22 @@ type library struct {
 	pendingHeart *music.Track
 	membersRev   *ui.Signal[int]
 
-	loadingPl map[string]bool
-	queuingPl map[string]bool
-	plAt      map[string]time.Time // when each playlist loaded was asked for
-	freshPl   map[string]bool      // the loaded playlists being asked for anew
-	plErr     map[string]string
-	hover     *catalogHint
-	artists   map[string]*artistData
-	albums    map[string]*albumData
-	shows     map[string]*showData
-	similar   map[string]*similarData // 相似歌曲，按作为种子的那首歌分开保存
-	dossiers  map[string]music.Track  // 歌曲档案的入口快照，按曲目 ID；来源刷新后清空
-	browses   map[string]*browseData
-	searches  map[route]*searchData
-	searched  route  // the search last shown, which the sidebar goes back to
-	pageEpoch uint64 // 页面请求独立换代；停用不能丢弃正在结算的收藏写入。
+	loadingPl     map[string]bool
+	queuingPl     map[string]bool
+	plAt          map[string]time.Time // when each playlist loaded was asked for
+	freshPl       map[string]bool      // the loaded playlists being asked for anew
+	plErr         map[string]string
+	hover         *catalogHint
+	artists       map[string]*artistData
+	albums        map[string]*albumData
+	shows         map[string]*showData
+	similar       map[string]*similarData  // 相似歌曲，按作为种子的那首歌分开保存
+	dossiers      map[string]music.Track   // 歌曲档案的入口快照，按曲目 ID；来源刷新后清空
+	dossierExtras map[string]*dossierExtra // 档案按需补到的同源资料，按曲目 ID；只读地补，不写回正式缓存
+	browses       map[string]*browseData
+	searches      map[route]*searchData
+	searched      route  // the search last shown, which the sidebar goes back to
+	pageEpoch     uint64 // 页面请求独立换代；停用不能丢弃正在结算的收藏写入。
 
 	// 切换音源和历史返回时，侧栏位置、折叠状态及搜索内容跟各自的浏览页一起恢复。
 	navScroll                     *ui.ScrollState
@@ -208,6 +209,7 @@ func (l *library) forgetPages() {
 	l.shows = map[string]*showData{}
 	l.similar = map[string]*similarData{}
 	l.dossiers = map[string]music.Track{}
+	l.dossierExtras = map[string]*dossierExtra{}
 	l.browses = map[string]*browseData{}
 	l.homePagers = map[int]*pagerState{}
 	l.searches = map[route]*searchData{}

@@ -132,7 +132,7 @@ func (a *app) setupPlayStats() {
 		}
 		key := trackKey{ev.Source, ev.TrackID}
 		a.setRecent(mergeRecent([]music.Track{end.Track}, a.recentTracks), map[trackKey]time.Time{key: ev.At})
-		if a.route.page == pageHome || a.route.page == pageRecent {
+		if a.route.page == pageHome || a.route.page == pageRecent || a.route.page == pageSongDossier {
 			bump(a.pageRev)
 		}
 	}
@@ -528,6 +528,8 @@ func (a *app) clearPlayStats() {
 	a.statsPage.loaded = false
 	a.clearStatsConfirm = false
 	a.say(T("Listening history cleared"))
+	// 档案页的收听回顾读的是同一份缓存，清空后要让它重画。
+	bump(a.pageRev)
 	a.redraw()
 }
 
