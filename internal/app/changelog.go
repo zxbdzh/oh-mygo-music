@@ -18,7 +18,14 @@ const releaseNotesFile = "FORK_CHANGELOG.md"
 type changelogVersion struct {
 	Version string
 	Date    string
+	Summary string
 	Lines   []string
+	Groups  []releaseGroup
+}
+
+type releaseGroup struct {
+	Title string
+	Lines []string
 }
 
 // releaseNotesRead 先读随应用发布的资源，再读仓库里那份：从源码运行和
@@ -55,8 +62,7 @@ var oldInstall = func() bool {
 	return false
 }
 
-// parseReleaseNotes 把更新日志拆成版本，新的在前。只认「## [版本] - 日期」
-// 标题和它下面的「- 」条目，标题、空行和别的行跳过：文件里没有别的内容。
+// 保留旧版扁平条目，同时从版本开头提取摘要。正文中的粗体提醒不是版本摘要。
 func parseReleaseNotes(text string) []changelogVersion {
 	var versions []changelogVersion
 	for _, line := range strings.Split(text, "\n") {
@@ -70,8 +76,19 @@ func parseReleaseNotes(text string) []changelogVersion {
 		if len(versions) == 0 {
 			continue
 		}
-		if item, ok := strings.CutPrefix(strings.TrimSpace(line), "- "); ok {
-			versions[len(versions)-1].Lines = append(versions[len(versions)-1].Lines, item)
+		v := &versions[len(versions)-1]
+		line = strings.TrimSpace(line)
+		if title, ok := strings.CutPrefix(line, "### "); ok {
+			v.Groups = append(v.Groups, releaseGroup{Title: strings.TrimSpace(title)})
+		} else if item, ok := strings.CutPrefix(line, "- "); ok {
+			v.Lines = append(v.Lines, item)
+			if len(v.Groups) == 0 {
+				v.Groups = append(v.Groups, releaseGroup{})
+			}
+			g := &v.Groups[len(v.Groups)-1]
+			g.Lines = append(g.Lines, item)
+		} else if v.Summary == "" && len(v.Groups) == 0 && len(line) > 4 && strings.HasPrefix(line, "**") && strings.HasSuffix(line, "**") {
+			v.Summary = strings.TrimSpace(line[2 : len(line)-2])
 		}
 	}
 	return versions

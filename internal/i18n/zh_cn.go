@@ -1589,6 +1589,8 @@ var zhCN = map[string]string{
 	"Update failed": "更新失败",
 	"Release Notes": "更新日志", "All Release Notes": "查看全部更新日志", "What's New": "更新内容",
 	"Version %s": "版本 %s", "%d changes": "%d 项变化", "1 change": "1 项变化",
+	"What's new in %s": "%s 有什么新变化", "See how it works": "看看怎么用",
+	"Other improvements and fixes": "其他优化与修复", "Current version": "当前版本", "Got it": "知道了",
 	"Updated to %s": "已更新到 %s", "Changes in %d versions": "共 %d 个版本的变化",
 	"Show What's New After an Update": "升级后显示更新内容",
 	"List what changed since the version you last opened, the first time the app runs a new version": "首次运行新版本时，列出上次使用以来各版本的变化",
