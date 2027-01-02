@@ -78,7 +78,7 @@ func (a *app) homePage() {
 
 func (a *app) homeLists(limit int) []music.Playlist {
 	lists := make([]music.Playlist, 0, limit)
-	for _, group := range [][]music.Playlist{a.mine, a.saved} {
+	for _, group := range [][]music.Playlist{pinnedFirst(a.mine, a.pinsOf()), a.saved} {
 		for _, pl := range group {
 			if !slices.ContainsFunc(lists, func(other music.Playlist) bool { return other.ID == pl.ID }) {
 				lists = append(lists, pl)
@@ -103,15 +103,15 @@ func (a *app) homeOverview(albums *music.Section, lists []music.Playlist, recent
 			return
 		}
 		a.homeEntries()
-		// 宽窗把最近播放放在续播旁边。只缩短预览，点歌后仍沿完整的历史顺序播放。
+		// 有足够横向空间时把最近播放放在续播旁边；预览变短，点歌仍沿完整历史继续。
 		width := a.pageWidth()
 		if tr != nil && len(recent) > 0 && width >= 820 {
-			// 历史区至多占一半，列数与下方实际列宽保持一致。
-			const colWidth = 278
-			cols := min(4, max(1, int(width/2)/colWidth))
-			ui.Row().Style(s.Gap(26), s.Align(s.Center)).Children(func() {
+			// 给封面和标题留足横向空间；超宽窗口仍按完整列展示历史。
+			cols := min(4, max(1, int(width/2)/278))
+			historyWidth := max(float32(cols*278), min(352, width*.32))
+			ui.Row().Style(s.Gap(28), s.Align(s.Center)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { a.homeHero(tr) })
-				ui.Column().Style(s.Width(float32(cols*colWidth)), s.NoShrink(true)).Children(func() { a.homeRecent(recent, cols) })
+				ui.Column().Style(s.Width(historyWidth), s.NoShrink(true)).Children(func() { a.homeRecent(recent, cols) })
 			})
 		} else {
 			if tr != nil {
@@ -139,7 +139,7 @@ func (a *app) homeOverview(albums *music.Section, lists []music.Playlist, recent
 // homeShelf 是一排封面：标题在左，查看全部在右，一行排得下几列就放几张。
 func (a *app) homeShelf(title string, open func(), count int, cards func(n int)) {
 	cols := a.columns(156)
-	a.homeHeading(title, open)
+	a.homeHeading(title, open, 24)
 	ui.Box().Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.GapX(20)).Children(func() {
 		cards(min(count, cols))
 	})
@@ -203,14 +203,17 @@ func (a *app) homeRecent(recent []music.Track, cols int) {
 	}
 	heading := ui.Box()
 	a.libraryHint(heading, a.library, T("Recently Played"), pageRecent)
-	heading.Children(func() { a.homeHeading(T("Recently Played"), func() { a.open(route{page: pageRecent}) }) })
-	rows := 3
+	rows, top := 3, float32(0)
 	if cols == 0 {
+		top = 20
 		cols = min(6, a.columns(260))
 		if cols > 2 {
 			rows = 2
 		}
+	} else if cols == 1 {
+		rows = 4
 	}
+	heading.Children(func() { a.homeHeading(T("Recently Played"), func() { a.open(route{page: pageRecent}) }, top) })
 	ui.Box().Style(s.Columns(s.Repeat(cols, s.Fr(1))), s.GapX(16), s.GapY(4)).Children(func() {
 		for i := range min(len(recent), cols*rows, 12) {
 			tr := &recent[i]
@@ -247,9 +250,9 @@ func (a *app) homeRecent(recent []music.Track, cols int) {
 }
 
 // homeHeading 是一排封面的标题；open 非空时，右边给出查看全部的入口。
-func (a *app) homeHeading(title string, open func()) {
-	ui.Row().Style(s.Align(s.Baseline), s.Margin(20, 0, 10, 0)).Children(func() {
-		pageTitle(title).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(19), s.FontWeight(600), s.SingleLine(true), s.LetterSpacing(-0.3)).TooltipTruncated()
+func (a *app) homeHeading(title string, open func(), top float32) {
+	ui.Row().Style(s.Align(s.Center), s.Margin(top, 0, 10, 0)).Children(func() {
+		ui.Text(title).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(20), s.FontWeight(650), s.SingleLine(true), s.LetterSpacing(-0.35)).TooltipTruncated()
 		if open == nil {
 			return
 		}

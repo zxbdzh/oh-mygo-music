@@ -32,7 +32,7 @@ func (a *app) splitDetail() bool {
 			return false
 		}
 		fallthrough
-	case pagePlaylist, pageAlbum, pageArtist, pageShow, pageSimilar, pageLiked:
+	case pagePlaylist, pageAlbum, pageShow, pageSimilar, pageLiked:
 		// 分栏按实际可用宽度决定，不能把拖宽的侧栏也算进曲目列。
 		size := ui.Current().Size().Get()
 		return size.Height >= 550 && size.Width-a.sidebarWidth(size.Width)-3*pagePad-detailPanelWidth() >= 416
@@ -126,7 +126,52 @@ func (a *app) coverShadow(url string) style.Attr {
 	})
 }
 
+// 歌单左栏：宽窗下整栏是一张随当前窗口主题的实体面板，封面内缩，标题、作者、时长、简介和操作都在卡片里。
+// 尺寸随栏宽走：宽栏接近 20 内边距和 32 圆角，窄栏收小，小窗仍留得住一行简介和操作。
+func (a *app) playlistPanel(url, kind, title string, info, actions func()) {
+	p := a.pal
+	top, bottom := a.insets()
+	size := ui.Current().Size()
+	width := detailPanelWidth
+	height := func() float32 { return size.Get().Height - top - bottom - 2*pageGap }
+	pad := func() float32 { return min(20, max(10, width()*.065)) }
+	cover := func() float32 { return min(width()-2*pad(), max(96, height()-264-2*pad())) }
+	// 栏越宽标题越大，封面上限 208 时字号落在 22–30 之间。
+	font := func() float32 { return min(30, max(22, width()*.11+6)) }
+	ui.Column().Style(style.Width(width), style.MaxHeight(height), style.AlignSelf(style.Start), style.NoShrink(true),
+		style.Margin(top+pageGap, 0, bottom+pageGap, pagePad), style.TextColor(p.text),
+		style.Padding(func() style.Edges { return style.Pad(pad()) }),
+		style.Radius(func() float32 { return min(32, max(14, width()*.11)) }),
+		style.BorderWidth(0.5), style.BorderColor(p.hairline), style.Overflow(style.Clip),
+		style.Background(style.Palette.Surface)).Children(func() {
+		// 简介可以滚动，播放和其他操作独立留在封面下方。
+		ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
+			artBox := ui.Box().Style(style.Width(cover), style.AspectRatio(1), style.Radius(10), a.coverShadow(url), style.Overflow(style.Clip))
+			a.flyHeader(artBox, url, 10)
+			if pl := a.playlists[a.route.id]; pl != nil {
+				a.playlistHint(artBox, a.library, pl)
+				artBox.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
+			}
+			artBox.Children(func() {
+				art := ui.Box().Style(style.Grow(1))
+				if !ui.Current().Preferences().ReduceMotion {
+					art.Style(style.Hover(style.Scale(1.025)), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
+				}
+				art.Children(func() { a.coverFillWith(url, 600, 10, iconNote) })
+			})
+			ui.Text(kind).Style(a.collectionKindStyle(), style.Margin(14, 0, 5, 0)).TooltipTruncated()
+			ui.Text(title).Style(collectionTitleStyleDyn(font), style.FontWeight(900), style.LineHeight(1.2), style.MaxLines(2)).TooltipTruncated()
+			ui.Column().Style(style.MarginTop(8), style.Gap(4), style.FontSize(13)).Children(info)
+		})
+		collectionPanelActionRow(actions)
+	})
+}
 func (a *app) detailPanel(url, kind, title string, info, actions func()) {
+	// 歌单左栏有自己的排版和实体面板，其余页面沿用下面的通用面板。
+	if a.route.page == pagePlaylist {
+		a.playlistPanel(url, kind, title, info, actions)
+		return
+	}
 	p := a.pal
 	top, bottom := a.insets()
 	size := ui.Current().Size()
@@ -145,13 +190,8 @@ func (a *app) detailPanel(url, kind, title string, info, actions func()) {
 		ui.ScrollView().Style(style.Shrink(1), style.MinHeight(0)).Children(func() {
 			cover := func() float32 { return min(detailPanelWidth(), max(96, height()-240)) }
 			artBox := ui.Box().Style(style.Width(cover), style.AspectRatio(1), style.Radius(radius), a.coverShadow(url), style.Overflow(style.Clip))
-			if a.route.page == pagePlaylist || a.route.page == pageAlbum {
+			if a.route.page == pageAlbum {
 				a.flyHeader(artBox, url, radius)
-			}
-			if a.route.page == pagePlaylist {
-				pl := a.playlists[a.route.id]
-				a.playlistHint(artBox, a.library, pl)
-				artBox.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
 			}
 			artBox.Children(func() {
 				if a.route.page == pageLiked {

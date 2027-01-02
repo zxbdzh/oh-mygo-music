@@ -10,6 +10,50 @@ import (
 	"mygo-music/internal/music"
 )
 
+// 搜索结果的右键和更多菜单都只插入所选版本；没有当前曲时直接开播，不应提示还要等下一首。
+func TestSearchSongMenuPlayNext(t *testing.T) {
+	for _, entry := range []string{"right-click", "more", "empty"} {
+		t.Run(entry, func(t *testing.T) {
+			a := newTestApp()
+			tracks := sourced(song("studio", "Blue"), song("live", "Blue (Live)"))
+			a.route = route{page: pageSearch, src: a.id, query: "Blue", kind: music.SearchTracks}
+			a.searches[a.route] = &searchData{res: music.SearchResult{Tracks: tracks}, page: paged{loaded: true}}
+			if entry != "empty" {
+				a.pl.Cue(sourced(song("current", "Current"), song("later", "Later"), song("last", "Last")))
+				a.pl.Hold(42 * time.Second)
+			}
+			tt := ui.NewTesterWith(a.view, 880, 580, ui.TesterOptions{ReduceMotion: true})
+			settled(tt)
+			if entry == "right-click" {
+				if err := tt.RightClick(tracks[1].Name); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := tt.Click(Tf("More: %s", tracks[1].Name)); err != nil {
+				t.Fatal(err)
+			}
+			saveHoverFrame(t, tt, "search-play-next-"+entry)
+			if err := chooseMenuItem(tt, T("Play Next")); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if entry == "empty" {
+				assertUpcomingIDs(t, a, []string{"live"})
+				if tr := a.pl.Current(); tr == nil || tr.ID != "live" {
+					t.Fatalf("empty queue did not start the selected version: %+v", tr)
+				}
+				if tt.HasText(T("Playing next")) {
+					t.Fatal("the song is already current, but the notice says it will play next")
+				}
+				return
+			}
+			assertUpcomingIDs(t, a, []string{"current", "live", "later", "last"})
+			if a.pl.Current().ID != "current" || !a.pl.Playing() || a.pl.Position() != 42*time.Second {
+				t.Fatal("search menu interrupted playback")
+			}
+		})
+	}
+}
+
 // 搜索行快捷操作只作用于悬停的版本，下一首和制卡不应触发行播放。
 func TestSearchRowActions(t *testing.T) {
 	a := newTestApp()

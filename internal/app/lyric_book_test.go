@@ -47,6 +47,8 @@ func TestLyricBook(t *testing.T) {
 	}
 	a.nowPlaying.Set(false)
 	settled(tt)
+	clickShare(t, tt, T("More pages"))
+	settled(tt)
 	clickShare(t, tt, "Saved lyrics")
 	settled(tt)
 	a.settings.LyricsOffsetMs = 250

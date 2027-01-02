@@ -467,8 +467,16 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 	p := a.pal
 	// 折叠只更换下方的列表，标题保留焦点，回车可以再次展开。
 	expanded := ui.NewSignal(!*collapsed)
-	ui.Row().Key(fmt.Sprint("lists-", mine)).Style(style.Align(style.Center), style.MarginTop(sidebarSize(10, 4)), style.MarginBottom(sidebarSize(2, 0)), style.MarginX(4)).Children(func() {
-		b := pressGlass(ui.ButtonBase(), 6).Key("toggle").Style(style.Grow(1), style.Height(26), style.Padding(0, 4, 0, 4), style.Gap(6), style.Radius(6), style.Align(style.Center), style.Justify(style.Start)).Role(ui.RoleDisclosure).Label(title)
+	label := T("Filter Saved Playlists")
+	if mine {
+		label = T("Filter My Playlists")
+	}
+	searching := ui.NewSignal(*filter != "")
+	// 仅主动点搜索时聚焦，不让页面刷新或切换音源抢走输入焦点。
+	focusSearch := false
+	ui.Row().Key(fmt.Sprint("lists-", mine)).Style(style.Align(style.Center), style.MarginTop(sidebarSize(12, 6)), style.PaddingTop(sidebarSize(9, 5)),
+		style.BorderWidth(1, 0, 0, 0), style.BorderColor(p.hairline), style.MarginBottom(sidebarSize(4, 2)), style.MarginX(4)).Children(func() {
+		b := pressGlass(ui.ButtonBase(), 6).Key("toggle").Style(style.Grow(1), style.MinWidth(0), style.Height(26), style.PaddingX(4), style.Gap(5), style.Radius(6), style.Align(style.Center), style.Justify(style.Start)).Role(ui.RoleDisclosure).Label(title)
 		b.OnClick(func() {
 			*collapsed = !*collapsed
 			expanded.Set(!*collapsed)
@@ -476,7 +484,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 		b.Expanded(expanded)
 		b.Style(style.Hover(style.Background(p.hover)))
 		b.Children(func() {
-			ui.Text(title).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.faint), style.Grow(1))
+			ui.Text(title).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(p.muted), style.MinWidth(0), style.Shrink(1), style.SingleLine(true)).TooltipTruncated()
 			ui.Icon(func() *ui.SVG {
 				if expanded.Get() {
 					return iconDown
@@ -484,6 +492,16 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 				return iconForward
 			}).Style(style.Width(12), style.Height(12), style.TextColor(p.faint))
 		})
+		if len(lists) > 0 {
+			ui.Show(func() bool { return !expanded.Get() || !searching.Get() }, func() {
+				iconButton(iconSearch, 14, p.muted, label).Key("search").Style(style.Width(26), style.Height(26), style.Radius(6)).OnClick(func() {
+					focusSearch = true
+					*collapsed = false
+					expanded.Set(true)
+					searching.Set(true)
+				})
+			})
+		}
 		if canCreate {
 			iconButton(iconPlus, 13, p.faint, T("New Playlist")).Key("new").Style(style.Width(26), style.Height(26), style.Radius(6)).OnClick(func() {
 				a.newPlaylist(nil)
@@ -494,13 +512,15 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 		// 输入时只重建下面的行，输入框本身留着焦点和内容。
 		query := ui.NewSignal(*filter)
 		if len(lists) > 0 {
-			label := T("Filter Saved Playlists")
-			if mine {
-				label = T("Filter My Playlists")
-			}
-			a.filterField(p, 26).Style(style.Margin(2, 4, 3, 4)).Children(func() {
-				in := filterInput(p, query, label, func() { *filter = query.Peek() }, nil)
-				in.Key(fmt.Sprint("filter-", mine)).Style(style.FontSize(12))
+			ui.Show(searching, func() {
+				a.filterField(p, 28).Style(style.Margin(2, 4, 4, 4)).Children(func() {
+					in := filterInput(p, query, label, func() { *filter = query.Peek() }, func() { searching.Set(false) })
+					in.Key(fmt.Sprint("filter-", mine)).Style(style.FontSize(12))
+					if focusSearch {
+						in.AutoFocus()
+						focusSearch = false
+					}
+				})
 			})
 		}
 		var pins []string
@@ -560,7 +580,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 						a.revealPlaylist = false
 						// 把吸顶行占用的高度一起露出来；点击已经可见的歌单不会跳到正中。
 						b.Children(func() {
-							ui.Box().Style(style.Position(style.Absolute), style.Top(sidebarSize(-44, -37)), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).ScrollIntoView(ui.ScrollIntoViewOptions{})
+							ui.Box().Style(style.Position(style.Absolute), style.Top(sidebarSize(-58, -48)), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true).ScrollIntoView(ui.ScrollIntoViewOptions{})
 						})
 					}
 				} else {

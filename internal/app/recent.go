@@ -101,7 +101,7 @@ func (a *app) loadListeningHistory() {
 			}
 			a.listenTotals = totals
 			a.setRecent(mergeRecent(a.recentTracks, tracks), dates)
-			if a.route.page == pageHome || a.route.page == pageRecent {
+			if a.route.page == pageHome || a.route.page == pageRecent || a.route.page == pageSongDossier {
 				bump(a.pageRev)
 			}
 		})

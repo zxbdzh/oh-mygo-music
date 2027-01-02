@@ -52,6 +52,10 @@ func (a *app) historyTarget(r route) (string, string) {
 			if d := lib.shows[r.id]; d != nil && d.show != nil {
 				return d.show.Name, d.show.ImageURL
 			}
+		case pageSongDossier:
+			if tr, ok := lib.dossiers[r.id]; ok {
+				return tr.Name, tr.Album.ImageURL
+			}
 		}
 	}
 	if r.page == pageSearch && r.query != "" {
@@ -71,6 +75,7 @@ func (a *app) historyTarget(r route) (string, string) {
 		pagePlayStats: T("Listening Stats"), pageStatsRecap: T("Listening review"),
 		pageVideoWorks: T("Video Projects"), pageVideoEditor: T("Video Projects"), pageVideoPublish: T("Video Projects"),
 		pageBrowse: T("Discover"), pageSection: T("Discover"),
+		pageSongDossier: T("Song dossier"),
 	}
 	return names[r.page], ""
 }

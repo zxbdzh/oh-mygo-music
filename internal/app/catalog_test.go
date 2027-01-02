@@ -465,6 +465,8 @@ func TestPodcastsPageLoads(t *testing.T) {
 	fake(a).shows = func() ([]music.Show, error) { asked <- struct{}{}; return nil, errors.New("offline") }
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
+	clickShortcut(t, tt, T("More pages"))
+	settled(tt)
 	if err := tt.Click("Podcasts"); err != nil {
 		t.Fatal(err)
 	}

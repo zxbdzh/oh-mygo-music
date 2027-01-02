@@ -71,8 +71,12 @@ func (a *app) queueSong(tr *music.Track, next bool) {
 		track.Source = a.trackLib(tr).id
 	}
 	if next {
+		// 没有当前曲时 PlayNext 会直接开播，不能再提示等待下一首。
+		hadCurrent := a.pl.Current() != nil
 		a.pl.PlayNext(track)
-		a.queueNotice(T("Playing next"))
+		if hadCurrent {
+			a.queueNotice(T("Playing next"))
+		}
 	} else {
 		a.pl.EnqueueAll([]music.Track{track})
 		a.queueNotice(T("Added to the queue"))
@@ -118,6 +122,13 @@ func (a *app) playingSongMenu(tr *music.Track, p palette) {
 				a.similarHint(similar, tr, func() string { return T("Similar Songs") })
 			}
 		})
+		// 整行一个入口，图标加文字，小窗也放得下；不挤占上面三个播放动作。
+		if a.songDossierLib(tr) != nil {
+			button(T("Song dossier"), func() { a.openSongDossier(*tr) }).Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
+				ui.Icon(iconNote).Style(s.Width(15), s.Height(15), s.TextColor(p.accent))
+				ui.Text(T("Song dossier")).Style(s.FontSize(13), s.SingleLine(true))
+			})
+		}
 		ui.Box().Style(s.Height(1), s.Background(pop.edge), s.Margin(3, 6))
 		row := func(title string, actions func()) {
 			ui.Row().Style(s.Align(s.Center), s.Gap(3)).Children(func() {
@@ -189,6 +200,12 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 		m.Item(T("Add to Queue")).Icon(menuIcon(iconEnqueue)).Tooltip(a.queueMenuHint(false, matches)).Disabled(tr.Unavailable || lib == nil).OnClick(func() {
 			a.queueSong(tr, false)
 		})
+		// 档案靠前但排在两个播放动作之后；节目、缺 ID 和来源已离线的曲目不显示。
+		if a.songDossierLib(tr) != nil {
+			m.Item(T("Song dossier")).Icon(menuIcon(iconNote)).OnClick(func() {
+				a.openSongDossier(*tr)
+			})
+		}
 		// 灰显曲目不能直接点播，仍可从菜单选择来源提供的其他版本。
 		if tr.Unavailable {
 			if _, finder := a.alternativeSource(tr); finder != nil {
