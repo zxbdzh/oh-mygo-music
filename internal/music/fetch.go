@@ -3,6 +3,7 @@ package music
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -101,6 +102,55 @@ func fetchImage(ctx context.Context, u string, limit int64) ([]byte, error) {
 		return nil, errors.New(res.Status)
 	}
 	return io.ReadAll(io.LimitReader(res.Body, limit))
+}
+
+// OpenAudio 只在发请求时拼接私有查询参数。拒绝重定向，防止 Referer 携带签名。
+func (s Stream) OpenAudio(ctx context.Context) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", Agent)
+	for k, v := range s.Headers {
+		req.Header.Set(k, v)
+	}
+	if s.PrivateQuery == "" {
+		res, err := HeadersStay(http.DefaultClient, req.URL.Hostname(), s.Headers).Do(req)
+		if err == nil && res.StatusCode != http.StatusOK {
+			res.Body.Close()
+			return nil, errors.New(res.Status)
+		}
+		return res, err
+	}
+	if req.URL.Scheme != "https" || req.URL.User != nil {
+		return nil, errors.New("private audio requires HTTPS")
+	}
+	if req.URL.RawQuery != "" {
+		req.URL.RawQuery += "&"
+	}
+	req.URL.RawQuery += s.PrivateQuery
+	c := *http.DefaultClient
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	res, err := c.Do(req)
+	if err != nil {
+		// net/http 的错误包含完整请求地址，不能交给日志或用户界面。
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("private audio request failed")
+	}
+	// 有些 NAS 代理对整首歌也返回 206。播放和保存都不能把局部片段当作完整文件。
+	if res.StatusCode == http.StatusPartialContent && res.ContentLength > 0 {
+		n := res.ContentLength
+		if strings.EqualFold(res.Header.Get("Content-Range"), fmt.Sprintf("bytes 0-%d/%d", n-1, n)) {
+			return res, nil
+		}
+	}
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		return nil, errors.New("private audio: " + http.StatusText(res.StatusCode))
+	}
+	return res, nil
 }
 
 // HeadersStay returns client, or, with headers to send, one like it that

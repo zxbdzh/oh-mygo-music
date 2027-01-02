@@ -27,10 +27,12 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -135,6 +137,8 @@ type Manifest struct {
 	MinAppVersion  string           `json:"minAppVersion,omitempty"`
 	Permissions    Permissions      `json:"permissions"`
 	RequestHeaders []RequestHeaders `json:"requestHeaders,omitempty"`
+	// 旧宿主会忽略独立字段，避免把密钥当成普通设置写进 JSON。
+	CredentialSettings []music.Setting `json:"credentialSettings,omitempty"`
 	// MVSource 是插件作为 MV 源时使用的源 ID，空则用插件 ID。
 	// 这样 MV 能力能独立成插件，不覆盖同名的音乐源插件。
 	MVSource string `json:"mvSource,omitempty"`
@@ -174,12 +178,12 @@ type Plugin struct {
 
 	diagnostics diagnosticRedactor
 
-	mu               sync.Mutex // guards what follows
-	settings         map[string]string
-	storage          map[string]json.RawMessage
-	granted          bool          // the listener let it start programs
-	vm               *vm
-	prompt           func(music.SignInPrompt)
+	mu       sync.Mutex // guards what follows
+	settings map[string]string
+	storage  map[string]json.RawMessage
+	granted  bool // the listener let it start programs
+	vm       *vm
+	prompt   func(music.SignInPrompt)
 }
 
 // OnSignInPrompt says what to do with what the plugin wants shown as it signs in.
@@ -259,6 +263,14 @@ func Load(dir, dataDir string) (*Plugin, error) {
 		return nil, err
 	}
 	readJSON(filepath.Join(p.data, "settings.json"), &p.settings)
+	for _, st := range m.CredentialSettings {
+		if st.Key == "" || !p.Can("setCredential") || slices.ContainsFunc(p.manifest.Settings, func(s music.Setting) bool { return s.Key == st.Key }) {
+			return nil, errors.New("credential settings require distinct keys and setCredential")
+		}
+		delete(p.settings, st.Key)
+		st.Type = "password"
+		p.manifest.Settings = append(p.manifest.Settings, st)
+	}
 	readJSON(filepath.Join(p.data, "storage.json"), &p.storage)
 	readJSON(filepath.Join(p.data, "granted.json"), &p.granted)
 	return p, nil
@@ -509,6 +521,20 @@ func (p *Plugin) webOptions() webapi.Options {
 		return webapi.Options{}
 	}
 	opts := webapi.Options{Client: &http.Client{Timeout: 10 * time.Minute}}
+	// 私有服务器的域名由用户指定，逐次核对 HTTPS 来源（含端口和重定向）。
+	if len(hosts) == 1 && hosts[0] == "{setting:server}" {
+		opts.Allow = func(req *http.Request) error {
+			u, err := serverURL(p.Setting("server"))
+			// fetch 会省略默认端口。自定义 Host 也必须指向同一个 HTTPS 服务。
+			if err != nil || req.URL.Scheme != u.Scheme || req.URL.User != nil ||
+				!strings.EqualFold(strings.TrimSuffix(req.URL.Host, ":443"), strings.TrimSuffix(u.Host, ":443")) ||
+				req.Host != "" && !strings.EqualFold(req.Host, req.URL.Host) {
+				return errors.New("request outside the configured server")
+			}
+			return nil
+		}
+		return opts
+	}
 	for _, h := range hosts {
 		if h == "*" {
 			return opts
@@ -727,9 +753,34 @@ func (p *Plugin) Setting(key string) string {
 	return p.settings[key]
 }
 
+func serverURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || !strings.HasPrefix(raw, "https://") || u.Hostname() == "" || u.User != nil || strings.ContainsAny(raw, "?#\\") {
+		return nil, errors.New(i18n.T("Enter an HTTPS server address without credentials, query parameters, or fragment"))
+	}
+	if port := u.Port(); port != "" || strings.HasSuffix(u.Host, ":") {
+		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+			return nil, errors.New(i18n.T("Enter a valid HTTPS port"))
+		}
+	}
+	return u, nil
+}
+
 // SetSetting keeps the setting. A running plugin reads it through
 // host.setting, and hears of it through setSetting if it exports that.
 func (p *Plugin) SetSetting(key, value string) error {
+	for _, st := range p.manifest.CredentialSettings {
+		if st.Key == key {
+			// 只写输入，验证和持久化交给插件的 host.credentials；失败不回退到普通设置。
+			p.diagnostics.remember(value)
+			return p.call("setCredential", map[string]string{"key": key, "value": value}, nil)
+		}
+	}
+	if key == "server" && value != "" && slices.Contains(p.manifest.Permissions.Network, "{setting:server}") {
+		if _, err := serverURL(value); err != nil {
+			return err
+		}
+	}
 	p.mu.Lock()
 	p.settings[key] = value
 	settings := make(map[string]string, len(p.settings))

@@ -1,0 +1,21 @@
+{
+  "id": "subsonic",
+  "name": "NAS · Subsonic / Navidrome",
+  "version": "1.0.0",
+  "main": "index.js",
+  "playback": "stream",
+  "permissions": { "network": ["{setting:server}"] },
+  "settings": [
+    { "key": "server", "label": "服务器地址", "help": "填写 HTTPS 根地址，可含反向代理子路径，例如 https://music.example.org/navidrome。不要附加 /rest、账号或参数。" },
+    { "key": "username", "label": "用户名" }
+  ],
+  "credentialSettings": [
+    { "key": "passphrase", "label": "密码", "help": "保存时验证连接，仅写入系统凭据库。验证成功后密码框留空。切换服务器或账号需重新输入，退出登录可移除凭据。" }
+  ],
+  "navigation": [
+    { "builtin": "home", "title": "专辑" },
+    { "page": "playlists", "title": "歌单", "icon": "playlist" },
+    { "builtin": "liked" },
+    { "builtin": "savedAlbums" }
+  ]
+}

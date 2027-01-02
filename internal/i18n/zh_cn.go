@@ -12,6 +12,9 @@ var zhCN = map[string]string{
 	"Use the original song's source. App-only favorites skip automatic classification.": "按原曲所属平台收藏。仅在应用内收藏时不自动分类。",
 	"Couldn't save this favorite. Check your account and favorite destination.": "收藏未保存，请检查账号和收藏目标。",
 
+	"Enter an HTTPS server address without credentials, query parameters, or fragment": "请填写 HTTPS 服务器地址，不含账号、密码、查询参数或片段",
+	"Enter a valid HTTPS port": "请填写有效的 HTTPS 端口",
+
 	"Loading avatars…":      "正在补查头像…",
 	"Avatar loading paused": "头像补查已暂停",
 	"Collaborations": "合作星图",

@@ -396,12 +396,13 @@ func TestShareRemoteAudioAcceptsOnlyStreamableSources(t *testing.T) {
 	}
 
 	for name, stream := range map[string]*music.Stream{
-		"credentials":  {URL: "https://cdn.example/a.mp3", Type: "mp3", Headers: map[string]string{"Cookie": "token=1"}},
-		"local file":   {URL: "file:///music/a.mp3", Type: "mp3"},
-		"other take":   {URL: "https://cdn.example/a.mp3", Type: "mp3", PlaybackID: "recording-2"},
-		"no recording": {URL: "https://cdn.example/a.mp3", Type: "mp3"},
-		"unknown type": {URL: "https://cdn.example/a.xyz", Type: "xyz"},
-		"no url":       {Type: "mp3"},
+		"private query": {URL: "https://nas.example/stream", Type: "mp3", PlaybackID: track.PlaybackID, PrivateQuery: "private=synthetic"},
+		"credentials":   {URL: "https://cdn.example/a.mp3", Type: "mp3", Headers: map[string]string{"Cookie": "token=1"}},
+		"local file":    {URL: "file:///music/a.mp3", Type: "mp3"},
+		"other take":    {URL: "https://cdn.example/a.mp3", Type: "mp3", PlaybackID: "recording-2"},
+		"no recording":  {URL: "https://cdn.example/a.mp3", Type: "mp3"},
+		"unknown type":  {URL: "https://cdn.example/a.xyz", Type: "xyz"},
+		"no url":        {Type: "mp3"},
 	} {
 		if got := shareRemoteAudioFromStream(track, stream); got != nil {
 			t.Errorf("%s was sent for remote download: %+v", name, got)

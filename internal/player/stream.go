@@ -8,7 +8,6 @@ import (
 	"io"
 	"math"
 	"math/cmplx"
-	"net/http"
 	"os"
 	"sync"
 	"time"
@@ -53,10 +52,9 @@ type download struct {
 	analysis context.Context
 }
 
-// startDownload fetches url, of size bytes if known and with headers, into
-// part, a file that keep keeps once it has all come in: or into memory,
-// without one.
-func startDownload(url string, size int64, headers map[string]string, part *os.File, keep func(string, int64) (string, bool)) *download {
+// startDownload fetches the stream into a cache file or, without one, into memory.
+func startDownload(st music.Stream, part *os.File, keep func(string, int64) (string, bool)) *download {
+	size := st.Size
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &download{size: size, cancel: cancel, users: 2, finished: make(chan struct{})}
 	d.cond.L = &d.mu
@@ -66,7 +64,7 @@ func startDownload(url string, size int64, headers map[string]string, part *os.F
 	case size > 0:
 		d.data = make([]byte, 0, prealloc(size))
 	}
-	go d.run(ctx, url, headers)
+	go d.run(ctx, st)
 	return d
 }
 
@@ -92,7 +90,7 @@ func opened(f *os.File, size int64) *download {
 	return d
 }
 
-func (d *download) run(ctx context.Context, url string, headers map[string]string) {
+func (d *download) run(ctx context.Context, st music.Stream) {
 	defer close(d.finished)
 	defer d.release()
 	finish := func(err error) {
@@ -101,25 +99,12 @@ func (d *download) run(ctx context.Context, url string, headers map[string]strin
 		d.cond.Broadcast()
 		d.mu.Unlock()
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
-	if err != nil {
-		finish(err)
-		return
-	}
-	req.Header.Set("User-Agent", music.Agent)
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	res, err := music.HeadersStay(http.DefaultClient, req.URL.Hostname(), headers).Do(req)
+	res, err := st.OpenAudio(ctx)
 	if err != nil {
 		finish(err)
 		return
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		finish(errors.New(res.Status))
-		return
-	}
 	buf := make([]byte, 64<<10)
 	for {
 		n, err := res.Body.Read(buf)
